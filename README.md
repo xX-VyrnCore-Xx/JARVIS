@@ -1,5 +1,5 @@
 # JARVIS
-Private-use autonomous digital companion, developed from scratch. This repository starts as a documentation baseline; no application code is included.
+Private-use autonomous digital companion, developed from scratch. M0 foundation tooling (Rust workspace, gates, unsigned build smoke) is in progress; see [evidence](docs/08-planning/EVIDENCE.md) and [build](docs/07-engineering/BUILD.md). Milestone M0 is **not** closed.
 
 ## Start here
 1. Read [CLAUDE.md](CLAUDE.md).

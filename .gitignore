@@ -1,0 +1,10 @@
+target/
+dist/
+.env
+.env.*
+*.pem
+*.key
+*.log
+*.gguf
+*.safetensors
+.DS_Store

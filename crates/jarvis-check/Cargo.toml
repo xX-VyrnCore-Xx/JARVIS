@@ -1,0 +1,16 @@
+[package]
+name = "jarvis-check"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+sha2.workspace = true
+
+[[bin]]
+name = "jarvis-check"
+path = "src/main.rs"

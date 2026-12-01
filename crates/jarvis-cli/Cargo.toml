@@ -1,0 +1,18 @@
+[package]
+name = "jarvis-cli"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+jarvis-contracts = { path = "../jarvis-contracts" }
+jarvis-config = { path = "../jarvis-config" }
+jarvis-platform = { path = "../jarvis-platform" }
+
+[[bin]]
+name = "jarvis"
+path = "src/main.rs"

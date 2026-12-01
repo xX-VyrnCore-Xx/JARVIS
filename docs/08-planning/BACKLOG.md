@@ -24,7 +24,7 @@ Dependency: none. Exit: all listed checks pass; security and regression checks p
 
 ### TASK-M0-03 — Traceability
 
-- Priority: P0; status: planned.
+- Priority: P0; status: implemented.
 
 - Requirement: [REQ-REQUIREMENTS-001](../01-product/REQUIREMENTS.md); dependency: milestone gate and owning contract readiness.
 
@@ -40,7 +40,7 @@ Dependency: none. Exit: all listed checks pass; security and regression checks p
 
 ### TASK-M0-05 — Delivery
 
-- Priority: P0; status: planned.
+- Priority: P0; status: implemented.
 
 - Requirement: [REQ-SCOPE-001](../01-product/SCOPE.md); dependency: milestone gate and owning contract readiness.
 
@@ -48,7 +48,7 @@ Dependency: none. Exit: all listed checks pass; security and regression checks p
 
 ### TASK-M0-06 — Limits
 
-- Priority: P0; status: planned.
+- Priority: P0; status: implemented.
 
 - Requirement: [REQ-SCOPE-002](../01-product/SCOPE.md); dependency: milestone gate and owning contract readiness.
 
@@ -56,7 +56,7 @@ Dependency: none. Exit: all listed checks pass; security and regression checks p
 
 ### TASK-M0-07 — Stack
 
-- Priority: P0; status: planned.
+- Priority: P0; status: partial.
 
 - Requirement: [REQ-TECH-STACK-001](../07-engineering/TECH_STACK.md); dependency: milestone gate and owning contract readiness.
 
@@ -64,7 +64,7 @@ Dependency: none. Exit: all listed checks pass; security and regression checks p
 
 ### TASK-M0-08 — Dependency policy
 
-- Priority: P0; status: planned.
+- Priority: P0; status: partial.
 
 - Requirement: [REQ-TECH-STACK-002](../07-engineering/TECH_STACK.md); dependency: milestone gate and owning contract readiness.
 
@@ -72,7 +72,7 @@ Dependency: none. Exit: all listed checks pass; security and regression checks p
 
 ### TASK-M0-09 — Repository
 
-- Priority: P0; status: planned.
+- Priority: P0; status: implemented.
 
 - Requirement: [REQ-DEVELOPMENT-001](../07-engineering/DEVELOPMENT.md); dependency: milestone gate and owning contract readiness.
 
@@ -80,7 +80,7 @@ Dependency: none. Exit: all listed checks pass; security and regression checks p
 
 ### TASK-M0-10 — Practices
 
-- Priority: P0; status: planned.
+- Priority: P0; status: implemented.
 
 - Requirement: [REQ-DEVELOPMENT-002](../07-engineering/DEVELOPMENT.md); dependency: milestone gate and owning contract readiness.
 
@@ -88,7 +88,7 @@ Dependency: none. Exit: all listed checks pass; security and regression checks p
 
 ### TASK-M0-11 — Quality gates
 
-- Priority: P0; status: planned.
+- Priority: P0; status: partial.
 
 - Requirement: [REQ-TESTING-001](../07-engineering/TESTING.md); dependency: milestone gate and owning contract readiness.
 
@@ -104,7 +104,7 @@ Dependency: none. Exit: all listed checks pass; security and regression checks p
 
 ### TASK-M0-13 — Build
 
-- Priority: P0; status: planned.
+- Priority: P0; status: implemented.
 
 - Requirement: [REQ-BUILD-RELEASE-001](../07-engineering/BUILD_AND_RELEASE.md); dependency: milestone gate and owning contract readiness.
 
@@ -112,7 +112,7 @@ Dependency: none. Exit: all listed checks pass; security and regression checks p
 
 ### TASK-M0-14 — Update
 
-- Priority: P0; status: planned.
+- Priority: P0; status: partial.
 
 - Requirement: [REQ-BUILD-RELEASE-002](../07-engineering/BUILD_AND_RELEASE.md); dependency: milestone gate and owning contract readiness.
 
@@ -120,7 +120,7 @@ Dependency: none. Exit: all listed checks pass; security and regression checks p
 
 ### TASK-M0-15 — Public hygiene
 
-- Priority: P0; status: planned.
+- Priority: P0; status: partial.
 
 - Requirement: [REQ-BUILD-RELEASE-003](../07-engineering/BUILD_AND_RELEASE.md); dependency: milestone gate and owning contract readiness.
 
@@ -128,7 +128,7 @@ Dependency: none. Exit: all listed checks pass; security and regression checks p
 
 ### TASK-M0-16 — Delivery
 
-- Priority: P0; status: planned.
+- Priority: P0; status: implemented.
 
 - Requirement: [REQ-ROADMAP-001](../08-planning/ROADMAP.md); dependency: milestone gate and owning contract readiness.
 
@@ -136,7 +136,7 @@ Dependency: none. Exit: all listed checks pass; security and regression checks p
 
 ### TASK-M0-17 — Evidence
 
-- Priority: P0; status: planned.
+- Priority: P0; status: implemented.
 
 - Requirement: [REQ-ACCEPTANCE-CRITERIA-001](../08-planning/ACCEPTANCE_CRITERIA.md); dependency: milestone gate and owning contract readiness.
 
@@ -144,7 +144,7 @@ Dependency: none. Exit: all listed checks pass; security and regression checks p
 
 ### TASK-M0-18 — Governance
 
-- Priority: P0; status: planned.
+- Priority: P0; status: implemented.
 
 - Requirement: [REQ-DECISIONS-001](../08-planning/DECISIONS.md); dependency: milestone gate and owning contract readiness.
 

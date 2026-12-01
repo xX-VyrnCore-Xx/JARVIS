@@ -32,7 +32,7 @@ Reject invalid input (`INVALID_ARGUMENT`), unavailable capability (`CAPABILITY_U
 
 Implement during M9 or later dependent slices. Record test evidence in the requirement registry; no implementation or benchmark is claimed by this document.
 
-## REQ-SPATIAL-900 — Spatial and evolution
+### REQ-SPATIAL-900 — Spatial and evolution
 Validate spatial protocol compatibility, evaluate RealityKit/OpenXR and controlled extension lifecycle; actual immersive implementation requires approved scope and device access.
 
 **Acceptance (TEST-SPATIAL-900):** Document capability spike and demonstrate mock spatial client consuming core events.

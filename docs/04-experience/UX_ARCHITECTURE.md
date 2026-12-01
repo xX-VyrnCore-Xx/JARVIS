@@ -38,7 +38,7 @@ Reject invalid input (`INVALID_ARGUMENT`), unavailable capability (`CAPABILITY_U
 
 Implement during M3 or later dependent slices. Record test evidence in the requirement registry; no implementation or benchmark is claimed by this document.
 
-## REQ-UX-900 — Complete experience
+### REQ-UX-900 — Complete experience
 Deliver persistent Workspace, Activity Center, Control Center and Ambient Interface, with policy management, memory dashboard, agent/model controls, notification settings and emergency stop entry point.
 
 **Acceptance (TEST-UX-900):** End-to-end owner can configure policy, inspect memory and cancel a running task from UI.

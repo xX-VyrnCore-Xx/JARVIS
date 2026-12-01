@@ -38,3 +38,5 @@
 - [Backlog](08-planning/BACKLOG.md)
 - [Requirements registry](08-planning/REQUIREMENTS.csv)
 - [ADR template](09-decisions/TEMPLATE.md)
+- [M0 evidence log](08-planning/EVIDENCE.md)
+- [Build and verify](07-engineering/BUILD.md)
