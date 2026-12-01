@@ -18,7 +18,7 @@ Every requirement has a test ID, owner, milestone and status. Acceptance require
 
 | Milestone | Gate result | Accepted |
 |---|---|---|
-| M0 | `jarvis-check milestone M0` PASS, `scripts/check.sh` and `scripts/build.sh` exit 0 (2026-12-01) | Owner directive 2026-12-01 to proceed to M1 conditional on M0 being complete; remote CI unverified at that time |
+| M0 | `jarvis-check milestone M0` PASS, `scripts/check.sh` and `scripts/build.sh` exit 0 (2026-12-01) | Owner directive 2026-12-01 to proceed to M1 conditional on M0 being complete; remote CI run 46616581664 on the M0 commit passed |
 | M1 | in progress | no |
 
 ## Operational contract

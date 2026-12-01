@@ -40,4 +40,4 @@ Environment: macOS arm64 (Darwin 27.2.0), rustc/cargo 1.99.1 (pinned), uv 0.13.1
 | TEST-DECISIONS-001 | `adr::tests::test_decisions_001_*`; `docs/09-decisions/ADR.lock` |
 
 ## Remaining caveats
-Mock providers, local file-based updater and simulated offline flag are the M0-scale versions of the acceptance tests; their real counterparts are M1/M2 work. Baseline docs still say "implementation not started". M0 owner acceptance has not been given.
+Remote CI: run 46616581664 (M0 commit) passed all steps on macos-latest. Mock providers, local file-based updater and simulated offline flag are the M0-scale versions of the acceptance tests; their real counterparts are M1/M2 work. Baseline docs still say "implementation not started". M0 owner acceptance has not been given.

@@ -25,7 +25,7 @@
 | M10 | Evolution & Spatial | 1 | 0 | 0 | Not started |
 
 ## M0 — Foundation: complete
-All 18 requirements are `implemented` at M0 scale (mock providers, local updater, golden error-code contract); caveats are in [ADR-009](../09-decisions/ADR-009.md) and [EVIDENCE.md](EVIDENCE.md). Exit gate: `jarvis-check milestone M0` passes locally. **Open item:** the GitHub Actions workflow was fixed (runner label, SHA-256 checkout) but its runs had not left the queue when M1 began, so remote CI is unverified; CI is optional per BUILD_AND_RELEASE and does not gate M0.
+All 18 requirements are `implemented` at M0 scale (mock providers, local updater, golden error-code contract); caveats are in [ADR-009](../09-decisions/ADR-009.md) and [EVIDENCE.md](EVIDENCE.md). Exit gate: `jarvis-check milestone M0` passes locally. Remote CI: GitHub Actions run 46616581664 on the M0 commit passed every step (SHA-256 checkout, `scripts/check.sh`, history secret scan, `scripts/build.sh`) on `macos-latest`. The M1 S1 commit has not been pushed, so it has no remote run yet.
 
 ## M1 — System Core: in progress
 
@@ -58,7 +58,7 @@ Exit gate: `jarvis-check milestone M1` passes (all 22 M1 tasks implemented with 
 
 ## Known risks and open decisions
 
-- Remote CI has not completed a run (queue); verify before relying on it.
+- Remote CI runs can sit in the macOS queue for 10+ minutes; a superseded run (46616299489) was still queued at last check.
 - Exact libraries for TTS, embeddings, vector index and wake word are benchmark decisions (REQ-TECH-STACK-002), due before M2/M4/M6.
 - Protocol Buffers are hand-mirrored with prost derive; `protoc`-based generation can replace it if a gRPC need appears.
 - Real provider adapters, budget enforcement and model lifecycle (M2) need owner authorization for any paid calls.
