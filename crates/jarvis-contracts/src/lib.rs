@@ -15,6 +15,15 @@ pub enum ErrorCode {
 }
 
 impl ErrorCode {
+    /// Every code of contract v1, in golden-file order.
+    pub const ALL: [ErrorCode; 5] = [
+        Self::InvalidArgument,
+        Self::CapabilityUnavailable,
+        Self::PermissionDenied,
+        Self::DeadlineExceeded,
+        Self::ResourceExhausted,
+    ];
+
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::InvalidArgument => "INVALID_ARGUMENT",
@@ -82,6 +91,19 @@ mod tests {
         assert_eq!(ErrorCode::PermissionDenied.as_str(), "PERMISSION_DENIED");
         assert_eq!(ErrorCode::DeadlineExceeded.as_str(), "DEADLINE_EXCEEDED");
         assert_eq!(ErrorCode::ResourceExhausted.as_str(), "RESOURCE_EXHAUSTED");
+    }
+
+    #[test]
+    fn test_testing_001_error_codes_match_golden_contract() {
+        let golden: Vec<&str> = include_str!("../../../protocols/error-codes.v1.txt")
+            .lines()
+            .filter(|l| !l.starts_with('#') && !l.trim().is_empty())
+            .collect();
+        let actual: Vec<&str> = ErrorCode::ALL.iter().map(|c| c.as_str()).collect();
+        assert_eq!(
+            actual, golden,
+            "contract v1 changed: add a new contract version instead"
+        );
     }
 
     #[test]

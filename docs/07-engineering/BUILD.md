@@ -8,6 +8,8 @@ scripts/build.sh            # release build -> dist/ with SHA256SUMS and UNSIGNE
 scripts/install-hooks.sh    # enable pre-commit gate (repo-local)
 cargo run -q -p jarvis-check -- secrets --history   # scan git history before any publication
 cargo run -q -p jarvis-check -- milestone M0        # M0 close gate
+./dist/jarvis demo [--offline]                       # conversation / supervised task / capability report
+cargo run -q -p jarvis-check -- update dist /tmp/inst  # verified update (rejects tampered artifacts)
 ```
 
-Artifacts from M0 are unsigned and not notarized. `ADR.lock` changes need owner approval (`jarvis-check adr-lock`). Lockfiles: `Cargo.lock`, `services/cognition/uv.lock`, `apps/desktop/pnpm-lock.yaml`; install only with `--locked` / `--frozen-lockfile`. Swift package smoke (`native/JarvisNative`, Xcode toolchain) is validated; Tauri 2 and React are not yet.
+Artifacts from M0 are unsigned and not notarized. `ADR.lock` changes need owner approval (`jarvis-check adr-lock`). Lockfiles: `Cargo.lock`, `services/cognition/uv.lock`, `apps/desktop/pnpm-lock.yaml`; install only with `--locked` / `--frozen-lockfile`. Smoke-validated: Swift package (`native/JarvisNative`), React + Vite build and Tauri CLI (`apps/desktop`). The Tauri app itself arrives in M3.

@@ -1,0 +1,5 @@
+metric,value
+identity_retention,1.0000
+context_retention,1.0000
+unavailable_reported,1.0000
+supervised_gate,1.0000

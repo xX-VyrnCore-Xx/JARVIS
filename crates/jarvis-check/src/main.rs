@@ -1,12 +1,14 @@
 //! Repository gates for M0: registry coverage, doc links, secret scan, ADR lock, artifact manifest.
 
 mod adr;
+mod eval;
 mod links;
 mod manifest;
 mod registry;
 mod secrets;
 #[cfg(test)]
 mod testutil;
+mod update;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -67,6 +69,28 @@ fn main() -> ExitCode {
             },
             None => report("manifest", vec!["usage: manifest <dir>".into()]),
         },
+        "eval" => match (args.get(1), args.get(2)) {
+            (Some(b), Some(c)) => {
+                let t = args
+                    .iter()
+                    .position(|a| a == "--threshold")
+                    .and_then(|i| args.get(i + 1))
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(0.01);
+                report("eval gate", eval::compare(&PathBuf::from(b), &PathBuf::from(c), t))
+            }
+            _ => report("eval gate", vec!["usage: eval <baseline.csv> <candidate.csv> [--threshold X]".into()]),
+        },
+        "update" => match (args.get(1), args.get(2)) {
+            (Some(n), Some(i)) => match update::apply(&PathBuf::from(n), &PathBuf::from(i)) {
+                Ok(()) => {
+                    println!("update applied; previous version kept at <install>.prev");
+                    true
+                }
+                Err(e) => report("update rejected (installed version untouched)", e),
+            },
+            _ => report("update", vec!["usage: update <new_dir> <install_dir>".into()]),
+        },
         "verify" => match arg1 {
             Some(d) => report("verify", manifest::verify(&PathBuf::from(d))),
             None => report("verify", vec!["usage: verify <dir>".into()]),
@@ -80,7 +104,7 @@ fn main() -> ExitCode {
         }
         _ => report(
             "usage",
-            vec!["jarvis-check [--root DIR] registry|milestone Mn|links|secrets [--history]|adr|adr-lock|manifest DIR|verify DIR|all".into()],
+            vec!["jarvis-check [--root DIR] registry|eval B C|update NEW INSTALL|milestone Mn|links|secrets [--history]|adr|adr-lock|manifest DIR|verify DIR|all".into()],
         ),
     };
     if ok {

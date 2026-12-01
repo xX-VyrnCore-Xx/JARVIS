@@ -9,3 +9,4 @@ cargo run -q --locked -p jarvis-check -- all
 (cd services/cognition && uv run --locked python -m unittest discover -s tests)
 (cd apps/desktop && pnpm install --frozen-lockfile >/dev/null && pnpm run typecheck)
 (cd native/JarvisNative && swift test)
+(cd apps/desktop && pnpm run build >/dev/null && pnpm run tauri-version)

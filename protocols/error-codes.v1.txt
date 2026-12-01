@@ -1,0 +1,8 @@
+# Contract: shared error codes, version 1 (docs/02-architecture/COMMUNICATION.md).
+# Removing or renaming a code is a breaking change (new major version file).
+# Adding a code requires updating this file and ErrorCode::ALL together.
+INVALID_ARGUMENT
+CAPABILITY_UNAVAILABLE
+PERMISSION_DENIED
+DEADLINE_EXCEEDED
+RESOURCE_EXHAUSTED

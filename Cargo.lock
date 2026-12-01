@@ -89,9 +89,17 @@ dependencies = [
 name = "jarvis-cli"
 version = "0.0.1"
 dependencies = [
+ "jarvis-companion",
  "jarvis-config",
  "jarvis-contracts",
  "jarvis-platform",
+]
+
+[[package]]
+name = "jarvis-companion"
+version = "0.0.1"
+dependencies = [
+ "jarvis-contracts",
 ]
 
 [[package]]

@@ -12,6 +12,7 @@ workspace = true
 jarvis-contracts = { path = "../jarvis-contracts" }
 jarvis-config = { path = "../jarvis-config" }
 jarvis-platform = { path = "../jarvis-platform" }
+jarvis-companion = { path = "../jarvis-companion" }
 
 [[bin]]
 name = "jarvis"

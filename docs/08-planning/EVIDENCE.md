@@ -1,39 +1,43 @@
 # M0 evidence log
 
-Environment: macOS arm64 (Darwin 27.2.0), rustc/cargo 1.99.1 pinned by `rust-toolchain.toml`, 2026-12-01. No network services, paid APIs or real data used; fixtures are synthetic temp dirs created by tests. Commands below were actually run; the registry cites this file by test ID.
+Environment: macOS arm64 (Darwin 27.2.0), rustc/cargo 1.99.1 (pinned), uv 0.13.10, pnpm 12.25.1, Node 26.14.0, Python 3.15.2, Swift 6.4.2, 2026-12-01. No paid APIs, real models or real data; fixtures are synthetic. Commands below were actually run. Scope decisions and caveats: [ADR-009](../09-decisions/ADR-009.md).
 
 ## Commands run
-uv 0.13.10 and pnpm 12.25.1 installed via Homebrew with owner approval; Python 3.15.2, Node 26.14.0.
-
 | Command | Result |
 |---|---|
-| `scripts/check.sh` (fmt --check, clippy -D warnings, test, `jarvis-check all`) | pass (exit 0); 29 tests passed (18 jarvis-check, 5 jarvis-config, 2 jarvis-contracts, 4 jarvis-platform); registry/links/secrets/adr PASS |
-| `scripts/build.sh` | pass; `jarvis 0.0.1 UNSIGNED (M0 foundation, macos-aarch64)`; SHA256SUMS + UNSIGNED.txt written and verified |
-| same, in an empty dir populated from `git ls-files -co --exclude-standard` | pass (clean-checkout build) |
-| `jarvis-check verify <copy with 1 appended byte>` | FAIL as intended: `jarvis: hash mismatch (tampered)` |
-| `scripts/build.sh` after adding release-dir secret scan | pass (exit 0), `PASS secrets (release dir)` |
-| `jarvis-check secrets --history` | PASS (2 commits at time of run) |
-| `jarvis capability macos core-host` / `linux desktop-client` / `web desktop-client` | `available` / `CAPABILITY_UNAVAILABLE: … no official Linux client …` / `… no official web client …` (trace ids included) |
-| `jarvis config-check config/default.toml` and `config/profiles/macos-16gb.toml` | `config OK` (exit 0) |
-| `jarvis-check milestone M0` | FAIL as intended while any M0 requirement is not `implemented` (see Gaps) |
+| `scripts/check.sh` (fmt --check, clippy -D warnings, cargo test, `jarvis-check all`, uv unittest, pnpm typecheck, `swift test`, vite build, `tauri --version`) | exit 0; Rust: 23 jarvis-check, 7 companion, 5 config, 3 contracts, 4 platform tests passed |
+| `scripts/build.sh` | exit 0: release build, `PASS secrets (release dir)`, SHA256SUMS + UNSIGNED.txt, `PASS verify`, `PASS eval gate`, `jarvis 0.0.1 UNSIGNED (M0 foundation, macos-aarch64)` |
+| `scripts/build.sh` from an empty dir populated by `git ls-files -co --exclude-standard` (earlier slice) | exit 0 (clean checkout) |
+| `jarvis demo` (online) | conversation as `JARVIS`, `context=0 → 2 → 4` across two provider switches; task pending with `executions=0`, then approved: `3 words`; capabilities all Available |
+| `sandbox-exec -p '(version 1)(allow default)(deny network*)' ./dist/jarvis demo --offline` | local conversation, local task and supervised approval work; cloud provider returns `CAPABILITY_UNAVAILABLE … host is offline (trace …)`; capabilities report `Unavailable`. Sanity: the same sandbox makes `curl https://example.com` fail (exit 6) while unsandboxed curl returns HTTP 200. Caveat: the `--offline` flag is passed explicitly; the binary does not auto-detect connectivity |
+| `jarvis-check update dist <inst>` twice | applied; previous version kept at `<inst>.prev`, both verify |
+| `jarvis-check update <copy with 1 appended byte> <inst>` | exit 1, `hash mismatch (tampered)`; `<inst>` still passes `verify` and is unchanged |
+| `jarvis-check eval evals/baseline.csv <candidate with identity_retention 0.5>` | exit 1, `regression 1.0000 -> 0.5000 exceeds threshold 0.01` |
+| delete a code from `protocols/error-codes.v1.txt`, `cargo test -p jarvis-contracts` (then restored) | `test_testing_001_error_codes_match_golden_contract` FAILED as intended |
+| `jarvis-check secrets --history` | PASS |
+| `jarvis-check milestone M0` | PASS: all 18 M0 requirements `implemented` |
 
 ## Per-test evidence
-| Test ID | Evidence (test names are in `cargo test --workspace`) |
+| Test ID | Evidence |
 |---|---|
-| TEST-REQUIREMENTS-001 | `registry::tests::test_requirements_001_*`, `real_repository_registry_is_consistent`: unique IDs, one owner heading each, acceptance text, backlog mapping |
-| TEST-SCOPE-001 | `jarvis-platform` `matrix_excludes_linux_and_web`, `macos_core_is_supported`; CLI capability runs above |
-| TEST-SCOPE-002 | `jarvis-platform` `unsupported_reports_capability_unavailable_with_explanation`; CLI run above shows code, explanation and trace id |
-| TEST-TECH-STACK-001 | Partial: Rust (`scripts/build.sh`), Python via uv (`services/cognition` unittest `test_tech_stack_001_python_toolchain`) and Node/pnpm (`apps/desktop` `tsc --noEmit`) and Swift 6.4.2 (`native/JarvisNative` `swift test`, `testTechStack001SwiftToolchain`) validated on macOS arm64. Tauri 2, React, MLX/llama.cpp, Whisper not validated |
-| TEST-TECH-STACK-002 | `Cargo.lock`, `services/cognition/uv.lock`, `apps/desktop/pnpm-lock.yaml` exist; all checked via `--locked`/`--frozen-lockfile` in `scripts/check.sh`; steps in `docs/07-engineering/BUILD.md`. Xcode/Gradle deferred to their milestones |
-| TEST-DEVELOPMENT-001 | `scripts/build.sh` and `scripts/check.sh` from clean-checkout copy; documented in `docs/07-engineering/BUILD.md` |
-| TEST-DEVELOPMENT-002 | `secrets::tests::test_development_002_*`, `links::tests::test_development_002_*`; gates wired into `scripts/hooks/pre-commit` (enable with `scripts/install-hooks.sh`) and `.github/workflows/ci.yml` (CI not yet run remotely) |
-| TEST-TESTING-001 | Partial: missing requirement mapping fails (`test_testing_001_missing_backlog_mapping_fails`); config contract rejection tests. No protobuf/IPC contracts exist yet |
-| TEST-BUILD-RELEASE-001 | Clean-checkout build above; `test_build_release_001_unsigned_marker_required`; binary prints UNSIGNED |
-| TEST-BUILD-RELEASE-002 | Partial: `test_build_release_002_tamper_rejected_original_still_verifies`. No updater exists; only manifest verification |
-| TEST-BUILD-RELEASE-003 | `secrets --history` PASS; `secrets::tests::test_build_release_003_release_contents_scanned`; `scripts/build.sh` runs `secrets --dir dist` before manifesting (exit 0). Caveat: custom scanner covers high-signal token shapes only; gitleaks not installed |
-| TEST-ROADMAP-001 | `registry::tests::test_roadmap_001_milestone_blocked_until_implemented`; `jarvis-check milestone M0` |
-| TEST-ACCEPTANCE-CRITERIA-001 | `test_acceptance_001_*`: status without evidence, or evidence not citing the test ID, fails |
-| TEST-DECISIONS-001 | `adr::tests::test_decisions_001_*`: edit/downgrade/new-unlocked accepted ADR all fail; `docs/09-decisions/ADR.lock` |
+| TEST-VISION-001 | `jarvis-companion` `test_vision_001_provider_switch_keeps_identity_and_context`; eval metrics `identity_retention`, `context_retention`. Mock providers only (ADR-009) |
+| TEST-VISION-002 | `test_vision_002_supervised_task_requires_approval_and_runs_once`, `test_vision_002_denied_task_never_executes`, `test_vision_002_identity_has_no_provider_specific_fields`; `jarvis demo` |
+| TEST-REQUIREMENTS-001 | `registry::tests::test_requirements_001_*`, `real_repository_registry_is_consistent` |
+| TEST-REQUIREMENTS-002 | `test_requirements_002_offline_local_works_and_unavailable_reported`; `sandbox-exec` network-denied demo above |
+| TEST-SCOPE-001 | `jarvis-platform` `matrix_excludes_linux_and_web`, `macos_core_is_supported` |
+| TEST-SCOPE-002 | `unsupported_reports_capability_unavailable_with_explanation`; CLI `jarvis capability linux desktop-client` |
+| TEST-TECH-STACK-001 | Build/smoke on macOS arm64 for Rust (`scripts/build.sh`), Python/uv (`test_tech_stack_001_python_toolchain`), Swift (`testTechStack001SwiftToolchain`), Node/pnpm + React + Vite (`tsc --noEmit`, `vite build`), Tauri CLI 2.13.0. Not validated by design: Tauri app runtime, MLX/llama.cpp, Whisper, TTS, wake word (ADR-009) |
+| TEST-TECH-STACK-002 | `Cargo.lock`, `services/cognition/uv.lock`, `apps/desktop/pnpm-lock.yaml`; `--locked`/`--frozen-lockfile`; [BUILD.md](../07-engineering/BUILD.md). Xcode/Gradle packaging deferred to their milestones |
+| TEST-DEVELOPMENT-001 | `scripts/build.sh`, `scripts/check.sh`, clean-checkout build |
+| TEST-DEVELOPMENT-002 | `secrets::tests::test_development_002_*`, `links::tests::test_development_002_*`; pre-commit hook (`scripts/install-hooks.sh`) and `.github/workflows/ci.yml` |
+| TEST-TESTING-001 | `test_testing_001_missing_backlog_mapping_fails`; `test_testing_001_error_codes_match_golden_contract` (breaking the golden contract fails). Protobuf/IPC contracts: M1 |
+| TEST-TESTING-002 | `eval::tests::test_testing_002_*`; `scripts/build.sh` runs `jarvis-check eval` against `evals/baseline.csv`; regression run above exits 1 |
+| TEST-BUILD-RELEASE-001 | clean-checkout build; `test_build_release_001_unsigned_marker_required`; binary prints UNSIGNED |
+| TEST-BUILD-RELEASE-002 | `update::tests::test_build_release_002_*` and the update runs above. Integrity only; no signature (ADR-009) |
+| TEST-BUILD-RELEASE-003 | `secrets --history` PASS; `test_build_release_003_release_contents_scanned`; `build.sh` scans `dist/`. Custom scanner covers high-signal token shapes only; gitleaks not installed |
+| TEST-ROADMAP-001 | `test_roadmap_001_milestone_blocked_until_implemented`; `jarvis-check milestone M0` |
+| TEST-ACCEPTANCE-CRITERIA-001 | `test_acceptance_001_*` |
+| TEST-DECISIONS-001 | `adr::tests::test_decisions_001_*`; `docs/09-decisions/ADR.lock` |
 
-## Gaps (not claimed)
-TEST-VISION-001/002, TEST-REQUIREMENTS-002, TEST-TESTING-002 depend on later milestones (see ADR-009). TEST-BUILD-RELEASE-002, TEST-TECH-STACK-001 and TEST-TESTING-001 are partial as noted. Baseline docs still say "implementation not started"; not rewritten.
+## Remaining caveats
+Mock providers, local file-based updater and simulated offline flag are the M0-scale versions of the acceptance tests; their real counterparts are M1/M2 work. Baseline docs still say "implementation not started". M0 owner acceptance has not been given.
