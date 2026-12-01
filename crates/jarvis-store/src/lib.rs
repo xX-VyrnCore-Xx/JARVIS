@@ -3,6 +3,7 @@
 //! Timestamps are UTC Unix milliseconds; ids are UUIDv4 text. Objects are stored in-database for
 //! now; encryption/protected object files arrive with the privacy slice (S7).
 
+pub mod events;
 pub mod index;
 pub mod migrate;
 
@@ -95,6 +96,21 @@ impl Store {
             .map_err(|e| db_err(&e))?;
         let out = f(&tx).map_err(|e| db_err(&e))?;
         tx.commit().map_err(|e| db_err(&e))?;
+        Ok(out)
+    }
+
+    /// Like [`Store::write`] but lets the closure return its own error type (rolled back on `Err`).
+    pub(crate) fn write_with<T, E: From<rusqlite::Error>>(
+        &self,
+        f: impl FnOnce(&rusqlite::Transaction<'_>) -> Result<T, E>,
+    ) -> Result<T, E> {
+        let mut conn = self
+            .writer
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let out = f(&tx)?;
+        tx.commit()?;
         Ok(out)
     }
 

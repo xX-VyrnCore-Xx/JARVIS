@@ -12,7 +12,7 @@ pub struct Migration {
     pub down: &'static str,
 }
 
-pub const LATEST: u32 = 2;
+pub const LATEST: u32 = 3;
 
 pub static MIGRATIONS: &[Migration] = &[
     Migration {
@@ -66,6 +66,30 @@ pub static MIGRATIONS: &[Migration] = &[
         down: "
         DROP INDEX idx_tasks_idempotency;
         ALTER TABLE tasks DROP COLUMN idempotency_key;
+        ",
+    },
+    Migration {
+        // Event bus bookkeeping (REQ-COMMUNICATION-002): retry state on the outbox, consumer dedup.
+        version: 3,
+        up: "
+        ALTER TABLE events ADD COLUMN kind TEXT NOT NULL DEFAULT '';
+        ALTER TABLE events ADD COLUMN created_at INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE outbox ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE outbox ADD COLUMN next_attempt_at INTEGER NOT NULL DEFAULT 0;
+        CREATE TABLE consumed(
+            consumer TEXT NOT NULL,
+            event_id TEXT NOT NULL REFERENCES events(id),
+            processed_at INTEGER NOT NULL,
+            PRIMARY KEY(consumer, event_id));
+        CREATE INDEX idx_outbox_pending ON outbox(delivered_at) WHERE delivered_at IS NULL;
+        ",
+        down: "
+        DROP INDEX idx_outbox_pending;
+        DROP TABLE consumed;
+        ALTER TABLE outbox DROP COLUMN next_attempt_at;
+        ALTER TABLE outbox DROP COLUMN attempts;
+        ALTER TABLE events DROP COLUMN created_at;
+        ALTER TABLE events DROP COLUMN kind;
         ",
     },
 ];
