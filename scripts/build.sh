@@ -5,9 +5,18 @@ cd "$(dirname "$0")/.."
 cargo build --release --locked -p jarvis-cli
 rm -rf dist && mkdir dist
 cp target/release/jarvis dist/jarvis
+VERSION=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+cargo run -q --locked -p jarvis-check -- deps
+cargo run -q --locked -p jarvis-check -- sbom --version "$VERSION" > dist/sbom.json
 cargo run -q --locked -p jarvis-check -- secrets --dir dist
-cargo run -q --locked -p jarvis-check -- manifest dist
-cargo run -q --locked -p jarvis-check -- verify dist
+if [ -n "${JARVIS_SIGNING_KEY_FILE:-}" ]; then
+  # Signed release: the key file is outside the repository and must be 0600.
+  cargo run -q --locked -p jarvis-check -- manifest dist --version "$VERSION" --key "$JARVIS_SIGNING_KEY_FILE"
+  cargo run -q --locked -p jarvis-check -- verify dist --trust "$JARVIS_TRUST_PUBLIC_KEY"
+else
+  cargo run -q --locked -p jarvis-check -- manifest dist --version "$VERSION"
+  cargo run -q --locked -p jarvis-check -- verify dist
+fi
 # Release gate: candidate must not regress against the committed baseline (REQ-TESTING-002).
 ./dist/jarvis eval-run > target/candidate.csv
 cargo run -q --locked -p jarvis-check -- eval evals/baseline.csv target/candidate.csv --threshold 0.01

@@ -3,6 +3,8 @@
 //! provider adapters belong to the AI gateway (M2). No network code exists in this crate.
 
 use jarvis_contracts::{ErrorCode, JarvisError};
+use jarvis_privacy::egress::{Destination, Egress, TransferRecord};
+use jarvis_privacy::Classifier;
 
 pub mod eval;
 
@@ -98,6 +100,8 @@ pub struct Companion {
     history: Vec<Message>,
     provider: Box<dyn Provider>,
     online: bool,
+    egress: Egress,
+    transfers: Vec<TransferRecord>,
 }
 
 impl Companion {
@@ -107,7 +111,20 @@ impl Companion {
             history: Vec::new(),
             provider,
             online: true,
+            egress: Egress::new(Classifier::default()),
+            transfers: Vec::new(),
         }
+    }
+
+    /// Use an owner-configured classifier (registered secrets, sensitive terms) for egress decisions.
+    pub fn with_classifier(mut self, c: Classifier) -> Self {
+        self.egress = Egress::new(c);
+        self
+    }
+
+    /// Payload-free metadata of every request prepared for a provider, oldest first.
+    pub fn transfers(&self) -> &[TransferRecord] {
+        &self.transfers
     }
 
     pub fn identity(&self) -> &Identity {
@@ -152,11 +169,30 @@ impl Companion {
         if let Availability::Unavailable(why) = self.provider_availability() {
             return Err(JarvisError::new(ErrorCode::CapabilityUnavailable, why));
         }
-        let prompt = Prompt {
-            system: format!("You are {}, {}", self.identity.name, self.identity.persona),
-            history: self.history.clone(),
-            user: text.to_string(),
+        // Privacy first: what a cloud provider receives is minimized and redacted, restricted data
+        // is refused (REQ-PRIVACY-001). Local providers see the data unchanged.
+        let dest = if self.provider.requires_network() {
+            Destination::Cloud(self.provider.id().to_string())
+        } else {
+            Destination::Local
         };
+        let system = format!("You are {}, {}", self.identity.name, self.identity.persona);
+        let past: Vec<String> = self.history.iter().map(|m| m.text.clone()).collect();
+        let prepared = self.egress.prepare(&dest, &system, &past, text)?;
+        let prompt = Prompt {
+            system: prepared.system,
+            history: self
+                .history
+                .iter()
+                .zip(prepared.history)
+                .map(|(m, t)| Message {
+                    role: m.role,
+                    text: t,
+                })
+                .collect(),
+            user: prepared.current,
+        };
+        self.transfers.push(prepared.record);
         let reply = self.provider.complete(&prompt)?;
         self.history.push(Message {
             role: Role::User,
@@ -344,6 +380,86 @@ mod tests {
         assert_eq!(s.approve(t).unwrap(), "2 words");
         c.switch_provider(Box::new(MockProvider::local("mock-local-a")));
         assert!(c.say("hi").is_ok());
+    }
+
+    /// Provider that records exactly what it was sent.
+    struct Capture {
+        cloud: bool,
+        seen: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+    }
+
+    impl Provider for Capture {
+        fn id(&self) -> &str {
+            "capture"
+        }
+        fn requires_network(&self) -> bool {
+            self.cloud
+        }
+        fn complete(&self, p: &Prompt) -> Result<String, JarvisError> {
+            let wire = format!(
+                "{}|{}|{}",
+                p.system,
+                p.history
+                    .iter()
+                    .map(|m| m.text.as_str())
+                    .collect::<Vec<_>>()
+                    .join("|"),
+                p.user
+            );
+            self.seen.lock().unwrap().push(wire);
+            Ok("ok".into())
+        }
+    }
+
+    #[test]
+    fn test_privacy_001_secret_canary_never_reaches_a_cloud_provider() {
+        let canary = format!("canary-{}", "7f3a9c1e5b2d");
+        let mut clf = Classifier::default();
+        clf.register_canary(&canary);
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let mut c = Companion::new(
+            Identity::default(),
+            Box::new(Capture {
+                cloud: false,
+                seen: seen.clone(),
+            }),
+        )
+        .with_classifier(clf);
+        // A local provider legitimately sees the secret; it stays on the device.
+        c.say(&format!("my vault code is {canary}")).unwrap();
+        assert!(seen.lock().unwrap()[0].contains(&canary));
+        seen.lock().unwrap().clear();
+        // Switch to a cloud provider: the earlier secret is withheld from the request.
+        c.switch_provider(Box::new(Capture {
+            cloud: true,
+            seen: seen.clone(),
+        }));
+        c.say("what is 2+2? write to ann@example.org").unwrap();
+        {
+            let wire = seen.lock().unwrap()[0].clone();
+            assert!(
+                !wire.contains(&canary) && !wire.contains("ann@example.org"),
+                "{wire}"
+            );
+            assert!(
+                wire.contains(jarvis_privacy::egress::WITHHELD)
+                    && wire.contains("[REDACTED:email address]")
+            );
+        }
+        // A new message that contains the secret is refused and nothing is sent or remembered.
+        let before = (seen.lock().unwrap().len(), c.history().len());
+        let e = c.say(&format!("remember {canary}")).unwrap_err();
+        assert_eq!(e.code, ErrorCode::PermissionDenied);
+        assert!(!e.message.contains(&canary));
+        assert_eq!((seen.lock().unwrap().len(), c.history().len()), before);
+        // Transfer metadata is recorded without payload: destination, class, counts only.
+        let t = c.transfers();
+        assert_eq!(t.len(), 2);
+        assert_eq!(
+            (t[1].destination.as_str(), t[1].class),
+            ("cloud:capture", jarvis_privacy::Class::Restricted) // highest class in the material; the restricted part was withheld
+        );
+        assert!(t[1].redactions >= 2 && t[1].bytes > 0);
     }
 
     #[test]

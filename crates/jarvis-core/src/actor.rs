@@ -11,6 +11,7 @@ use crate::recovery::{
     Notifier,
 };
 use crate::CoreConfig;
+use jarvis_privacy::log::RedactingLog;
 use jarvis_store::{events::publish_in, Store};
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
@@ -86,6 +87,7 @@ pub(crate) struct Actor {
     pub resume: Arc<Notify>,
     /// Tasks found safe to run by startup reconciliation, oldest first.
     pub recovered: Vec<Task>,
+    pub log: Arc<RedactingLog>,
 }
 
 fn backoff(cfg: &CoreConfig, failures: u32) -> Duration {
@@ -176,6 +178,7 @@ impl Actor {
         redo.clear();
         let _ = suspend_pending(&self.store);
         let _ = open_incident(&self.store, self.notifier.as_ref(), kind, detail);
+        self.log.log("error", &format!("incident {kind}: {detail}"));
         tokio::select! {
             () = cancel.cancelled() => false,
             () = self.resume.notified() => {
@@ -384,6 +387,7 @@ impl Actor {
             h.worker_pid = pid;
             h.worker_env_leaks = leaks;
         });
+        self.log.log("info", &format!("worker ready pid={pid:?}"));
         let _ = self.shared.lifecycle.set(State::Ready);
 
         let mut inflight: Vec<Task> = Vec::new();

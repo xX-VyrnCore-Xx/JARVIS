@@ -32,7 +32,7 @@ Environment: macOS arm64 (Darwin 27.2.0), rustc/cargo 1.99.1 (pinned), uv 0.13.1
 | TEST-DEVELOPMENT-002 | `secrets::tests::test_development_002_*`, `links::tests::test_development_002_*`; pre-commit hook (`scripts/install-hooks.sh`) and `.github/workflows/ci.yml` |
 | TEST-TESTING-001 | `test_testing_001_missing_backlog_mapping_fails`; `test_testing_001_error_codes_match_golden_contract` (breaking the golden contract fails). Protobuf/IPC contracts: M1 |
 | TEST-TESTING-002 | `eval::tests::test_testing_002_*`; `scripts/build.sh` runs `jarvis-check eval` against `evals/baseline.csv`; regression run above exits 1 |
-| TEST-BUILD-RELEASE-001 | clean-checkout build; `test_build_release_001_unsigned_marker_required`; binary prints UNSIGNED |
+| TEST-BUILD-RELEASE-001 | clean-checkout build; `test_build_release_001_unsigned_marker_required`; binary printed UNSIGNED (in M1 S7 the banner was replaced: signing status now lives in the signed release manifest and the UNSIGNED.txt marker) |
 | TEST-BUILD-RELEASE-002 | `update::tests::test_build_release_002_*` and the update runs above. Integrity only; no signature (ADR-009) |
 | TEST-BUILD-RELEASE-003 | `secrets --history` PASS; `test_build_release_003_release_contents_scanned`; `build.sh` scans `dist/`. Custom scanner covers high-signal token shapes only; gitleaks not installed |
 | TEST-ROADMAP-001 | `test_roadmap_001_milestone_blocked_until_implemented`; `jarvis-check milestone M0` |

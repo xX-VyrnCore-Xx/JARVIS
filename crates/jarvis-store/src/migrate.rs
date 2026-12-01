@@ -12,7 +12,7 @@ pub struct Migration {
     pub down: &'static str,
 }
 
-pub const LATEST: u32 = 5;
+pub const LATEST: u32 = 6;
 
 pub static MIGRATIONS: &[Migration] = &[
     Migration {
@@ -162,6 +162,29 @@ pub static MIGRATIONS: &[Migration] = &[
         ALTER TABLE approvals DROP COLUMN nonce_hash;
         ALTER TABLE approvals DROP COLUMN target;
         ALTER TABLE approvals DROP COLUMN actor;
+        ",
+    },
+    Migration {
+        // User-controlled connectors with revocation, and payload-free transfer metadata (S7).
+        version: 6,
+        up: "
+        CREATE TABLE connectors(
+            name TEXT PRIMARY KEY,
+            scopes TEXT NOT NULL,
+            state TEXT NOT NULL CHECK(state IN ('ACTIVE','REVOKED')),
+            credential_id TEXT NOT NULL,
+            created_at INTEGER NOT NULL,
+            revoked_at INTEGER);
+        CREATE TABLE transfers(
+            id TEXT PRIMARY KEY,
+            destination TEXT NOT NULL,
+            class TEXT NOT NULL,
+            redactions INTEGER NOT NULL,
+            bytes INTEGER NOT NULL,
+            created_at INTEGER NOT NULL);
+        ",
+        down: "
+        DROP TABLE transfers; DROP TABLE connectors;
         ",
     },
 ];

@@ -5,6 +5,7 @@ mod eval;
 mod links;
 mod manifest;
 mod registry;
+mod sbom;
 mod secrets;
 #[cfg(test)]
 mod testutil;
@@ -12,6 +13,37 @@ mod update;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
+
+/// Value following `--name` in the argument list.
+fn opt(args: &[String], name: &str) -> Option<String> {
+    args.iter()
+        .position(|a| a == name)
+        .and_then(|i| args.get(i + 1))
+        .cloned()
+}
+
+/// Generate a release signing key: the private seed goes to a new 0600 file, the public key is printed.
+fn keygen(path: &std::path::Path) -> bool {
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+    let (sk, pk) = jarvis_security::provenance::generate();
+    match std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(path)
+        .and_then(|mut f| writeln!(f, "{sk}"))
+    {
+        Ok(()) => {
+            println!(
+                "private key written to {} (0600, never commit it)\npublic key: {pk}",
+                path.display()
+            );
+            true
+        }
+        Err(e) => report("keygen", vec![format!("{}: {e}", path.display())]),
+    }
+}
 
 fn report(name: &str, problems: Vec<String>) -> bool {
     if problems.is_empty() {
@@ -61,15 +93,31 @@ fn main() -> ExitCode {
             Err(e) => report("adr-lock", vec![e]),
         },
         "manifest" => match arg1 {
-            Some(d) => match manifest::write(&PathBuf::from(d)) {
-                Ok(n) => {
-                    println!("wrote SHA256SUMS for {n} files; build marked UNSIGNED");
-                    true
+            Some(d) => {
+                let version = opt(&args, "--version").unwrap_or_else(|| "0.0.0-dev".into());
+                let key = opt(&args, "--key").map(PathBuf::from);
+                match manifest::write(&PathBuf::from(d), &version, key.as_deref()) {
+                    Ok(n) => {
+                        println!("wrote SHA256SUMS for {n} files; release {version} is {}", if key.is_some() { "SIGNED" } else { "UNSIGNED" });
+                        true
+                    }
+                    Err(e) => report("manifest", vec![e]),
                 }
-                Err(e) => report("manifest", vec![e]),
-            },
-            None => report("manifest", vec!["usage: manifest <dir>".into()]),
+            }
+            None => report("manifest", vec!["usage: manifest <dir> [--version V] [--key KEYFILE]".into()]),
         },
+        "keygen" => match arg1 {
+            Some(f) => keygen(&PathBuf::from(f)),
+            None => report("keygen", vec!["usage: keygen <private-key-file>".into()]),
+        },
+        "sbom" => match sbom::cyclonedx(&root, &opt(&args, "--version").unwrap_or_else(|| "0.0.0-dev".into())) {
+            Ok(j) => {
+                print!("{j}");
+                true
+            }
+            Err(e) => report("sbom", vec![e]),
+        },
+        "deps" => report("deps", sbom::check(&root)),
         "eval" => match (args.get(1), args.get(2)) {
             (Some(b), Some(c)) => {
                 let t = args
@@ -83,18 +131,30 @@ fn main() -> ExitCode {
             _ => report("eval gate", vec!["usage: eval <baseline.csv> <candidate.csv> [--threshold X]".into()]),
         },
         "update" => match (args.get(1), args.get(2)) {
-            (Some(n), Some(i)) => match update::apply(&PathBuf::from(n), &PathBuf::from(i)) {
-                Ok(()) => {
-                    println!("update applied; previous version kept at <install>.prev");
-                    true
+            (Some(n), Some(i)) => {
+                let policy = update::Policy { trust: opt(&args, "--trust"), allow_unsigned: args.iter().any(|a| a == "--allow-unsigned") };
+                match update::apply(&PathBuf::from(n), &PathBuf::from(i), &policy) {
+                    Ok(()) => {
+                        println!("update applied; previous version kept at <install>.prev");
+                        true
+                    }
+                    Err(e) => report("update rejected (installed version untouched)", e),
                 }
-                Err(e) => report("update rejected (installed version untouched)", e),
-            },
-            _ => report("update", vec!["usage: update <new_dir> <install_dir>".into()]),
+            }
+            _ => report("update", vec!["usage: update <new_dir> <install_dir> [--trust PUBKEY] [--allow-unsigned]".into()]),
         },
         "verify" => match arg1 {
-            Some(d) => report("verify", manifest::verify(&PathBuf::from(d))),
-            None => report("verify", vec!["usage: verify <dir>".into()]),
+            Some(d) => {
+                let dir = PathBuf::from(d);
+                let mut errs = manifest::verify(&dir);
+                if let Some(pk) = opt(&args, "--trust") {
+                    if let Err(e) = manifest::verify_signature(&dir, &pk) {
+                        errs.push(e);
+                    }
+                }
+                report("verify", errs)
+            }
+            None => report("verify", vec!["usage: verify <dir> [--trust PUBKEY]".into()]),
         },
         "all" => {
             let a = report("registry", registry::check(&root));
@@ -102,11 +162,12 @@ fn main() -> ExitCode {
             let c = report("secrets", secrets::check(&root, false));
             let d = report("adr", adr::check(&root));
             let e = report("docs-status", registry::sync_status(&root, false));
-            a && b && c && d && e
+            let f = report("deps", sbom::check(&root));
+            a && b && c && d && e && f
         }
         _ => report(
             "usage",
-            vec!["jarvis-check [--root DIR] registry|docs-status [--write]|eval B C|update NEW INSTALL|milestone Mn|links|secrets [--history]|adr|adr-lock|manifest DIR|verify DIR|all".into()],
+            vec!["jarvis-check [--root DIR] registry|docs-status [--write]|eval B C|update NEW INSTALL [--trust PK] [--allow-unsigned]|milestone Mn|links|secrets [--history|--dir D]|adr|adr-lock|manifest DIR [--version V] [--key F]|keygen F|sbom|deps|verify DIR [--trust PK]|all".into()],
         ),
     };
     if ok {

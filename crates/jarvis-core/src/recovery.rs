@@ -7,6 +7,8 @@
 
 use crate::actor::Task;
 use jarvis_contracts::{ErrorCode, JarvisError};
+use jarvis_privacy::crypto;
+use jarvis_privacy::keystore::KeyStore;
 use jarvis_store::rusqlite::{self, OptionalExtension, Transaction};
 use jarvis_store::{events::publish_in, Store};
 use sha2::{Digest, Sha256};
@@ -317,6 +319,12 @@ pub fn restore(backup_dir: &Path, profile: &Path) -> Result<RestoreReport, Jarvi
     let version: u32 = field(&manifest, "schema_version")
         .and_then(|v| v.parse().ok())
         .ok_or_else(|| bad("manifest lacks schema_version"))?;
+    restore_bytes(&bytes, version, profile)
+}
+
+/// Shared tail of both restore paths: schema gate, write into a clean profile, verify, reconcile.
+fn restore_bytes(bytes: &[u8], version: u32, profile: &Path) -> Result<RestoreReport, JarvisError> {
+    let bad = |m: &str| JarvisError::new(ErrorCode::InvalidArgument, m);
     if version > jarvis_store::migrate::LATEST {
         return Err(bad("backup is from a newer schema than this build"));
     }
@@ -327,7 +335,7 @@ pub fn restore(backup_dir: &Path, profile: &Path) -> Result<RestoreReport, Jarvi
         .create(profile)
         .map_err(|_| bad("cannot create profile"))?;
     let target = profile.join(DB_FILE);
-    std::fs::write(&target, &bytes).map_err(|_| bad("cannot write profile database"))?;
+    std::fs::write(&target, bytes).map_err(|_| bad("cannot write profile database"))?;
     let result = (|| {
         let store = Store::open(&target)?; // migrates older backups forward
         if !store.read(jarvis_store::is_consistent)? {
@@ -361,4 +369,91 @@ pub fn restore(backup_dir: &Path, profile: &Path) -> Result<RestoreReport, Jarvi
         let _ = std::fs::remove_dir_all(profile); // never leave a half-restored profile behind
     }
     result
+}
+
+// ---- Encrypted backups (REQ-PRIVACY-002) ----
+
+fn enc_aad(key_id: &str, version: i64) -> Vec<u8> {
+    format!("jarvis.backup.v1|{key_id}|{version}").into_bytes()
+}
+
+/// Encrypted backup: the whole database (objects included) is sealed with ChaCha20-Poly1305 under a
+/// key held in the key store. The key must already exist; it never appears in the backup.
+pub fn backup_encrypted(
+    store: &Store,
+    dir: &Path,
+    keys: &dyn KeyStore,
+    key_id: &str,
+) -> Result<(), JarvisError> {
+    let bad = |m: &str| JarvisError::new(ErrorCode::InvalidArgument, m);
+    let key = keys.get(key_id)?;
+    std::fs::create_dir_all(dir).map_err(|_| bad("cannot create backup dir"))?;
+    // The plaintext snapshot exists only briefly, in a private temporary directory.
+    use std::os::unix::fs::DirBuilderExt;
+    let tmp = std::env::temp_dir().join(format!("jarvis-bk-{}", jarvis_contracts::new_uuid()));
+    std::fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&tmp)
+        .map_err(|_| bad("cannot create private temp dir"))?;
+    let result = (|| {
+        let plain = tmp.join(DB_FILE);
+        store.backup_to(&plain)?;
+        let bytes = std::fs::read(&plain).map_err(|_| bad("cannot read snapshot"))?;
+        let version: i64 = store.read(|c| {
+            c.query_row("SELECT MAX(version) FROM schema_migrations", [], |r| {
+                r.get(0)
+            })
+        })?;
+        let blob = crypto::seal(&key, &enc_aad(key_id, version), &bytes)?;
+        std::fs::write(dir.join("jarvis.db.enc"), &blob)
+            .map_err(|_| bad("cannot write encrypted backup"))?;
+        let text = format!(
+            "format=2\nenc=chacha20poly1305\nkey_id={key_id}\ncreated_at={}\nschema_version={version}\nct_bytes={}\nct_sha256={}\nplain_sha256={}\n",
+            jarvis_contracts::now_unix_ms(),
+            blob.len(),
+            sha_hex(&blob),
+            sha_hex(&bytes)
+        );
+        std::fs::write(dir.join(MANIFEST), text).map_err(|_| bad("cannot write manifest"))
+    })();
+    let _ = std::fs::remove_dir_all(&tmp);
+    result
+}
+
+/// Restore an encrypted backup. Works only with the authorized key: no key, a different key or any
+/// modification of the ciphertext or manifest fails before anything is written to the profile.
+pub fn restore_encrypted(
+    backup_dir: &Path,
+    profile: &Path,
+    keys: &dyn KeyStore,
+) -> Result<RestoreReport, JarvisError> {
+    let bad = |m: &str| JarvisError::new(ErrorCode::InvalidArgument, m);
+    if profile.exists() && std::fs::read_dir(profile).is_ok_and(|mut d| d.next().is_some()) {
+        return Err(bad("restore target must be empty or absent"));
+    }
+    let manifest =
+        std::fs::read_to_string(backup_dir.join(MANIFEST)).map_err(|_| bad("manifest missing"))?;
+    if field(&manifest, "enc") != Some("chacha20poly1305") {
+        return Err(bad("backup is not encrypted with a supported cipher"));
+    }
+    let key_id = field(&manifest, "key_id").ok_or_else(|| bad("manifest lacks key_id"))?;
+    let version: u32 = field(&manifest, "schema_version")
+        .and_then(|v| v.parse().ok())
+        .ok_or_else(|| bad("manifest lacks schema_version"))?;
+    let blob = std::fs::read(backup_dir.join("jarvis.db.enc"))
+        .map_err(|_| bad("encrypted backup missing"))?;
+    if field(&manifest, "ct_sha256") != Some(sha_hex(&blob).as_str()) {
+        return Err(bad("backup hash mismatch: refusing to restore"));
+    }
+    let key = keys.get(key_id).map_err(|_| {
+        JarvisError::new(
+            ErrorCode::PermissionDenied,
+            "the backup key is not available",
+        )
+    })?;
+    let bytes = crypto::open(&key, &enc_aad(key_id, i64::from(version)), &blob)?;
+    if field(&manifest, "plain_sha256") != Some(sha_hex(&bytes).as_str()) {
+        return Err(bad("decrypted backup does not match its manifest"));
+    }
+    restore_bytes(&bytes, version, profile)
 }

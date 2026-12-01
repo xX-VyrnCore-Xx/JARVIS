@@ -6,6 +6,7 @@ pub mod action;
 pub mod approval;
 pub mod plugin;
 pub mod policy;
+pub mod provenance;
 pub mod sandbox;
 
 pub use action::CanonicalAction;

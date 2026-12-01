@@ -9,7 +9,7 @@ fn main() -> ExitCode {
         Some("version") | None => {
             // Build provenance is explicit: M0 artifacts are never signed.
             println!(
-                "jarvis {} UNSIGNED (M0 foundation, {}-{})",
+                "jarvis {} development build ({}-{}); signing status is in the release manifest",
                 env!("CARGO_PKG_VERSION"),
                 std::env::consts::OS,
                 std::env::consts::ARCH

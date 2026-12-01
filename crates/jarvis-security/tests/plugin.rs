@@ -3,8 +3,9 @@
 
 use jarvis_contracts::ErrorCode;
 use jarvis_security::approval::Approvals;
-use jarvis_security::plugin::{inspect, Candidate, PluginRegistry};
+use jarvis_security::plugin::{inspect, signing_message, Candidate, PluginRegistry};
 use jarvis_security::policy::{Decision, Engine, Grant, Provenance, Request, Risk};
+use jarvis_security::provenance;
 use jarvis_store::Store;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
@@ -24,7 +25,19 @@ fn sha(b: &[u8]) -> String {
         .collect()
 }
 
-/// Write a plugin directory; `extra` lines are appended to the manifest verbatim.
+thread_local! {
+    static PUBLISHER: (String, String) = provenance::generate();
+}
+
+fn publisher() -> (String, String) {
+    PUBLISHER.with(Clone::clone)
+}
+
+fn registry() -> PluginRegistry {
+    PluginRegistry::new([publisher().1])
+}
+
+/// Write a signed plugin directory; `extra` lines are appended to the manifest verbatim.
 fn plugin(
     root: &Path,
     id: &str,
@@ -33,11 +46,28 @@ fn plugin(
     schema: u32,
     extra: &str,
 ) -> PathBuf {
-    let dir = root.join(format!("{id}-{version}-{schema}"));
+    plugin_with(root, id, version, caps, schema, extra, &publisher())
+}
+
+fn plugin_with(
+    root: &Path,
+    id: &str,
+    version: &str,
+    caps: &[(&str, &str)],
+    schema: u32,
+    extra: &str,
+    key: &(String, String),
+) -> PathBuf {
+    let dir = root.join(format!("{id}-{version}-{schema}-{}", &key.1[..6]));
     std::fs::create_dir_all(dir.join("bin")).unwrap();
     let entry = format!("#!/bin/sh\necho {id} {version}\n");
     std::fs::write(dir.join("bin/run"), &entry).unwrap();
-    let mut m = format!("schema_version = {schema}\nid = \"{id}\"\nname = \"Test plugin\"\nversion = \"{version}\"\nentry = \"bin/run\"\nentry_sha256 = \"{}\"\n{extra}\n", sha(entry.as_bytes()));
+    let digest = sha(entry.as_bytes());
+    let sig = provenance::sign(&key.0, &signing_message(id, version, &digest, caps)).unwrap();
+    let mut m = format!(
+        "schema_version = {schema}\nid = \"{id}\"\nname = \"Test plugin\"\nversion = \"{version}\"\nentry = \"bin/run\"\nentry_sha256 = \"{digest}\"\npublisher = \"{}\"\nsignature = \"{sig}\"\n{extra}\n",
+        key.1
+    );
     for (n, r) in caps {
         m += &format!("[[capabilities]]\nname = \"{n}\"\nrisk = \"{r}\"\n");
     }
@@ -68,7 +98,7 @@ fn plugin_is_inactive_until_validated_and_approved() {
         "",
     ))
     .unwrap();
-    let mut reg = PluginRegistry::default();
+    let mut reg = registry();
     assert!(
         !reg.is_active("dev.echo") && reg.tool_specs().is_empty(),
         "discovery alone activates nothing"
@@ -138,7 +168,7 @@ fn test_architecture_003_incompatible_manifests_are_rejected_and_the_running_set
         "",
     ))
     .unwrap();
-    let mut reg = PluginRegistry::default();
+    let mut reg = registry();
     let (id, nonce) = approve(&s, &v1);
     reg.activate(&v1, &ap, &id, &nonce, 2_000).unwrap();
     let zed = inspect(&plugin(
@@ -296,4 +326,62 @@ fn test_architecture_003_incompatible_manifests_are_rejected_and_the_running_set
     let (uid, unonce) = approve(&s, &v2);
     reg.activate(&v2, &ap, &uid, &unonce, 3_000).unwrap();
     assert_eq!(reg.version_of("dev.echo"), Some("2.0.0"));
+}
+
+#[test]
+fn test_security_004_plugin_provenance_is_enforced() {
+    let (root, s) = (tmp("prov"), store("prov-db"));
+    let ap = Approvals(&s);
+    // Signed by an unknown publisher: validates structurally but is not trusted, so it cannot activate.
+    let stranger = provenance::generate();
+    let c = inspect(&plugin_with(
+        &root,
+        "dev.evil",
+        "1.0.0",
+        &[("dev.evil.x", "R1")],
+        1,
+        "",
+        &stranger,
+    ))
+    .unwrap();
+    let mut reg = registry();
+    let (id, nonce) = approve(&s, &c);
+    assert_eq!(
+        reg.activate(&c, &ap, &id, &nonce, 2_000).unwrap_err().code,
+        ErrorCode::PermissionDenied
+    );
+    assert!(!reg.is_active("dev.evil"));
+    ap.consume(&id, &nonce, &c.activation_action(), 2_001)
+        .expect("an untrusted publisher must not burn the approval");
+    // An empty trust set activates nothing at all (default deny).
+    let good = inspect(&plugin(
+        &root,
+        "dev.echo",
+        "1.0.0",
+        &[("dev.echo.say", "R1")],
+        1,
+        "",
+    ))
+    .unwrap();
+    let (gid, gnonce) = approve(&s, &good);
+    assert!(PluginRegistry::default()
+        .activate(&good, &ap, &gid, &gnonce, 2_000)
+        .is_err());
+    // Signature tampering: changed capability risk, changed version, swapped publisher key, junk signature.
+    let dir = plugin(&root, "dev.echo", "3.0.0", &[("dev.echo.say", "R1")], 1, "");
+    let original = std::fs::read_to_string(dir.join("plugin.toml")).unwrap();
+    let tampered = [
+        original.replace("risk = \"R1\"", "risk = \"R0\""),
+        original.replace("version = \"3.0.0\"", "version = \"3.0.1\""),
+        original.replace(&publisher().1, &stranger.1),
+        original.replace("signature = \"", "signature = \"00"),
+        original.replace("publisher = ", "# publisher = "),
+    ];
+    for (i, t) in tampered.iter().enumerate() {
+        std::fs::write(dir.join("plugin.toml"), t).unwrap();
+        assert!(
+            inspect(&dir).is_err(),
+            "tampered manifest {i} must be rejected"
+        );
+    }
 }

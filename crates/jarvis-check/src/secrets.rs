@@ -15,54 +15,12 @@ fn run_git(root: &Path, args: &[&str]) -> Option<Vec<u8>> {
     run_ok(Command::new("git").arg("-C").arg(root).args(args))
 }
 
-/// Returns finding kinds (never the secret value itself).
+/// Returns finding kinds (never the secret value itself); shapes come from `jarvis-privacy`.
 pub fn scan_text(text: &str) -> Vec<&'static str> {
-    let mut f = Vec::new();
-    // Built at runtime so this source file never matches its own scanner.
-    let (begin, key) = (
-        ["-----", "BEGIN"].concat(),
-        ["PRIVATE", " KEY-----"].concat(),
-    );
-    if text.contains(&begin) && text.contains(&key) {
-        f.push("private key block");
-    }
-    let b = text.as_bytes();
-    let is_tok = |c: u8| c.is_ascii_alphanumeric() || c == b'_' || c == b'-';
-    let run_len = |from: usize| b[from..].iter().take_while(|&&c| is_tok(c)).count();
-    let boundary = |at: usize| at == 0 || !b[at - 1].is_ascii_alphanumeric();
-    let mut i = 0;
-    while i < b.len() {
-        if boundary(i) {
-            let rest = &b[i..];
-            if rest.starts_with(b"AKIA")
-                && b.len() >= i + 20
-                && b[i + 4..i + 20]
-                    .iter()
-                    .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
-            {
-                f.push("aws access key id");
-            }
-            for p in [&b"ghp_"[..], b"gho_", b"ghs_", b"ghu_", b"github_pat_"] {
-                if rest.starts_with(p) && run_len(i + p.len()) >= 30 {
-                    f.push("github token");
-                }
-            }
-            if rest.starts_with(b"sk-") && run_len(i + 3) >= 20 {
-                f.push("api secret key (sk-)");
-            }
-            if rest.starts_with(b"AIza") && run_len(i + 4) >= 35 {
-                f.push("google api key");
-            }
-            if rest.starts_with(b"xox")
-                && b.get(i + 4) == Some(&b'-')
-                && matches!(b.get(i + 3), Some(b'b' | b'p' | b'a' | b's'))
-                && run_len(i + 5) >= 10
-            {
-                f.push("slack token");
-            }
-        }
-        i += 1;
-    }
+    let mut f: Vec<&'static str> = jarvis_privacy::patterns::secret_spans(text)
+        .into_iter()
+        .map(|s| s.kind)
+        .collect();
     f.sort_unstable();
     f.dedup();
     f
@@ -97,6 +55,7 @@ pub fn forbidden_file(rel: &str) -> bool {
         ".log",
         ".pem",
         ".key",
+        ".keychain-db",
     ]
     .iter()
     .any(|e| l.ends_with(e))
@@ -181,6 +140,7 @@ mod tests {
             "run.log",
             ".env",
             "c/.env.local",
+            "x/test.keychain-db",
             "k.pem",
         ] {
             assert!(forbidden_file(f), "{f}");

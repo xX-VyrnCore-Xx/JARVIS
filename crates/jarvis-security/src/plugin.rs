@@ -5,10 +5,11 @@
 use crate::action::CanonicalAction;
 use crate::approval::Approvals;
 use crate::policy::{Risk, ToolSpec};
+use crate::provenance;
 use jarvis_contracts::{ErrorCode, JarvisError};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 pub const SDK_MAJOR: u32 = 1;
@@ -29,8 +30,27 @@ pub struct Manifest {
     pub version: String,
     pub entry: String,
     pub entry_sha256: String,
+    /// Ed25519 public key (hex) of the publisher.
+    pub publisher: String,
+    /// Publisher's signature (hex) over [`signing_message`].
+    pub signature: String,
     #[serde(default)]
     pub capabilities: Vec<Capability>,
+}
+
+/// What a publisher signs: identity, version, entry digest and the exact capability list, so none
+/// of them can be altered after signing.
+pub fn signing_message(
+    id: &str,
+    version: &str,
+    entry_sha256: &str,
+    caps: &[(&str, &str)],
+) -> Vec<u8> {
+    let mut m = format!("jarvis.plugin.v1\n{id}\n{version}\n{entry_sha256}\n");
+    for (n, r) in caps {
+        m += &format!("{n}={r}\n");
+    }
+    m.into_bytes()
 }
 
 fn bad(msg: impl Into<String>) -> JarvisError {
@@ -102,6 +122,9 @@ impl Manifest {
         {
             return Err(bad("entry_sha256 must be 64 lowercase hex characters"));
         }
+        if self.publisher.len() != 64 || self.signature.len() != 128 {
+            return Err(bad("manifest must carry the publisher key and signature"));
+        }
         if self.capabilities.is_empty() || self.capabilities.len() > 16 {
             return Err(bad("a plugin declares 1 to 16 capabilities"));
         }
@@ -124,6 +147,18 @@ impl Manifest {
                 }
                 Some(_) => {}
             }
+        }
+        let caps: Vec<(&str, &str)> = self
+            .capabilities
+            .iter()
+            .map(|c| (c.name.as_str(), c.risk.as_str()))
+            .collect();
+        if !provenance::verify(
+            &self.publisher,
+            &signing_message(&self.id, &self.version, &self.entry_sha256, &caps),
+            &self.signature,
+        ) {
+            return Err(bad("plugin signature is invalid"));
         }
         Ok(())
     }
@@ -174,13 +209,22 @@ pub fn inspect(dir: &Path) -> Result<Candidate, JarvisError> {
     })
 }
 
+/// Plugins activate only from publishers the owner has chosen to trust; with none, nothing activates.
 #[derive(Default)]
 pub struct PluginRegistry {
+    trusted: BTreeSet<String>,
     active: BTreeMap<String, Candidate>,
     owners: BTreeMap<String, String>,
 }
 
 impl PluginRegistry {
+    pub fn new(trusted_publishers: impl IntoIterator<Item = String>) -> Self {
+        Self {
+            trusted: trusted_publishers.into_iter().collect(),
+            ..Self::default()
+        }
+    }
+
     pub fn is_active(&self, id: &str) -> bool {
         self.active.contains_key(id)
     }
@@ -219,6 +263,12 @@ impl PluginRegistry {
         now_ms: i64,
     ) -> Result<(), JarvisError> {
         c.manifest.validate()?;
+        if !self.trusted.contains(&c.manifest.publisher) {
+            return Err(JarvisError::new(
+                ErrorCode::PermissionDenied,
+                "plugin publisher is not trusted",
+            ));
+        }
         for k in &c.manifest.capabilities {
             if self
                 .owners

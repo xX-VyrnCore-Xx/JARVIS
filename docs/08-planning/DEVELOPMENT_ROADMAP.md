@@ -13,7 +13,7 @@
 | Milestone | Name | Requirements | Implemented | Partial | State |
 |---|---|---|---|---|---|
 | M0 | Foundation | 18 | 18 | 0 | Complete (local gates pass; owner acceptance recorded by directive, see below) |
-| M1 | System Core | 22 | 4 | 13 | In progress |
+| M1 | System Core | 22 | 4 | 16 | In progress |
 | M2 | Cognitive Foundation | 8 | 0 | 0 | Not started |
 | M3 | Core Experience | 7 | 0 | 0 | Not started |
 | M4 | Voice & Perception | 5 | 0 | 0 | Not started |
@@ -39,7 +39,7 @@ Dependency: M0 accepted. Order of slices (each is a vertical, tested increment; 
 | S4 Runtime | SYSTEM-CORE-001, -003, ARCHITECTURE-001, -002 | `jarvis-core`: Tokio supervisor, lifecycle states, worker restart with bounded backoff and crash-loop quarantine, heartbeat health checks, bounded queue and admission control, single authorization gate, IPC command surface, `jarvisd` daemon, launchd plist generator | partial: all four acceptance tests pass with a Rust stub worker; real Python/Swift workers, launchd install, CPU/RAM pressure and OS sandboxing pending |
 | S5 State & recovery | SYSTEM-CORE-002, RECOVERY-001, -002 | Migration 4 (effect log, checkpoints, reconciliations, incidents, notifications); startup reconciliation; durable intent/result records; owner resolution; incident response (quarantine, suspend, redacted evidence, notification record, resume); online backup with manifest and verified restore | SYSTEM-CORE-002 implemented; RECOVERY-001/-002 partial: no human-visible notification channel yet (UI, M3), no encrypted backups (S7) |
 | S6 Security enforcement | SECURITY-001, -002, -003, ARCHITECTURE-003 | `jarvis-security`: deterministic policy engine (default deny, scoped grants, expiry, context, risk classes, untrusted provenance), single-use approvals bound to canonical action hash, actor, nonce and expiry (migration 5), `run_approved` owner path, Seatbelt sandbox with self-test and fail-closed behavior, plugin SDK v1 manifest validation and capability registry; core adapters `EnginePolicy` and `SandboxedExecutor` | SECURITY-002 implemented; SECURITY-001, -003 and ARCHITECTURE-003 partial: worker process itself not yet sandboxed, no approval UI/IPC channel, plugin discovery/persistence minimal, secret-leakage and update controls are S7 |
-| S7 Privacy & supply chain | PRIVACY-001, -002, SECURITY-004 | Data classification and canary tests, revocation, encrypted backup | planned |
+| S7 Privacy & supply chain | PRIVACY-001, -002, SECURITY-004 | `jarvis-privacy`: four-level classification, redaction, egress policy (restricted never to cloud, history withheld, transfer metadata without payload), redacting log, Keychain key store, ChaCha20-Poly1305, connectors with revocation (migration 6); encrypted verified backups; Ed25519-signed releases with quarantine updater and rollback protection; plugin provenance; CycloneDX SBOM; dependency-lock gate; core rejects secret-bearing tasks | partial for all three: no provider-specific routing (M2), no mic/screen/folder permissions, export/delete or retention (M4+), no vulnerability-advisory scan, release signing not yet active in CI |
 | S8 Performance | PERFORMANCE-001, -002 | Resource profile enforcement and benchmarks on the 16 GB target | planned |
 
 Exit gate: `jarvis-check milestone M1` passes (all 22 M1 tasks implemented with evidence) and owner accepts.
@@ -67,6 +67,7 @@ Exit gate: `jarvis-check milestone M1` passes (all 22 M1 tasks implemented with 
 ## Changelog
 
 - 2026-12-01: M0 completed; M1 started with slice S1.
+- 2026-12-01: S7 privacy and supply chain delivered (migration 6, `jarvis-privacy`).
 - 2026-12-01: S6 security enforcement delivered (migration 5, `jarvis-security`).
 - 2026-12-01: S5 recovery delivered (migration 4).
 - 2026-12-01: S4 runtime delivered (`jarvis-core`).

@@ -10,3 +10,4 @@ workspace = true
 
 [dependencies]
 jarvis-contracts = { path = "../jarvis-contracts" }
+jarvis-privacy = { path = "../jarvis-privacy" }

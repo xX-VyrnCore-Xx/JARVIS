@@ -14,6 +14,8 @@ pub use lifecycle::State;
 
 use actor::{Actor, Shared};
 use jarvis_contracts::{ErrorCode, JarvisError};
+use jarvis_privacy::log::RedactingLog;
+use jarvis_privacy::{Class, Classifier};
 use jarvis_store::{events::publish_in, Store};
 use policy::Gate;
 use recovery::{LocalNotifier, Notifier};
@@ -38,6 +40,8 @@ pub struct CoreConfig {
     pub hb_interval_ms: u64,
     pub hb_timeout_ms: u64,
     pub ready_timeout_ms: u64,
+    /// Exact secrets (e.g. canaries) that must never be accepted, logged or sent to a cloud provider.
+    pub registered_secrets: Vec<String>,
 }
 
 impl CoreConfig {
@@ -54,6 +58,7 @@ impl CoreConfig {
             hb_interval_ms: 500,
             hb_timeout_ms: 2_000,
             ready_timeout_ms: 5_000,
+            registered_secrets: Vec::new(),
         }
     }
 
@@ -72,6 +77,8 @@ pub struct Core {
     tx: mpsc::Sender<Task>,
     cancel: CancellationToken,
     resume: Arc<tokio::sync::Notify>,
+    classifier: Arc<Classifier>,
+    log: Arc<RedactingLog>,
     handle: Mutex<Option<tokio::task::JoinHandle<()>>>,
     rt: Mutex<Option<tokio::runtime::Runtime>>,
 }
@@ -117,6 +124,17 @@ impl Core {
             .mode(0o700)
             .create(&cfg.data_dir)
             .map_err(|_| JarvisError::new(ErrorCode::InvalidArgument, "cannot create data dir"))?;
+        let mut classifier = Classifier::default();
+        for s in &cfg.registered_secrets {
+            classifier.register_canary(s);
+        }
+        let classifier = Arc::new(classifier);
+        let log = Arc::new(
+            RedactingLog::open(&cfg.data_dir.join("core.log"), classifier.clone()).map_err(
+                |_| JarvisError::new(ErrorCode::InvalidArgument, "cannot open core log"),
+            )?,
+        );
+        log.log("info", "core starting");
         let store = Arc::new(Store::open(&cfg.data_dir.join("jarvis.db"))?);
         let session_id = store.create_session("core")?;
         let rt = tokio::runtime::Builder::new_multi_thread()
@@ -138,6 +156,7 @@ impl Core {
             notifier,
             resume: resume.clone(),
             recovered,
+            log: log.clone(),
         };
         let handle = rt.spawn(actor.run(rx, cancel.clone()));
         let core = Arc::new(Self {
@@ -147,6 +166,8 @@ impl Core {
             tx,
             cancel,
             resume,
+            classifier,
+            log,
             handle: Mutex::new(Some(handle)),
             rt: Mutex::new(Some(rt)),
         });
@@ -186,6 +207,15 @@ impl Core {
             return Err(JarvisError::new(
                 ErrorCode::InvalidArgument,
                 "payload must be <= 4096 bytes without control characters",
+            ));
+        }
+        if self.classifier.classify(payload) == Class::Restricted {
+            // Secrets must not enter tasks, events, the database or logs: keep them in the keychain.
+            self.log
+                .log("warn", "submit rejected: payload contains restricted data");
+            return Err(JarvisError::new(
+                ErrorCode::InvalidArgument,
+                "payload appears to contain secret material; store secrets in the keychain, not in tasks",
             ));
         }
         if idempotency_key.is_empty() {
@@ -228,6 +258,7 @@ impl Core {
             Ok((id, true))
         })?;
         if fresh {
+            self.log.log("info", &format!("task queued id={id}"));
             permit.send(Task {
                 id: id.clone(),
                 payload: payload.into(),
@@ -381,6 +412,7 @@ impl Core {
             rt.shutdown_timeout(Duration::from_secs(2));
         }
         let _ = self.shared.lifecycle.set(State::Stopped);
+        self.log.log("info", "core stopped");
     }
 }
 
