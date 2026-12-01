@@ -3,6 +3,7 @@
 //! `jarvis-store`; transport from `jarvis-ipc`.
 
 mod actor;
+pub mod enforce;
 pub mod launchd;
 pub mod lifecycle;
 pub mod policy;

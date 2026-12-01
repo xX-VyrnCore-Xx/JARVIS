@@ -152,7 +152,7 @@ Dependency: none. Exit: all listed checks pass; security and regression checks p
 
 ## Epic M1 — System Core
 
-Status: in progress (slices S1 transport/contract, S2 persistence and S3 events, S4 runtime and S5 recovery done; see roadmap). Dependency: M0 accepted. Exit: all listed checks pass; security and regression checks pass.
+Status: in progress (slices S1 transport/contract, S2 persistence and S3 events, S4 runtime, S5 recovery and S6 security enforcement done; see roadmap). Dependency: M0 accepted. Exit: all listed checks pass; security and regression checks pass.
 
 ### TASK-M1-01 — Topology
 
@@ -172,7 +172,7 @@ Status: in progress (slices S1 transport/contract, S2 persistence and S3 events,
 
 ### TASK-M1-03 — Extension
 
-- Priority: P0; status: planned.
+- Priority: P0; status: partial.
 
 - Requirement: [REQ-ARCHITECTURE-003](../02-architecture/ARCHITECTURE.md); dependency: milestone gate and owning contract readiness.
 
@@ -252,7 +252,7 @@ Status: in progress (slices S1 transport/contract, S2 persistence and S3 events,
 
 ### TASK-M1-13 — Threat model
 
-- Priority: P0; status: planned.
+- Priority: P0; status: partial.
 
 - Requirement: [REQ-SECURITY-001](../05-security/SECURITY.md); dependency: milestone gate and owning contract readiness.
 
@@ -260,7 +260,7 @@ Status: in progress (slices S1 transport/contract, S2 persistence and S3 events,
 
 ### TASK-M1-14 — Permissions
 
-- Priority: P0; status: planned.
+- Priority: P0; status: implemented.
 
 - Requirement: [REQ-SECURITY-002](../05-security/SECURITY.md); dependency: milestone gate and owning contract readiness.
 
@@ -268,7 +268,7 @@ Status: in progress (slices S1 transport/contract, S2 persistence and S3 events,
 
 ### TASK-M1-15 — Isolation
 
-- Priority: P0; status: planned.
+- Priority: P0; status: partial.
 
 - Requirement: [REQ-SECURITY-003](../05-security/SECURITY.md); dependency: milestone gate and owning contract readiness.
 

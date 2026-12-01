@@ -223,6 +223,7 @@ dependencies = [
  "jarvis-config",
  "jarvis-contracts",
  "jarvis-ipc",
+ "jarvis-security",
  "jarvis-store",
  "sha2",
  "tokio",
@@ -242,6 +243,17 @@ name = "jarvis-platform"
 version = "0.0.1"
 dependencies = [
  "jarvis-contracts",
+]
+
+[[package]]
+name = "jarvis-security"
+version = "0.0.1"
+dependencies = [
+ "jarvis-contracts",
+ "jarvis-store",
+ "serde",
+ "sha2",
+ "toml",
 ]
 
 [[package]]

@@ -40,7 +40,9 @@ fn main() {
             let reply = last_reply.clone();
             std::thread::spawn(move || {
                 if let Some(p) = opt.strip_prefix("propose:") {
-                    say(&format!("PROPOSE {id} {p} target"));
+                    // propose:<tool>[:<argument>]
+                    let (tool, arg) = p.split_once(':').unwrap_or((p, "target"));
+                    say(&format!("PROPOSE {id} {tool} {arg}"));
                 }
                 if opt == "garbage" {
                     for i in 0..10 {

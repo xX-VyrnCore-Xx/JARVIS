@@ -5,6 +5,7 @@ members = [
   "crates/jarvis-contracts",
   "crates/jarvis-core",
   "crates/jarvis-ipc",
+  "crates/jarvis-security",
   "crates/jarvis-store",
   "crates/jarvis-config",
   "crates/jarvis-platform",

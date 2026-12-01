@@ -12,7 +12,7 @@ pub struct Migration {
     pub down: &'static str,
 }
 
-pub const LATEST: u32 = 4;
+pub const LATEST: u32 = 5;
 
 pub static MIGRATIONS: &[Migration] = &[
     Migration {
@@ -138,6 +138,30 @@ pub static MIGRATIONS: &[Migration] = &[
         DROP INDEX idx_recon_open; DROP TABLE reconciliations;
         DROP INDEX idx_checkpoints_task; DROP TABLE checkpoints;
         DROP TABLE effect_log;
+        ",
+    },
+    Migration {
+        // Approvals bound to action hash, actor, nonce and expiry; single use (REQ-SECURITY-002).
+        version: 5,
+        up: "
+        ALTER TABLE approvals ADD COLUMN actor TEXT NOT NULL DEFAULT '';
+        ALTER TABLE approvals ADD COLUMN target TEXT NOT NULL DEFAULT '';
+        ALTER TABLE approvals ADD COLUMN nonce_hash TEXT NOT NULL DEFAULT '';
+        ALTER TABLE approvals ADD COLUMN state TEXT NOT NULL DEFAULT 'PENDING';
+        ALTER TABLE approvals ADD COLUMN created_at INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE approvals ADD COLUMN decided_at INTEGER;
+        ALTER TABLE approvals ADD COLUMN consumed_at INTEGER;
+        CREATE INDEX idx_approvals_state ON approvals(state);
+        ",
+        down: "
+        DROP INDEX idx_approvals_state;
+        ALTER TABLE approvals DROP COLUMN consumed_at;
+        ALTER TABLE approvals DROP COLUMN decided_at;
+        ALTER TABLE approvals DROP COLUMN created_at;
+        ALTER TABLE approvals DROP COLUMN state;
+        ALTER TABLE approvals DROP COLUMN nonce_hash;
+        ALTER TABLE approvals DROP COLUMN target;
+        ALTER TABLE approvals DROP COLUMN actor;
         ",
     },
 ];
@@ -298,6 +322,27 @@ mod tests {
         // Original untouched.
         let o = Connection::open(&src).unwrap();
         assert_eq!(current_version(&o).unwrap(), 1);
+    }
+
+    #[test]
+    fn test_data_002_every_migration_rolls_back_to_an_empty_schema_and_forward_again() {
+        let path = tmpdb("mig-all");
+        let mut c = Connection::open(&path).unwrap();
+        c.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
+        migrate_to(&mut c, LATEST).unwrap();
+        for v in (0..LATEST).rev() {
+            migrate_to(&mut c, v).unwrap();
+            assert_eq!(current_version(&c).unwrap(), v);
+        }
+        let tables: i64 = c
+            .query_row("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name != 'schema_migrations'", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(
+            tables, 0,
+            "down migrations must remove everything they created"
+        );
+        migrate_to(&mut c, LATEST).unwrap();
+        assert!(is_consistent(&c).unwrap());
     }
 
     #[test]
