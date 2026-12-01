@@ -11,6 +11,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - run: brew install uv pnpm
       - run: scripts/check.sh
       - run: cargo run -q --locked -p jarvis-check -- secrets --history
       - run: scripts/build.sh

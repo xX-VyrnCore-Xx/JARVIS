@@ -75,7 +75,7 @@ REQ-INTEGRATIONS-001,Catalog,06-platforms/INTEGRATIONS.md,M5,planned,TEST-INTEGR
 REQ-INTEGRATIONS-002,Connectors,06-platforms/INTEGRATIONS.md,M5,planned,TEST-INTEGRATIONS-002,Revocation stops access; 429 honors retry policy.,
 REQ-INTEGRATIONS-003,Gateways,06-platforms/INTEGRATIONS.md,M5,planned,TEST-INTEGRATIONS-003,External content cannot trigger unauthorized action; webhook replay rejected.,
 REQ-TECH-STACK-001,Stack,07-engineering/TECH_STACK.md,M0,partial,TEST-TECH-STACK-001,M0 build smoke test validates toolchain on macOS arm64.,docs/08-planning/EVIDENCE.md
-REQ-TECH-STACK-002,Dependency policy,07-engineering/TECH_STACK.md,M0,partial,TEST-TECH-STACK-002,Lockfiles and reproducible build instructions exist before M1.,docs/08-planning/EVIDENCE.md
+REQ-TECH-STACK-002,Dependency policy,07-engineering/TECH_STACK.md,M0,implemented,TEST-TECH-STACK-002,Lockfiles and reproducible build instructions exist before M1.,docs/08-planning/EVIDENCE.md
 REQ-DEVELOPMENT-001,Repository,07-engineering/DEVELOPMENT.md,M0,implemented,TEST-DEVELOPMENT-001,M0 workspace builds using documented commands.,docs/08-planning/EVIDENCE.md
 REQ-DEVELOPMENT-002,Practices,07-engineering/DEVELOPMENT.md,M0,implemented,TEST-DEVELOPMENT-002,Secret scan and doc link validation gate commits/releases.,docs/08-planning/EVIDENCE.md
 REQ-TESTING-001,Quality gates,07-engineering/TESTING.md,M0,partial,TEST-TESTING-001,CI/local checks fail on broken contract or missing requirement mapping.,docs/08-planning/EVIDENCE.md
@@ -84,7 +84,7 @@ REQ-PERFORMANCE-001,Host,07-engineering/PERFORMANCE.md,M1,planned,TEST-PERFORMAN
 REQ-PERFORMANCE-002,Budgets,07-engineering/PERFORMANCE.md,M1,planned,TEST-PERFORMANCE-002,"Benchmark RSS, memory pressure, TTFT, p95 latency, thermal behavior and battery drain; adjust profile before release.",
 REQ-BUILD-RELEASE-001,Build,07-engineering/BUILD_AND_RELEASE.md,M0,implemented,TEST-BUILD-RELEASE-001,Clean checkout produces testable artifact; unsigned builds clearly identified.,docs/08-planning/EVIDENCE.md
 REQ-BUILD-RELEASE-002,Update,07-engineering/BUILD_AND_RELEASE.md,M0,partial,TEST-BUILD-RELEASE-002,Tampered artifact rejected and previous version remains usable.,docs/08-planning/EVIDENCE.md
-REQ-BUILD-RELEASE-003,Public hygiene,07-engineering/BUILD_AND_RELEASE.md,M0,partial,TEST-BUILD-RELEASE-003,Scan history and release contents before publication.,docs/08-planning/EVIDENCE.md
+REQ-BUILD-RELEASE-003,Public hygiene,07-engineering/BUILD_AND_RELEASE.md,M0,implemented,TEST-BUILD-RELEASE-003,Scan history and release contents before publication.,docs/08-planning/EVIDENCE.md
 REQ-ROADMAP-001,Delivery,08-planning/ROADMAP.md,M0,implemented,TEST-ROADMAP-001,Milestone cannot close without evidence for applicable requirements and safety gates.,docs/08-planning/EVIDENCE.md
 REQ-ACCEPTANCE-CRITERIA-001,Evidence,08-planning/ACCEPTANCE_CRITERIA.md,M0,implemented,TEST-ACCEPTANCE-CRITERIA-001,Registry coverage check verifies unique IDs and acceptance evidence references.,docs/08-planning/EVIDENCE.md
 REQ-DECISIONS-001,Governance,08-planning/DECISIONS.md,M0,implemented,TEST-DECISIONS-001,Proposed change cannot silently supersede accepted ADR.,docs/08-planning/EVIDENCE.md

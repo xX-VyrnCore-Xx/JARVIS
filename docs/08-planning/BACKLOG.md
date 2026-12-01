@@ -64,7 +64,7 @@ Dependency: none. Exit: all listed checks pass; security and regression checks p
 
 ### TASK-M0-08 — Dependency policy
 
-- Priority: P0; status: partial.
+- Priority: P0; status: implemented.
 
 - Requirement: [REQ-TECH-STACK-002](../07-engineering/TECH_STACK.md); dependency: milestone gate and owning contract readiness.
 
@@ -120,7 +120,7 @@ Dependency: none. Exit: all listed checks pass; security and regression checks p
 
 ### TASK-M0-15 — Public hygiene
 
-- Priority: P0; status: partial.
+- Priority: P0; status: implemented.
 
 - Requirement: [REQ-BUILD-RELEASE-003](../07-engineering/BUILD_AND_RELEASE.md); dependency: milestone gate and owning contract readiness.
 

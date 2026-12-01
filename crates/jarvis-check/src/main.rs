@@ -42,7 +42,13 @@ fn main() -> ExitCode {
             None => report("milestone", vec!["usage: milestone M0".into()]),
         },
         "links" => report("links", links::check(&root)),
-        "secrets" => report("secrets", secrets::check(&root, arg1.as_deref() == Some("--history"))),
+        "secrets" => match arg1.as_deref() {
+            Some("--dir") => report(
+                "secrets (release dir)",
+                args.get(2).map_or_else(|| vec!["usage: secrets --dir <dir>".into()], |d| secrets::check_dir(&PathBuf::from(d))),
+            ),
+            other => report("secrets", secrets::check(&root, other == Some("--history"))),
+        },
         "adr" => report("adr", adr::check(&root)),
         "adr-lock" => match adr::write_lock(&root) {
             Ok(n) => {

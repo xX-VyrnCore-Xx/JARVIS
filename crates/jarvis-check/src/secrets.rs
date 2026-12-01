@@ -68,6 +68,21 @@ pub fn scan_text(text: &str) -> Vec<&'static str> {
     f
 }
 
+/// Scan every file under a release directory (binary files are scanned lossily).
+pub fn check_dir(dir: &Path) -> Vec<String> {
+    let mut errs = Vec::new();
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return vec![format!("cannot read {}", dir.display())];
+    };
+    for e in rd.flatten().filter(|e| e.path().is_file()) {
+        let bytes = std::fs::read(e.path()).unwrap_or_default();
+        for k in scan_text(&String::from_utf8_lossy(&bytes)) {
+            errs.push(format!("{}: {k}", e.file_name().to_string_lossy()));
+        }
+    }
+    errs
+}
+
 pub fn check(root: &Path, history: bool) -> Vec<String> {
     let mut errs = Vec::new();
     if history {
@@ -110,6 +125,24 @@ mod tests {
         assert!(scan_text(&gh).contains(&"github token"));
         assert!(scan_text(&sk).contains(&"api secret key (sk-)"));
         assert!(scan_text(&pk).contains(&"private key block"));
+    }
+
+    #[test]
+    fn test_build_release_003_release_contents_scanned() {
+        let d = crate::testutil::tmp();
+        std::fs::write(
+            d.join("a.bin"),
+            [
+                b"\0\x01".as_slice(),
+                format!("{}{}", "ghp_", "b".repeat(36)).as_bytes(),
+            ]
+            .concat(),
+        )
+        .unwrap();
+        assert!(check_dir(&d).iter().any(|e| e.contains("github token")));
+        let clean = crate::testutil::tmp();
+        std::fs::write(clean.join("a.bin"), b"\0\x01ok").unwrap();
+        assert!(check_dir(&clean).is_empty());
     }
 
     #[test]

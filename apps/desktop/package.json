@@ -1,0 +1,12 @@
+{
+  "name": "jarvis-desktop",
+  "version": "0.0.1",
+  "private": true,
+  "description": "JARVIS desktop UI (M0 toolchain smoke only; Tauri/React arrive in M3)",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}

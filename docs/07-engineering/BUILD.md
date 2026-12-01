@@ -1,6 +1,6 @@
 # Build and verify (M0)
 
-Requirements: macOS arm64, rustup (toolchain 1.99.1 is auto-installed from `rust-toolchain.toml`). All builds use `--locked`; `Cargo.lock` is authoritative.
+Requirements: macOS arm64, `uv` 0.13.10, `pnpm` 12.25.1, Node 26, Python >=3.12 (versions used for M0 evidence), rustup (toolchain 1.99.1 is auto-installed from `rust-toolchain.toml`). All builds use `--locked`; `Cargo.lock` is authoritative.
 
 ```bash
 scripts/check.sh            # fmt, clippy -D warnings, tests, registry/links/secrets/ADR gates
@@ -10,4 +10,4 @@ cargo run -q -p jarvis-check -- secrets --history   # scan git history before an
 cargo run -q -p jarvis-check -- milestone M0        # M0 close gate
 ```
 
-Artifacts from M0 are unsigned and not notarized. `ADR.lock` changes need owner approval (`jarvis-check adr-lock`). Python (uv) and UI (pnpm) toolchains are not yet validated.
+Artifacts from M0 are unsigned and not notarized. `ADR.lock` changes need owner approval (`jarvis-check adr-lock`). Lockfiles: `Cargo.lock`, `services/cognition/uv.lock`, `apps/desktop/pnpm-lock.yaml`; install only with `--locked` / `--frozen-lockfile`. Swift/Xcode, Tauri 2 and React are not yet validated.

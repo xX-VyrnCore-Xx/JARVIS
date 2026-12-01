@@ -6,3 +6,5 @@ cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 cargo run -q --locked -p jarvis-check -- all
+(cd services/cognition && uv run --locked python -m unittest discover -s tests)
+(cd apps/desktop && pnpm install --frozen-lockfile >/dev/null && pnpm run typecheck)
