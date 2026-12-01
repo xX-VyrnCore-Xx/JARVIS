@@ -13,7 +13,7 @@
 | Milestone | Name | Requirements | Implemented | Partial | State |
 |---|---|---|---|---|---|
 | M0 | Foundation | 18 | 18 | 0 | Complete (local gates pass; owner acceptance recorded by directive, see below) |
-| M1 | System Core | 22 | 0 | 2 | In progress |
+| M1 | System Core | 22 | 1 | 4 | In progress |
 | M2 | Cognitive Foundation | 8 | 0 | 0 | Not started |
 | M3 | Core Experience | 7 | 0 | 0 | Not started |
 | M4 | Voice & Perception | 5 | 0 | 0 | Not started |
@@ -34,7 +34,7 @@ Dependency: M0 accepted. Order of slices (each is a vertical, tested increment; 
 | Slice | Requirements | Deliverable | Status |
 |---|---|---|---|
 | S1 Transport & contract | COMMUNICATION-001, -003 | `jarvis-ipc`: Unix-socket IPC, token auth, protobuf envelope, version/deadline/idempotency validation, golden wire bytes | partial: peer-uid check, streams/cancellation and Tokio integration pending |
-| S2 Persistence | DATA-001, -002, -003 | SQLite WAL store, migrations with rollback/restore, rebuildable derived index | planned |
+| S2 Persistence | DATA-001, -002, -003 | `jarvis-store`: SQLite WAL, FK, busy timeout, single writer, versioned migrations with rollback/restore, rebuildable derived index | partial: DATA-002 implemented; DATA-001 lacks encrypted object storage (S7); DATA-003 uses a term index, vector library is a benchmark decision |
 | S3 Events | COMMUNICATION-002 | Durable outbox, per-aggregate sequence, consumer dedup, bounded retry | planned |
 | S4 Runtime | SYSTEM-CORE-001, -003, ARCHITECTURE-001, -002 | Tokio core, lifecycle states, supervised workers, bounded queues and admission control, launchd user service | planned |
 | S5 State & recovery | SYSTEM-CORE-002, RECOVERY-001, -002 | Checkpoints, reconciliation after crash, quarantine, restore to clean profile | planned |
@@ -67,3 +67,4 @@ Exit gate: `jarvis-check milestone M1` passes (all 22 M1 tasks implemented with 
 ## Changelog
 
 - 2026-12-01: M0 completed; M1 started with slice S1.
+- 2026-12-01: S2 persistence delivered (`jarvis-store`); local commits pushed.

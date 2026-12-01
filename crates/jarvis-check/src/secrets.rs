@@ -83,6 +83,28 @@ pub fn check_dir(dir: &Path) -> Vec<String> {
     errs
 }
 
+/// Files that must never be committed (REQ-DATA-001: no database or logs in Git; no weights/secrets).
+pub fn forbidden_file(rel: &str) -> bool {
+    let l = rel.to_lowercase();
+    [
+        ".db",
+        ".sqlite",
+        ".sqlite3",
+        ".db-wal",
+        ".db-shm",
+        ".gguf",
+        ".safetensors",
+        ".log",
+        ".pem",
+        ".key",
+    ]
+    .iter()
+    .any(|e| l.ends_with(e))
+        || l.rsplit('/')
+            .next()
+            .is_some_and(|n| n == ".env" || n.starts_with(".env."))
+}
+
 pub fn check(root: &Path, history: bool) -> Vec<String> {
     let mut errs = Vec::new();
     if history {
@@ -101,6 +123,11 @@ pub fn check(root: &Path, history: bool) -> Vec<String> {
     };
     for rel in list.split(|&c| c == 0).filter(|s| !s.is_empty()) {
         let rel = String::from_utf8_lossy(rel).to_string();
+        if forbidden_file(&rel) {
+            errs.push(format!(
+                "{rel}: forbidden file type (database, log, weights or key material)"
+            ));
+        }
         if let Ok(text) = std::fs::read_to_string(root.join(&rel)) {
             for k in scan_text(&text) {
                 errs.push(format!("{rel}: {k}"));
@@ -143,6 +170,24 @@ mod tests {
         let clean = crate::testutil::tmp();
         std::fs::write(clean.join("a.bin"), b"\0\x01ok").unwrap();
         assert!(check_dir(&clean).is_empty());
+    }
+
+    #[test]
+    fn test_data_001_databases_logs_and_weights_are_forbidden() {
+        for f in [
+            "a/jarvis.db",
+            "x.sqlite3",
+            "m.gguf",
+            "run.log",
+            ".env",
+            "c/.env.local",
+            "k.pem",
+        ] {
+            assert!(forbidden_file(f), "{f}");
+        }
+        for f in ["src/db.rs", "docs/log.md", "environment.md"] {
+            assert!(!forbidden_file(f), "{f}");
+        }
     }
 
     #[test]

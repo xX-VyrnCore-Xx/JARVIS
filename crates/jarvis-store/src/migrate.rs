@@ -1,0 +1,288 @@
+//! Versioned, transactional migrations with explicit down steps (REQ-DATA-002).
+//! Each step runs in one IMMEDIATE transaction together with its `schema_migrations` row, so a
+//! failing step leaves the previous version intact.
+
+use crate::db_err;
+use jarvis_contracts::{ErrorCode, JarvisError};
+use rusqlite::{Connection, TransactionBehavior};
+
+pub struct Migration {
+    pub version: u32,
+    pub up: &'static str,
+    pub down: &'static str,
+}
+
+pub const LATEST: u32 = 2;
+
+pub static MIGRATIONS: &[Migration] = &[
+    Migration {
+        version: 1,
+        up: "
+        CREATE TABLE sessions(id TEXT PRIMARY KEY, owner TEXT NOT NULL, created_at INTEGER NOT NULL);
+        CREATE TABLE tasks(
+            id TEXT PRIMARY KEY,
+            session_id TEXT NOT NULL REFERENCES sessions(id),
+            state TEXT NOT NULL,
+            revision INTEGER NOT NULL,
+            deadline INTEGER NOT NULL);
+        CREATE INDEX idx_tasks_session ON tasks(session_id);
+        CREATE TABLE events(
+            id TEXT PRIMARY KEY,
+            aggregate_id TEXT NOT NULL,
+            seq INTEGER NOT NULL,
+            payload BLOB NOT NULL,
+            UNIQUE(aggregate_id, seq));
+        CREATE TABLE outbox(event_id TEXT PRIMARY KEY REFERENCES events(id), delivered_at INTEGER);
+        CREATE TABLE approvals(id TEXT PRIMARY KEY, action_hash TEXT NOT NULL, expires_at INTEGER NOT NULL);
+        CREATE TABLE memories(
+            id TEXT PRIMARY KEY, type TEXT NOT NULL, provenance TEXT NOT NULL,
+            valid_from INTEGER NOT NULL, valid_to INTEGER);
+        CREATE TABLE edges(
+            src TEXT NOT NULL REFERENCES memories(id),
+            dst TEXT NOT NULL REFERENCES memories(id),
+            predicate TEXT NOT NULL,
+            PRIMARY KEY(src, dst, predicate));
+        CREATE TABLE objects(
+            id TEXT PRIMARY KEY, sha256 TEXT NOT NULL, size INTEGER NOT NULL,
+            content BLOB NOT NULL, created_at INTEGER NOT NULL);
+        CREATE TABLE derived_index(
+            term TEXT NOT NULL,
+            object_id TEXT NOT NULL REFERENCES objects(id) ON DELETE CASCADE,
+            PRIMARY KEY(term, object_id));
+        ",
+        down: "
+        DROP TABLE derived_index; DROP TABLE objects; DROP TABLE edges; DROP TABLE memories;
+        DROP TABLE approvals; DROP TABLE outbox; DROP TABLE events;
+        DROP INDEX idx_tasks_session; DROP TABLE tasks; DROP TABLE sessions;
+        ",
+    },
+    Migration {
+        // Idempotency keys for effectful requests (REQ-COMMUNICATION-003); used by later slices.
+        version: 2,
+        up: "
+        ALTER TABLE tasks ADD COLUMN idempotency_key TEXT;
+        CREATE UNIQUE INDEX idx_tasks_idempotency ON tasks(session_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
+        ",
+        down: "
+        DROP INDEX idx_tasks_idempotency;
+        ALTER TABLE tasks DROP COLUMN idempotency_key;
+        ",
+    },
+];
+
+pub fn current_version(conn: &Connection) -> rusqlite::Result<u32> {
+    conn.execute_batch("CREATE TABLE IF NOT EXISTS schema_migrations(version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL);")?;
+    conn.query_row(
+        "SELECT COALESCE(MAX(version), 0) FROM schema_migrations",
+        [],
+        |r| r.get(0),
+    )
+}
+
+/// Migrate up or down to `target` using the built-in list.
+pub fn migrate_to(conn: &mut Connection, target: u32) -> Result<(), JarvisError> {
+    migrate_with(conn, target, MIGRATIONS)
+}
+
+pub fn migrate_with(
+    conn: &mut Connection,
+    target: u32,
+    list: &[Migration],
+) -> Result<(), JarvisError> {
+    let cur = current_version(conn).map_err(|e| db_err(&e))?;
+    if cur > LATEST.max(list.iter().map(|m| m.version).max().unwrap_or(0)) {
+        return Err(JarvisError::new(
+            ErrorCode::InvalidArgument,
+            "database is newer than this build; refusing to open",
+        ));
+    }
+    if target > cur {
+        for m in list
+            .iter()
+            .filter(|m| m.version > cur && m.version <= target)
+        {
+            step(conn, m, true)?;
+        }
+    } else {
+        for m in list
+            .iter()
+            .rev()
+            .filter(|m| m.version <= cur && m.version > target)
+        {
+            step(conn, m, false)?;
+        }
+    }
+    Ok(())
+}
+
+fn step(conn: &mut Connection, m: &Migration, up: bool) -> Result<(), JarvisError> {
+    let tx = conn
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(|e| db_err(&e))?;
+    tx.execute_batch(if up { m.up } else { m.down })
+        .map_err(|e| db_err(&e))?;
+    if up {
+        tx.execute(
+            "INSERT INTO schema_migrations(version, applied_at) VALUES (?1, ?2)",
+            (m.version, jarvis_contracts::now_unix_ms()),
+        )
+    } else {
+        tx.execute(
+            "DELETE FROM schema_migrations WHERE version = ?1",
+            [m.version],
+        )
+    }
+    .map_err(|e| db_err(&e))?;
+    // A migration must not break referential integrity.
+    let bad: i64 = tx
+        .query_row("SELECT COUNT(*) FROM pragma_foreign_key_check", [], |r| {
+            r.get(0)
+        })
+        .map_err(|e| db_err(&e))?;
+    if bad != 0 {
+        return Err(JarvisError::new(
+            ErrorCode::InvalidArgument,
+            "migration would violate foreign keys",
+        ));
+    }
+    tx.commit().map_err(|e| db_err(&e))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{is_consistent, tests::tmpdb, Store};
+
+    fn count(c: &Connection, t: &str) -> i64 {
+        c.query_row(&format!("SELECT COUNT(*) FROM {t}"), [], |r| r.get(0))
+            .unwrap()
+    }
+
+    /// Fixture at v1 with referenced rows, closed and checkpointed so the file is self-contained.
+    fn v1_fixture(tag: &str) -> std::path::PathBuf {
+        let path = tmpdb(tag);
+        let mut c = Connection::open(&path).unwrap();
+        c.execute_batch("PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL;")
+            .unwrap();
+        migrate_to(&mut c, 1).unwrap();
+        c.execute("INSERT INTO sessions VALUES ('s1','owner',1)", [])
+            .unwrap();
+        c.execute("INSERT INTO tasks VALUES ('t1','s1','QUEUED',1,10)", [])
+            .unwrap();
+        c.execute("INSERT INTO tasks VALUES ('t2','s1','DONE',3,20)", [])
+            .unwrap();
+        c.execute(
+            "INSERT INTO memories VALUES ('m1','fact','test',1,NULL)",
+            [],
+        )
+        .unwrap();
+        c.execute(
+            "INSERT INTO memories VALUES ('m2','fact','test',1,NULL)",
+            [],
+        )
+        .unwrap();
+        c.execute("INSERT INTO edges VALUES ('m1','m2','relates')", [])
+            .unwrap();
+        c.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);").unwrap();
+        path
+    }
+
+    #[test]
+    fn test_data_002_migration_on_copied_fixture_preserves_references_and_rolls_back() {
+        let src = v1_fixture("mig-src");
+        let copy = src.with_file_name("copy.db");
+        std::fs::copy(&src, &copy).unwrap(); // migrate a copy, never the original
+        let mut c = Connection::open(&copy).unwrap();
+        c.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
+        assert_eq!(current_version(&c).unwrap(), 1);
+        migrate_to(&mut c, 2).unwrap();
+        assert_eq!(current_version(&c).unwrap(), 2);
+        assert_eq!(
+            (
+                count(&c, "sessions"),
+                count(&c, "tasks"),
+                count(&c, "edges")
+            ),
+            (1, 2, 1)
+        );
+        assert!(is_consistent(&c).unwrap());
+        let rev: i64 = c
+            .query_row("SELECT revision FROM tasks WHERE id='t2'", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(rev, 3);
+        // New column is usable and unique per session.
+        c.execute("UPDATE tasks SET idempotency_key='k' WHERE id='t1'", [])
+            .unwrap();
+        assert!(c
+            .execute("UPDATE tasks SET idempotency_key='k' WHERE id='t2'", [])
+            .is_err());
+        c.execute("UPDATE tasks SET idempotency_key=NULL WHERE id='t1'", [])
+            .unwrap();
+        // Rollback path.
+        migrate_to(&mut c, 1).unwrap();
+        assert_eq!(current_version(&c).unwrap(), 1);
+        assert_eq!(count(&c, "tasks"), 2);
+        assert!(is_consistent(&c).unwrap());
+        // Original untouched.
+        let o = Connection::open(&src).unwrap();
+        assert_eq!(current_version(&o).unwrap(), 1);
+    }
+
+    #[test]
+    fn test_data_002_failed_migration_is_atomic() {
+        let path = v1_fixture("mig-fail");
+        let mut c = Connection::open(&path).unwrap();
+        c.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
+        static BAD: &[Migration] = &[Migration {
+            version: 2,
+            up: "ALTER TABLE tasks ADD COLUMN x TEXT; THIS IS NOT SQL;",
+            down: "",
+        }];
+        assert!(migrate_with(&mut c, 2, BAD).is_err());
+        assert_eq!(current_version(&c).unwrap(), 1);
+        let cols: i64 = c
+            .query_row(
+                "SELECT COUNT(*) FROM pragma_table_info('tasks') WHERE name='x'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(cols, 0, "partial DDL must be rolled back");
+        assert_eq!(count(&c, "tasks"), 2);
+    }
+
+    #[test]
+    fn test_data_002_newer_database_is_refused() {
+        let path = v1_fixture("mig-newer");
+        let c = Connection::open(&path).unwrap();
+        c.execute("INSERT INTO schema_migrations VALUES (99, 1)", [])
+            .unwrap();
+        drop(c);
+        assert!(Store::open(&path).is_err());
+    }
+
+    #[test]
+    fn test_data_002_restore_from_backup() {
+        let s = Store::open(&tmpdb("restore")).unwrap();
+        let sess = s.create_session("owner").unwrap();
+        for i in 0..5 {
+            s.create_task(&sess, i).unwrap();
+        }
+        let snap = s.path().with_file_name("snapshot.db");
+        s.backup_to(&snap).unwrap();
+        assert!(
+            s.backup_to(&snap).is_err(),
+            "never overwrite a restore point"
+        );
+        // Damage live data, then restore by opening the snapshot as a fresh profile.
+        s.write(|tx| tx.execute("DELETE FROM tasks", [])).unwrap();
+        let restored = s.path().with_file_name("restored.db");
+        std::fs::copy(&snap, &restored).unwrap();
+        let r = Store::open(&restored).unwrap();
+        let n: i64 = r
+            .read(|c| c.query_row("SELECT COUNT(*) FROM tasks", [], |r| r.get(0)))
+            .unwrap();
+        assert_eq!(n, 5);
+        assert!(r.read(is_consistent).unwrap());
+    }
+}
