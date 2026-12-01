@@ -1,6 +1,6 @@
 # Knowledge engine
 
-**Status:** Approved design baseline; implementation not started. **Primary milestone:** M6.
+**Status:** Approved design baseline; delivery: 0/2 requirements implemented ([roadmap](../08-planning/DEVELOPMENT_ROADMAP.md)). **Primary milestone:** M6.
 
 ## Responsibilities and boundaries
 

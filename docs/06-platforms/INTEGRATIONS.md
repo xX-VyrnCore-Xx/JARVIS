@@ -1,6 +1,6 @@
 # Integration framework
 
-**Status:** Approved design baseline; implementation not started. **Primary milestone:** M5.
+**Status:** Approved design baseline; delivery: 0/3 requirements implemented ([roadmap](../08-planning/DEVELOPMENT_ROADMAP.md)). **Primary milestone:** M5.
 
 ## Responsibilities and boundaries
 

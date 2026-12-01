@@ -3,6 +3,7 @@ resolver = "2"
 members = [
   "crates/jarvis-companion",
   "crates/jarvis-contracts",
+  "crates/jarvis-ipc",
   "crates/jarvis-config",
   "crates/jarvis-platform",
   "crates/jarvis-cli",
@@ -19,6 +20,7 @@ license = "LicenseRef-Proprietary-Undecided"
 serde = { version = "1", features = ["derive"] }
 toml = "0.8"
 sha2 = "0.10"
+prost = { version = "0.14", default-features = false, features = ["derive"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

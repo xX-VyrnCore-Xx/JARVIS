@@ -1,6 +1,6 @@
 # Roadmap
 
-**Status:** Approved design baseline; implementation not started. **Primary milestone:** M0.
+**Status:** Approved design baseline; delivery: 1/1 requirements implemented ([roadmap](DEVELOPMENT_ROADMAP.md)). **Primary milestone:** M0.
 
 ## Responsibilities and boundaries
 
@@ -13,6 +13,10 @@ This specification owns the requirements below. Other components consume them th
 M0 Foundation; M1 System Core; M2 Cognitive Foundation; M3 Core Experience; M4 Voice & Perception; M5 Operational Intelligence; M6 Memory & Knowledge; M7 Autonomous Intelligence; M8 Complete Experience; M9 Connected Ecosystem; M10 Evolution & Spatial. Each milestone delivers a tested vertical slice.
 
 **Acceptance (TEST-ROADMAP-001):** Milestone cannot close without evidence for applicable requirements and safety gates.
+
+## Development plan
+
+The milestone-by-milestone plan, slice order, exit gates and open risks are in the [development roadmap](DEVELOPMENT_ROADMAP.md). Gate: `cargo run -p jarvis-check -- milestone Mn`.
 
 ## Operational contract
 

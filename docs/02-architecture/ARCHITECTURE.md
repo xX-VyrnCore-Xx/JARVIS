@@ -1,6 +1,6 @@
 # System architecture
 
-**Status:** Approved design baseline; implementation not started. **Primary milestone:** M1.
+**Status:** Approved design baseline; delivery: 0/3 requirements implemented ([roadmap](../08-planning/DEVELOPMENT_ROADMAP.md)). **Primary milestone:** M1.
 
 ## Responsibilities and boundaries
 

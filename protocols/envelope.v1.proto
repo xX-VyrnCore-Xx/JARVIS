@@ -1,0 +1,24 @@
+// Contract: request/response envelope v1 (REQ-COMMUNICATION-003). Hand-mirrored by prost derive
+// structs in crates/jarvis-ipc; wire compatibility is pinned by protocols/envelope.v1.golden.hex.
+// Breaking changes require a new major version (envelope.v2.proto).
+syntax = "proto3";
+package jarvis.v1;
+
+message Hello    { bytes token = 1; uint32 schema_version = 2; }
+message Request  {
+  string request_id = 1;
+  uint32 schema_version = 2;   // major version
+  string actor_id = 3;         // must match the authenticated session actor
+  uint64 deadline_unix_ms = 4; // absolute; 0 = missing (invalid)
+  string idempotency_key = 5;  // required for effectful methods
+  string method = 6;
+  bytes  payload = 7;
+}
+message Response {
+  string request_id = 1;
+  string status = 2;           // "OK" or an error code from error-codes.v1.txt
+  bool   retryable = 3;
+  string trace_id = 4;
+  string message = 5;          // redacted
+  bytes  payload = 6;
+}

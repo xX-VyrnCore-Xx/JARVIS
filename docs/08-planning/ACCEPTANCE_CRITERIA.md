@@ -1,6 +1,6 @@
 # Acceptance governance
 
-**Status:** Approved design baseline; implementation not started. **Primary milestone:** M0.
+**Status:** Approved design baseline; delivery: 1/1 requirements implemented ([roadmap](DEVELOPMENT_ROADMAP.md)). **Primary milestone:** M0.
 
 ## Responsibilities and boundaries
 
@@ -13,6 +13,13 @@ This specification owns the requirements below. Other components consume them th
 Every requirement has a test ID, owner, milestone and status. Acceptance requires reproducible evidence, not merely code presence. Failed tests block milestone; deferred work requires explicit scope decision.
 
 **Acceptance (TEST-ACCEPTANCE-CRITERIA-001):** Registry coverage check verifies unique IDs and acceptance evidence references.
+
+## Milestone acceptance record
+
+| Milestone | Gate result | Accepted |
+|---|---|---|
+| M0 | `jarvis-check milestone M0` PASS, `scripts/check.sh` and `scripts/build.sh` exit 0 (2026-12-01) | Owner directive 2026-12-01 to proceed to M1 conditional on M0 being complete; remote CI unverified at that time |
+| M1 | in progress | no |
 
 ## Operational contract
 

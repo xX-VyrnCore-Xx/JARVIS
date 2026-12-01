@@ -1,6 +1,6 @@
 # Architecture decisions
 
-**Status:** Approved design baseline; implementation not started. **Primary milestone:** M0.
+**Status:** Approved design baseline; delivery: 1/1 requirements implemented ([roadmap](DEVELOPMENT_ROADMAP.md)). **Primary milestone:** M0.
 
 ## Responsibilities and boundaries
 

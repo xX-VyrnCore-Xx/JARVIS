@@ -1,0 +1,511 @@
+//! Authenticated local IPC (REQ-COMMUNICATION-001) and request contract (REQ-COMMUNICATION-003).
+//!
+//! Transport: Unix domain socket in a 0700 directory, session token in a 0600 file, handshake
+//! before any request, length-prefixed Protocol Buffers frames. Peer-uid verification and the
+//! Tokio runtime arrive with the System Core slice; this layer is blocking std I/O by design.
+
+use jarvis_contracts::{new_trace_id, ErrorCode, JarvisError};
+use prost::Message;
+use std::fs;
+use std::io::{Read, Write};
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+/// Supported schema major version.
+pub const SCHEMA_MAJOR: u32 = 1;
+const MAX_FRAME: usize = 1 << 20;
+
+#[derive(Clone, PartialEq, Message)]
+pub struct Hello {
+    #[prost(bytes = "vec", tag = "1")]
+    pub token: Vec<u8>,
+    #[prost(uint32, tag = "2")]
+    pub schema_version: u32,
+}
+
+#[derive(Clone, PartialEq, Message)]
+pub struct Request {
+    #[prost(string, tag = "1")]
+    pub request_id: String,
+    #[prost(uint32, tag = "2")]
+    pub schema_version: u32,
+    #[prost(string, tag = "3")]
+    pub actor_id: String,
+    #[prost(uint64, tag = "4")]
+    pub deadline_unix_ms: u64,
+    #[prost(string, tag = "5")]
+    pub idempotency_key: String,
+    #[prost(string, tag = "6")]
+    pub method: String,
+    #[prost(bytes = "vec", tag = "7")]
+    pub payload: Vec<u8>,
+}
+
+#[derive(Clone, PartialEq, Message)]
+pub struct Response {
+    #[prost(string, tag = "1")]
+    pub request_id: String,
+    #[prost(string, tag = "2")]
+    pub status: String,
+    #[prost(bool, tag = "3")]
+    pub retryable: bool,
+    #[prost(string, tag = "4")]
+    pub trace_id: String,
+    #[prost(string, tag = "5")]
+    pub message: String,
+    #[prost(bytes = "vec", tag = "6")]
+    pub payload: Vec<u8>,
+}
+
+pub fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+}
+
+fn err(code: ErrorCode, msg: &str) -> JarvisError {
+    JarvisError::new(code, msg)
+}
+
+/// Methods with side effects must carry an idempotency key.
+fn is_effectful(method: &str) -> bool {
+    !(method.starts_with("get") || method == "ping")
+}
+
+/// Trust-boundary validation of the common request contract.
+pub fn validate_request(r: &Request, now_ms: u64, session_actor: &str) -> Result<(), JarvisError> {
+    if r.schema_version != SCHEMA_MAJOR {
+        return Err(err(
+            ErrorCode::InvalidArgument,
+            "unsupported schema major version",
+        ));
+    }
+    if r.request_id.is_empty() || r.method.is_empty() {
+        return Err(err(
+            ErrorCode::InvalidArgument,
+            "request_id and method are required",
+        ));
+    }
+    if r.actor_id != session_actor {
+        return Err(err(
+            ErrorCode::PermissionDenied,
+            "actor_id does not match authenticated session",
+        ));
+    }
+    if r.deadline_unix_ms == 0 {
+        return Err(err(ErrorCode::InvalidArgument, "deadline is required"));
+    }
+    if r.deadline_unix_ms <= now_ms {
+        return Err(err(ErrorCode::DeadlineExceeded, "deadline already expired"));
+    }
+    if is_effectful(&r.method) && r.idempotency_key.is_empty() {
+        return Err(err(
+            ErrorCode::InvalidArgument,
+            "effectful request requires idempotency_key",
+        ));
+    }
+    Ok(())
+}
+
+pub fn error_response(request_id: &str, e: &JarvisError) -> Response {
+    Response {
+        request_id: request_id.into(),
+        status: e.code.as_str().into(),
+        retryable: matches!(
+            e.code,
+            ErrorCode::ResourceExhausted | ErrorCode::DeadlineExceeded
+        ),
+        trace_id: e.trace_id.clone(),
+        message: e.message.clone(),
+        payload: vec![],
+    }
+}
+
+fn write_frame<M: Message>(s: &mut UnixStream, m: &M) -> std::io::Result<()> {
+    let b = m.encode_to_vec();
+    s.write_all(&u32::try_from(b.len()).unwrap_or(u32::MAX).to_be_bytes())?;
+    s.write_all(&b)
+}
+
+fn read_frame<M: Message + Default>(s: &mut UnixStream) -> std::io::Result<M> {
+    let mut len = [0u8; 4];
+    s.read_exact(&mut len)?;
+    let n = u32::from_be_bytes(len) as usize;
+    if n > MAX_FRAME {
+        return Err(std::io::Error::other("frame too large"));
+    }
+    let mut buf = vec![0u8; n];
+    s.read_exact(&mut buf)?;
+    M::decode(buf.as_slice()).map_err(std::io::Error::other)
+}
+
+fn random_token() -> std::io::Result<Vec<u8>> {
+    let mut b = vec![0u8; 32];
+    fs::File::open("/dev/urandom")?.read_exact(&mut b)?;
+    Ok(b)
+}
+
+fn ct_eq(a: &[u8], b: &[u8]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).fold(0u8, |d, (x, y)| d | (x ^ y)) == 0
+}
+
+pub type Handler = dyn Fn(&Request) -> Result<Vec<u8>, JarvisError> + Send + Sync;
+
+pub struct Server {
+    dir: PathBuf,
+    listener: UnixListener,
+    token: Vec<u8>,
+    actor: String,
+}
+
+impl Server {
+    /// Creates `dir` (0700), a 0600 token file and the socket. The single authorised actor is `actor`.
+    pub fn bind(dir: &Path, actor: &str) -> std::io::Result<Self> {
+        fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(dir)?;
+        fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
+        let token = random_token()?;
+        let tp = dir.join("token");
+        let _ = fs::remove_file(&tp);
+        fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&tp)?
+            .write_all(&token)?;
+        let sp = dir.join("core.sock");
+        let _ = fs::remove_file(&sp);
+        let listener = UnixListener::bind(&sp)?;
+        fs::set_permissions(&sp, fs::Permissions::from_mode(0o600))?;
+        Ok(Self {
+            dir: dir.into(),
+            listener,
+            token,
+            actor: actor.into(),
+        })
+    }
+
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
+    /// Serve connections until `stop` is set (checked between accepts; use `Client::connect` to wake it).
+    pub fn serve(&self, handler: Arc<Handler>, stop: Arc<AtomicBool>) {
+        for conn in self.listener.incoming() {
+            if stop.load(Ordering::SeqCst) {
+                break;
+            }
+            let Ok(mut s) = conn else { continue };
+            let (token, actor, h) = (self.token.clone(), self.actor.clone(), handler.clone());
+            std::thread::spawn(move || {
+                let _ = handle(&mut s, &token, &actor, &*h);
+            });
+        }
+    }
+}
+
+fn handle(s: &mut UnixStream, token: &[u8], actor: &str, h: &Handler) -> std::io::Result<()> {
+    s.set_read_timeout(Some(std::time::Duration::from_secs(5)))?;
+    // 1. Authenticate before looking at anything else.
+    let hello: Hello = read_frame(s)?;
+    if !ct_eq(&hello.token, token) {
+        return write_frame(
+            s,
+            &error_response(
+                "",
+                &err(ErrorCode::PermissionDenied, "unauthenticated peer"),
+            ),
+        );
+    }
+    if hello.schema_version != SCHEMA_MAJOR {
+        return write_frame(
+            s,
+            &error_response(
+                "",
+                &err(
+                    ErrorCode::InvalidArgument,
+                    "unsupported schema major version",
+                ),
+            ),
+        );
+    }
+    write_frame(
+        s,
+        &Response {
+            status: "OK".into(),
+            trace_id: new_trace_id(),
+            ..Default::default()
+        },
+    )?;
+    // 2. Requests.
+    while let Ok(req) = read_frame::<Request>(s) {
+        let resp = match validate_request(&req, now_ms(), actor).and_then(|()| h(&req)) {
+            Ok(payload) => Response {
+                request_id: req.request_id.clone(),
+                status: "OK".into(),
+                trace_id: new_trace_id(),
+                payload,
+                ..Default::default()
+            },
+            Err(e) => error_response(&req.request_id, &e),
+        };
+        write_frame(s, &resp)?;
+    }
+    Ok(())
+}
+
+pub struct Client {
+    stream: UnixStream,
+    pub actor: String,
+}
+
+impl Client {
+    /// Connect and authenticate with the token found in `dir`.
+    pub fn connect(dir: &Path, actor: &str) -> Result<Self, JarvisError> {
+        let token = fs::read(dir.join("token"))
+            .map_err(|_| err(ErrorCode::PermissionDenied, "cannot read session token"))?;
+        Self::connect_with(dir, actor, token, SCHEMA_MAJOR)
+    }
+
+    pub fn connect_with(
+        dir: &Path,
+        actor: &str,
+        token: Vec<u8>,
+        major: u32,
+    ) -> Result<Self, JarvisError> {
+        let io = |_| err(ErrorCode::CapabilityUnavailable, "core not reachable");
+        let mut stream = UnixStream::connect(dir.join("core.sock")).map_err(io)?;
+        stream
+            .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+            .map_err(io)?;
+        write_frame(
+            &mut stream,
+            &Hello {
+                token,
+                schema_version: major,
+            },
+        )
+        .map_err(io)?;
+        let ack: Response = read_frame(&mut stream).map_err(io)?;
+        if ack.status != "OK" {
+            let code = ErrorCode::ALL
+                .iter()
+                .copied()
+                .find(|c| c.as_str() == ack.status)
+                .unwrap_or(ErrorCode::PermissionDenied);
+            return Err(JarvisError {
+                code,
+                message: ack.message,
+                trace_id: ack.trace_id,
+            });
+        }
+        Ok(Self {
+            stream,
+            actor: actor.into(),
+        })
+    }
+
+    pub fn call(&mut self, req: &Request) -> Result<Response, JarvisError> {
+        let io = |_| err(ErrorCode::CapabilityUnavailable, "connection lost");
+        write_frame(&mut self.stream, req).map_err(io)?;
+        read_frame(&mut self.stream).map_err(io)
+    }
+
+    /// Send without handshake-less shortcuts: used by tests to prove unauthenticated peers get nothing.
+    pub fn raw_stream(dir: &Path) -> std::io::Result<UnixStream> {
+        UnixStream::connect(dir.join("core.sock"))
+    }
+}
+
+pub fn request(id: &str, actor: &str, method: &str, key: &str, deadline_in_ms: i64) -> Request {
+    let now = i64::try_from(now_ms()).unwrap_or(i64::MAX);
+    Request {
+        request_id: id.into(),
+        schema_version: SCHEMA_MAJOR,
+        actor_id: actor.into(),
+        deadline_unix_ms: u64::try_from(now + deadline_in_ms).unwrap_or(0),
+        idempotency_key: key.into(),
+        method: method.into(),
+        payload: vec![],
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::AtomicUsize;
+
+    fn tmpdir(tag: &str) -> PathBuf {
+        let p = std::env::temp_dir().join(format!("jipc-{}-{tag}", std::process::id()));
+        let _ = fs::remove_dir_all(&p);
+        p
+    }
+
+    /// Spawns a server whose handler counts invocations.
+    fn spawn(tag: &str) -> (PathBuf, Arc<AtomicUsize>, Arc<AtomicBool>) {
+        let dir = tmpdir(tag);
+        let server = Server::bind(&dir, "owner").unwrap();
+        let calls = Arc::new(AtomicUsize::new(0));
+        let stop = Arc::new(AtomicBool::new(false));
+        let (c, st) = (calls.clone(), stop.clone());
+        std::thread::spawn(move || {
+            server.serve(
+                Arc::new(move |r: &Request| {
+                    c.fetch_add(1, Ordering::SeqCst);
+                    Ok(r.method.clone().into_bytes())
+                }),
+                st,
+            );
+        });
+        (dir, calls, stop)
+    }
+
+    #[test]
+    fn test_communication_003_validate_rejects_bad_contract() {
+        let now = now_ms();
+        let ok = request("r1", "owner", "ping", "", 5_000);
+        assert!(validate_request(&ok, now, "owner").is_ok());
+
+        let mut r = ok.clone();
+        r.schema_version = 2;
+        assert_eq!(
+            validate_request(&r, now, "owner").unwrap_err().code,
+            ErrorCode::InvalidArgument
+        );
+        r.schema_version = 0;
+        assert!(validate_request(&r, now, "owner").is_err());
+
+        let expired = request("r2", "owner", "ping", "", -1);
+        assert_eq!(
+            validate_request(&expired, now_ms(), "owner")
+                .unwrap_err()
+                .code,
+            ErrorCode::DeadlineExceeded
+        );
+
+        let mut r = ok.clone();
+        r.deadline_unix_ms = 0;
+        assert_eq!(
+            validate_request(&r, now, "owner").unwrap_err().code,
+            ErrorCode::InvalidArgument
+        );
+
+        let mut r = ok.clone();
+        r.request_id.clear();
+        assert!(validate_request(&r, now, "owner").is_err());
+
+        let effect = request("r3", "owner", "task.create", "", 5_000);
+        assert_eq!(
+            validate_request(&effect, now, "owner").unwrap_err().code,
+            ErrorCode::InvalidArgument
+        );
+        let effect = request("r3", "owner", "task.create", "k1", 5_000);
+        assert!(validate_request(&effect, now, "owner").is_ok());
+
+        let spoof = request("r4", "mallory", "ping", "", 5_000);
+        assert_eq!(
+            validate_request(&spoof, now, "owner").unwrap_err().code,
+            ErrorCode::PermissionDenied
+        );
+    }
+
+    #[test]
+    fn test_communication_003_wire_format_matches_golden() {
+        let r = Request {
+            request_id: "req-demo".into(),
+            schema_version: 1,
+            actor_id: "owner".into(),
+            deadline_unix_ms: 1_893_456_000_000,
+            idempotency_key: "demo-1".into(),
+            method: "task.create".into(),
+            payload: b"hi".to_vec(),
+        };
+        let hex: String = r
+            .encode_to_vec()
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        let golden = include_str!("../../../protocols/envelope.v1.golden.hex").trim();
+        assert_eq!(
+            hex, golden,
+            "envelope v1 wire format changed: needs a new major version"
+        );
+    }
+
+    #[test]
+    fn test_communication_001_authenticated_peer_round_trip() {
+        let (dir, calls, stop) = spawn("ok");
+        let mut c = Client::connect(&dir, "owner").unwrap();
+        let resp = c.call(&request("a", "owner", "ping", "", 5_000)).unwrap();
+        assert_eq!(resp.status, "OK");
+        assert_eq!(resp.payload, b"ping");
+        assert!(!resp.trace_id.is_empty());
+        // Contract errors surface as typed responses with trace ids, handler not invoked.
+        let before = calls.load(Ordering::SeqCst);
+        let late = c.call(&request("b", "owner", "ping", "", -10)).unwrap();
+        assert_eq!(late.status, "DEADLINE_EXCEEDED");
+        assert!(late.retryable && !late.trace_id.is_empty());
+        assert_eq!(calls.load(Ordering::SeqCst), before);
+        stop.store(true, Ordering::SeqCst);
+        let _ = Client::connect(&dir, "owner");
+    }
+
+    #[test]
+    fn test_communication_001_unauthenticated_and_incompatible_peers_rejected() {
+        let (dir, calls, stop) = spawn("bad");
+        // Wrong token.
+        let e = Client::connect_with(&dir, "owner", vec![0u8; 32], SCHEMA_MAJOR)
+            .err()
+            .unwrap();
+        assert_eq!(e.code, ErrorCode::PermissionDenied);
+        // Right token, incompatible major.
+        let token = fs::read(dir.join("token")).unwrap();
+        let e = Client::connect_with(&dir, "owner", token, 2).err().unwrap();
+        assert_eq!(e.code, ErrorCode::InvalidArgument);
+        // Skipping the handshake: a bare Request is not a valid Hello and gets no handler access.
+        let mut raw = Client::raw_stream(&dir).unwrap();
+        raw.set_read_timeout(Some(std::time::Duration::from_secs(5)))
+            .unwrap();
+        write_frame(&mut raw, &request("x", "owner", "ping", "", 5_000)).unwrap();
+        let mut buf = Vec::new();
+        let _ = raw.read_to_end(&mut buf);
+        assert_eq!(
+            calls.load(Ordering::SeqCst),
+            0,
+            "handler must never run for unauthenticated peers"
+        );
+        stop.store(true, Ordering::SeqCst);
+        let _ = Client::connect(&dir, "owner");
+    }
+
+    #[test]
+    fn test_communication_001_private_permissions() {
+        let (dir, _calls, stop) = spawn("perm");
+        let mode = |p: &Path| fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(&dir), 0o700);
+        assert_eq!(mode(&dir.join("token")), 0o600);
+        assert_eq!(mode(&dir.join("core.sock")), 0o600);
+        stop.store(true, Ordering::SeqCst);
+        let _ = Client::connect(&dir, "owner");
+    }
+
+    #[test]
+    fn oversize_frame_is_rejected() {
+        let (dir, _calls, stop) = spawn("big");
+        let mut raw = Client::raw_stream(&dir).unwrap();
+        raw.write_all(&u32::MAX.to_be_bytes()).unwrap();
+        let mut buf = Vec::new();
+        raw.set_read_timeout(Some(std::time::Duration::from_secs(5)))
+            .unwrap();
+        let _ = raw.read_to_end(&mut buf);
+        assert!(buf.is_empty());
+        stop.store(true, Ordering::SeqCst);
+        let _ = Client::connect(&dir, "owner");
+    }
+}

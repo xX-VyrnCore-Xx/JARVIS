@@ -1,6 +1,6 @@
 # Communication and contracts
 
-**Status:** Approved design baseline; implementation not started. **Primary milestone:** M1.
+**Status:** Approved design baseline; delivery: 0/3 requirements implemented, 2 partial ([roadmap](../08-planning/DEVELOPMENT_ROADMAP.md)). **Primary milestone:** M1.
 
 ## Responsibilities and boundaries
 
@@ -39,7 +39,7 @@ Reject invalid input (`INVALID_ARGUMENT`), unavailable capability (`CAPABILITY_U
 Implement during M1 or later dependent slices. Record test evidence in the requirement registry; no implementation or benchmark is claimed by this document.
 
 ## Proposed v1 wire contract
-These endpoint names are a baseline proposal; finalize in M0 contract tests before implementation. Breaking changes require a new major version.
+These endpoint names are a baseline proposal; the request/response envelope and error codes are now pinned by contract tests (`protocols/envelope.v1.proto`, `protocols/envelope.v1.golden.hex`, `protocols/error-codes.v1.txt`); the REST/WebSocket paths below remain proposals until the external gateway slice. Breaking changes require a new major version.
 
 | Method | Path | Purpose | Scope |
 |---|---|---|---|

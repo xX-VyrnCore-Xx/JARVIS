@@ -1,6 +1,6 @@
 # Platform abstraction
 
-**Status:** Approved design baseline; implementation not started. **Primary milestone:** M9.
+**Status:** Approved design baseline; delivery: 0/3 requirements implemented ([roadmap](../08-planning/DEVELOPMENT_ROADMAP.md)). **Primary milestone:** M9.
 
 ## Responsibilities and boundaries
 

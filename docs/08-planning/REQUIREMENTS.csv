@@ -11,9 +11,9 @@ REQ-ARCHITECTURE-003,Extension,02-architecture/ARCHITECTURE.md,M1,planned,TEST-A
 REQ-SYSTEM-CORE-001,Runtime,02-architecture/SYSTEM_CORE.md,M1,planned,TEST-SYSTEM-CORE-001,Kill a worker; restart with bounded backoff; verify health and no duplicate side effects.,
 REQ-SYSTEM-CORE-002,State,02-architecture/SYSTEM_CORE.md,M1,planned,TEST-SYSTEM-CORE-002,Crash after effect dispatch; recover without blindly repeating action.,
 REQ-SYSTEM-CORE-003,Resources,02-architecture/SYSTEM_CORE.md,M1,planned,TEST-SYSTEM-CORE-003,Saturate queue and verify RESOURCE_EXHAUSTED without process crash.,
-REQ-COMMUNICATION-001,Transport,02-architecture/COMMUNICATION.md,M1,planned,TEST-COMMUNICATION-001,Reject unauthenticated IPC peer and incompatible major version.,
+REQ-COMMUNICATION-001,Transport,02-architecture/COMMUNICATION.md,M1,partial,TEST-COMMUNICATION-001,Reject unauthenticated IPC peer and incompatible major version.,docs/08-planning/EVIDENCE_M1.md
 REQ-COMMUNICATION-002,Events,02-architecture/COMMUNICATION.md,M1,planned,TEST-COMMUNICATION-002,Replay duplicate event; consumer effect occurs once.,
-REQ-COMMUNICATION-003,Contract,02-architecture/COMMUNICATION.md,M1,planned,TEST-COMMUNICATION-003,Contract tests reject unknown major versions and expired deadlines.,
+REQ-COMMUNICATION-003,Contract,02-architecture/COMMUNICATION.md,M1,partial,TEST-COMMUNICATION-003,Contract tests reject unknown major versions and expired deadlines.,docs/08-planning/EVIDENCE_M1.md
 REQ-DATA-001,Persistence,02-architecture/DATA_ARCHITECTURE.md,M1,planned,TEST-DATA-001,Concurrent read/write and crash recovery preserve committed records.,
 REQ-DATA-002,Schema,02-architecture/DATA_ARCHITECTURE.md,M1,planned,TEST-DATA-002,Migration on copied fixture preserves references; rollback or restore path tested.,
 REQ-DATA-003,Indexes,02-architecture/DATA_ARCHITECTURE.md,M1,planned,TEST-DATA-003,Delete source and ensure derived indexes are purged; rebuild index deterministically.,

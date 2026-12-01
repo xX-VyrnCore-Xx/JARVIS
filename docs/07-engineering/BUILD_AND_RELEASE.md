@@ -1,6 +1,6 @@
 # Build and release
 
-**Status:** Approved design baseline; implementation not started. **Primary milestone:** M0.
+**Status:** Approved design baseline; delivery: 3/3 requirements implemented ([roadmap](../08-planning/DEVELOPMENT_ROADMAP.md)). **Primary milestone:** M0.
 
 ## Responsibilities and boundaries
 

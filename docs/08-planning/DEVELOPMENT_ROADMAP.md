@@ -1,0 +1,69 @@
+# Development roadmap
+
+**Status:** living plan, generated from the requirements registry on 2026-12-01 and then maintained by hand. The registry ([REQUIREMENTS.csv](REQUIREMENTS.csv)) is authoritative for status; this file explains order, scope and exit gates. The normative requirement REQ-ROADMAP-001 lives in [ROADMAP.md](ROADMAP.md); decisions in [ADRs](DECISIONS.md).
+
+## Rules of delivery
+- One milestone at a time (ADR-006); within a milestone, small vertical slices, each with tests and recorded evidence ([EVIDENCE.md](EVIDENCE.md) for M0, `EVIDENCE_Mn.md` after).
+- A requirement is `implemented` only when its acceptance test passes and the evidence file cites its TEST ID; otherwise `partial` with the gap stated.
+- A milestone closes only when `cargo run -p jarvis-check -- milestone Mn` passes and the owner accepts it. Deferred work needs an explicit scope decision.
+- Stop for owner approval on changes to architecture, scope, security, public exposure or material cost. No paid APIs without authorization.
+
+## Milestone overview
+
+| Milestone | Name | Requirements | Implemented | Partial | State |
+|---|---|---|---|---|---|
+| M0 | Foundation | 18 | 18 | 0 | Complete (local gates pass; owner acceptance recorded by directive, see below) |
+| M1 | System Core | 22 | 0 | 2 | In progress |
+| M2 | Cognitive Foundation | 8 | 0 | 0 | Not started |
+| M3 | Core Experience | 7 | 0 | 0 | Not started |
+| M4 | Voice & Perception | 5 | 0 | 0 | Not started |
+| M5 | Operational Intelligence | 12 | 0 | 0 | Not started |
+| M6 | Memory & Knowledge | 6 | 0 | 0 | Not started |
+| M7 | Autonomous Intelligence | 6 | 0 | 0 | Not started |
+| M8 | Complete Experience | 1 | 0 | 0 | Not started |
+| M9 | Connected Ecosystem | 5 | 0 | 0 | Not started |
+| M10 | Evolution & Spatial | 1 | 0 | 0 | Not started |
+
+## M0 — Foundation: complete
+All 18 requirements are `implemented` at M0 scale (mock providers, local updater, golden error-code contract); caveats are in [ADR-009](../09-decisions/ADR-009.md) and [EVIDENCE.md](EVIDENCE.md). Exit gate: `jarvis-check milestone M0` passes locally. **Open item:** the GitHub Actions workflow was fixed (runner label, SHA-256 checkout) but its runs had not left the queue when M1 began, so remote CI is unverified; CI is optional per BUILD_AND_RELEASE and does not gate M0.
+
+## M1 — System Core: in progress
+
+Dependency: M0 accepted. Order of slices (each is a vertical, tested increment; later slices depend on earlier ones):
+
+| Slice | Requirements | Deliverable | Status |
+|---|---|---|---|
+| S1 Transport & contract | COMMUNICATION-001, -003 | `jarvis-ipc`: Unix-socket IPC, token auth, protobuf envelope, version/deadline/idempotency validation, golden wire bytes | partial: peer-uid check, streams/cancellation and Tokio integration pending |
+| S2 Persistence | DATA-001, -002, -003 | SQLite WAL store, migrations with rollback/restore, rebuildable derived index | planned |
+| S3 Events | COMMUNICATION-002 | Durable outbox, per-aggregate sequence, consumer dedup, bounded retry | planned |
+| S4 Runtime | SYSTEM-CORE-001, -003, ARCHITECTURE-001, -002 | Tokio core, lifecycle states, supervised workers, bounded queues and admission control, launchd user service | planned |
+| S5 State & recovery | SYSTEM-CORE-002, RECOVERY-001, -002 | Checkpoints, reconciliation after crash, quarantine, restore to clean profile | planned |
+| S6 Security enforcement | SECURITY-001, -002, -003, ARCHITECTURE-003 | Deterministic policy and approval binding (action hash, nonce, expiry), sandboxed executor, plugin manifest validation | planned |
+| S7 Privacy & supply chain | PRIVACY-001, -002, SECURITY-004 | Data classification and canary tests, revocation, encrypted backup | planned |
+| S8 Performance | PERFORMANCE-001, -002 | Resource profile enforcement and benchmarks on the 16 GB target | planned |
+
+Exit gate: `jarvis-check milestone M1` passes (all 22 M1 tasks implemented with evidence) and owner accepts.
+
+## Later milestones (summary; scope per owning specification)
+
+- **M2 Cognitive Foundation** — depends on M1 accepted. Requirements: COGNITIVE-001, COGNITIVE-002, COGNITIVE-003, COGNITIVE-004, AI-GATEWAY-001, AI-GATEWAY-002, AI-GATEWAY-003, AI-GATEWAY-004.
+- **M3 Core Experience** — depends on M2 accepted. Requirements: UX-001, UX-002, UX-003, DESIGN-SYSTEM-001, DESIGN-SYSTEM-002, AVATAR-001, AVATAR-002.
+- **M4 Voice & Perception** — depends on M3 accepted. Requirements: VOICE-001, VOICE-002, VOICE-003, AMBIENT-ASSISTANT-001, AMBIENT-ASSISTANT-002.
+- **M5 Operational Intelligence** — depends on M4 accepted. Requirements: AGENTS-001, AGENTS-002, AGENTS-003, TOOLS-SKILLS-001, TOOLS-SKILLS-002, TOOLS-SKILLS-003, WORKFLOW-001, WORKFLOW-002, WORKFLOW-003, INTEGRATIONS-001, INTEGRATIONS-002, INTEGRATIONS-003.
+- **M6 Memory & Knowledge** — depends on M5 accepted. Requirements: MEMORY-001, MEMORY-002, MEMORY-003, MEMORY-004, KNOWLEDGE-001, KNOWLEDGE-002.
+- **M7 Autonomous Intelligence** — depends on M6 accepted. Requirements: LEARNING-001, LEARNING-002, LEARNING-003, AUTONOMY-001, AUTONOMY-002, AUTONOMY-003.
+- **M8 Complete Experience** — depends on M7 accepted. Requirements: UX-900.
+- **M9 Connected Ecosystem** — depends on M8 accepted. Requirements: PLATFORMS-001, PLATFORMS-002, DEVICES-001, DEVICES-002, DEVICES-003.
+- **M10 Evolution & Spatial** — depends on M9 accepted. Requirements: SPATIAL-900.
+
+## Known risks and open decisions
+
+- Remote CI has not completed a run (queue); verify before relying on it.
+- Exact libraries for TTS, embeddings, vector index and wake word are benchmark decisions (REQ-TECH-STACK-002), due before M2/M4/M6.
+- Protocol Buffers are hand-mirrored with prost derive; `protoc`-based generation can replace it if a gRPC need appears.
+- Real provider adapters, budget enforcement and model lifecycle (M2) need owner authorization for any paid calls.
+- Public repository (ADR-007): publication is irreversible; scan history before each push (`jarvis-check secrets --history`).
+
+## Changelog
+
+- 2026-12-01: M0 completed; M1 started with slice S1.

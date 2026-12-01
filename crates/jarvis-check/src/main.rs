@@ -43,6 +43,7 @@ fn main() -> ExitCode {
             Some(m) => report("milestone gate", registry::milestone_gate(&root, &m)),
             None => report("milestone", vec!["usage: milestone M0".into()]),
         },
+        "docs-status" => report("docs-status", registry::sync_status(&root, args.iter().any(|a| a == "--write"))),
         "links" => report("links", links::check(&root)),
         "secrets" => match arg1.as_deref() {
             Some("--dir") => report(
@@ -100,11 +101,12 @@ fn main() -> ExitCode {
             let b = report("links", links::check(&root));
             let c = report("secrets", secrets::check(&root, false));
             let d = report("adr", adr::check(&root));
-            a && b && c && d
+            let e = report("docs-status", registry::sync_status(&root, false));
+            a && b && c && d && e
         }
         _ => report(
             "usage",
-            vec!["jarvis-check [--root DIR] registry|eval B C|update NEW INSTALL|milestone Mn|links|secrets [--history]|adr|adr-lock|manifest DIR|verify DIR|all".into()],
+            vec!["jarvis-check [--root DIR] registry|docs-status [--write]|eval B C|update NEW INSTALL|milestone Mn|links|secrets [--history]|adr|adr-lock|manifest DIR|verify DIR|all".into()],
         ),
     };
     if ok {

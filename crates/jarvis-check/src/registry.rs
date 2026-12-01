@@ -151,6 +151,69 @@ pub fn check(root: &Path) -> Vec<String> {
     errs
 }
 
+/// Keeps each spec's `**Status:**` line in sync with the registry (docs must not claim stale status).
+/// With `write`, rewrites out-of-date lines; otherwise reports them.
+pub fn sync_status(root: &Path, write: bool) -> Vec<String> {
+    let csv =
+        fs::read_to_string(root.join("docs/08-planning/REQUIREMENTS.csv")).unwrap_or_default();
+    let mut by_doc: BTreeMap<String, (usize, usize, usize)> = BTreeMap::new();
+    for f in csv
+        .lines()
+        .skip(1)
+        .map(parse_csv_line)
+        .filter(|f| f.len() == 8)
+    {
+        let e = by_doc.entry(f[2].clone()).or_default();
+        e.0 += 1;
+        match f[4].as_str() {
+            "implemented" => e.1 += 1,
+            "partial" => e.2 += 1,
+            _ => {}
+        }
+    }
+    let mut errs = Vec::new();
+    for (rel, (n, imp, part)) in by_doc {
+        let path = root.join("docs").join(&rel);
+        let Ok(text) = fs::read_to_string(&path) else {
+            continue;
+        };
+        let Some(line) = text
+            .lines()
+            .find(|l| l.starts_with("**Status:** Approved design baseline;"))
+        else {
+            errs.push(format!("{rel}: no Status line"));
+            continue;
+        };
+        let Some(ms) = line.split("**Primary milestone:**").nth(1) else {
+            errs.push(format!("{rel}: Status line lacks Primary milestone"));
+            continue;
+        };
+        let link = if rel.starts_with("08-planning/") {
+            "DEVELOPMENT_ROADMAP.md"
+        } else {
+            "../08-planning/DEVELOPMENT_ROADMAP.md"
+        };
+        let partial = if part > 0 {
+            format!(", {part} partial")
+        } else {
+            String::new()
+        };
+        let want = format!(
+            "**Status:** Approved design baseline; delivery: {imp}/{n} requirements implemented{partial} ([roadmap]({link})). **Primary milestone:**{ms}"
+        );
+        if line != want {
+            if write {
+                let _ = fs::write(&path, text.replacen(line, &want, 1));
+            } else {
+                errs.push(format!(
+                    "{rel}: Status line out of date (run `jarvis-check docs-status --write`)"
+                ));
+            }
+        }
+    }
+    errs
+}
+
 /// REQ-ROADMAP-001: a milestone may close only when every requirement owned by it is implemented.
 pub fn milestone_gate(root: &Path, milestone: &str) -> Vec<String> {
     let mut errs = check(root);
@@ -262,6 +325,19 @@ mod tests {
         write(&r, "docs/E.md", "TEST-X-001 evidence");
         assert_eq!(milestone_gate(&r, "M0"), Vec::<String>::new());
         assert!(!milestone_gate(&r, "M7").is_empty());
+    }
+
+    #[test]
+    fn docs_status_lines_track_registry() {
+        let r = fixture(ROW, DOC, BL);
+        let doc = format!("# X\n\n**Status:** Approved design baseline; implementation not started. **Primary milestone:** M0.\n{DOC}");
+        write(&r, "docs/01-product/X.md", &doc);
+        assert!(!sync_status(&r, false).is_empty());
+        assert!(sync_status(&r, true).is_empty());
+        assert!(sync_status(&r, false).is_empty());
+        assert!(std::fs::read_to_string(r.join("docs/01-product/X.md"))
+            .unwrap()
+            .contains("0/1 requirements implemented"));
     }
 
     #[test]

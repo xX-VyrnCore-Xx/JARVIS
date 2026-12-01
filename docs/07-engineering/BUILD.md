@@ -12,4 +12,4 @@ cargo run -q -p jarvis-check -- milestone M0        # M0 close gate
 cargo run -q -p jarvis-check -- update dist /tmp/inst  # verified update (rejects tampered artifacts)
 ```
 
-Artifacts from M0 are unsigned and not notarized. `ADR.lock` changes need owner approval (`jarvis-check adr-lock`). Lockfiles: `Cargo.lock`, `services/cognition/uv.lock`, `apps/desktop/pnpm-lock.yaml`; install only with `--locked` / `--frozen-lockfile`. Smoke-validated: Swift package (`native/JarvisNative`), React + Vite build and Tauri CLI (`apps/desktop`). The Tauri app itself arrives in M3.
+The local core IPC lives in `crates/jarvis-ipc` (Unix socket in a 0700 directory; tests use temp dirs). Artifacts from M0 are unsigned and not notarized. `ADR.lock` changes need owner approval (`jarvis-check adr-lock`). Lockfiles: `Cargo.lock`, `services/cognition/uv.lock`, `apps/desktop/pnpm-lock.yaml`; install only with `--locked` / `--frozen-lockfile`. Smoke-validated: Swift package (`native/JarvisNative`), React + Vite build and Tauri CLI (`apps/desktop`). The Tauri app itself arrives in M3.

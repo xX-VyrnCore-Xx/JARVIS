@@ -152,7 +152,7 @@ Dependency: none. Exit: all listed checks pass; security and regression checks p
 
 ## Epic M1 — System Core
 
-Dependency: M0 accepted. Exit: all listed checks pass; security and regression checks pass.
+Status: in progress (slice 1: transport and request contract). Dependency: M0 accepted. Exit: all listed checks pass; security and regression checks pass.
 
 ### TASK-M1-01 — Topology
 
@@ -204,7 +204,7 @@ Dependency: M0 accepted. Exit: all listed checks pass; security and regression c
 
 ### TASK-M1-07 — Transport
 
-- Priority: P0; status: planned.
+- Priority: P0; status: partial.
 
 - Requirement: [REQ-COMMUNICATION-001](../02-architecture/COMMUNICATION.md); dependency: milestone gate and owning contract readiness.
 
@@ -220,7 +220,7 @@ Dependency: M0 accepted. Exit: all listed checks pass; security and regression c
 
 ### TASK-M1-09 — Contract
 
-- Priority: P0; status: planned.
+- Priority: P0; status: partial.
 
 - Requirement: [REQ-COMMUNICATION-003](../02-architecture/COMMUNICATION.md); dependency: milestone gate and owning contract readiness.
 
