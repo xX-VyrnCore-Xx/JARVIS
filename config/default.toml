@@ -1,0 +1,22 @@
+# Proposed defaults; validate in M0. No secrets.
+schema_version = 1
+[core]
+max_active_tasks = 2
+max_queue_depth = 64
+[security]
+default_deny = true
+remote_enabled = false
+proactive_enabled = false
+[ai]
+cloud_enabled = false
+max_local_generation_models = 1
+[budget]
+# Zero until explicitly configured; currency EUR.
+monthly_limit = 0.0
+currency = "EUR"
+[privacy]
+retain_raw_audio = false
+screen_capture_enabled = false
+[storage]
+backend = "sqlite"
+wal = true

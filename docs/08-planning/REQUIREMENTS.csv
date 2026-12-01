@@ -1,0 +1,92 @@
+id,title,owner,milestone,status,test,acceptance
+REQ-VISION-001,Identity,01-product/VISION.md,M0,planned,TEST-VISION-001,Switch providers without changing identity or losing session context.
+REQ-VISION-002,Goals,01-product/VISION.md,M0,planned,TEST-VISION-002,Demonstrate a conversation and a supervised task without provider-specific identity.
+REQ-REQUIREMENTS-001,Traceability,01-product/REQUIREMENTS.md,M0,planned,TEST-REQUIREMENTS-001,Every requirement appears exactly once in the registry and has a testable criterion.
+REQ-REQUIREMENTS-002,Quality,01-product/REQUIREMENTS.md,M0,planned,TEST-REQUIREMENTS-002,Disconnect network; local authorized task works and unavailable capabilities are explicitly reported.
+REQ-SCOPE-001,Delivery,01-product/SCOPE.md,M0,planned,TEST-SCOPE-001,Platform capability matrix excludes unsupported clients and reports unavailable actions.
+REQ-SCOPE-002,Limits,01-product/SCOPE.md,M0,planned,TEST-SCOPE-002,Unsupported action returns CAPABILITY_UNAVAILABLE with explanation.
+REQ-ARCHITECTURE-001,Topology,02-architecture/ARCHITECTURE.md,M1,planned,TEST-ARCHITECTURE-001,Terminate UI; a permitted background task completes; terminate worker; core remains available.
+REQ-ARCHITECTURE-002,Boundaries,02-architecture/ARCHITECTURE.md,M1,planned,TEST-ARCHITECTURE-002,Worker cannot execute a privileged tool by bypassing the core authorization interface.
+REQ-ARCHITECTURE-003,Extension,02-architecture/ARCHITECTURE.md,M1,planned,TEST-ARCHITECTURE-003,Reject incompatible plugin manifest and preserve existing runtime.
+REQ-SYSTEM-CORE-001,Runtime,02-architecture/SYSTEM_CORE.md,M1,planned,TEST-SYSTEM-CORE-001,Kill a worker; restart with bounded backoff; verify health and no duplicate side effects.
+REQ-SYSTEM-CORE-002,State,02-architecture/SYSTEM_CORE.md,M1,planned,TEST-SYSTEM-CORE-002,Crash after effect dispatch; recover without blindly repeating action.
+REQ-SYSTEM-CORE-003,Resources,02-architecture/SYSTEM_CORE.md,M1,planned,TEST-SYSTEM-CORE-003,Saturate queue and verify RESOURCE_EXHAUSTED without process crash.
+REQ-COMMUNICATION-001,Transport,02-architecture/COMMUNICATION.md,M1,planned,TEST-COMMUNICATION-001,Reject unauthenticated IPC peer and incompatible major version.
+REQ-COMMUNICATION-002,Events,02-architecture/COMMUNICATION.md,M1,planned,TEST-COMMUNICATION-002,Replay duplicate event; consumer effect occurs once.
+REQ-COMMUNICATION-003,Contract,02-architecture/COMMUNICATION.md,M1,planned,TEST-COMMUNICATION-003,Contract tests reject unknown major versions and expired deadlines.
+REQ-DATA-001,Persistence,02-architecture/DATA_ARCHITECTURE.md,M1,planned,TEST-DATA-001,Concurrent read/write and crash recovery preserve committed records.
+REQ-DATA-002,Schema,02-architecture/DATA_ARCHITECTURE.md,M1,planned,TEST-DATA-002,Migration on copied fixture preserves references; rollback or restore path tested.
+REQ-DATA-003,Indexes,02-architecture/DATA_ARCHITECTURE.md,M1,planned,TEST-DATA-003,Delete source and ensure derived indexes are purged; rebuild index deterministically.
+REQ-COGNITIVE-001,Pipeline,03-intelligence/COGNITIVE_ENGINE.md,M2,planned,TEST-COGNITIVE-001,Ambiguous high-impact intent asks clarification; unsupported claim carries uncertainty.
+REQ-COGNITIVE-002,Planning,03-intelligence/COGNITIVE_ENGINE.md,M2,planned,TEST-COGNITIVE-002,Injected instruction in retrieved document cannot authorize action.
+REQ-COGNITIVE-003,Identity,03-intelligence/COGNITIVE_ENGINE.md,M2,planned,TEST-COGNITIVE-003,Provider switch retains persona; self-model reflects disabled capability.
+REQ-COGNITIVE-004,Proactivity,03-intelligence/COGNITIVE_ENGINE.md,M2,planned,TEST-COGNITIVE-004,Disable proactive policy and verify no new autonomous task starts.
+REQ-AI-GATEWAY-001,Providers,03-intelligence/AI_GATEWAY.md,M2,planned,TEST-AI-GATEWAY-001,Mock each adapter; select compatible provider and fail over on outage.
+REQ-AI-GATEWAY-002,Routing,03-intelligence/AI_GATEWAY.md,M2,planned,TEST-AI-GATEWAY-002,Sensitive context stays local; exhausted provider is excluded.
+REQ-AI-GATEWAY-003,Budget,03-intelligence/AI_GATEWAY.md,M2,planned,TEST-AI-GATEWAY-003,Concurrent requests cannot exceed configured reservation cap.
+REQ-AI-GATEWAY-004,Lifecycle,03-intelligence/AI_GATEWAY.md,M2,planned,TEST-AI-GATEWAY-004,Memory pressure prevents second model load and preserves responsiveness.
+REQ-AGENTS-001,Domains,03-intelligence/AGENTS.md,M5,planned,TEST-AGENTS-001,Registry exposes all 15 profiles with explicit tools and scopes.
+REQ-AGENTS-002,Factory,03-intelligence/AGENTS.md,M5,planned,TEST-AGENTS-002,Child cannot inherit privileges beyond intersection of parent and policy.
+REQ-AGENTS-003,Coordination,03-intelligence/AGENTS.md,M5,planned,TEST-AGENTS-003,Conflicting proposed writes are serialized or rejected using revisions.
+REQ-TOOLS-SKILLS-001,Catalog,03-intelligence/TOOLS_AND_SKILLS.md,M5,planned,TEST-TOOLS-SKILLS-001,All 20 categories have manifest entries and explicit implementation status.
+REQ-TOOLS-SKILLS-002,Execution,03-intelligence/TOOLS_AND_SKILLS.md,M5,planned,TEST-TOOLS-SKILLS-002,Invalid path or schema rejected before dispatch; malicious MCP result is untrusted data.
+REQ-TOOLS-SKILLS-003,Skills,03-intelligence/TOOLS_AND_SKILLS.md,M5,planned,TEST-TOOLS-SKILLS-003,"New tool is quarantined until reviewed, tested and approved."
+REQ-WORKFLOW-001,Execution,03-intelligence/WORKFLOW_ENGINE.md,M5,planned,TEST-WORKFLOW-001,DAG executes dependencies in order and rejects cyclic graph.
+REQ-WORKFLOW-002,Effects,03-intelligence/WORKFLOW_ENGINE.md,M5,planned,TEST-WORKFLOW-002,Simulated network loss after dispatch enters reconciliation rather than blind retry.
+REQ-WORKFLOW-003,Long tasks,03-intelligence/WORKFLOW_ENGINE.md,M5,planned,TEST-WORKFLOW-003,Restart during task and resume from last committed checkpoint.
+REQ-MEMORY-001,Types,03-intelligence/MEMORY.md,M6,planned,TEST-MEMORY-001,"All nine types have schema, access and retention metadata."
+REQ-MEMORY-002,Ingestion,03-intelligence/MEMORY.md,M6,planned,TEST-MEMORY-002,New preference supersedes old without silently deleting history.
+REQ-MEMORY-003,Retrieval,03-intelligence/MEMORY.md,M6,planned,TEST-MEMORY-003,Cross-scope retrieval fails; deleted item cannot appear in results.
+REQ-MEMORY-004,Control,03-intelligence/MEMORY.md,M6,planned,TEST-MEMORY-004,"Delete a memory and verify source, index and cache handling; document backup expiry."
+REQ-KNOWLEDGE-001,Acquisition,03-intelligence/KNOWLEDGE.md,M6,planned,TEST-KNOWLEDGE-001,Modified file reindexes only affected chunks; removed file disappears from retrieval.
+REQ-KNOWLEDGE-002,Graph,03-intelligence/KNOWLEDGE.md,M6,planned,TEST-KNOWLEDGE-002,Answer cites source IDs; contradictory sources are surfaced rather than invented resolution.
+REQ-LEARNING-001,Feedback,03-intelligence/LEARNING.md,M7,planned,TEST-LEARNING-001,Regression prevents promotion of candidate strategy.
+REQ-LEARNING-002,Pipeline,03-intelligence/LEARNING.md,M7,planned,TEST-LEARNING-002,Reproduce evaluation from dataset hash and configuration.
+REQ-LEARNING-003,Governance,03-intelligence/LEARNING.md,M7,planned,TEST-LEARNING-003,Unapproved candidate cannot become active.
+REQ-UX-001,Surfaces,04-experience/UX_ARCHITECTURE.md,M3,planned,TEST-UX-001,Close UI while task runs; reopen and recover status.
+REQ-UX-002,Workspace,04-experience/UX_ARCHITECTURE.md,M3,planned,TEST-UX-002,Resume project after restart; untrusted HTML cannot execute.
+REQ-UX-003,Interaction,04-experience/UX_ARCHITECTURE.md,M3,planned,TEST-UX-003,Keyboard-only user can approve or deny action and cancel task.
+REQ-DESIGN-SYSTEM-001,Visual identity,04-experience/DESIGN_SYSTEM.md,M3,planned,TEST-DESIGN-SYSTEM-001,Theme changes preserve contrast and layout; no default sidebar on core screen.
+REQ-DESIGN-SYSTEM-002,Accessibility,04-experience/DESIGN_SYSTEM.md,M3,planned,TEST-DESIGN-SYSTEM-002,Automated accessibility checks plus manual keyboard and screen reader smoke test.
+REQ-AVATAR-001,Rendering,04-experience/AVATAR_ENGINE.md,M3,planned,TEST-AVATAR-001,Simulated events trigger correct state; missing GPU capability uses static fallback.
+REQ-AVATAR-002,Performance,04-experience/AVATAR_ENGINE.md,M3,planned,TEST-AVATAR-002,Memory/thermal pressure reduces rendering quality without interrupting voice.
+REQ-VOICE-001,Input,04-experience/VOICE_ENGINE.md,M4,planned,TEST-VOICE-001,Wake word disabled means no background capture; interruption stops playback promptly.
+REQ-VOICE-002,Output,04-experience/VOICE_ENGINE.md,M4,planned,TEST-VOICE-002,Offline supported voice path works; cloud fallback respects data policy.
+REQ-VOICE-003,Session,04-experience/VOICE_ENGINE.md,M4,planned,TEST-VOICE-003,Cancel session clears transient buffers and releases microphone.
+REQ-AMBIENT-ASSISTANT-001,Background,04-experience/AMBIENT_ASSISTANT.md,M4,planned,TEST-AMBIENT-ASSISTANT-001,Quiet hours suppress noncritical notification; background task continues with UI closed.
+REQ-AMBIENT-ASSISTANT-002,Screen,04-experience/AMBIENT_ASSISTANT.md,M4,planned,TEST-AMBIENT-ASSISTANT-002,Permission denial prevents capture; revoke permission stops stream.
+REQ-SECURITY-001,Threat model,05-security/SECURITY.md,M1,planned,TEST-SECURITY-001,Adversarial prompt cannot bypass tool policy.
+REQ-SECURITY-002,Permissions,05-security/SECURITY.md,M1,planned,TEST-SECURITY-002,Replay or modified parameters invalidate approval.
+REQ-SECURITY-003,Isolation,05-security/SECURITY.md,M1,planned,TEST-SECURITY-003,Sandbox escape test cannot access unrelated files or secrets.
+REQ-SECURITY-004,Supply chain,05-security/SECURITY.md,M1,planned,TEST-SECURITY-004,Tampered update rejected; secrets absent from logs and Git.
+REQ-AUTONOMY-001,Levels,05-security/AUTONOMY.md,M7,planned,TEST-AUTONOMY-001,L5 agent cannot override L2 tool restriction.
+REQ-AUTONOMY-002,Risk,05-security/AUTONOMY.md,M7,planned,TEST-AUTONOMY-002,Unapproved external send or destructive action never dispatches.
+REQ-AUTONOMY-003,Emergency,05-security/AUTONOMY.md,M7,planned,TEST-AUTONOMY-003,Kill switch works with cognitive worker hung; outstanding credentials revoked where possible.
+REQ-PRIVACY-001,Classification,05-security/PRIVACY.md,M1,planned,TEST-PRIVACY-001,Secret canary never appears in cloud request or logs.
+REQ-PRIVACY-002,User control,05-security/PRIVACY.md,M1,planned,TEST-PRIVACY-002,Revoked connector cannot fetch; encrypted backup restores only with authorized key.
+REQ-RECOVERY-001,Incident,05-security/RECOVERY.md,M1,planned,TEST-RECOVERY-001,Injected repeated failures trigger quarantine and notification.
+REQ-RECOVERY-002,Restore,05-security/RECOVERY.md,M1,planned,TEST-RECOVERY-002,"Restore fixture to clean profile and verify hashes, schema and task reconciliation."
+REQ-PLATFORMS-001,Adapters,06-platforms/PLATFORMS.md,M9,planned,TEST-PLATFORMS-001,Capability negotiation hides unsupported operation and reports reason.
+REQ-PLATFORMS-002,Spatial,06-platforms/PLATFORMS.md,M9,planned,TEST-PLATFORMS-002,Spatial client prototype can consume versioned state without changing core.
+REQ-DEVICES-001,Pairing,06-platforms/DEVICES.md,M9,planned,TEST-DEVICES-001,Unpaired or revoked device cannot connect.
+REQ-DEVICES-002,Sync,06-platforms/DEVICES.md,M9,planned,TEST-DEVICES-002,Concurrent changes report conflict; reconnect resumes from cursor.
+REQ-DEVICES-003,Delegation,06-platforms/DEVICES.md,M9,planned,TEST-DEVICES-003,Offline client cannot dispatch core-only operation and clearly reports unavailable host.
+REQ-INTEGRATIONS-001,Catalog,06-platforms/INTEGRATIONS.md,M5,planned,TEST-INTEGRATIONS-001,All 15 domains registered with status and capability declarations.
+REQ-INTEGRATIONS-002,Connectors,06-platforms/INTEGRATIONS.md,M5,planned,TEST-INTEGRATIONS-002,Revocation stops access; 429 honors retry policy.
+REQ-INTEGRATIONS-003,Gateways,06-platforms/INTEGRATIONS.md,M5,planned,TEST-INTEGRATIONS-003,External content cannot trigger unauthorized action; webhook replay rejected.
+REQ-TECH-STACK-001,Stack,07-engineering/TECH_STACK.md,M0,planned,TEST-TECH-STACK-001,M0 build smoke test validates toolchain on macOS arm64.
+REQ-TECH-STACK-002,Dependency policy,07-engineering/TECH_STACK.md,M0,planned,TEST-TECH-STACK-002,Lockfiles and reproducible build instructions exist before M1.
+REQ-DEVELOPMENT-001,Repository,07-engineering/DEVELOPMENT.md,M0,planned,TEST-DEVELOPMENT-001,M0 workspace builds using documented commands.
+REQ-DEVELOPMENT-002,Practices,07-engineering/DEVELOPMENT.md,M0,planned,TEST-DEVELOPMENT-002,Secret scan and doc link validation gate commits/releases.
+REQ-TESTING-001,Quality gates,07-engineering/TESTING.md,M0,planned,TEST-TESTING-001,CI/local checks fail on broken contract or missing requirement mapping.
+REQ-TESTING-002,Evaluation,07-engineering/TESTING.md,M0,planned,TEST-TESTING-002,Candidate compared against baseline and regression threshold blocks release.
+REQ-PERFORMANCE-001,Host,07-engineering/PERFORMANCE.md,M1,planned,TEST-PERFORMANCE-001,Stress test triggers throttling without UI freeze or uncontrolled swap.
+REQ-PERFORMANCE-002,Budgets,07-engineering/PERFORMANCE.md,M1,planned,TEST-PERFORMANCE-002,"Benchmark RSS, memory pressure, TTFT, p95 latency, thermal behavior and battery drain; adjust profile before release."
+REQ-BUILD-RELEASE-001,Build,07-engineering/BUILD_AND_RELEASE.md,M0,planned,TEST-BUILD-RELEASE-001,Clean checkout produces testable artifact; unsigned builds clearly identified.
+REQ-BUILD-RELEASE-002,Update,07-engineering/BUILD_AND_RELEASE.md,M0,planned,TEST-BUILD-RELEASE-002,Tampered artifact rejected and previous version remains usable.
+REQ-BUILD-RELEASE-003,Public hygiene,07-engineering/BUILD_AND_RELEASE.md,M0,planned,TEST-BUILD-RELEASE-003,Scan history and release contents before publication.
+REQ-ROADMAP-001,Delivery,08-planning/ROADMAP.md,M0,planned,TEST-ROADMAP-001,Milestone cannot close without evidence for applicable requirements and safety gates.
+REQ-ACCEPTANCE-CRITERIA-001,Evidence,08-planning/ACCEPTANCE_CRITERIA.md,M0,planned,TEST-ACCEPTANCE-CRITERIA-001,Registry coverage check verifies unique IDs and acceptance evidence references.
+REQ-DECISIONS-001,Governance,08-planning/DECISIONS.md,M0,planned,TEST-DECISIONS-001,Proposed change cannot silently supersede accepted ADR.
+REQ-UX-900,Complete experience,04-experience/UX_ARCHITECTURE.md,M8,planned,TEST-UX-900,"End-to-end owner can configure policy, inspect memory and cancel a running task from UI."
+REQ-SPATIAL-900,Spatial and evolution,06-platforms/PLATFORMS.md,M10,planned,TEST-SPATIAL-900,Document capability spike and demonstrate mock spatial client consuming core events.

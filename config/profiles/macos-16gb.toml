@@ -1,0 +1,11 @@
+# Provisional engineering targets, not measured limits.
+[resources]
+os_headroom_mib = 4096
+max_local_generation_models = 1
+max_active_tasks = 2
+[avatar]
+target_fps = 30
+fallback_fps = 15
+[background]
+pause_on_high_memory_pressure = true
+pause_on_serious_thermal_state = true
