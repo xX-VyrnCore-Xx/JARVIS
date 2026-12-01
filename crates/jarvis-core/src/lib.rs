@@ -1,0 +1,323 @@
+//! JARVIS core runtime (M1 slice S4): lifecycle, supervised worker, bounded admission control,
+//! single authorization gate and the IPC command surface. Persistence and events come from
+//! `jarvis-store`; transport from `jarvis-ipc`.
+
+mod actor;
+pub mod launchd;
+pub mod lifecycle;
+pub mod policy;
+
+pub use actor::{Health, Task};
+pub use lifecycle::State;
+
+use actor::{Actor, Shared};
+use jarvis_contracts::{ErrorCode, JarvisError};
+use jarvis_store::{events::publish_in, Store};
+use policy::Gate;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
+
+#[derive(Debug, Clone)]
+pub struct CoreConfig {
+    pub data_dir: PathBuf,
+    pub worker_path: PathBuf,
+    pub max_active: usize,
+    pub max_queue: usize,
+    pub backoff_base_ms: u64,
+    pub backoff_cap_ms: u64,
+    /// Consecutive short-lived worker failures tolerated before quarantine.
+    pub max_consecutive_failures: u32,
+    pub stable_after_ms: u64,
+    pub hb_interval_ms: u64,
+    pub hb_timeout_ms: u64,
+    pub ready_timeout_ms: u64,
+}
+
+impl CoreConfig {
+    pub fn new(data_dir: &Path, worker_path: &Path) -> Self {
+        Self {
+            data_dir: data_dir.into(),
+            worker_path: worker_path.into(),
+            max_active: 2,
+            max_queue: 64,
+            backoff_base_ms: 200,
+            backoff_cap_ms: 5_000,
+            max_consecutive_failures: 5,
+            stable_after_ms: 10_000,
+            hb_interval_ms: 500,
+            hb_timeout_ms: 2_000,
+            ready_timeout_ms: 5_000,
+        }
+    }
+
+    /// Take concurrency and queue limits from the validated shipped configuration.
+    pub fn with_limits(mut self, cfg: &jarvis_config::Config) -> Self {
+        self.max_active = cfg.core.max_active_tasks as usize;
+        self.max_queue = cfg.core.max_queue_depth as usize;
+        self
+    }
+}
+
+pub struct Core {
+    shared: Arc<Shared>,
+    store: Arc<Store>,
+    session_id: String,
+    tx: mpsc::Sender<Task>,
+    cancel: CancellationToken,
+    handle: Mutex<Option<tokio::task::JoinHandle<()>>>,
+    rt: Mutex<Option<tokio::runtime::Runtime>>,
+}
+
+pub struct IpcService {
+    dir: PathBuf,
+    stop: Arc<AtomicBool>,
+}
+
+impl IpcService {
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
+    /// Stop accepting: set the flag and poke the accept loop once.
+    pub fn stop(&self, actor: &str) {
+        self.stop.store(true, Ordering::SeqCst);
+        let _ = jarvis_ipc::Client::connect(&self.dir, actor);
+    }
+}
+
+impl Core {
+    pub fn start(cfg: CoreConfig, gate: Gate) -> Result<Arc<Self>, JarvisError> {
+        if cfg.max_active == 0 || cfg.max_queue == 0 {
+            return Err(JarvisError::new(
+                ErrorCode::InvalidArgument,
+                "max_active and max_queue must be positive",
+            ));
+        }
+        use std::os::unix::fs::DirBuilderExt;
+        std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(&cfg.data_dir)
+            .map_err(|_| JarvisError::new(ErrorCode::InvalidArgument, "cannot create data dir"))?;
+        let store = Arc::new(Store::open(&cfg.data_dir.join("jarvis.db"))?);
+        let session_id = store.create_session("core")?;
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .map_err(|_| JarvisError::new(ErrorCode::ResourceExhausted, "cannot start runtime"))?;
+        let shared = Arc::new(Shared::default());
+        let (tx, rx) = mpsc::channel(cfg.max_queue);
+        let cancel = CancellationToken::new();
+        let ready_wait = Duration::from_millis(cfg.ready_timeout_ms + 1_000);
+        let actor = Actor {
+            cfg: Arc::new(cfg),
+            shared: shared.clone(),
+            store: store.clone(),
+            gate,
+        };
+        let handle = rt.spawn(actor.run(rx, cancel.clone()));
+        let core = Arc::new(Self {
+            shared,
+            store,
+            session_id,
+            tx,
+            cancel,
+            handle: Mutex::new(Some(handle)),
+            rt: Mutex::new(Some(rt)),
+        });
+        let t0 = Instant::now();
+        while core.state() == State::Starting {
+            if t0.elapsed() > ready_wait {
+                let _ = core.shared.lifecycle.set(State::Degraded);
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        Ok(core)
+    }
+
+    pub fn state(&self) -> State {
+        self.shared.lifecycle.get()
+    }
+
+    pub fn health(&self) -> Health {
+        self.shared.health()
+    }
+
+    pub fn store(&self) -> &Arc<Store> {
+        &self.store
+    }
+
+    /// Admission-controlled submit. `RESOURCE_EXHAUSTED` when the bounded queue is full;
+    /// `CAPABILITY_UNAVAILABLE` when the core cannot run work (starting, stopping, quarantined).
+    /// Repeating the same `idempotency_key` returns the original task id without re-running it.
+    pub fn submit(
+        &self,
+        payload: &str,
+        idempotency_key: &str,
+        deadline_ms: i64,
+    ) -> Result<String, JarvisError> {
+        if payload.len() > 4096 || payload.chars().any(char::is_control) {
+            return Err(JarvisError::new(
+                ErrorCode::InvalidArgument,
+                "payload must be <= 4096 bytes without control characters",
+            ));
+        }
+        if idempotency_key.is_empty() {
+            return Err(JarvisError::new(
+                ErrorCode::InvalidArgument,
+                "idempotency_key is required",
+            ));
+        }
+        match self.state() {
+            State::Ready | State::Degraded if !self.health().quarantined => {}
+            _ => {
+                return Err(JarvisError::new(
+                    ErrorCode::CapabilityUnavailable,
+                    "core is not accepting work",
+                ))
+            }
+        }
+        // Reserve queue capacity first so overload is rejected before any state is written.
+        let permit = self.tx.try_reserve().map_err(|_| {
+            JarvisError::new(
+                ErrorCode::ResourceExhausted,
+                "task queue is full; retry later",
+            )
+        })?;
+        let session = &self.session_id;
+        let (id, fresh) = self.store.write(|tx| {
+            let existing: Option<String> = tx
+                .query_row("SELECT id FROM tasks WHERE session_id=?1 AND idempotency_key=?2", (session, idempotency_key), |r| r.get(0))
+                .ok();
+            if let Some(id) = existing {
+                return Ok((id, false));
+            }
+            let id = jarvis_contracts::new_uuid();
+            tx.execute(
+                "INSERT INTO tasks(id, session_id, state, revision, deadline, idempotency_key) VALUES (?1, ?2, 'QUEUED', 1, ?3, ?4)",
+                (&id, session, jarvis_contracts::now_unix_ms() + deadline_ms, idempotency_key),
+            )?;
+            publish_in(tx, &id, "task.queued", payload.as_bytes())?;
+            Ok((id, true))
+        })?;
+        if fresh {
+            permit.send(Task {
+                id: id.clone(),
+                payload: payload.into(),
+            });
+        }
+        Ok(id)
+    }
+
+    pub fn task_state(&self, id: &str) -> Result<String, JarvisError> {
+        self.store
+            .read(|c| c.query_row("SELECT state FROM tasks WHERE id=?1", [id], |r| r.get(0)))
+            .map_err(|_| JarvisError::new(ErrorCode::InvalidArgument, "unknown task"))
+    }
+
+    /// Number of `task.done` events recorded for a task (the observable side effect).
+    pub fn done_events(&self, id: &str) -> i64 {
+        self.store
+            .read(|c| {
+                c.query_row(
+                    "SELECT COUNT(*) FROM events WHERE aggregate_id=?1 AND kind='task.done'",
+                    [id],
+                    |r| r.get(0),
+                )
+            })
+            .unwrap_or(-1)
+    }
+
+    pub fn done_result(&self, id: &str) -> Option<String> {
+        self.store
+            .read(|c| {
+                c.query_row(
+                    "SELECT payload FROM events WHERE aggregate_id=?1 AND kind='task.done'",
+                    [id],
+                    |r| r.get::<_, Vec<u8>>(0),
+                )
+            })
+            .ok()
+            .map(|b| String::from_utf8_lossy(&b).into_owned())
+    }
+
+    /// Serve the command surface on the authenticated local socket (blocking thread).
+    pub fn serve_ipc(self: &Arc<Self>, dir: &Path, actor: &str) -> std::io::Result<IpcService> {
+        let server = jarvis_ipc::Server::bind(dir, actor)?;
+        let stop = Arc::new(AtomicBool::new(false));
+        let core = self.clone();
+        let st = stop.clone();
+        std::thread::spawn(move || {
+            server.serve(
+                Arc::new(move |r: &jarvis_ipc::Request| {
+                    let text = || {
+                        String::from_utf8(r.payload.clone()).map_err(|_| {
+                            JarvisError::new(ErrorCode::InvalidArgument, "payload must be UTF-8")
+                        })
+                    };
+                    match r.method.as_str() {
+                        "ping" => Ok(b"pong".to_vec()),
+                        "get.health" => {
+                            let h = core.health();
+                            Ok(format!(
+                                "state={} pid={:?} restarts={} inflight={} quarantined={}",
+                                core.state().as_str(),
+                                h.worker_pid,
+                                h.restarts,
+                                h.inflight,
+                                h.quarantined
+                            )
+                            .into_bytes())
+                        }
+                        "task.submit" => Ok(core
+                            .submit(&text()?, &r.idempotency_key, 60_000)?
+                            .into_bytes()),
+                        "get.task" => Ok(core.task_state(&text()?)?.into_bytes()),
+                        _ => Err(JarvisError::new(
+                            ErrorCode::InvalidArgument,
+                            "unknown method",
+                        )),
+                    }
+                }),
+                st,
+            );
+        });
+        Ok(IpcService {
+            dir: dir.into(),
+            stop,
+        })
+    }
+
+    /// STOPPING -> stop the supervisor and worker -> STOPPED. Idempotent.
+    pub fn shutdown(&self) {
+        let _ = self.shared.lifecycle.set(State::Stopping);
+        self.cancel.cancel();
+        let rt = self
+            .rt
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take();
+        let handle = self
+            .handle
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take();
+        if let (Some(rt), Some(h)) = (rt, handle) {
+            let _ = rt.block_on(async { tokio::time::timeout(Duration::from_secs(5), h).await });
+            rt.shutdown_timeout(Duration::from_secs(2));
+        }
+        let _ = self.shared.lifecycle.set(State::Stopped);
+    }
+}
+
+impl Drop for Core {
+    fn drop(&mut self) {
+        self.cancel.cancel();
+    }
+}
