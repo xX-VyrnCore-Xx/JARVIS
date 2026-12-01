@@ -10,4 +10,4 @@ cargo run -q -p jarvis-check -- secrets --history   # scan git history before an
 cargo run -q -p jarvis-check -- milestone M0        # M0 close gate
 ```
 
-Artifacts from M0 are unsigned and not notarized. `ADR.lock` changes need owner approval (`jarvis-check adr-lock`). Lockfiles: `Cargo.lock`, `services/cognition/uv.lock`, `apps/desktop/pnpm-lock.yaml`; install only with `--locked` / `--frozen-lockfile`. Swift/Xcode, Tauri 2 and React are not yet validated.
+Artifacts from M0 are unsigned and not notarized. `ADR.lock` changes need owner approval (`jarvis-check adr-lock`). Lockfiles: `Cargo.lock`, `services/cognition/uv.lock`, `apps/desktop/pnpm-lock.yaml`; install only with `--locked` / `--frozen-lockfile`. Swift package smoke (`native/JarvisNative`, Xcode toolchain) is validated; Tauri 2 and React are not yet.
