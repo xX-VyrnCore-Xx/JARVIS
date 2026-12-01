@@ -68,17 +68,28 @@ impl Gate {
         Self { policy, executor }
     }
 
-    /// The only path to tool execution: authorize, then execute.
-    pub fn run(&self, actor: &str, tool: &str, arg: &str) -> Result<String, JarvisError> {
+    /// Policy decision only (no side effects).
+    pub fn authorize(&self, actor: &str, tool: &str, arg: &str) -> Result<(), JarvisError> {
         match self.policy.authorize(actor, tool, arg) {
-            Decision::Allow => self.executor.execute(tool, arg).map_err(|_| {
-                JarvisError::new(ErrorCode::CapabilityUnavailable, "tool execution failed")
-            }),
+            Decision::Allow => Ok(()),
             Decision::Deny(why) => Err(JarvisError::new(
                 ErrorCode::PermissionDenied,
                 format!("{tool} denied: {why}"),
             )),
         }
+    }
+
+    /// Execute an already authorized tool. Callers record intent before and the result after.
+    pub fn execute(&self, tool: &str, arg: &str) -> Result<String, JarvisError> {
+        self.executor.execute(tool, arg).map_err(|_| {
+            JarvisError::new(ErrorCode::CapabilityUnavailable, "tool execution failed")
+        })
+    }
+
+    /// Authorize, then execute (for callers that do not need intent/result bookkeeping).
+    pub fn run(&self, actor: &str, tool: &str, arg: &str) -> Result<String, JarvisError> {
+        self.authorize(actor, tool, arg)?;
+        self.execute(tool, arg)
     }
 }
 

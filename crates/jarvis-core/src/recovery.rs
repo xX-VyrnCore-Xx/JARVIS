@@ -1,0 +1,364 @@
+//! State recovery, reconciliation, incidents and restore (REQ-SYSTEM-CORE-002, REQ-RECOVERY-001/002).
+//!
+//! Rule: nothing that may have had an external effect is replayed blindly. A task that was
+//! interrupted with a recorded effect *intent* but no recorded *result* is ambiguous; it is parked
+//! as NEEDS_RECONCILIATION until the owner decides. Everything else is safe to replay because
+//! completed effects are deduplicated by their durable `effect_log` record.
+
+use crate::actor::Task;
+use jarvis_contracts::{ErrorCode, JarvisError};
+use jarvis_store::rusqlite::{self, OptionalExtension, Transaction};
+use jarvis_store::{events::publish_in, Store};
+use sha2::{Digest, Sha256};
+use std::path::Path;
+
+pub fn sha_hex(data: &[u8]) -> String {
+    Sha256::digest(data)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+pub fn checkpoint(tx: &Transaction<'_>, task_id: &str, label: &str) -> rusqlite::Result<()> {
+    tx.execute(
+        "INSERT INTO checkpoints(task_id, label, created_at) VALUES (?1, ?2, ?3)",
+        (task_id, label, jarvis_contracts::now_unix_ms()),
+    )?;
+    Ok(())
+}
+
+/// Original payload of a task (kept in its `task.queued` event).
+fn payload_of(tx: &Transaction<'_>, id: &str) -> rusqlite::Result<String> {
+    let b: Vec<u8> = tx.query_row(
+        "SELECT payload FROM events WHERE aggregate_id=?1 AND kind='task.queued'",
+        [id],
+        |r| r.get(0),
+    )?;
+    Ok(String::from_utf8_lossy(&b).into_owned())
+}
+
+pub fn open_reconciliation(
+    tx: &Transaction<'_>,
+    task_id: &str,
+    reason: &str,
+) -> rusqlite::Result<()> {
+    tx.execute(
+        "UPDATE tasks SET state='NEEDS_RECONCILIATION', revision=revision+1 WHERE id=?1",
+        [task_id],
+    )?;
+    tx.execute(
+        "INSERT OR IGNORE INTO reconciliations(id, task_id, reason, state, created_at) VALUES (?1, ?2, ?3, 'OPEN', ?4)",
+        (jarvis_contracts::new_uuid(), task_id, reason, jarvis_contracts::now_unix_ms()),
+    )?;
+    checkpoint(tx, task_id, "reconciliation:opened")
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct ReconcileReport {
+    pub replay: usize,
+    pub flagged: usize,
+}
+
+/// Run at startup before any dispatch. Returns the tasks that are safe to (re)run, oldest first.
+pub fn reconcile(store: &Store) -> Result<(Vec<Task>, ReconcileReport), JarvisError> {
+    store.write(|tx| {
+        let rows: Vec<(String, String)> = tx
+            .prepare(
+                "SELECT id, state FROM tasks WHERE state IN ('QUEUED','RUNNING') ORDER BY rowid",
+            )?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<Result<_, _>>()?;
+        let (mut tasks, mut rep) = (Vec::new(), ReconcileReport::default());
+        for (id, state) in rows {
+            if state == "RUNNING" {
+                let ambiguous: i64 = tx.query_row(
+                    "SELECT COUNT(*) FROM effect_log WHERE task_id=?1 AND status='INTENT'",
+                    [&id],
+                    |r| r.get(0),
+                )?;
+                if ambiguous > 0 {
+                    open_reconciliation(tx, &id, "effect intent recorded without a result")?;
+                    rep.flagged += 1;
+                    continue;
+                }
+                tx.execute(
+                    "UPDATE tasks SET state='QUEUED', revision=revision+1 WHERE id=?1",
+                    [&id],
+                )?;
+                checkpoint(tx, &id, "recovered:requeued")?;
+            }
+            tasks.push(Task {
+                payload: payload_of(tx, &id)?,
+                id,
+            });
+            rep.replay += 1;
+        }
+        Ok((tasks, rep))
+    })
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reconciliation {
+    pub id: String,
+    pub task_id: String,
+    pub reason: String,
+}
+
+pub fn open_reconciliations(store: &Store) -> Result<Vec<Reconciliation>, JarvisError> {
+    store.read(|c| {
+        c.prepare("SELECT id, task_id, reason FROM reconciliations WHERE state='OPEN' ORDER BY created_at, id")?
+            .query_map([], |r| Ok(Reconciliation { id: r.get(0)?, task_id: r.get(1)?, reason: r.get(2)? }))?
+            .collect()
+    })
+}
+
+/// Owner decision for an ambiguous task.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Resolution {
+    /// The effect did not happen: forget the intent and run the task again.
+    Retry,
+    /// The effect did happen: record it as completed so replay does not repeat it.
+    EffectHappened,
+    /// Give up on the task.
+    Fail,
+}
+
+pub fn resolve(
+    store: &Store,
+    recon_id: &str,
+    how: Resolution,
+) -> Result<Option<Task>, JarvisError> {
+    store.write(|tx| {
+        let task_id: Option<String> = tx.query_row("SELECT task_id FROM reconciliations WHERE id=?1 AND state='OPEN'", [recon_id], |r| r.get(0)).optional()?;
+        let Some(task_id) = task_id else { return Ok(None) };
+        let now = jarvis_contracts::now_unix_ms();
+        let label = format!("{how:?}");
+        tx.execute("UPDATE reconciliations SET state='RESOLVED', resolution=?2, resolved_at=?3 WHERE id=?1", (recon_id, &label, now))?;
+        let rerun = match how {
+            Resolution::Retry => {
+                tx.execute("DELETE FROM effect_log WHERE task_id=?1 AND status='INTENT'", [&task_id])?;
+                true
+            }
+            Resolution::EffectHappened => {
+                tx.execute("UPDATE effect_log SET status='DONE', result_hash='owner-attested', completed_at=?2 WHERE task_id=?1 AND status='INTENT'", (&task_id, now))?;
+                true
+            }
+            Resolution::Fail => {
+                tx.execute("UPDATE tasks SET state='FAILED', revision=revision+1 WHERE id=?1", [&task_id])?;
+                false
+            }
+        };
+        checkpoint(tx, &task_id, &format!("reconciliation:resolved:{label}"))?;
+        if rerun {
+            tx.execute("UPDATE tasks SET state='QUEUED', revision=revision+1 WHERE id=?1", [&task_id])?;
+            return Ok(Some(Task { payload: payload_of(tx, &task_id)?, id: task_id }));
+        }
+        Ok(None)
+    })
+}
+
+/// Park every not-yet-finished task during an incident (safe mode).
+pub fn suspend_pending(store: &Store) -> Result<usize, JarvisError> {
+    store.write(|tx| {
+        let ids: Vec<String> = tx
+            .prepare("SELECT id FROM tasks WHERE state IN ('QUEUED','RUNNING')")?
+            .query_map([], |r| r.get(0))?
+            .collect::<Result<_, _>>()?;
+        for id in &ids {
+            tx.execute(
+                "UPDATE tasks SET state='SUSPENDED', revision=revision+1 WHERE id=?1",
+                [id],
+            )?;
+            checkpoint(tx, id, "suspended:incident")?;
+        }
+        Ok(ids.len())
+    })
+}
+
+pub fn resume_suspended(store: &Store) -> Result<Vec<Task>, JarvisError> {
+    store.write(|tx| {
+        let ids: Vec<String> = tx
+            .prepare("SELECT id FROM tasks WHERE state='SUSPENDED' ORDER BY rowid")?
+            .query_map([], |r| r.get(0))?
+            .collect::<Result<_, _>>()?;
+        let mut out = Vec::new();
+        for id in ids {
+            tx.execute(
+                "UPDATE tasks SET state='QUEUED', revision=revision+1 WHERE id=?1",
+                [&id],
+            )?;
+            checkpoint(tx, &id, "resumed")?;
+            out.push(Task {
+                payload: payload_of(tx, &id)?,
+                id,
+            });
+        }
+        Ok(out)
+    })
+}
+
+#[derive(Debug, Clone)]
+pub struct Incident {
+    pub id: String,
+    pub kind: String,
+    /// Redacted by construction: counts and kinds only, never task payloads.
+    pub detail: String,
+}
+
+pub trait Notifier: Send + Sync {
+    fn channel(&self) -> &str;
+    fn notify(&self, incident: &Incident) -> Result<(), String>;
+}
+
+/// Default notifier: the durable `notifications` row is the notification (UI/OS delivery is a later slice).
+pub struct LocalNotifier;
+
+impl Notifier for LocalNotifier {
+    fn channel(&self) -> &str {
+        "local"
+    }
+    fn notify(&self, _: &Incident) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+/// Record the incident and an `incident.opened` event atomically, then notify the owner.
+pub fn open_incident(
+    store: &Store,
+    notifier: &dyn Notifier,
+    kind: &str,
+    detail: &str,
+) -> Result<Incident, JarvisError> {
+    let inc = Incident {
+        id: jarvis_contracts::new_uuid(),
+        kind: kind.into(),
+        detail: detail.into(),
+    };
+    store.write(|tx| {
+        tx.execute(
+            "INSERT INTO incidents(id, kind, detail, created_at) VALUES (?1, ?2, ?3, ?4)",
+            (&inc.id, kind, detail, jarvis_contracts::now_unix_ms()),
+        )?;
+        publish_in(tx, &inc.id, "incident.opened", kind.as_bytes())?;
+        Ok(())
+    })?;
+    if notifier.notify(&inc).is_ok() {
+        store.write(|tx| {
+            tx.execute(
+                "INSERT INTO notifications(id, incident_id, channel, created_at) VALUES (?1, ?2, ?3, ?4)",
+                (jarvis_contracts::new_uuid(), &inc.id, notifier.channel(), jarvis_contracts::now_unix_ms()),
+            )?;
+            Ok(())
+        })?;
+    }
+    Ok(inc)
+}
+
+// ---- Backup manifest and restore (REQ-RECOVERY-002) ----
+
+const MANIFEST: &str = "MANIFEST";
+const DB_FILE: &str = "jarvis.db";
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct RestoreReport {
+    pub schema_version: u32,
+    pub tasks: Vec<(String, i64)>,
+    pub reconcile: ReconcileReport,
+    pub objects_verified: usize,
+}
+
+/// Write `<dir>/jarvis.db` (online backup) plus `MANIFEST` with its hash and schema version.
+/// The manifest detects corruption and accidental edits; it is not authenticated (encryption and
+/// signing arrive with the privacy slice), so it does not stop an attacker who can edit both files.
+pub fn backup_with_manifest(store: &Store, dir: &Path) -> Result<(), JarvisError> {
+    std::fs::create_dir_all(dir)
+        .map_err(|_| JarvisError::new(ErrorCode::InvalidArgument, "cannot create backup dir"))?;
+    let db = dir.join(DB_FILE);
+    store.backup_to(&db)?;
+    let bytes = std::fs::read(&db)
+        .map_err(|_| JarvisError::new(ErrorCode::InvalidArgument, "cannot read backup"))?;
+    let version: i64 = store.read(|c| {
+        c.query_row("SELECT MAX(version) FROM schema_migrations", [], |r| {
+            r.get(0)
+        })
+    })?;
+    let text = format!(
+        "format=1\ncreated_at={}\nschema_version={version}\ndb_bytes={}\ndb_sha256={}\n",
+        jarvis_contracts::now_unix_ms(),
+        bytes.len(),
+        sha_hex(&bytes)
+    );
+    std::fs::write(dir.join(MANIFEST), text)
+        .map_err(|_| JarvisError::new(ErrorCode::InvalidArgument, "cannot write manifest"))
+}
+
+fn field<'a>(manifest: &'a str, key: &str) -> Option<&'a str> {
+    manifest
+        .lines()
+        .find_map(|l| l.strip_prefix(key)?.strip_prefix('='))
+}
+
+/// Restore `backup_dir` into the clean profile directory `profile`. Verifies the file hash, schema,
+/// integrity, object hashes and reconciles interrupted tasks. Never touches an existing profile.
+pub fn restore(backup_dir: &Path, profile: &Path) -> Result<RestoreReport, JarvisError> {
+    let bad = |m: &str| JarvisError::new(ErrorCode::InvalidArgument, m);
+    if profile.exists() && std::fs::read_dir(profile).is_ok_and(|mut d| d.next().is_some()) {
+        return Err(bad("restore target must be empty or absent"));
+    }
+    let manifest =
+        std::fs::read_to_string(backup_dir.join(MANIFEST)).map_err(|_| bad("manifest missing"))?;
+    let bytes =
+        std::fs::read(backup_dir.join(DB_FILE)).map_err(|_| bad("backup database missing"))?;
+    if field(&manifest, "db_sha256") != Some(sha_hex(&bytes).as_str())
+        || field(&manifest, "db_bytes") != Some(bytes.len().to_string().as_str())
+    {
+        return Err(bad("backup hash mismatch: refusing to restore"));
+    }
+    let version: u32 = field(&manifest, "schema_version")
+        .and_then(|v| v.parse().ok())
+        .ok_or_else(|| bad("manifest lacks schema_version"))?;
+    if version > jarvis_store::migrate::LATEST {
+        return Err(bad("backup is from a newer schema than this build"));
+    }
+    use std::os::unix::fs::DirBuilderExt;
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(profile)
+        .map_err(|_| bad("cannot create profile"))?;
+    let target = profile.join(DB_FILE);
+    std::fs::write(&target, &bytes).map_err(|_| bad("cannot write profile database"))?;
+    let result = (|| {
+        let store = Store::open(&target)?; // migrates older backups forward
+        if !store.read(jarvis_store::is_consistent)? {
+            return Err(bad("restored database failed integrity checks"));
+        }
+        let corrupt = store.verify_objects()?;
+        if !corrupt.is_empty() {
+            return Err(bad("restored objects do not match their recorded hashes"));
+        }
+        let objects_verified: i64 =
+            store.read(|c| c.query_row("SELECT COUNT(*) FROM objects", [], |r| r.get(0)))?;
+        let (_, reconcile) = reconcile(&store)?;
+        let tasks = store.read(|c| {
+            c.prepare("SELECT state, COUNT(*) FROM tasks GROUP BY state ORDER BY state")?
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect()
+        })?;
+        let schema_version = store.read(|c| {
+            c.query_row("SELECT MAX(version) FROM schema_migrations", [], |r| {
+                r.get::<_, u32>(0)
+            })
+        })?;
+        Ok(RestoreReport {
+            schema_version,
+            tasks,
+            reconcile,
+            objects_verified: usize::try_from(objects_verified).unwrap_or(0),
+        })
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_dir_all(profile); // never leave a half-restored profile behind
+    }
+    result
+}

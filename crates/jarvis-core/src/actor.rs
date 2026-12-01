@@ -6,6 +6,10 @@
 
 use crate::lifecycle::{Lifecycle, State};
 use crate::policy::Gate;
+use crate::recovery::{
+    checkpoint, open_incident, open_reconciliation, resume_suspended, sha_hex, suspend_pending,
+    Notifier,
+};
 use crate::CoreConfig;
 use jarvis_store::{events::publish_in, Store};
 use std::collections::VecDeque;
@@ -13,7 +17,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStdin, Command};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, Notify};
 use tokio_util::sync::CancellationToken;
 
 #[derive(Debug, Clone)]
@@ -60,13 +64,28 @@ impl Shared {
 enum End {
     Cancelled,
     Died(Duration),
+    /// The worker misbehaved in a way that warrants isolation and the owner's attention.
+    Incident(&'static str, String),
 }
+
+enum Flow {
+    Continue,
+    Stop,
+    Incident(&'static str, String),
+}
+
+/// Protocol violations tolerated in one worker session before it is isolated.
+const MAX_VIOLATIONS: u64 = 3;
 
 pub(crate) struct Actor {
     pub cfg: Arc<CoreConfig>,
     pub shared: Arc<Shared>,
     pub store: Arc<Store>,
     pub gate: Gate,
+    pub notifier: Arc<dyn Notifier>,
+    pub resume: Arc<Notify>,
+    /// Tasks found safe to run by startup reconciliation, oldest first.
+    pub recovered: Vec<Task>,
 }
 
 fn backoff(cfg: &CoreConfig, failures: u32) -> Duration {
@@ -80,7 +99,7 @@ fn backoff(cfg: &CoreConfig, failures: u32) -> Duration {
 
 impl Actor {
     pub async fn run(self, mut rx: mpsc::Receiver<Task>, cancel: CancellationToken) {
-        let mut redo: VecDeque<Task> = VecDeque::new();
+        let mut redo: VecDeque<Task> = self.recovered.iter().cloned().collect();
         let mut failures = 0u32;
         loop {
             if cancel.is_cancelled() {
@@ -93,6 +112,20 @@ impl Actor {
             let ran = match end {
                 End::Cancelled => break,
                 End::Died(ran) => ran,
+                End::Incident(kind, detail) => {
+                    self.shared.update(|h| {
+                        h.worker_pid = None;
+                        h.inflight = 0;
+                    });
+                    if !self
+                        .safe_mode(kind, &detail, &mut rx, &mut redo, &cancel)
+                        .await
+                    {
+                        break;
+                    }
+                    failures = 0;
+                    continue;
+                }
             };
             self.shared.update(|h| {
                 h.worker_pid = None;
@@ -105,10 +138,15 @@ impl Actor {
             }
             failures += 1;
             if failures > self.cfg.max_consecutive_failures {
-                // Crash loop: stop restarting, stay up and report DEGRADED (quarantine slice adds notification).
-                self.shared.update(|h| h.quarantined = true);
-                cancel.cancelled().await;
-                break;
+                let detail = format!("{failures} consecutive worker failures");
+                if !self
+                    .safe_mode("worker.crash_loop", &detail, &mut rx, &mut redo, &cancel)
+                    .await
+                {
+                    break;
+                }
+                failures = 0;
+                continue;
             }
             let delay = backoff(&self.cfg, failures);
             self.shared.update(|h| {
@@ -117,6 +155,35 @@ impl Actor {
             tokio::select! {
                 () = tokio::time::sleep(delay) => {}
                 () = cancel.cancelled() => break,
+            }
+        }
+    }
+
+    /// Incident response: isolate (worker already stopped), suspend pending work, record the incident
+    /// with a redacted detail, notify the owner and stay in safe mode until `resume`.
+    /// Returns false when the core is shutting down instead.
+    async fn safe_mode(
+        &self,
+        kind: &str,
+        detail: &str,
+        rx: &mut mpsc::Receiver<Task>,
+        redo: &mut VecDeque<Task>,
+        cancel: &CancellationToken,
+    ) -> bool {
+        self.shared.update(|h| h.quarantined = true);
+        let _ = self.shared.lifecycle.set(State::Degraded);
+        while rx.try_recv().is_ok() {}
+        redo.clear();
+        let _ = suspend_pending(&self.store);
+        let _ = open_incident(&self.store, self.notifier.as_ref(), kind, detail);
+        tokio::select! {
+            () = cancel.cancelled() => false,
+            () = self.resume.notified() => {
+                if let Ok(tasks) = resume_suspended(&self.store) {
+                    redo.extend(tasks);
+                }
+                self.shared.update(|h| h.quarantined = false);
+                true
             }
         }
     }
@@ -135,7 +202,13 @@ impl Actor {
 
     fn mark_running(&self, id: &str) -> bool {
         self.store
-            .write(|tx| tx.execute("UPDATE tasks SET state='RUNNING', revision=revision+1 WHERE id=?1 AND state='QUEUED'", [id]))
+            .write(|tx| {
+                let n = tx.execute("UPDATE tasks SET state='RUNNING', revision=revision+1 WHERE id=?1 AND state='QUEUED'", [id])?;
+                if n == 1 {
+                    checkpoint(tx, id, "dispatched")?;
+                }
+                Ok(n)
+            })
             .is_ok_and(|n| n == 1)
     }
 
@@ -152,6 +225,7 @@ impl Actor {
             )?;
             if n == 1 {
                 publish_in(tx, id, "task.done", result.as_bytes())?;
+                checkpoint(tx, id, "done")?;
             }
             Ok(())
         });
@@ -167,13 +241,62 @@ impl Actor {
         stdin.write_all(line.as_bytes()).await.is_ok()
     }
 
+    /// Handle a worker proposal. Completed effects are replayed from the durable log, never re-run;
+    /// an intent without a result is ambiguous and is never executed again automatically.
+    fn propose(&self, task_id: &str, tool: &str, arg: &str) -> &'static str {
+        let hash = sha_hex(arg.as_bytes());
+        let existing: Option<String> = self
+            .store
+            .read(|c| {
+                c.query_row(
+                    "SELECT status FROM effect_log WHERE task_id=?1 AND tool=?2 AND arg_hash=?3",
+                    (task_id, tool, &hash),
+                    |r| r.get(0),
+                )
+            })
+            .ok();
+        match existing.as_deref() {
+            Some("DONE") => return "REPLY ALLOWED",
+            Some(_) => return "REPLY AMBIGUOUS",
+            None => {}
+        }
+        if self.gate.authorize("worker", tool, arg).is_err() {
+            return "REPLY DENIED";
+        }
+        let logged = self.store.write(|tx| {
+            tx.execute(
+                "INSERT INTO effect_log(id, task_id, tool, arg_hash, status, created_at) VALUES (?1, ?2, ?3, ?4, 'INTENT', ?5)",
+                (jarvis_contracts::new_uuid(), task_id, tool, &hash, jarvis_contracts::now_unix_ms()),
+            )?;
+            checkpoint(tx, task_id, &format!("effect:intent:{tool}"))
+        });
+        if logged.is_err() {
+            return "REPLY DENIED"; // no durable intent, no effect
+        }
+        let outcome = tokio::task::block_in_place(|| self.gate.execute(tool, arg));
+        match outcome {
+            Ok(out) => {
+                let _ = self.store.write(|tx| {
+                    tx.execute(
+                        "UPDATE effect_log SET status='DONE', result_hash=?4, completed_at=?5 WHERE task_id=?1 AND tool=?2 AND arg_hash=?3",
+                        (task_id, tool, &hash, sha_hex(out.as_bytes()), jarvis_contracts::now_unix_ms()),
+                    )?;
+                    checkpoint(tx, task_id, &format!("effect:done:{tool}"))
+                });
+                "REPLY ALLOWED"
+            }
+            Err(_) => "REPLY AMBIGUOUS", // intent stays: the tool may or may not have taken effect
+        }
+    }
+
     async fn on_line(
         &self,
         line: &str,
         inflight: &mut Vec<Task>,
         stdin: &mut ChildStdin,
         last_pong: &mut Instant,
-    ) -> bool {
+        violations: &mut u64,
+    ) -> Flow {
         if line == "PONG" {
             *last_pong = Instant::now();
         } else if let Some(rest) = line.strip_prefix("DONE ") {
@@ -186,17 +309,46 @@ impl Actor {
                 self.shared.update(|h| h.duplicate_done += 1); // repeated or never-dispatched: ignored
             }
         } else if let Some(rest) = line.strip_prefix("PROPOSE ") {
-            let (tool, arg) = rest.split_once(' ').unwrap_or((rest, ""));
-            let reply = if self.gate.run("worker", tool, arg).is_ok() {
-                "REPLY ALLOWED\n"
+            let mut it = rest.splitn(3, ' ');
+            let (task_id, tool, arg) = (
+                it.next().unwrap_or(""),
+                it.next().unwrap_or(""),
+                it.next().unwrap_or(""),
+            );
+            let reply = if inflight.iter().any(|t| t.id == task_id) {
+                self.propose(task_id, tool, arg)
             } else {
-                "REPLY DENIED\n"
+                *violations += 1;
+                self.shared.update(|h| h.protocol_violations += 1);
+                "REPLY DENIED"
             };
-            return stdin.write_all(reply.as_bytes()).await.is_ok();
+            if reply == "REPLY AMBIGUOUS" {
+                if let Some(pos) = inflight.iter().position(|t| t.id == task_id) {
+                    inflight.remove(pos);
+                    let _ = self
+                        .store
+                        .write(|tx| open_reconciliation(tx, task_id, "tool effect is ambiguous"));
+                    self.shared.update(|h| h.inflight = inflight.len());
+                }
+            }
+            if stdin
+                .write_all(format!("{reply}\n").as_bytes())
+                .await
+                .is_err()
+            {
+                return Flow::Stop;
+            }
         } else {
+            *violations += 1;
             self.shared.update(|h| h.protocol_violations += 1);
         }
-        true
+        if *violations > MAX_VIOLATIONS {
+            return Flow::Incident(
+                "worker.protocol_violations",
+                format!("{} protocol violations in one worker session", *violations),
+            );
+        }
+        Flow::Continue
     }
 
     async fn session(
@@ -238,6 +390,8 @@ impl Actor {
         let mut hb = tokio::time::interval(Duration::from_millis(self.cfg.hb_interval_ms));
         hb.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         let mut last_pong = Instant::now();
+        let mut violations = 0u64;
+        let mut incident: Option<(&'static str, String)> = None;
         let hb_timeout = Duration::from_millis(self.cfg.hb_timeout_ms);
 
         let cancelled = 'run: loop {
@@ -250,9 +404,11 @@ impl Actor {
             tokio::select! {
                 () = cancel.cancelled() => break 'run true,
                 line = lines.next_line() => match line {
-                    Ok(Some(l)) => {
-                        if !self.on_line(&l, &mut inflight, &mut stdin, &mut last_pong).await { break 'run false; }
-                    }
+                    Ok(Some(l)) => match self.on_line(&l, &mut inflight, &mut stdin, &mut last_pong, &mut violations).await {
+                        Flow::Continue => {}
+                        Flow::Stop => break 'run false,
+                        Flow::Incident(k, d) => { incident = Some((k, d)); break 'run false; }
+                    },
                     _ => break 'run false, // EOF or read error: worker is gone
                 },
                 _ = hb.tick() => {
@@ -282,6 +438,8 @@ impl Actor {
         self.shared.update(|h| h.inflight = 0);
         if cancelled {
             End::Cancelled
+        } else if let Some((kind, detail)) = incident {
+            End::Incident(kind, detail)
         } else {
             End::Died(started.elapsed())
         }

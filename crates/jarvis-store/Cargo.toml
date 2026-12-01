@@ -10,5 +10,5 @@ workspace = true
 
 [dependencies]
 jarvis-contracts = { path = "../jarvis-contracts" }
-rusqlite = { version = "0.43.0", features = ["bundled"] }
+rusqlite = { version = "0.43.0", features = ["backup", "bundled"] }
 sha2.workspace = true

@@ -6,6 +6,7 @@ mod actor;
 pub mod launchd;
 pub mod lifecycle;
 pub mod policy;
+pub mod recovery;
 
 pub use actor::{Health, Task};
 pub use lifecycle::State;
@@ -14,6 +15,7 @@ use actor::{Actor, Shared};
 use jarvis_contracts::{ErrorCode, JarvisError};
 use jarvis_store::{events::publish_in, Store};
 use policy::Gate;
+use recovery::{LocalNotifier, Notifier};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -68,6 +70,7 @@ pub struct Core {
     session_id: String,
     tx: mpsc::Sender<Task>,
     cancel: CancellationToken,
+    resume: Arc<tokio::sync::Notify>,
     handle: Mutex<Option<tokio::task::JoinHandle<()>>>,
     rt: Mutex<Option<tokio::runtime::Runtime>>,
 }
@@ -91,6 +94,16 @@ impl IpcService {
 
 impl Core {
     pub fn start(cfg: CoreConfig, gate: Gate) -> Result<Arc<Self>, JarvisError> {
+        Self::start_with(cfg, gate, Arc::new(LocalNotifier))
+    }
+
+    /// Start with an explicit owner notifier. Startup reconciles interrupted tasks before any
+    /// dispatch: ambiguous ones are parked for the owner, the rest are replayed.
+    pub fn start_with(
+        cfg: CoreConfig,
+        gate: Gate,
+        notifier: Arc<dyn Notifier>,
+    ) -> Result<Arc<Self>, JarvisError> {
         if cfg.max_active == 0 || cfg.max_queue == 0 {
             return Err(JarvisError::new(
                 ErrorCode::InvalidArgument,
@@ -114,11 +127,16 @@ impl Core {
         let (tx, rx) = mpsc::channel(cfg.max_queue);
         let cancel = CancellationToken::new();
         let ready_wait = Duration::from_millis(cfg.ready_timeout_ms + 1_000);
+        let (recovered, _report) = recovery::reconcile(&store)?;
+        let resume = Arc::new(tokio::sync::Notify::new());
         let actor = Actor {
             cfg: Arc::new(cfg),
             shared: shared.clone(),
             store: store.clone(),
             gate,
+            notifier,
+            resume: resume.clone(),
+            recovered,
         };
         let handle = rt.spawn(actor.run(rx, cancel.clone()));
         let core = Arc::new(Self {
@@ -127,6 +145,7 @@ impl Core {
             session_id,
             tx,
             cancel,
+            resume,
             handle: Mutex::new(Some(handle)),
             rt: Mutex::new(Some(rt)),
         });
@@ -204,6 +223,7 @@ impl Core {
                 (&id, session, jarvis_contracts::now_unix_ms() + deadline_ms, idempotency_key),
             )?;
             publish_in(tx, &id, "task.queued", payload.as_bytes())?;
+            recovery::checkpoint(tx, &id, "queued")?;
             Ok((id, true))
         })?;
         if fresh {
@@ -245,6 +265,53 @@ impl Core {
             })
             .ok()
             .map(|b| String::from_utf8_lossy(&b).into_owned())
+    }
+
+    /// Owner action: leave safe mode, restart the worker and resume suspended tasks.
+    pub fn resume(&self) {
+        self.resume.notify_one();
+    }
+
+    pub fn open_reconciliations(&self) -> Result<Vec<recovery::Reconciliation>, JarvisError> {
+        recovery::open_reconciliations(&self.store)
+    }
+
+    /// Owner decision for an ambiguous task; tasks that should run again are re-queued.
+    pub fn resolve_reconciliation(
+        &self,
+        id: &str,
+        how: recovery::Resolution,
+    ) -> Result<(), JarvisError> {
+        let permit = self.tx.try_reserve().map_err(|_| {
+            JarvisError::new(
+                ErrorCode::ResourceExhausted,
+                "task queue is full; retry later",
+            )
+        })?;
+        if let Some(task) = recovery::resolve(&self.store, id, how)? {
+            permit.send(task);
+        }
+        Ok(())
+    }
+
+    pub fn checkpoints(&self, task_id: &str) -> Vec<String> {
+        self.store
+            .read(|c| {
+                c.prepare("SELECT label FROM checkpoints WHERE task_id=?1 ORDER BY id")?
+                    .query_map([task_id], |r| r.get(0))?
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    pub fn incidents(&self) -> Vec<(String, String, String)> {
+        self.store
+            .read(|c| {
+                c.prepare("SELECT id, kind, detail FROM incidents ORDER BY created_at, id")?
+                    .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+                    .collect()
+            })
+            .unwrap_or_default()
     }
 
     /// Serve the command surface on the authenticated local socket (blocking thread).

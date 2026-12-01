@@ -9,7 +9,7 @@ REQ-ARCHITECTURE-001,Topology,02-architecture/ARCHITECTURE.md,M1,partial,TEST-AR
 REQ-ARCHITECTURE-002,Boundaries,02-architecture/ARCHITECTURE.md,M1,partial,TEST-ARCHITECTURE-002,Worker cannot execute a privileged tool by bypassing the core authorization interface.,docs/08-planning/EVIDENCE_M1.md
 REQ-ARCHITECTURE-003,Extension,02-architecture/ARCHITECTURE.md,M1,planned,TEST-ARCHITECTURE-003,Reject incompatible plugin manifest and preserve existing runtime.,
 REQ-SYSTEM-CORE-001,Runtime,02-architecture/SYSTEM_CORE.md,M1,partial,TEST-SYSTEM-CORE-001,Kill a worker; restart with bounded backoff; verify health and no duplicate side effects.,docs/08-planning/EVIDENCE_M1.md
-REQ-SYSTEM-CORE-002,State,02-architecture/SYSTEM_CORE.md,M1,planned,TEST-SYSTEM-CORE-002,Crash after effect dispatch; recover without blindly repeating action.,
+REQ-SYSTEM-CORE-002,State,02-architecture/SYSTEM_CORE.md,M1,implemented,TEST-SYSTEM-CORE-002,Crash after effect dispatch; recover without blindly repeating action.,docs/08-planning/EVIDENCE_M1.md
 REQ-SYSTEM-CORE-003,Resources,02-architecture/SYSTEM_CORE.md,M1,partial,TEST-SYSTEM-CORE-003,Saturate queue and verify RESOURCE_EXHAUSTED without process crash.,docs/08-planning/EVIDENCE_M1.md
 REQ-COMMUNICATION-001,Transport,02-architecture/COMMUNICATION.md,M1,partial,TEST-COMMUNICATION-001,Reject unauthenticated IPC peer and incompatible major version.,docs/08-planning/EVIDENCE_M1.md
 REQ-COMMUNICATION-002,Events,02-architecture/COMMUNICATION.md,M1,implemented,TEST-COMMUNICATION-002,Replay duplicate event; consumer effect occurs once.,docs/08-planning/EVIDENCE_M1.md
@@ -64,8 +64,8 @@ REQ-AUTONOMY-002,Risk,05-security/AUTONOMY.md,M7,planned,TEST-AUTONOMY-002,Unapp
 REQ-AUTONOMY-003,Emergency,05-security/AUTONOMY.md,M7,planned,TEST-AUTONOMY-003,Kill switch works with cognitive worker hung; outstanding credentials revoked where possible.,
 REQ-PRIVACY-001,Classification,05-security/PRIVACY.md,M1,planned,TEST-PRIVACY-001,Secret canary never appears in cloud request or logs.,
 REQ-PRIVACY-002,User control,05-security/PRIVACY.md,M1,planned,TEST-PRIVACY-002,Revoked connector cannot fetch; encrypted backup restores only with authorized key.,
-REQ-RECOVERY-001,Incident,05-security/RECOVERY.md,M1,planned,TEST-RECOVERY-001,Injected repeated failures trigger quarantine and notification.,
-REQ-RECOVERY-002,Restore,05-security/RECOVERY.md,M1,planned,TEST-RECOVERY-002,"Restore fixture to clean profile and verify hashes, schema and task reconciliation.",
+REQ-RECOVERY-001,Incident,05-security/RECOVERY.md,M1,partial,TEST-RECOVERY-001,Injected repeated failures trigger quarantine and notification.,docs/08-planning/EVIDENCE_M1.md
+REQ-RECOVERY-002,Restore,05-security/RECOVERY.md,M1,partial,TEST-RECOVERY-002,"Restore fixture to clean profile and verify hashes, schema and task reconciliation.",docs/08-planning/EVIDENCE_M1.md
 REQ-PLATFORMS-001,Adapters,06-platforms/PLATFORMS.md,M9,planned,TEST-PLATFORMS-001,Capability negotiation hides unsupported operation and reports reason.,
 REQ-PLATFORMS-002,Spatial,06-platforms/PLATFORMS.md,M9,planned,TEST-PLATFORMS-002,Spatial client prototype can consume versioned state without changing core.,
 REQ-DEVICES-001,Pairing,06-platforms/DEVICES.md,M9,planned,TEST-DEVICES-001,Unpaired or revoked device cannot connect.,

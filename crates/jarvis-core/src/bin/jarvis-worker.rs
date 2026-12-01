@@ -40,7 +40,12 @@ fn main() {
             let reply = last_reply.clone();
             std::thread::spawn(move || {
                 if let Some(p) = opt.strip_prefix("propose:") {
-                    say(&format!("PROPOSE {p} target"));
+                    say(&format!("PROPOSE {id} {p} target"));
+                }
+                if opt == "garbage" {
+                    for i in 0..10 {
+                        say(&format!("???garbage-{i}"));
+                    }
                 }
                 std::thread::sleep(Duration::from_millis(ms));
                 let result = if opt.starts_with("propose:") {

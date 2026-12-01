@@ -132,7 +132,7 @@ impl Store {
         f(&self.reader()?).map_err(|e| db_err(&e))
     }
 
-    /// Consistent snapshot copy (VACUUM INTO) usable as a restore point.
+    /// Consistent online snapshot through SQLite's backup API (safe while writers are active).
     pub fn backup_to(&self, dest: &Path) -> Result<(), JarvisError> {
         if dest.exists() {
             return Err(JarvisError::new(
@@ -144,9 +144,35 @@ impl Store {
             .writer
             .lock()
             .map_err(|_| JarvisError::new(ErrorCode::ResourceExhausted, "writer poisoned"))?;
-        conn.execute("VACUUM INTO ?1", [dest.to_string_lossy().as_ref()])
-            .map_err(|e| db_err(&e))?;
+        let mut out = Connection::open(dest).map_err(|e| db_err(&e))?;
+        {
+            let b = rusqlite::backup::Backup::new(&conn, &mut out).map_err(|e| db_err(&e))?;
+            b.run_to_completion(256, Duration::from_millis(5), None)
+                .map_err(|e| db_err(&e))?;
+        }
         Ok(())
+    }
+
+    /// Recompute the SHA-256 of every stored object; returns ids whose content no longer matches.
+    pub fn verify_objects(&self) -> Result<Vec<String>, JarvisError> {
+        use sha2::{Digest, Sha256};
+        self.read(|c| {
+            let mut bad = Vec::new();
+            let mut st = c.prepare("SELECT id, sha256, content FROM objects ORDER BY id")?;
+            let mut rows = st.query([])?;
+            while let Some(r) = rows.next()? {
+                let (id, want, content): (String, String, Vec<u8>) =
+                    (r.get(0)?, r.get(1)?, r.get(2)?);
+                let got: String = Sha256::digest(&content)
+                    .iter()
+                    .map(|b| format!("{b:02x}"))
+                    .collect();
+                if got != want {
+                    bad.push(id);
+                }
+            }
+            Ok(bad)
+        })
     }
 
     pub fn create_session(&self, owner: &str) -> Result<String, JarvisError> {

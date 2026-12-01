@@ -224,6 +224,7 @@ dependencies = [
  "jarvis-contracts",
  "jarvis-ipc",
  "jarvis-store",
+ "sha2",
  "tokio",
  "tokio-util",
 ]

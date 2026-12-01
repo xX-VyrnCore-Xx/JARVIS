@@ -12,7 +12,7 @@ pub struct Migration {
     pub down: &'static str,
 }
 
-pub const LATEST: u32 = 3;
+pub const LATEST: u32 = 4;
 
 pub static MIGRATIONS: &[Migration] = &[
     Migration {
@@ -90,6 +90,54 @@ pub static MIGRATIONS: &[Migration] = &[
         ALTER TABLE outbox DROP COLUMN attempts;
         ALTER TABLE events DROP COLUMN created_at;
         ALTER TABLE events DROP COLUMN kind;
+        ",
+    },
+    Migration {
+        // Durable intent/result records, checkpoints, reconciliation and incidents (S5).
+        version: 4,
+        up: "
+        CREATE TABLE effect_log(
+            id TEXT PRIMARY KEY,
+            task_id TEXT NOT NULL REFERENCES tasks(id),
+            tool TEXT NOT NULL,
+            arg_hash TEXT NOT NULL,
+            status TEXT NOT NULL CHECK(status IN ('INTENT','DONE')),
+            result_hash TEXT,
+            created_at INTEGER NOT NULL,
+            completed_at INTEGER,
+            UNIQUE(task_id, tool, arg_hash));
+        CREATE TABLE checkpoints(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            task_id TEXT NOT NULL REFERENCES tasks(id),
+            label TEXT NOT NULL,
+            created_at INTEGER NOT NULL);
+        CREATE INDEX idx_checkpoints_task ON checkpoints(task_id);
+        CREATE TABLE reconciliations(
+            id TEXT PRIMARY KEY,
+            task_id TEXT NOT NULL REFERENCES tasks(id),
+            reason TEXT NOT NULL,
+            state TEXT NOT NULL CHECK(state IN ('OPEN','RESOLVED')),
+            resolution TEXT,
+            created_at INTEGER NOT NULL,
+            resolved_at INTEGER);
+        CREATE UNIQUE INDEX idx_recon_open ON reconciliations(task_id) WHERE state = 'OPEN';
+        CREATE TABLE incidents(
+            id TEXT PRIMARY KEY,
+            kind TEXT NOT NULL,
+            detail TEXT NOT NULL,
+            created_at INTEGER NOT NULL,
+            resolved_at INTEGER);
+        CREATE TABLE notifications(
+            id TEXT PRIMARY KEY,
+            incident_id TEXT NOT NULL REFERENCES incidents(id),
+            channel TEXT NOT NULL,
+            created_at INTEGER NOT NULL);
+        ",
+        down: "
+        DROP TABLE notifications; DROP TABLE incidents;
+        DROP INDEX idx_recon_open; DROP TABLE reconciliations;
+        DROP INDEX idx_checkpoints_task; DROP TABLE checkpoints;
+        DROP TABLE effect_log;
         ",
     },
 ];
