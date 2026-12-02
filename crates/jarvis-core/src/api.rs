@@ -209,6 +209,7 @@ pub fn snapshot_with(core: &Core, between: &dyn Fn()) -> Result<String, JarvisEr
     })?;
     let h = core.health();
     Ok(serde_json::json!({
+        "capture": core.capture_state()?,
         "cursor": body.0,
         "state": core.state().as_str(),
         "host": host(core),

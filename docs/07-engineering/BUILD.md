@@ -21,3 +21,8 @@ The core runtime (`crates/jarvis-core`) builds `jarvisd` (daemon: `jarvisd --dat
 - `jarvis-bench --stress [--stress-mem-mib N --stress-seconds N]` adds a load phase; `jarvis-check perf` holds it to the profile's stress budgets.
 - Advisory scan: `scripts/advisory-scan.sh` (outbound calls to OSV; in CI only when variable `JARVIS_ADVISORY_SCAN=1`); allowances in `advisories.allow` as `ID | reason | until YYYY-MM-DD`.
 - Release: tag `v*` runs `.github/workflows/release.yml` and `scripts/ci-sign.sh`, which needs secret `JARVIS_SIGNING_KEY` and variable `JARVIS_TRUST_PUBLIC_KEY` and refuses without them.
+
+## Capture permissions and data controls (M4 S1)
+
+- Owner calls over the authenticated socket: `permission.set` (`{"kind": "microphone|screen|accessibility|folder", "scope": "*" or an absolute folder, "action": "grant|deny|revoke", "ttl_s": optional, at most 30 days}`), `get.permissions`, `capture.stop` (id), `get.retention` / `set.retention` (`{"class": "messages|capture_history", "days": 1-3650}` or no days to keep forever), `data.export` (writes a 0600 JSON file under `<data>/exports/` and returns its path) and `data.delete` (the payload must be exactly `DELETE MY DATA`). The desktop shell can only call `get.permissions` and `capture.stop`.
+- Nothing captures without a live grant; `Core::run_capture` is the only way a source is opened. The snapshot has a `capture` section with live captures and permissions.

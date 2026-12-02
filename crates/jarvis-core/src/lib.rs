@@ -5,6 +5,7 @@
 mod actor;
 pub mod api;
 pub mod approvals;
+pub mod capture;
 pub mod enforce;
 pub mod launchd;
 pub mod lifecycle;
@@ -159,6 +160,7 @@ pub struct Core {
     log: Arc<RedactingLog>,
     handle: Mutex<Option<tokio::task::JoinHandle<()>>>,
     rt: Mutex<Option<tokio::runtime::Runtime>>,
+    captures: capture::LiveMap,
 }
 
 pub struct IpcService {
@@ -281,7 +283,10 @@ impl Core {
             log,
             handle: Mutex::new(Some(handle)),
             rt: Mutex::new(Some(rt)),
+            captures: Mutex::new(std::collections::HashMap::new()),
         });
+        core.close_stale_captures()?;
+        core.apply_retention(jarvis_contracts::now_unix_ms())?;
         let t0 = Instant::now();
         while core.state() == State::Starting {
             if t0.elapsed() > ready_wait {
@@ -866,6 +871,42 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
             core.resume_task(text()?.trim())?;
             Ok(b"RESUMING".to_vec())
         }
+        "get.permissions" => Ok(core.capture_state()?.to_string().into_bytes()),
+        // Owner actions. Granting is never reachable from the UI shell's command list.
+        "permission.set" => {
+            let v = json_of(&text()?)?;
+            core.set_permission(
+                str_of(&v, "kind")?,
+                v.get("scope").and_then(|x| x.as_str()).unwrap_or("*"),
+                str_of(&v, "action")?,
+                v.get("ttl_s")
+                    .and_then(|x| x.as_i64())
+                    .map(|s| s.saturating_mul(1000)),
+            )?;
+            Ok(core.capture_state()?.to_string().into_bytes())
+        }
+        "capture.stop" => {
+            core.stop_capture(text()?.trim())?;
+            Ok(b"STOPPING".to_vec())
+        }
+        "get.retention" => Ok(core.retention()?.to_string().into_bytes()),
+        "set.retention" => {
+            let v = json_of(&text()?)?;
+            core.set_retention(str_of(&v, "class")?, v.get("days").and_then(|x| x.as_i64()))?;
+            Ok(core.retention()?.to_string().into_bytes())
+        }
+        "data.export" => {
+            let dir = core
+                .store()
+                .path()
+                .parent()
+                .map(|d| d.join("exports"))
+                .ok_or_else(|| {
+                    JarvisError::new(ErrorCode::CapabilityUnavailable, "no data directory")
+                })?;
+            Ok(core.export_to(&dir)?.display().to_string().into_bytes())
+        }
+        "data.delete" => Ok(core.delete_my_data(&text()?)?.to_string().into_bytes()),
         "get.proactive" => Ok(core.proactive_enabled().to_string().into_bytes()),
         // Owner action: "on" or "off". Refused when configuration forbids proactivity.
         "set.proactive" => {

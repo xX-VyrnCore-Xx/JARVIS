@@ -12,7 +12,7 @@ pub struct Migration {
     pub down: &'static str,
 }
 
-pub const LATEST: u32 = 13;
+pub const LATEST: u32 = 14;
 
 pub static MIGRATIONS: &[Migration] = &[
     Migration {
@@ -383,6 +383,30 @@ pub static MIGRATIONS: &[Migration] = &[
         DROP INDEX idx_progress_task; DROP TABLE task_progress; DROP TABLE project_tasks;
         DROP TABLE artifacts; DROP INDEX idx_messages_conv; DROP TABLE messages;
         DROP TABLE conversations; DROP TABLE projects;
+        ",
+    },
+    Migration {
+        // Capture permissions (REQ-PRIVACY-002, REQ-AMBIENT-ASSISTANT-002): what the owner has granted,
+        // denied or revoked for the microphone, the screen, accessibility and folders; every capture
+        // that was opened (so its state is visible and survives a restart); and how long each class of
+        // stored data is kept.
+        version: 14,
+        up: "
+        CREATE TABLE permissions(
+            kind TEXT NOT NULL CHECK(kind IN ('microphone', 'screen', 'accessibility', 'folder')),
+            scope TEXT NOT NULL,
+            state TEXT NOT NULL CHECK(state IN ('GRANTED', 'DENIED', 'REVOKED')),
+            updated_at INTEGER NOT NULL, expires_at INTEGER,
+            PRIMARY KEY(kind, scope));
+        CREATE TABLE capture_sessions(
+            id TEXT PRIMARY KEY, kind TEXT NOT NULL, scope TEXT NOT NULL,
+            started_at INTEGER NOT NULL, ended_at INTEGER, end_reason TEXT);
+        CREATE INDEX idx_capture_open ON capture_sessions(ended_at);
+        CREATE TABLE retention(
+            class TEXT PRIMARY KEY, days INTEGER NOT NULL CHECK(days BETWEEN 1 AND 3650));
+        ",
+        down: "
+        DROP TABLE retention; DROP INDEX idx_capture_open; DROP TABLE capture_sessions; DROP TABLE permissions;
         ",
     },
 ];

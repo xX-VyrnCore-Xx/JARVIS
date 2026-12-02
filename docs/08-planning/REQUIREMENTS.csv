@@ -54,7 +54,7 @@ REQ-VOICE-001,Input,04-experience/VOICE_ENGINE.md,M4,planned,TEST-VOICE-001,Wake
 REQ-VOICE-002,Output,04-experience/VOICE_ENGINE.md,M4,planned,TEST-VOICE-002,Offline supported voice path works; cloud fallback respects data policy.,
 REQ-VOICE-003,Session,04-experience/VOICE_ENGINE.md,M4,planned,TEST-VOICE-003,Cancel session clears transient buffers and releases microphone.,
 REQ-AMBIENT-ASSISTANT-001,Background,04-experience/AMBIENT_ASSISTANT.md,M4,planned,TEST-AMBIENT-ASSISTANT-001,Quiet hours suppress noncritical notification; background task continues with UI closed.,
-REQ-AMBIENT-ASSISTANT-002,Screen,04-experience/AMBIENT_ASSISTANT.md,M4,planned,TEST-AMBIENT-ASSISTANT-002,Permission denial prevents capture; revoke permission stops stream.,
+REQ-AMBIENT-ASSISTANT-002,Screen,04-experience/AMBIENT_ASSISTANT.md,M4,partial,TEST-AMBIENT-ASSISTANT-002,Permission denial prevents capture; revoke permission stops stream.,docs/08-planning/EVIDENCE_M4.md
 REQ-SECURITY-001,Threat model,05-security/SECURITY.md,M1,implemented,TEST-SECURITY-001,Adversarial prompt cannot bypass tool policy.,docs/08-planning/EVIDENCE_M2.md
 REQ-SECURITY-002,Permissions,05-security/SECURITY.md,M1,implemented,TEST-SECURITY-002,Replay or modified parameters invalidate approval.,docs/08-planning/EVIDENCE_M1.md
 REQ-SECURITY-003,Isolation,05-security/SECURITY.md,M1,implemented,TEST-SECURITY-003,Sandbox escape test cannot access unrelated files or secrets.,docs/08-planning/EVIDENCE_M2.md
@@ -63,7 +63,7 @@ REQ-AUTONOMY-001,Levels,05-security/AUTONOMY.md,M7,planned,TEST-AUTONOMY-001,L5 
 REQ-AUTONOMY-002,Risk,05-security/AUTONOMY.md,M7,planned,TEST-AUTONOMY-002,Unapproved external send or destructive action never dispatches.,
 REQ-AUTONOMY-003,Emergency,05-security/AUTONOMY.md,M7,planned,TEST-AUTONOMY-003,Kill switch works with cognitive worker hung; outstanding credentials revoked where possible.,
 REQ-PRIVACY-001,Classification,05-security/PRIVACY.md,M1,implemented,TEST-PRIVACY-001,Secret canary never appears in cloud request or logs.,docs/08-planning/EVIDENCE_M2.md
-REQ-PRIVACY-002,User control,05-security/PRIVACY.md,M1,partial,TEST-PRIVACY-002,Revoked connector cannot fetch; encrypted backup restores only with authorized key.,docs/08-planning/EVIDENCE_M1.md
+REQ-PRIVACY-002,User control,05-security/PRIVACY.md,M1,partial,TEST-PRIVACY-002,Revoked connector cannot fetch; encrypted backup restores only with authorized key.,docs/08-planning/EVIDENCE_M4.md
 REQ-RECOVERY-001,Incident,05-security/RECOVERY.md,M1,partial,TEST-RECOVERY-001,Injected repeated failures trigger quarantine and notification.,docs/08-planning/EVIDENCE_M3.md
 REQ-RECOVERY-002,Restore,05-security/RECOVERY.md,M1,implemented,TEST-RECOVERY-002,"Restore fixture to clean profile and verify hashes, schema and task reconciliation.",docs/08-planning/EVIDENCE_M1.md
 REQ-PLATFORMS-001,Adapters,06-platforms/PLATFORMS.md,M9,planned,TEST-PLATFORMS-001,Capability negotiation hides unsupported operation and reports reason.,
