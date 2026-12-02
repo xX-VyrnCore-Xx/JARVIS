@@ -1,5 +1,5 @@
 # Proposed defaults; validate in M0. No secrets.
-schema_version = 1
+schema_version = 2
 [core]
 max_active_tasks = 2
 max_queue_depth = 64
@@ -20,3 +20,9 @@ screen_capture_enabled = false
 [storage]
 backend = "sqlite"
 wal = true
+[worker]
+# The cognitive worker runs inside the OS sandbox or not at all.
+sandbox = true
+max_rss_mib = 512
+max_cpu_seconds = 3600
+default_deadline_ms = 60000

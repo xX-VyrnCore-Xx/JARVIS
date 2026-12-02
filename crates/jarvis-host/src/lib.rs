@@ -199,6 +199,25 @@ pub fn rss_kib(pid: u32) -> Option<u64> {
         .ok()
 }
 
+/// `ps -o time=` output (`[[dd-]hh:]mm:ss[.ff]`) as seconds.
+pub fn parse_cpu_time(text: &str) -> Option<f64> {
+    let t = text.trim();
+    let (days, rest) = match t.split_once('-') {
+        Some((d, r)) => (d.parse::<f64>().ok()?, r),
+        None => (0.0, t),
+    };
+    let mut secs = 0.0;
+    for part in rest.split(':') {
+        secs = secs * 60.0 + part.parse::<f64>().ok()?;
+    }
+    Some(days * 86_400.0 + secs)
+}
+
+/// CPU time consumed so far by a process, in seconds (`ps`), or `None` if it is gone.
+pub fn cpu_seconds(pid: u32) -> Option<f64> {
+    parse_cpu_time(&run("/bin/ps", &["-o", "time=", "-p", &pid.to_string()])?)
+}
+
 /// Physical memory in bytes.
 pub fn total_memory_bytes() -> Option<u64> {
     run("/usr/sbin/sysctl", &["-n", "hw.memsize"])?
@@ -531,6 +550,18 @@ mod tests {
             }
         );
         assert_eq!(limits(Level::Paused, 0).total, 1);
+    }
+
+    #[test]
+    fn cpu_time_formats_parse() {
+        assert_eq!(parse_cpu_time("0:00.12"), Some(0.12));
+        assert_eq!(parse_cpu_time("  1:02.50 "), Some(62.5));
+        assert_eq!(parse_cpu_time("1:02:03"), Some(3723.0));
+        assert_eq!(parse_cpu_time("2-01:00:00"), Some(2.0 * 86_400.0 + 3600.0));
+        assert_eq!(parse_cpu_time("nonsense"), None);
+        assert_eq!(parse_cpu_time(""), None);
+        assert!(cpu_seconds(std::process::id()).is_some());
+        assert_eq!(cpu_seconds(u32::MAX - 1), None);
     }
 
     #[test]

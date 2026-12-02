@@ -31,6 +31,7 @@ pub struct Output {
     pub timed_out: bool,
 }
 
+#[derive(Debug)]
 pub struct Sandbox {
     bin: PathBuf,
     usable: bool,
@@ -144,10 +145,31 @@ impl Sandbox {
             "(allow file-read* file-write* (subpath \"{}\"))\n",
             sbpl_path(&scratch)?
         );
+        let mut granted = vec![exe.clone(), scratch.clone()];
+        for e in &spec.extra_exec {
+            granted.push(canon(e)?);
+        }
         for r in &spec.read_only {
+            let c = canon(r)?;
+            p += &format!("(allow file-read* (subpath \"{}\"))\n", sbpl_path(&c)?);
+            granted.push(c);
+        }
+        // Interpreters resolve their own path component by component; allow stat (metadata only, no
+        // contents, no listing) on the ancestors of what was explicitly granted.
+        let mut ancestors = std::collections::BTreeSet::new();
+        for g in &granted {
+            let mut d = g.parent();
+            while let Some(dir) = d {
+                if dir.parent().is_some() {
+                    ancestors.insert(dir.to_path_buf());
+                }
+                d = dir.parent();
+            }
+        }
+        for a in ancestors {
             p += &format!(
-                "(allow file-read* (subpath \"{}\"))\n",
-                sbpl_path(&canon(r)?)?
+                "(allow file-read-metadata (literal \"{}\"))\n",
+                sbpl_path(&a)?
             );
         }
         Ok((p, scratch))
@@ -198,6 +220,26 @@ impl Sandbox {
             stderr: err.join().unwrap_or_default(),
             timed_out,
         })
+    }
+
+    /// Program and arguments that run `spec` under the sandbox, for callers that manage the child
+    /// themselves (a long-lived worker with pipes). Fails closed exactly like [`Sandbox::run`].
+    pub fn wrap(&self, spec: &Spec) -> Result<(PathBuf, Vec<String>), JarvisError> {
+        if !self.usable {
+            return Err(JarvisError::new(
+                ErrorCode::CapabilityUnavailable,
+                "sandbox unavailable: untrusted execution refused",
+            ));
+        }
+        let (profile, _) = Self::profile(spec)?;
+        let exe = canon(&spec.exe)?;
+        let mut argv = vec![
+            "-p".to_string(),
+            profile,
+            exe.to_string_lossy().into_owned(),
+        ];
+        argv.extend(spec.args.iter().cloned());
+        Ok((self.bin.clone(), argv))
     }
 
     /// Run untrusted code. Refuses (CAPABILITY_UNAVAILABLE) when the sandbox is not usable.
@@ -440,6 +482,31 @@ mod tests {
             .unwrap_err();
         assert_eq!(e.code, ErrorCode::CapabilityUnavailable);
         assert!(!marker.exists());
+    }
+
+    #[test]
+    fn wrap_gives_the_same_isolation_as_run_and_fails_closed() {
+        let f = fx("wrap");
+        let s = sbx();
+        let (prog, argv) = s
+            .wrap(&spec(
+                &f,
+                "/bin/cat",
+                &[f.outside.join("canary").to_str().unwrap()],
+                &[],
+            ))
+            .unwrap();
+        let out = std::process::Command::new(prog)
+            .args(argv)
+            .env_clear()
+            .output()
+            .unwrap();
+        assert!(!out.status.success() && !String::from_utf8_lossy(&out.stdout).contains("CANARY"));
+        let dead = Sandbox::with_binary(Path::new("/nonexistent/sandbox-exec"));
+        assert_eq!(
+            dead.wrap(&spec(&f, "/bin/cat", &[], &[])).unwrap_err().code,
+            ErrorCode::CapabilityUnavailable
+        );
     }
 
     #[test]

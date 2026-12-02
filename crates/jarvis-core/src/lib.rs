@@ -42,6 +42,17 @@ pub struct CoreConfig {
     pub ready_timeout_ms: u64,
     /// Exact secrets (e.g. canaries) that must never be accepted, logged or sent to a cloud provider.
     pub registered_secrets: Vec<String>,
+    /// Arguments passed to the worker executable (e.g. `-I -S worker.py` for the Python worker).
+    pub worker_args: Vec<String>,
+    /// Run the worker process under the OS sandbox with this profile.
+    pub worker_sandbox: Option<WorkerSandbox>,
+    /// Configuration demands a sandboxed worker: starting without a sandbox profile is refused.
+    pub sandbox_required: bool,
+    /// Supervisor-enforced limits (polled each heartbeat); `None` = unlimited.
+    pub max_rss_mib: Option<u64>,
+    pub max_cpu_seconds: Option<u64>,
+    /// Deadline for tasks submitted without one (e.g. over IPC).
+    pub default_deadline_ms: i64,
     /// Source of host signals (real macOS readings by default; tests inject a fake).
     pub probe: Arc<dyn jarvis_host::Probe>,
     pub throttle: jarvis_host::Throttle,
@@ -63,10 +74,28 @@ impl CoreConfig {
             hb_timeout_ms: 2_000,
             ready_timeout_ms: 5_000,
             registered_secrets: Vec::new(),
+            worker_args: Vec::new(),
+            worker_sandbox: None,
+            sandbox_required: false,
+            max_rss_mib: None,
+            max_cpu_seconds: None,
+            default_deadline_ms: 60_000,
             probe: Arc::new(jarvis_host::SystemProbe),
             throttle: jarvis_host::Throttle::default(),
             sample_interval_ms: 1_000,
         }
+    }
+
+    /// Apply the validated main configuration: queue limits and the worker section (sandbox
+    /// requirement, resource limits, default deadline).
+    pub fn with_config(mut self, c: &jarvis_config::Config) -> Self {
+        self.max_active = c.core.max_active_tasks as usize;
+        self.max_queue = c.core.max_queue_depth as usize;
+        self.sandbox_required = c.worker.sandbox;
+        self.max_rss_mib = Some(c.worker.max_rss_mib);
+        self.max_cpu_seconds = Some(c.worker.max_cpu_seconds);
+        self.default_deadline_ms = i64::try_from(c.worker.default_deadline_ms).unwrap_or(i64::MAX);
+        self
     }
 
     /// Apply a validated hardware profile: concurrency, throttling thresholds and sampling rate.
@@ -91,10 +120,23 @@ impl CoreConfig {
     }
 }
 
+/// Where and how the worker process is confined.
+#[derive(Debug, Clone)]
+pub struct WorkerSandbox {
+    pub sandbox: Arc<jarvis_security::sandbox::Sandbox>,
+    /// Read-only paths the worker needs (interpreter, its libraries, its code).
+    pub read_only: Vec<PathBuf>,
+    /// Further executables the worker may start (e.g. a framework interpreter's re-exec binary).
+    pub extra_exec: Vec<PathBuf>,
+    /// The worker's working directory and the only place it may write.
+    pub scratch: PathBuf,
+}
+
 pub struct Core {
     shared: Arc<Shared>,
     store: Arc<Store>,
     session_id: String,
+    default_deadline_ms: i64,
     tx: mpsc::Sender<Task>,
     tx_bg: mpsc::Sender<Task>,
     cancel: CancellationToken,
@@ -140,6 +182,12 @@ impl Core {
                 "max_active and max_queue must be positive",
             ));
         }
+        if cfg.sandbox_required && cfg.worker_sandbox.is_none() {
+            return Err(JarvisError::new(
+                ErrorCode::InvalidArgument,
+                "configuration requires a sandboxed worker but no sandbox profile was supplied",
+            ));
+        }
         use std::os::unix::fs::DirBuilderExt;
         std::fs::DirBuilder::new()
             .recursive(true)
@@ -169,6 +217,7 @@ impl Core {
         let (tx_bg, rx_bg) = mpsc::channel(cfg.max_queue);
         let cancel = CancellationToken::new();
         let ready_wait = Duration::from_millis(cfg.ready_timeout_ms + 1_000);
+        let default_deadline_ms = cfg.default_deadline_ms;
         let (recovered, _report) = recovery::reconcile(&store)?;
         let resume = Arc::new(tokio::sync::Notify::new());
         let (probe, throttle) = (cfg.probe.clone(), cfg.throttle.clone());
@@ -189,6 +238,7 @@ impl Core {
             shared,
             store,
             session_id,
+            default_deadline_ms,
             tx,
             tx_bg,
             cancel,
@@ -314,6 +364,7 @@ impl Core {
                 id: id.clone(),
                 payload: payload.into(),
                 priority,
+                deadline_ms: jarvis_contracts::now_unix_ms().saturating_add(deadline_ms),
             });
         }
         Ok(id)
@@ -427,10 +478,14 @@ impl Core {
                             .into_bytes())
                         }
                         "task.submit" => Ok(core
-                            .submit(&text()?, &r.idempotency_key, 60_000)?
+                            .submit(&text()?, &r.idempotency_key, core.default_deadline_ms)?
                             .into_bytes()),
                         "task.submit.background" => Ok(core
-                            .submit_background(&text()?, &r.idempotency_key, 60_000)?
+                            .submit_background(
+                                &text()?,
+                                &r.idempotency_key,
+                                core.default_deadline_ms,
+                            )?
                             .into_bytes()),
                         "get.task" => Ok(core.task_state(&text()?)?.into_bytes()),
                         _ => Err(JarvisError::new(

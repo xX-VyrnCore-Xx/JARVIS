@@ -14,6 +14,19 @@ pub struct Config {
     pub budget: Budget,
     pub privacy: Privacy,
     pub storage: Storage,
+    pub worker: Worker,
+}
+
+/// Cognitive worker process settings (schema v2).
+#[derive(Debug, Deserialize, PartialEq, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Worker {
+    /// The worker process must run inside the OS sandbox; the core refuses to start it otherwise.
+    pub sandbox: bool,
+    pub max_rss_mib: u64,
+    pub max_cpu_seconds: u64,
+    /// Deadline applied to a task that does not carry its own.
+    pub default_deadline_ms: u64,
 }
 
 #[derive(Debug, Deserialize, PartialEq)]
@@ -144,9 +157,110 @@ pub fn load_profile(text: &str) -> Result<Profile, JarvisError> {
     Ok(p)
 }
 
-/// Parse and validate the default configuration.
+/// The schema version this build reads and writes.
+pub const CURRENT_VERSION: u32 = 2;
+
+/// What a migration changed.
+#[derive(Debug, PartialEq, Eq)]
+pub struct MigrationReport {
+    pub from: u32,
+    pub to: u32,
+    /// Keys that exist in the source but not in the target version (lost on a downgrade).
+    pub dropped: Vec<String>,
+}
+
+fn version_of(t: &toml::Table) -> Result<u32, JarvisError> {
+    t.get("schema_version")
+        .and_then(toml::Value::as_integer)
+        .and_then(|v| u32::try_from(v).ok())
+        .ok_or_else(|| bad("config has no valid schema_version"))
+}
+
+/// Migrate configuration text between schema versions, one step at a time. v1 to v2 adds the
+/// `[worker]` section with its defaults; v2 to v1 removes it (reported in `dropped`). Comments are
+/// not preserved: keep the backup that [`migrate_file`] writes.
+pub fn migrate(text: &str, to: u32) -> Result<(String, MigrationReport), JarvisError> {
+    let mut t: toml::Table = toml::from_str(text)
+        .map_err(|e| JarvisError::new(ErrorCode::InvalidArgument, format!("config parse: {e}")))?;
+    let from = version_of(&t)?;
+    if from > CURRENT_VERSION || to > CURRENT_VERSION || to == 0 {
+        return Err(bad(
+            "schema version is newer than this build supports (or invalid); refusing to migrate",
+        ));
+    }
+    let mut v = from;
+    let mut dropped = Vec::new();
+    while v != to {
+        if v < to {
+            match v {
+                1 => {
+                    let mut w = toml::Table::new();
+                    w.insert("sandbox".into(), toml::Value::Boolean(true));
+                    w.insert("max_rss_mib".into(), toml::Value::Integer(512));
+                    w.insert("max_cpu_seconds".into(), toml::Value::Integer(3600));
+                    w.insert("default_deadline_ms".into(), toml::Value::Integer(60_000));
+                    t.insert("worker".into(), toml::Value::Table(w));
+                }
+                _ => return Err(bad("no migration path")),
+            }
+            v += 1;
+        } else {
+            match v {
+                2 => {
+                    if let Some(toml::Value::Table(w)) = t.remove("worker") {
+                        dropped.extend(w.keys().map(|k| format!("worker.{k}")));
+                    }
+                }
+                _ => return Err(bad("no migration path")),
+            }
+            v -= 1;
+        }
+        t.insert("schema_version".into(), toml::Value::Integer(i64::from(v)));
+    }
+    let out = toml::to_string(&t)
+        .map_err(|e| JarvisError::new(ErrorCode::InvalidArgument, format!("config write: {e}")))?;
+    Ok((out, MigrationReport { from, to, dropped }))
+}
+
+/// Migrate a file in place with a backup. The original is kept as `<file>.v<from>.bak` (never
+/// overwritten) and the new content is written to a temporary file and renamed, so a crash cannot
+/// leave a half-written config.
+pub fn migrate_file(path: &std::path::Path, to: u32) -> Result<MigrationReport, JarvisError> {
+    let io = |m: &str| bad(m);
+    let text = std::fs::read_to_string(path).map_err(|_| io("cannot read config"))?;
+    let (out, report) = migrate(&text, to)?;
+    if report.from == report.to {
+        return Ok(report);
+    }
+    let mut backup = path.as_os_str().to_os_string();
+    backup.push(format!(".v{}.bak", report.from));
+    let backup = std::path::PathBuf::from(backup);
+    if backup.exists() {
+        return Err(io(
+            "a backup of this version already exists; refusing to overwrite it",
+        ));
+    }
+    std::fs::write(&backup, &text).map_err(|_| io("cannot write backup"))?;
+    let mut tmp = path.as_os_str().to_os_string();
+    tmp.push(".tmp");
+    let tmp = std::path::PathBuf::from(tmp);
+    std::fs::write(&tmp, &out).map_err(|_| io("cannot write new config"))?;
+    std::fs::rename(&tmp, path).map_err(|_| io("cannot replace config"))?;
+    Ok(report)
+}
+
+/// Parse and validate a configuration. A file from an older schema is migrated in memory, so existing
+/// installations keep working; a file from a newer schema is refused rather than half-understood.
 pub fn load(text: &str) -> Result<Config, JarvisError> {
-    let cfg: Config = toml::from_str(text)
+    let raw: toml::Table = toml::from_str(text)
+        .map_err(|e| JarvisError::new(ErrorCode::InvalidArgument, format!("config parse: {e}")))?;
+    let version = version_of(&raw)?;
+    let text = if version < CURRENT_VERSION {
+        migrate(text, CURRENT_VERSION)?.0
+    } else {
+        text.to_string()
+    };
+    let cfg: Config = toml::from_str(&text)
         .map_err(|e| JarvisError::new(ErrorCode::InvalidArgument, format!("config parse: {e}")))?;
     validate(&cfg)?;
     Ok(cfg)
@@ -158,8 +272,14 @@ fn bad(msg: &str) -> JarvisError {
 
 /// Safety invariants of the M0 baseline. Loosening any requires owner approval.
 pub fn validate(c: &Config) -> Result<(), JarvisError> {
-    if c.schema_version != 1 {
-        return Err(bad("unsupported schema_version"));
+    if c.schema_version != CURRENT_VERSION {
+        return Err(bad(
+            "unsupported schema_version (newer than this build, or not migrated)",
+        ));
+    }
+    let w = &c.worker;
+    if w.max_rss_mib == 0 || w.max_cpu_seconds == 0 || w.default_deadline_ms == 0 {
+        return Err(bad("worker limits and default deadline must be positive"));
     }
     if !c.security.default_deny {
         return Err(bad("security.default_deny must be true"));
@@ -224,6 +344,128 @@ mod tests {
             (p.throttle.swap_limit_mib, p.budgets.worker_rss_mib_max),
             (2048, 32)
         );
+    }
+
+    const V1: &str = r#"# v1 fixture: the shipped default before the worker section existed
+schema_version = 1
+[core]
+max_active_tasks = 2
+max_queue_depth = 64
+[security]
+default_deny = true
+remote_enabled = false
+proactive_enabled = false
+[ai]
+cloud_enabled = false
+max_local_generation_models = 1
+[budget]
+monthly_limit = 0.0
+currency = "EUR"
+[privacy]
+retain_raw_audio = false
+screen_capture_enabled = false
+[storage]
+backend = "sqlite"
+wal = true
+"#;
+
+    #[test]
+    fn test_system_core_003_old_config_migrates_up_preserving_every_value_and_loads() {
+        let (v2, rep) = migrate(V1, 2).unwrap();
+        assert_eq!((rep.from, rep.to, rep.dropped.len()), (1, 2, 0));
+        let before: toml::Table = toml::from_str(V1).unwrap();
+        let after: toml::Table = toml::from_str(&v2).unwrap();
+        for (k, v) in &before {
+            if k != "schema_version" {
+                assert_eq!(after.get(k), Some(v), "section {k} must be untouched");
+            }
+        }
+        assert_eq!(after["schema_version"].as_integer(), Some(2));
+        assert_eq!(
+            after["worker"]["sandbox"].as_bool(),
+            Some(true),
+            "new section defaults to the safe value"
+        );
+        // load() accepts the old file directly (migrating in memory) and the migrated file identically.
+        assert_eq!(load(V1).unwrap(), load(&v2).unwrap());
+        assert!(load(V1).unwrap().worker.sandbox);
+    }
+
+    #[test]
+    fn test_system_core_003_rollback_to_the_previous_schema_is_loadable_and_reports_what_it_drops()
+    {
+        let (v2, _) = migrate(V1, 2).unwrap();
+        let (back, rep) = migrate(&v2, 1).unwrap();
+        assert_eq!(
+            rep.dropped,
+            [
+                "worker.default_deadline_ms",
+                "worker.max_cpu_seconds",
+                "worker.max_rss_mib",
+                "worker.sandbox"
+            ]
+        );
+        let a: toml::Table = toml::from_str(&back).unwrap();
+        let b: toml::Table = toml::from_str(V1).unwrap();
+        assert_eq!(a, b, "up then down is the identity on a v1 file");
+        assert_eq!(
+            migrate(&back, 1).unwrap().1.from,
+            1,
+            "same version is a no-op"
+        );
+        assert!(migrate(&back, 1).unwrap().1.dropped.is_empty());
+    }
+
+    #[test]
+    fn newer_or_invalid_schema_versions_are_refused_and_a_v1_file_with_bad_values_still_fails_validation(
+    ) {
+        let future = DEFAULT.replace("schema_version = 2", "schema_version = 3");
+        assert!(load(&future).is_err() && migrate(&future, 2).is_err());
+        assert!(migrate(V1, 3).is_err() && migrate(V1, 0).is_err());
+        assert!(load(&DEFAULT.replace("schema_version = 2\n", "")).is_err());
+        assert!(load(&DEFAULT.replace("schema_version = 2", "schema_version = \"two\"")).is_err());
+        // Migration never launders unsafe values into a valid config.
+        assert!(load(&V1.replace("default_deny = true", "default_deny = false")).is_err());
+        assert!(load(&DEFAULT.replace("max_rss_mib = 512", "max_rss_mib = 0")).is_err());
+        assert!(load(&DEFAULT.replace("sandbox = true", "sandbox = true\nsurprise = 1")).is_err());
+    }
+
+    #[test]
+    fn test_system_core_003_file_migration_keeps_a_backup_and_never_overwrites_one() {
+        let dir = std::env::temp_dir().join(format!("jcfg-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("default.toml");
+        std::fs::write(&path, V1).unwrap();
+        let rep = migrate_file(&path, 2).unwrap();
+        assert_eq!((rep.from, rep.to), (1, 2));
+        assert_eq!(
+            std::fs::read_to_string(dir.join("default.toml.v1.bak")).unwrap(),
+            V1,
+            "the original is preserved byte for byte"
+        );
+        assert!(load(&std::fs::read_to_string(&path).unwrap()).is_ok());
+        assert!(
+            !dir.join("default.toml.tmp").exists(),
+            "no temporary file is left behind"
+        );
+        // Roll back: the v2 file is backed up as .v2.bak; the v1 file is what remains.
+        migrate_file(&path, 1).unwrap();
+        assert!(dir.join("default.toml.v2.bak").exists());
+        let t: toml::Table = toml::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(t["schema_version"].as_integer(), Some(1));
+        // Upgrading again would overwrite the first (v1) backup: refused until it is dealt with.
+        assert!(
+            migrate_file(&path, 2).is_err(),
+            "the v1 backup already exists"
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.join("default.toml.v1.bak")).unwrap(),
+            V1
+        );
+        std::fs::remove_file(dir.join("default.toml.v1.bak")).unwrap();
+        assert!(migrate_file(&path, 2).is_ok());
+        assert!(migrate_file(&dir.join("missing.toml"), 2).is_err());
     }
 
     #[test]

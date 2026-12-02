@@ -11,8 +11,9 @@ use crate::recovery::{
     Notifier,
 };
 use crate::CoreConfig;
-use jarvis_host::{limits, Governor, Level, Probe, Signals, Throttle};
+use jarvis_host::{cpu_seconds, limits, rss_kib, Governor, Level, Probe, Signals, Throttle};
 use jarvis_privacy::log::RedactingLog;
+use jarvis_security::sandbox::Spec;
 use jarvis_store::{events::publish_in, Store};
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
@@ -51,6 +52,9 @@ pub struct Task {
     pub id: String,
     pub payload: String,
     pub priority: Priority,
+    /// Absolute deadline (Unix ms). A task still running or queued after it is cancelled and marked
+    /// DEADLINE_EXCEEDED.
+    pub deadline_ms: i64,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -252,9 +256,31 @@ impl Actor {
     }
 
     fn spawn(&self) -> Result<Child, ()> {
+        let mut cmd = if let Some(ws) = &self.cfg.worker_sandbox {
+            // The worker process itself runs under the OS sandbox: deny-by-default, no network, only its
+            // scratch directory writable. If the sandbox is not usable nothing is started (fail closed).
+            let spec = Spec {
+                exe: self.cfg.worker_path.clone(),
+                args: self.cfg.worker_args.clone(),
+                scratch: ws.scratch.clone(),
+                read_only: ws.read_only.clone(),
+                extra_exec: ws.extra_exec.clone(),
+                timeout: Duration::from_secs(0),
+            };
+            let (program, argv) = ws.sandbox.wrap(&spec).map_err(|e| {
+                self.log
+                    .log("error", &format!("worker not started: {}", e.message))
+            })?;
+            let mut c = Command::new(program);
+            c.args(argv).current_dir(&ws.scratch);
+            c
+        } else {
+            let mut c = Command::new(&self.cfg.worker_path);
+            c.args(&self.cfg.worker_args);
+            c
+        };
         // Clean environment: the worker gets no tokens, paths or credentials from the core.
-        Command::new(&self.cfg.worker_path)
-            .env_clear()
+        cmd.env_clear()
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::null())
@@ -308,7 +334,74 @@ impl Actor {
         });
     }
 
+    /// Mark a task whose deadline passed (queued or running) and record it once. Returns true if this
+    /// call changed the state.
+    fn expire(&self, id: &str) -> bool {
+        self.store
+            .write(|tx| {
+                let n = tx.execute(
+                    "UPDATE tasks SET state='DEADLINE_EXCEEDED', revision=revision+1 WHERE id=?1 AND state IN ('QUEUED','RUNNING')",
+                    [id],
+                )?;
+                if n == 1 {
+                    publish_in(tx, id, "task.deadline_exceeded", b"")?;
+                    checkpoint(tx, id, "deadline-exceeded")?;
+                }
+                Ok(n == 1)
+            })
+            .unwrap_or(false)
+    }
+
+    /// Deadline enforcement: queued tasks past their deadline are expired without ever reaching the
+    /// worker; running ones are cancelled at the worker and expired. Late results are ignored.
+    async fn enforce_deadlines(&self, stdin: &mut ChildStdin, inflight: &mut Vec<Task>) -> bool {
+        let now = jarvis_contracts::now_unix_ms();
+        let queued: Vec<String> = self
+            .store
+            .read(|c| {
+                c.prepare("SELECT id FROM tasks WHERE state='QUEUED' AND deadline <= ?1")?
+                    .query_map([now], |r| r.get(0))?
+                    .collect()
+            })
+            .unwrap_or_default();
+        for id in queued {
+            if self.expire(&id) {
+                self.log
+                    .log("warn", &format!("task {id} expired while queued"));
+            }
+        }
+        let late: Vec<String> = inflight
+            .iter()
+            .filter(|t| t.deadline_ms <= now)
+            .map(|t| t.id.clone())
+            .collect();
+        for id in late {
+            if let Some(pos) = inflight.iter().position(|t| t.id == id) {
+                inflight.remove(pos);
+            }
+            if self.expire(&id) {
+                self.log.log(
+                    "warn",
+                    &format!("task {id} exceeded its deadline; cancelling at the worker"),
+                );
+            }
+            if stdin
+                .write_all(format!("CANCEL {id}\n").as_bytes())
+                .await
+                .is_err()
+            {
+                return false;
+            }
+            self.publish_inflight(inflight);
+        }
+        true
+    }
+
     async fn dispatch(&self, stdin: &mut ChildStdin, inflight: &mut Vec<Task>, t: Task) -> bool {
+        if t.deadline_ms <= jarvis_contracts::now_unix_ms() {
+            self.expire(&t.id);
+            return true; // too late to start: never sent to the worker
+        }
         if !self.mark_running(&t.id) {
             return true; // already finished or unknown: nothing to run
         }
@@ -529,6 +622,31 @@ impl Actor {
                     if stdin.write_all(b"PING\n").await.is_err() {
                         death = "ping could not be written";
                         break 'run false;
+                    }
+                    if !self.enforce_deadlines(&mut stdin, &mut inflight).await {
+                        death = "cancel could not be written";
+                        break 'run false;
+                    }
+                    // Resource limits, enforced by the supervisor (polled, not kernel-enforced).
+                    if let Some(pid) = pid {
+                        let (rss, cpu) = tokio::task::block_in_place(|| {
+                            (
+                                self.cfg.max_rss_mib.and_then(|_| rss_kib(pid)),
+                                self.cfg.max_cpu_seconds.and_then(|_| cpu_seconds(pid)),
+                            )
+                        });
+                        if let (Some(r), Some(max)) = (rss, self.cfg.max_rss_mib) {
+                            if r > max.saturating_mul(1024) {
+                                death = "memory limit exceeded";
+                                break 'run false;
+                            }
+                        }
+                        if let (Some(c), Some(max)) = (cpu, self.cfg.max_cpu_seconds) {
+                            if c > max as f64 {
+                                death = "cpu limit exceeded";
+                                break 'run false;
+                            }
+                        }
                     }
                 }
                 _ = sample.tick() => {

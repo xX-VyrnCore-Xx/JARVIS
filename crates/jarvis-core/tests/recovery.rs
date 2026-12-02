@@ -378,7 +378,7 @@ fn fixture_store(dir: &Path) -> jarvis_store::Store {
     let sess = s.create_session("core").unwrap();
     s.write(|tx| {
         for (id, state, payload) in [("t-done", "DONE", "1"), ("t-running", "RUNNING", "2"), ("t-ambiguous", "RUNNING", "3"), ("t-queued", "QUEUED", "4")] {
-            tx.execute("INSERT INTO tasks(id, session_id, state, revision, deadline) VALUES (?1, ?2, ?3, 1, 1)", (id, &sess, state))?;
+            tx.execute("INSERT INTO tasks(id, session_id, state, revision, deadline) VALUES (?1, ?2, ?3, 1, 4102444800000)", (id, &sess, state))?;
             jarvis_store::events::publish_in(tx, id, "task.queued", payload.as_bytes())?;
         }
         tx.execute("INSERT INTO effect_log(id, task_id, tool, arg_hash, status, created_at) VALUES ('e1', 't-ambiguous', 'tool.echo', 'h', 'INTENT', 1)", [])?;

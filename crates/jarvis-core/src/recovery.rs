@@ -32,13 +32,16 @@ pub fn checkpoint(tx: &Transaction<'_>, task_id: &str, label: &str) -> rusqlite:
 /// A stored task as it must run again: original payload (kept in its `task.queued` event) and priority.
 fn load_task(tx: &Transaction<'_>, id: String) -> rusqlite::Result<Task> {
     let payload = payload_of(tx, &id)?;
-    let p: String = tx.query_row("SELECT priority FROM tasks WHERE id=?1", [&id], |r| {
-        r.get(0)
-    })?;
+    let (p, deadline_ms): (String, i64) = tx.query_row(
+        "SELECT priority, deadline FROM tasks WHERE id=?1",
+        [&id],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
     Ok(Task {
         id,
         payload,
         priority: Priority::parse(&p),
+        deadline_ms,
     })
 }
 

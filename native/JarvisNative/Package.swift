@@ -1,13 +1,20 @@
 // swift-tools-version:6.0
 import PackageDescription
 
-// M0 toolchain smoke only; real macOS adapters arrive in later milestones.
+// M0/M2 native toolchain: a smoke library, plus the supervised Swift worker process (M2 slice S3).
 let package = Package(
     name: "JarvisNative",
     platforms: [.macOS(.v14)],
-    products: [.library(name: "JarvisNative", targets: ["JarvisNative"])],
+    products: [
+        .library(name: "JarvisNative", targets: ["JarvisNative"]),
+        .executable(name: "jarvis-swift-worker", targets: ["JarvisSwiftWorker"]),
+    ],
     targets: [
         .target(name: "JarvisNative"),
+        .executableTarget(
+            name: "JarvisSwiftWorker",
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
         .testTarget(name: "JarvisNativeTests", dependencies: ["JarvisNative"]),
     ]
 )
