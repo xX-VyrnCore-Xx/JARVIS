@@ -12,7 +12,7 @@ pub struct Migration {
     pub down: &'static str,
 }
 
-pub const LATEST: u32 = 18;
+pub const LATEST: u32 = 19;
 
 pub static MIGRATIONS: &[Migration] = &[
     Migration {
@@ -470,6 +470,23 @@ pub static MIGRATIONS: &[Migration] = &[
         INSERT INTO notify_settings(id) VALUES (1);
         ",
         down: "DROP TABLE notify_settings;",
+    },
+    Migration {
+        // Screen perception settings (REQ-AMBIENT-ASSISTANT-002): apps whose windows are never captured
+        // (password managers, authentication prompts) and whether images (not only text) may be taken.
+        version: 19,
+        up: "
+        CREATE TABLE screen_denied_apps(pattern TEXT PRIMARY KEY);
+        INSERT INTO screen_denied_apps(pattern) VALUES
+            ('com.apple.keychainaccess'), ('com.apple.Passwords'), ('com.apple.SecurityAgent'),
+            ('com.apple.loginwindow'), ('com.1password.*'), ('com.agilebits.*'),
+            ('com.bitwarden.*'), ('org.keepassxc.*'), ('com.lastpass.*'), ('com.dashlane.*');
+        CREATE TABLE screen_settings(
+            id INTEGER PRIMARY KEY CHECK(id = 1),
+            images INTEGER NOT NULL DEFAULT 0 CHECK(images IN (0, 1)));
+        INSERT INTO screen_settings(id) VALUES (1);
+        ",
+        down: "DROP TABLE screen_settings; DROP TABLE screen_denied_apps;",
     },
 ];
 

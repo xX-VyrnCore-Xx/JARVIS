@@ -56,3 +56,9 @@ The desktop shell starts the bundled core by itself (`jarvisd --exit-with-parent
 ## Push-to-talk key (D14)
 
 The desktop app registers Control+Option+Space as a global shortcut (hold to talk). It sends `voice.press` and `voice.release` to the core, which answers `CAPABILITY_UNAVAILABLE` until a voice engine is installed with `Core::set_voice_key` and `PERMISSION_DENIED` without the microphone permission. The bundled core installs no engine yet.
+
+## Screen perception (M4 S6)
+
+- `jarvis-screen` (Swift, `swift build -c release --product jarvis-screen`, also packed into the app) is a helper the core starts for one consented session: `--preflight` prints whether Screen Recording and Accessibility are granted, `--selftest` writes synthetic frames, `--capture TARGET` writes the accessibility text of the front window and refuses unless both permissions are already granted (it never asks). The owner grants them in System Settings.
+- Owner options: `get.screen` / `set.screen` (`{"images": false, "deny_add": "com.example.*", "deny_remove": "..."}`; images off by default; password managers and authentication prompts are on the list by default) and `screen.consent` (a target `display`, `app:<bundle id>` or `window:<number>`; returns a single-use ticket valid for one minute). None of these is reachable from the desktop window.
+- `ScreenSession::start(core, HelperSource::new(path, args), target, ticket, deadline_ms)` needs the screen permission and the ticket; frames are filtered, held in a small ring, never stored, and always `Untrusted`.

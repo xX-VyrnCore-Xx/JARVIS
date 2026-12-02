@@ -15,6 +15,7 @@ pub mod notify;
 pub mod policy;
 pub mod proactive;
 pub mod recovery;
+pub mod screen;
 pub mod speech;
 pub mod voice;
 pub mod workspace;
@@ -169,6 +170,7 @@ pub struct Core {
     rt: Mutex<Option<tokio::runtime::Runtime>>,
     captures: capture::LiveMap,
     voice_key: Mutex<Option<Arc<dyn voice::VoiceKey>>>,
+    consents: Mutex<std::collections::HashMap<String, (String, i64)>>,
 }
 
 pub struct IpcService {
@@ -299,6 +301,7 @@ impl Core {
             rt: Mutex::new(Some(rt)),
             captures: Mutex::new(std::collections::HashMap::new()),
             voice_key: Mutex::new(None),
+            consents: Mutex::new(std::collections::HashMap::new()),
         });
         core.close_stale_captures()?;
         core.apply_retention(jarvis_contracts::now_unix_ms())?;
@@ -451,6 +454,11 @@ impl Core {
     }
 
     /// Whether text contains secret material, including the secrets registered with this core.
+    /// The classifier that decides what counts as sensitive text.
+    pub fn classifier(&self) -> &Classifier {
+        &self.classifier
+    }
+
     pub fn is_restricted(&self, text: &str) -> bool {
         self.classifier.classify(text) == Class::Restricted
     }
@@ -992,6 +1000,23 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
             core.voice_release()?;
             Ok(b"RELEASED".to_vec())
         }
+        "get.screen" => {
+            let p = core.screen_policy();
+            Ok(serde_json::json!({"images": p.images, "denied_apps": p.denied}).to_string().into_bytes())
+        }
+        // Owner actions: {"images": bool, "deny_add": "com.example.*", "deny_remove": "..."}.
+        "set.screen" => {
+            let v = json_of(&text()?)?;
+            core.set_screen_settings(
+                v.get("images").and_then(|x| x.as_bool()),
+                v.get("deny_add").and_then(|x| x.as_str()),
+                v.get("deny_remove").and_then(|x| x.as_str()),
+            )?;
+            let p = core.screen_policy();
+            Ok(serde_json::json!({"images": p.images, "denied_apps": p.denied}).to_string().into_bytes())
+        }
+        // Owner action: consent for one screen capture session of one target; returns the ticket.
+        "screen.consent" => Ok(core.screen_consent(text()?.trim())?.into_bytes()),
         "get.proactive" => Ok(core.proactive_enabled().to_string().into_bytes()),
         // Owner action: "on" or "off". Refused when configuration forbids proactivity.
         "set.proactive" => {

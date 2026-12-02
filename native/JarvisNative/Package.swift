@@ -9,6 +9,7 @@ let package = Package(
         .library(name: "JarvisNative", targets: ["JarvisNative"]),
         .executable(name: "jarvis-swift-worker", targets: ["JarvisSwiftWorker"]),
         .executable(name: "jarvis-thermal", targets: ["JarvisThermal"]),
+        .executable(name: "jarvis-screen", targets: ["JarvisScreen"]),
     ],
     targets: [
         .target(name: "JarvisNative"),
@@ -18,6 +19,11 @@ let package = Package(
         ),
         .executableTarget(
             name: "JarvisThermal",
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
+        .executableTarget(
+            name: "JarvisScreen",
+            dependencies: ["JarvisNative"],
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         .testTarget(name: "JarvisNativeTests", dependencies: ["JarvisNative"]),
