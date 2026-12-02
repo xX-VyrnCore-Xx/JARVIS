@@ -159,11 +159,17 @@ pub struct Core {
 pub struct IpcService {
     dir: PathBuf,
     stop: Arc<AtomicBool>,
+    http: Option<std::net::SocketAddr>,
 }
 
 impl IpcService {
     pub fn dir(&self) -> &Path {
         &self.dir
+    }
+
+    /// Where the loopback HTTP API listens, if it was started.
+    pub fn http_addr(&self) -> Option<std::net::SocketAddr> {
+        self.http
     }
 
     /// Stop accepting: set the flag and poke the accept loop once.
@@ -556,32 +562,64 @@ impl Core {
 
     /// Serve the command surface on the authenticated local socket (blocking thread).
     pub fn serve_ipc(self: &Arc<Self>, dir: &Path, actor: &str) -> std::io::Result<IpcService> {
+        self.serve_ipc_with(dir, actor, None)
+    }
+
+    /// Serve the command surface on the authenticated socket and, only when `http_port` is given,
+    /// also on a loopback-only HTTP listener (`Some(0)` picks a free port). The HTTP API is off
+    /// unless the owner asks for it here.
+    pub fn serve_ipc_with(
+        self: &Arc<Self>,
+        dir: &Path,
+        actor: &str,
+        http_port: Option<u16>,
+    ) -> std::io::Result<IpcService> {
         let server = jarvis_ipc::Server::bind(dir, actor)?;
         let stop = Arc::new(AtomicBool::new(false));
-        let core = self.clone();
-        let st = stop.clone();
-        let core_streams = core.clone();
-        std::thread::spawn(move || {
-            let streams: Arc<jarvis_ipc::StreamHandler> =
-                Arc::new(move |r, emit, stop| api::stream_events(&core_streams, r, emit, stop));
-            server.serve_streams(
-                Arc::new(move |r: &jarvis_ipc::Request| {
-                    let effectful = !(r.method.starts_with("get") || r.method == "ping");
-                    if effectful {
-                        // Repeats of the same request (a UI retrying after a lost answer or a
-                        // restart) return the first answer instead of running again.
-                        api::once(&core, r, || dispatch(&core, r))
-                    } else {
-                        dispatch(&core, r)
-                    }
-                }),
-                Some(streams),
-                st,
-            );
+        let (core, core_streams) = (self.clone(), self.clone());
+        let handler: Arc<jarvis_ipc::Handler> = Arc::new(move |r: &jarvis_ipc::Request| {
+            let effectful = !(r.method.starts_with("get") || r.method == "ping");
+            if effectful {
+                // Repeats of the same request (a UI retrying after a lost answer or a restart)
+                // return the first answer instead of running again.
+                api::once(&core, r, || dispatch(&core, r))
+            } else {
+                dispatch(&core, r)
+            }
         });
+        let streams: Arc<jarvis_ipc::StreamHandler> =
+            Arc::new(move |r, emit, stop| api::stream_events(&core_streams, r, emit, stop));
+        let http = match http_port {
+            Some(port) => {
+                // Scripts need the token as text: a second 0600 file next to the binary one.
+                use std::io::Write as _;
+                use std::os::unix::fs::OpenOptionsExt as _;
+                let _ = std::fs::remove_file(dir.join("http-token"));
+                std::fs::OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .mode(0o600)
+                    .open(dir.join("http-token"))?
+                    .write_all(jarvis_ipc::http::hex(server.token()).as_bytes())?;
+                Some(jarvis_ipc::http::serve(
+                    jarvis_ipc::http::HttpConfig {
+                        port,
+                        token_hex: jarvis_ipc::http::hex(server.token()),
+                        actor: actor.into(),
+                    },
+                    handler.clone(),
+                    Some(streams.clone()),
+                    stop.clone(),
+                )?)
+            }
+            None => None,
+        };
+        let st = stop.clone();
+        std::thread::spawn(move || server.serve_streams(handler, Some(streams), st));
         Ok(IpcService {
             dir: dir.into(),
             stop,
+            http,
         })
     }
 

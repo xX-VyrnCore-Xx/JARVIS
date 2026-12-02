@@ -4,6 +4,8 @@
 //! before any request, length-prefixed Protocol Buffers frames. Peer-uid verification and the
 //! Tokio runtime arrive with the System Core slice; this layer is blocking std I/O by design.
 
+pub mod http;
+
 use jarvis_contracts::{new_trace_id, ErrorCode, JarvisError};
 use prost::Message;
 use std::fs;
@@ -11,7 +13,7 @@ use std::io::{Read, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -261,6 +263,24 @@ pub struct Server {
     listener: UnixListener,
     token: Vec<u8>,
     actor: String,
+    allowed_uid: u32,
+}
+
+/// Connections served at once; further ones are closed at once so a flood cannot exhaust threads.
+pub const MAX_CONNECTIONS: usize = 64;
+
+/// The user id of the process on the other end of a Unix socket (macOS `LOCAL_PEERCRED`), or `None`
+/// when it cannot be determined, which callers must treat as a refusal.
+#[cfg(target_os = "macos")]
+pub fn peer_uid(s: &UnixStream) -> Option<u32> {
+    nix::sys::socket::getsockopt(s, nix::sys::socket::sockopt::LocalPeerCred)
+        .ok()
+        .map(|c| c.uid())
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn peer_uid(_s: &UnixStream) -> Option<u32> {
+    None
 }
 
 impl Server {
@@ -289,7 +309,23 @@ impl Server {
             listener,
             token,
             actor: actor.into(),
+            allowed_uid: nix::unistd::geteuid().as_raw(),
         })
+    }
+
+    /// Only this user may connect (default: the user running the server). Used by tests to prove
+    /// that a peer with another uid is refused.
+    pub fn with_allowed_uid(mut self, uid: u32) -> Self {
+        self.allowed_uid = uid;
+        self
+    }
+
+    pub fn token(&self) -> &[u8] {
+        &self.token
+    }
+
+    pub fn actor(&self) -> &str {
+        &self.actor
     }
 
     pub fn dir(&self) -> &Path {
@@ -308,15 +344,25 @@ impl Server {
         streams: Option<Arc<StreamHandler>>,
         stop: Arc<AtomicBool>,
     ) {
+        let live = Arc::new(AtomicUsize::new(0));
         for conn in self.listener.incoming() {
             if stop.load(Ordering::SeqCst) {
                 break;
             }
             let Ok(mut s) = conn else { continue };
+            // Authorization by peer identity comes before anything is read from the connection.
+            if peer_uid(&s) != Some(self.allowed_uid) {
+                continue; // dropped: the peer learns nothing
+            }
+            if live.fetch_add(1, Ordering::SeqCst) >= MAX_CONNECTIONS {
+                live.fetch_sub(1, Ordering::SeqCst);
+                continue;
+            }
             let (token, actor, h) = (self.token.clone(), self.actor.clone(), handler.clone());
-            let (sh, st) = (streams.clone(), stop.clone());
+            let (sh, st, lv) = (streams.clone(), stop.clone(), live.clone());
             std::thread::spawn(move || {
                 let _ = handle(&mut s, &token, &actor, &*h, sh.as_deref(), &st);
+                lv.fetch_sub(1, Ordering::SeqCst);
             });
         }
     }
@@ -525,6 +571,46 @@ mod tests {
             );
         });
         (dir, calls, stop)
+    }
+
+    #[test]
+    fn test_communication_001_a_peer_with_another_uid_is_refused_before_anything_is_read() {
+        let dir = tmpdir("uid");
+        let me = nix::unistd::geteuid().as_raw();
+        let server = Server::bind(&dir, "owner")
+            .unwrap()
+            .with_allowed_uid(me + 1);
+        let calls = Arc::new(AtomicUsize::new(0));
+        let stop = Arc::new(AtomicBool::new(false));
+        let (c, st) = (calls.clone(), stop.clone());
+        std::thread::spawn(move || {
+            server.serve(
+                Arc::new(move |_r: &Request| {
+                    c.fetch_add(1, Ordering::SeqCst);
+                    Ok(vec![])
+                }),
+                st,
+            );
+        });
+        // Same machine, same user, but the server expects another uid: dropped without a word.
+        assert!(Client::connect(&dir, "owner").is_err());
+        let mut raw = Client::raw_stream(&dir).unwrap();
+        raw.set_read_timeout(Some(std::time::Duration::from_secs(2)))
+            .unwrap();
+        let mut b = [0u8; 1];
+        assert!(
+            matches!(raw.read(&mut b), Ok(0) | Err(_)),
+            "nothing is sent to an unauthorised peer"
+        );
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+        // And the right uid is served.
+        let dir2 = tmpdir("uid-ok");
+        let server = Server::bind(&dir2, "owner").unwrap().with_allowed_uid(me);
+        let stop2 = Arc::new(AtomicBool::new(false));
+        let st2 = stop2.clone();
+        std::thread::spawn(move || server.serve(Arc::new(|_r: &Request| Ok(b"x".to_vec())), st2));
+        assert!(Client::connect(&dir2, "owner").is_ok());
+        assert_eq!(peer_uid(&Client::raw_stream(&dir2).unwrap()), Some(me));
     }
 
     #[test]

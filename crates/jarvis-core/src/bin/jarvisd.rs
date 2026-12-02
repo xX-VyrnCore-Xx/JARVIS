@@ -1,4 +1,4 @@
-//! JARVIS core daemon: `jarvisd --data DIR --worker PATH --ipc DIR [--config FILE]`.
+//! JARVIS core daemon: `jarvisd --data DIR --worker PATH --ipc DIR [--config FILE] [--http-port N]`.
 //! Runs until SIGTERM/SIGINT, then shuts down gracefully (exit 0). Not installed or loaded by this repo.
 
 use jarvis_core::{policy::Gate, Core, CoreConfig};
@@ -19,7 +19,7 @@ fn die(msg: &str) -> ! {
 fn main() {
     let (Some(data), Some(worker), Some(ipc)) = (arg("--data"), arg("--worker"), arg("--ipc"))
     else {
-        die("usage: jarvisd --data DIR --worker PATH --ipc DIR [--config FILE]");
+        die("usage: jarvisd --data DIR --worker PATH --ipc DIR [--config FILE] [--http-port N]");
     };
     let mut limits = None;
     let mut cfg = CoreConfig::new(&PathBuf::from(data), &PathBuf::from(worker));
@@ -38,9 +38,19 @@ fn main() {
         }
     }
     let core = Core::start(cfg, Gate::default()).unwrap_or_else(|e| die(&e.to_string()));
+    // The loopback HTTP API exists only when asked for: `--http-port N` (127.0.0.1 only).
+    let http_port = arg("--http-port").map(|p| {
+        p.parse::<u16>()
+            .unwrap_or_else(|_| die("--http-port must be a port number"))
+    });
     let svc = core
-        .serve_ipc(&PathBuf::from(ipc), "owner")
+        .serve_ipc_with(&PathBuf::from(ipc), "owner", http_port)
         .unwrap_or_else(|_| die("cannot bind ipc"));
+    if let Some(a) = svc.http_addr() {
+        println!(
+            "HTTP http://{a} (send the contents of <ipc dir>/http-token as Authorization: Bearer)"
+        );
+    }
     if let Some(l) = limits {
         // Scheduled work: due schedules are started (when the owner's switch is on) every few seconds.
         let runner = jarvis_core::proactive::Proactive::new(core.clone(), l);
