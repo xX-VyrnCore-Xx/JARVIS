@@ -98,3 +98,13 @@ Tests added: launchd 8 (run 3x), host thermal 4, advisories 5, perf budgets 1 (j
 Mutation checks (not committed, each restored; 13): a clean exit restarting the agent, unescaped values, a world-readable definition, no unload before load, unchecked label (empty and `..`), install without `--yes`; an unchecked answer size, an expired allowance accepted, a vulnerability ignored; a failing helper trusted, a lax parser; the key printed, the key file left behind, signing without a key each failed at least one test. Three first attempts did not apply (patterns missed after reformatting) and were redone.
 
 Real findings along the way: the stress phase first had no latency samples (its pinger had stopped) and now runs its own; `Fair` maps to Reduced, not Normal (the test assumed otherwise).
+
+## Slice S8 — hardening and closure
+
+Not done, and why: the real local runtime, quantization table, TTFT, battery and persona work need decisions D1 and D4, which are still open; nothing was downloaded or run.
+
+Done:
+- Full regression: `scripts/check.sh` and `scripts/build.sh` pass locally and remote CI is green. One flaky test was found and fixed (`test_recovery_001_protocol_violations_isolate_the_worker_and_notify` read the owner notification before the core recorded it; the test now waits; 5 consecutive runs pass).
+- Benchmark rerun (`scripts/bench.sh`, reference machine, `PASS perf budgets`): core RSS 10.8 MiB, worker RSS 2.1 MiB, ping p95 0.066 ms, submit-to-done p95 839 ms, paced p95 37 ms, swap 0, worker restarts 0. The stress numbers are in S7.
+- Review of the new surfaces against their tests: local socket (peer uid, 64 connection cap, garbage, truncated and oversized frames), HTTP API (off by default, loopback only, bearer token compared in constant time, browsers and DNS rebinding refused, parser limits, OpenAPI matches the server), approvals (single use, bound to the action hash, expiry, tamper, no widening of policy), notifications (arguments never script, no incident details), workspace renderers (36-payload corpus), release and CI workflows (one secret, read-only token, no pull request trigger). Each has a test, listed in the slices above; no new gap was found. This was a review of existing evidence, not a new external audit.
+- Closure: `jarvis-check milestone M3` still fails on the 13 requirements that are `partial`; ADR-012 (Proposed) carries them for the owner to accept. Fixed a stale sentence in BUILD.md.
