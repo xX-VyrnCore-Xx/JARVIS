@@ -1,0 +1,81 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "JARVIS local API",
+    "version": "1.0.0",
+    "description": "Optional HTTP API of the core daemon (jarvisd --http-port N). Listens on 127.0.0.1 only; off unless started. Every call goes through the same validation, de-duplication and handlers as the authenticated Unix socket. Browsers are refused (Origin and Sec-Fetch-* headers) and Host must be the loopback address."
+  },
+  "servers": [{ "url": "http://127.0.0.1:{port}", "variables": { "port": { "default": "0", "description": "the port given to --http-port" } } }],
+  "security": [{ "sessionToken": [] }],
+  "paths": {
+    "/v1/call": {
+      "post": {
+        "summary": "Call a core method",
+        "description": "Effectful methods (everything except get.*, ping) require a key; repeating the same method, key and payload returns the first answer for 24 hours, the same key with another request is 400. Streams are not available here; use GET /v1/events.",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Call" } } }
+        },
+        "responses": {
+          "200": { "description": "Result", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Result" } } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "408": { "$ref": "#/components/responses/Problem" },
+          "411": { "$ref": "#/components/responses/Problem" },
+          "413": { "$ref": "#/components/responses/Problem" },
+          "429": { "$ref": "#/components/responses/Problem" },
+          "431": { "$ref": "#/components/responses/Problem" },
+          "503": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/v1/events": {
+      "get": {
+        "summary": "Server-Sent Events stream of the event log",
+        "description": "Every event after `cursor` (the gseq of the last event the client has, 0 for the start) is delivered once, in order, as `data:` lines holding {\"cursor\":N,\"events\":[...]}; an empty events array is a heartbeat every two seconds. Closing the connection cancels the stream. A client that stops reading is dropped. Take a snapshot (method get.snapshot) first to get a cursor that matches a consistent view.",
+        "parameters": [{ "name": "cursor", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 0 } }],
+        "responses": {
+          "200": { "description": "Event stream", "content": { "text/event-stream": { "schema": { "type": "string" } } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "405": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "sessionToken": { "type": "http", "scheme": "bearer", "description": "The contents of <ipc dir>/http-token (lower-case hex of the session token). Never accepted in a URL." }
+    },
+    "schemas": {
+      "Call": {
+        "type": "object",
+        "required": ["method"],
+        "properties": {
+          "method": { "type": "string" },
+          "key": { "type": "string", "description": "idempotency key" },
+          "payload": { "type": "string", "description": "UTF-8 text, at most 1 MiB" }
+        },
+        "additionalProperties": false
+      },
+      "Result": {
+        "type": "object",
+        "properties": { "status": { "type": "string", "enum": ["OK"] }, "payload": { "type": "string" } }
+      },
+      "Problem": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "string", "description": "ERROR for transport-level problems, otherwise a core error code such as INVALID_ARGUMENT" },
+          "message": { "type": "string" },
+          "trace_id": { "type": "string" },
+          "retryable": { "type": "boolean" }
+        }
+      }
+    },
+    "responses": {
+      "Problem": { "description": "Refused or failed", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } } } }
+    }
+  }
+}

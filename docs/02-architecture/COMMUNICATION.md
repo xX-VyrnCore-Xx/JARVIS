@@ -1,6 +1,6 @@
 # Communication and contracts
 
-**Status:** Approved design baseline; delivery: 2/3 requirements implemented, 1 partial ([roadmap](../08-planning/DEVELOPMENT_ROADMAP.md)). **Primary milestone:** M1.
+**Status:** Approved design baseline; delivery: 3/3 requirements implemented ([roadmap](../08-planning/DEVELOPMENT_ROADMAP.md)). **Primary milestone:** M1.
 
 ## Responsibilities and boundaries
 
@@ -10,7 +10,7 @@ This specification owns the requirements below. Other components consume them th
 
 ### REQ-COMMUNICATION-001 — Transport
 
-Use authenticated local IPC (Unix socket on macOS, named pipe candidate on Windows), typed APIs/gRPC where useful, Protocol Buffers for cross-process contracts. REST/OpenAPI and WebSocket for authorized external clients.
+Use authenticated local IPC (Unix socket on macOS, named pipe candidate on Windows), typed APIs/gRPC where useful, Protocol Buffers for cross-process contracts. REST/OpenAPI and Server-Sent Events for authorized external clients (owner decision D9, 2026-12-02: SSE instead of WebSocket; the description is [local-api.openapi.json](local-api.openapi.json)).
 
 **Acceptance (TEST-COMMUNICATION-001):** Reject unauthenticated IPC peer and incompatible major version.
 
@@ -39,7 +39,7 @@ Reject invalid input (`INVALID_ARGUMENT`), unavailable capability (`CAPABILITY_U
 Implement during M1 or later dependent slices. Record test evidence in the requirement registry; no implementation or benchmark is claimed by this document.
 
 ## Proposed v1 wire contract
-These endpoint names are a baseline proposal; the request/response envelope and error codes are now pinned by contract tests (`protocols/envelope.v1.proto`, `protocols/envelope.v1.golden.hex`, `protocols/error-codes.v1.txt`); the REST/WebSocket paths below remain proposals until the external gateway slice. Breaking changes require a new major version.
+These endpoint names are a baseline proposal; the request/response envelope and error codes are now pinned by contract tests (`protocols/envelope.v1.proto`, `protocols/envelope.v1.golden.hex`, `protocols/error-codes.v1.txt`); the resource-style REST paths below remain proposals; the local HTTP API that exists today is RPC-style (`POST /v1/call`, `GET /v1/events`) and is described in [local-api.openapi.json](local-api.openapi.json). Breaking changes require a new major version.
 
 | Method | Path | Purpose | Scope |
 |---|---|---|---|
@@ -47,7 +47,7 @@ These endpoint names are a baseline proposal; the request/response envelope and 
 | GET | /v1/tasks/{id} | Read status | task:read |
 | POST | /v1/tasks/{id}/cancel | Request cancellation | task:cancel |
 | POST | /v1/approvals/{id}/decision | Approve exact action | approval:decide |
-| GET | /v1/events | WebSocket event stream | event:read |
+| GET | /v1/events | Server-Sent Events stream (implemented, see the OpenAPI description) | event:read |
 | GET | /v1/capabilities | Enumerate capabilities | capability:read |
 
 Example request (synthetic):

@@ -482,3 +482,79 @@ fn the_event_stream_over_http_delivers_events_and_ends_when_the_client_leaves() 
     r.svc.stop("owner");
     r.core.shutdown();
 }
+
+#[test]
+fn the_openapi_description_matches_what_the_server_actually_offers() {
+    let doc: Value = serde_json::from_str(
+        &std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../docs/02-architecture/local-api.openapi.json"
+        ))
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(doc["openapi"], "3.0.3");
+    let paths = doc["paths"].as_object().unwrap();
+    assert_eq!(
+        paths.keys().map(String::as_str).collect::<Vec<_>>(),
+        ["/v1/call", "/v1/events"]
+    );
+    assert!(
+        paths["/v1/call"].get("post").is_some()
+            && paths["/v1/call"].as_object().unwrap().len() == 1
+    );
+    assert!(
+        paths["/v1/events"].get("get").is_some()
+            && paths["/v1/events"].as_object().unwrap().len() == 1
+    );
+    assert_eq!(
+        doc["components"]["securitySchemes"]["sessionToken"]["scheme"],
+        "bearer"
+    );
+    let codes = |p: &str, m: &str| -> Vec<String> {
+        let mut v: Vec<String> = paths[p][m]["responses"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .cloned()
+            .collect();
+        v.sort();
+        v
+    };
+    assert_eq!(
+        codes("/v1/call", "post"),
+        ["200", "400", "401", "403", "408", "411", "413", "429", "431", "503"]
+    );
+    assert_eq!(
+        codes("/v1/events", "get"),
+        ["200", "400", "401", "403", "405"]
+    );
+    // The documented behavior is what the server does: each of these codes is produced above or here.
+    let r = rig("openapi", true);
+    let a = r.svc.http_addr().unwrap();
+    let t = token(&r);
+    let seen: std::collections::BTreeSet<u16> = [
+        http(a, &req(a, "POST", "/v1/call", None, "", "{}")).0,
+        http(
+            a,
+            &req(a, "POST", "/v1/call", Some(&t), "Origin: x\r\n", "{}"),
+        )
+        .0,
+        http(a, &req(a, "POST", "/v1/call", Some(&t), "", "{}")).0,
+        http(
+            a,
+            &req(a, "POST", "/v1/call", Some(&t), "", r#"{"method":"ping"}"#),
+        )
+        .0,
+        http(a, &req(a, "GET", "/v1/call", Some(&t), "", "")).0,
+        http(a, &req(a, "GET", "/v1/events?cursor=x", Some(&t), "", "")).0,
+    ]
+    .into_iter()
+    .collect();
+    assert_eq!(
+        seen.into_iter().collect::<Vec<_>>(),
+        [200, 400, 401, 403, 405]
+    );
+    r.svc.stop("owner");
+    r.core.shutdown();
+}
