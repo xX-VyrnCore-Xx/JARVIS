@@ -3,7 +3,9 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { CoreScreen } from "../screens/CoreScreen";
-import { fromSnapshot } from "../core/state";
+import { EMPTY, fromSnapshot } from "../core/state";
+import { eventsBetween } from "../avatar/fromCore";
+import { run } from "../avatar/machine";
 import { approval, snapshot, task } from "./fake";
 import type { Link } from "../core/useCore";
 
@@ -12,7 +14,8 @@ function setup(over = {}, link: Link = "live") {
   const onDecide = vi.fn();
   const onCancel = vi.fn();
   const view = fromSnapshot(snapshot(over));
-  const ui = render(<CoreScreen view={view} link={link} now={NOW} onDecide={onDecide} onCancel={onCancel} />);
+  const facts = run(eventsBetween(EMPTY, view));
+  const ui = render(<CoreScreen view={view} link={link} now={NOW} facts={facts} host={null} reducedMotion={false} onDecide={onDecide} onCancel={onCancel} />);
   return { ...ui, onDecide, onCancel, user: userEvent.setup() };
 }
 // Contrast is checked on the tokens (theme.test.ts); jsdom cannot compute it from CSS.

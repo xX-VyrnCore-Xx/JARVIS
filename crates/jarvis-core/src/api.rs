@@ -149,6 +149,23 @@ pub fn stream_events(
     Ok(())
 }
 
+/// What the host is doing, as the throttling governor sees it: enough for a client to lower its own
+/// load (the avatar renders less) without knowing how the signals are read.
+pub fn host(core: &Core) -> serde_json::Value {
+    let h = core.health();
+    let (pressure, thermal, swap) =
+        h.signals
+            .as_ref()
+            .map_or(("Unknown".to_string(), "Unknown".to_string(), 0), |s| {
+                (
+                    format!("{:?}", s.pressure),
+                    format!("{:?}", s.thermal),
+                    s.swap_used_mib,
+                )
+            });
+    serde_json::json!({"level": h.level.as_str(), "pressure": pressure, "thermal": thermal, "swap_used_mib": swap})
+}
+
 /// Everything a client needs to draw the current state, read in one transaction so that `cursor`
 /// is exactly the log position of what is shown: streaming from it neither misses nor repeats an event.
 pub fn snapshot(core: &Core) -> Result<String, JarvisError> {
@@ -194,6 +211,7 @@ pub fn snapshot_with(core: &Core, between: &dyn Fn()) -> Result<String, JarvisEr
     Ok(serde_json::json!({
         "cursor": body.0,
         "state": core.state().as_str(),
+        "host": host(core),
         "health": {"worker_pid": h.worker_pid, "restarts": h.restarts, "inflight": h.inflight, "quarantined": h.quarantined},
         "proactive_enabled": body.5 == 1 && core.proactive_enabled(),
         "tasks": body.1,

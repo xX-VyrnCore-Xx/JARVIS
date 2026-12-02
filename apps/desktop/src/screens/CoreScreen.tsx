@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
 import { moodOf, type Mood } from "../core/state";
+import { Avatar } from "../avatar/Avatar";
+import { stateOf, type Facts } from "../avatar/machine";
+import type { HostState } from "../avatar/quality";
 import type { Link } from "../core/useCore";
 import type { ApprovalRow, TaskRow } from "../core/types";
 import { Button } from "../ui/Button";
@@ -15,7 +18,7 @@ const MOOD_TEXT: Record<Mood, string> = {
 /** The Core Interface: the avatar's place in the middle, a status line, nothing else by default. The
  *  activity tray opens on request; decisions arrive as a dialog. There is no sidebar. */
 export function CoreScreen(props: {
-  view: View; link: Link; now: number;
+  view: View; link: Link; now: number; facts: Facts; host: HostState | null; reducedMotion: boolean;
   onDecide: (id: string, grant: boolean) => void; onCancel: (id: string) => void;
 }) {
   const { view, link } = props;
@@ -28,8 +31,7 @@ export function CoreScreen(props: {
     <main className="core" aria-label="JARVIS">
       <Live text={status} />
       <div className="stage">
-        {/* The avatar (slice S5) takes this place; until then a state ring that never needs a GPU. */}
-        <div className={`ring ring-${mood}`} role="img" aria-label={`JARVIS: ${status}`} />
+        <Avatar facts={props.facts} host={props.host} reducedMotion={props.reducedMotion} />
         <p className="status" aria-hidden="true">{status}</p>
         {view.incidents.length > 0 && (
           <p className="problem" role="alert">{view.incidents.length === 1 ? "1 problem needs attention" : `${view.incidents.length} problems need attention`}</p>

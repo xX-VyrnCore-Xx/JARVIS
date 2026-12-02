@@ -1,4 +1,4 @@
-import { CursorRefused, type CoreBridge, type Frame, type Snapshot } from "./types";
+import { CursorRefused, type CoreBridge, type Frame, type Host, type Snapshot } from "./types";
 
 /** The only way the UI reaches the core: Tauri commands of the desktop shell, which talk to the local
  *  socket. The webview itself has no network access (see the content security policy). */
@@ -14,6 +14,7 @@ export function tauriBridge(): CoreBridge {
   const call = async (method: string, payload = "", key = ""): Promise<string> =>
     (await invoke("core_call", { method, key, payload })) as string;
   return {
+    async host() { return JSON.parse(await call("get.host")) as Host; },
     async snapshot() { return JSON.parse(await call("get.snapshot")) as Snapshot; },
     async decideApproval(id, grant) { await call("approval.decide", `${grant ? "grant" : "deny"} ${id}`, crypto.randomUUID()); },
     async cancelTask(id) { await call("task.cancel", id, crypto.randomUUID()); },

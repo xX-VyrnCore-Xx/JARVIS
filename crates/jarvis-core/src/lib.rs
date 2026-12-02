@@ -732,6 +732,7 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
             .into_bytes()),
         "get.task" => Ok(core.task_state(&text()?)?.into_bytes()),
         "get.snapshot" => Ok(api::snapshot(core)?.into_bytes()),
+        "get.host" => Ok(api::host(core).to_string().into_bytes()),
         "get.approvals" => {
             let list = approvals_json(core)?;
             Ok(list.to_string().into_bytes())

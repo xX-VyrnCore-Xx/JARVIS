@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "desktop-ui", "runtimeExecutable": "pnpm", "runtimeArgs": ["--dir", "apps/desktop", "exec", "vite", "--port", "5173", "--host", "127.0.0.1"], "port": 5173 }
+  ]
+}

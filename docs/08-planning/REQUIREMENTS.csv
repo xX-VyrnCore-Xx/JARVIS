@@ -48,8 +48,8 @@ REQ-UX-002,Workspace,04-experience/UX_ARCHITECTURE.md,M3,planned,TEST-UX-002,Res
 REQ-UX-003,Interaction,04-experience/UX_ARCHITECTURE.md,M3,partial,TEST-UX-003,Keyboard-only user can approve or deny action and cancel task.,docs/08-planning/EVIDENCE_M3.md
 REQ-DESIGN-SYSTEM-001,Visual identity,04-experience/DESIGN_SYSTEM.md,M3,partial,TEST-DESIGN-SYSTEM-001,Theme changes preserve contrast and layout; no default sidebar on core screen.,docs/08-planning/EVIDENCE_M3.md
 REQ-DESIGN-SYSTEM-002,Accessibility,04-experience/DESIGN_SYSTEM.md,M3,partial,TEST-DESIGN-SYSTEM-002,Automated accessibility checks plus manual keyboard and screen reader smoke test.,docs/08-planning/EVIDENCE_M3.md
-REQ-AVATAR-001,Rendering,04-experience/AVATAR_ENGINE.md,M3,planned,TEST-AVATAR-001,Simulated events trigger correct state; missing GPU capability uses static fallback.,
-REQ-AVATAR-002,Performance,04-experience/AVATAR_ENGINE.md,M3,planned,TEST-AVATAR-002,Memory/thermal pressure reduces rendering quality without interrupting voice.,
+REQ-AVATAR-001,Rendering,04-experience/AVATAR_ENGINE.md,M3,implemented,TEST-AVATAR-001,Simulated events trigger correct state; missing GPU capability uses static fallback.,docs/08-planning/EVIDENCE_M3.md
+REQ-AVATAR-002,Performance,04-experience/AVATAR_ENGINE.md,M3,partial,TEST-AVATAR-002,Memory/thermal pressure reduces rendering quality without interrupting voice.,docs/08-planning/EVIDENCE_M3.md
 REQ-VOICE-001,Input,04-experience/VOICE_ENGINE.md,M4,planned,TEST-VOICE-001,Wake word disabled means no background capture; interruption stops playback promptly.,
 REQ-VOICE-002,Output,04-experience/VOICE_ENGINE.md,M4,planned,TEST-VOICE-002,Offline supported voice path works; cloud fallback respects data policy.,
 REQ-VOICE-003,Session,04-experience/VOICE_ENGINE.md,M4,planned,TEST-VOICE-003,Cancel session clears transient buffers and releases microphone.,

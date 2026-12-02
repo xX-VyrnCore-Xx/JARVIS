@@ -7,7 +7,7 @@ export interface ApprovalRow {
 }
 export interface IncidentRow { id: string; kind: string; detail: string; at: number }
 export interface Snapshot {
-  cursor: number; state: string; proactive_enabled: boolean;
+  cursor: number; state: string; host?: Host; proactive_enabled: boolean;
   health: { worker_pid: number | null; restarts: number; inflight: number; quarantined: boolean };
   tasks: TaskRow[]; approvals: ApprovalRow[]; incidents: IncidentRow[];
   reconciliations: { id: string; task_id: string; reason: string }[];
@@ -15,9 +15,12 @@ export interface Snapshot {
 export interface EventRow { gseq: number; aggregate: string; seq: number; kind: string; payload: string; at: number }
 export interface Frame { cursor: number; events: EventRow[] }
 
+export interface Host { level: string; pressure: string; thermal: string; swap_used_mib: number }
+
 /** Everything the UI may ask of the core. The desktop shell implements it over the local socket. */
 export interface CoreBridge {
   snapshot(): Promise<Snapshot>;
+  host(): Promise<Host>;
   /** Start a stream after `cursor`; resolves when it ends. Calling `signal.abort()` cancels it. */
   subscribe(cursor: number, onFrame: (f: Frame) => void, signal: AbortSignal): Promise<void>;
   decideApproval(id: string, grant: boolean): Promise<void>;

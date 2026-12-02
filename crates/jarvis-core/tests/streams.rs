@@ -493,3 +493,28 @@ fn a_change_committed_while_the_snapshot_is_read_is_not_half_shown() {
     svc.stop("owner");
     core.shutdown();
 }
+
+#[test]
+fn the_host_state_is_available_to_clients_that_want_to_lower_their_own_load() {
+    let (core, ipc, svc) = serve("host");
+    let mut cl = Client::connect(&ipc, "owner").unwrap();
+    let (st, body) = call(&mut cl, "get.host", "", "");
+    assert_eq!(st, "OK");
+    let v: Value = serde_json::from_str(&body).unwrap();
+    assert!(
+        ["NORMAL", "REDUCED", "PAUSED"].contains(&v["level"].as_str().unwrap()),
+        "{v}"
+    );
+    for k in ["pressure", "thermal"] {
+        assert!(v[k].is_string(), "{k}");
+    }
+    assert!(v["swap_used_mib"].is_number());
+    let (_, snap) = call(&mut cl, "get.snapshot", "", "");
+    let s: Value = serde_json::from_str(&snap).unwrap();
+    assert_eq!(
+        s["host"]["level"], v["level"],
+        "the snapshot carries the same host state"
+    );
+    svc.stop("owner");
+    core.shutdown();
+}

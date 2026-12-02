@@ -1,4 +1,4 @@
-import { CursorRefused, type CoreBridge, type EventRow, type Frame, type Snapshot } from "../core/types";
+import { CursorRefused, type CoreBridge, type EventRow, type Frame, type Host, type Snapshot } from "../core/types";
 
 export const task = (id: string, state: string, origin = "owner") => ({ id, state, priority: "interactive", origin, deadline: 0 });
 export const snapshot = (over: Partial<Snapshot> = {}): Snapshot => ({
@@ -16,6 +16,8 @@ type Script = (cursor: number, push: (f: Frame) => void, signal: AbortSignal) =>
 
 /** A core that answers from scripts and records what the UI asked. */
 export class FakeCore implements CoreBridge {
+  hostNow: Host = { level: "NORMAL", pressure: "Normal", thermal: "Nominal", swap_used_mib: 0 };
+  async host() { return this.hostNow; }
   snapshots: Snapshot[] = [snapshot()];
   streams: Script[] = [];
   subscribedFrom: number[] = [];

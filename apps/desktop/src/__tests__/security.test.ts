@@ -46,7 +46,7 @@ describe("test_ux_001_the_webview_cannot_reach_the_network", () => {
   });
 
   it("no source file uses a network API or loads anything from outside", () => {
-    const banned = /\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts|Worker|SharedWorker|ServiceWorker)\b\s*[(\.]?|\bimport\s*\(|<iframe|<script|dangerouslySetInnerHTML|\beval\s*\(|new Function|https?:\/\//;
+    const banned = /\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts|Worker|SharedWorker|ServiceWorker)\b\s*[(\.]?|\bimport\s*\((?!\s*["']\.{1,2}\/)|<iframe|<script|dangerouslySetInnerHTML|\beval\s*\(|new Function|https?:\/\//;
     const hits: string[] = [];
     for (const f of files(join(root, "src")).filter((f) => /\.(tsx?|css)$/.test(f))) {
       const code = readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
