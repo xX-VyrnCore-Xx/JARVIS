@@ -554,3 +554,30 @@ fn the_owner_switches_proactivity_over_ipc_and_configuration_can_forbid_it() {
         core.shutdown();
     }
 }
+
+#[test]
+fn secrets_registered_with_the_core_are_kept_out_of_triggers_and_decision_records() {
+    let mut c = cfg(&tmp("canary").join("d"), true, 1);
+    c.registered_secrets = vec!["canary-7f3a9c1e5b2d".into()];
+    let core = Core::start(c, Gate::default()).unwrap();
+    core.set_proactive(true).unwrap();
+    let p = Proactive::new(core.clone(), limits());
+    assert!(p.add_event("leak", "go canary-7f3a9c1e5b2d").is_err());
+    p.add_event("ok", "20").unwrap();
+    let Launch::Started { task_id, .. } = p.fire_event("ok", NOW).unwrap() else {
+        panic!()
+    };
+    for o in [
+        Outcome {
+            uncertainty: "see canary-7f3a9c1e5b2d".into(),
+            ..Outcome::default()
+        },
+        Outcome {
+            sources: vec!["canary-7f3a9c1e5b2d".into()],
+            ..Outcome::default()
+        },
+    ] {
+        assert!(p.complete(&task_id, &o).is_err());
+    }
+    core.shutdown();
+}

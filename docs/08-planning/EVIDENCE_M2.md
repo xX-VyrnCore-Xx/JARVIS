@@ -96,3 +96,42 @@ Mutation checks (not committed, each restored; 12): dispatching autonomous work 
 Real findings along the way: a queued autonomous task is started by one SQL statement that also reads the policy, so the switch and the start cannot race (a task is either started before the switch or cancelled after it); the rollback of migration 10 would have turned pending autonomous tasks into the owner's own work, so it is refused while any exist; my first budget test put spend in the wrong calendar month (the month window is the UTC calendar month, as for the gateway budgets).
 
 Design notes: the policy is enforced three times (submission, dispatch in the same transaction that starts the task, and cancellation when the switch is thrown), so a scheduler or restart bug cannot start forbidden work; configuration (`security.proactive_enabled`, default false) is a master switch and the owner's runtime switch is a second one, both must be on; autonomous work always runs at background priority, so it yields to the owner and is the first thing the host governor pauses.
+
+## Slice S8 — hardening and closure review
+
+Regression: the whole workspace test suite was run three times in a row after the last change with no failure (the M2 integration suites, `workers`, `proactive`, `pipeline`, `at_rest` and the gateway suites, were each also repeated three times in their own slice). `scripts/check.sh` passes (format, clippy `-D warnings`, all Rust tests, Python worker tests, Swift tests, desktop build smoke). `scripts/build.sh` passes (`verify`, evaluation gate, release build). `jarvis-check milestone M1` still passes.
+
+Benchmarks rerun on the reference machine (`scripts/bench.sh` with the Rust stub worker, and `jarvis-bench` with the sandbox-free Python worker; both `jarvis-check perf` PASS against the unchanged profile budgets):
+
+| Metric | Budget | Stub worker | Python worker |
+|---|---|---|---|
+| core RSS | 64 MiB | 10.3 | 10.3 |
+| worker RSS | 32 MiB | 2.1 | 13.9 |
+| IPC ping p95 | 10 ms | 0.069 | 0.072 |
+| paced submit-to-done p95 | 100 ms | 30 | 32 |
+| saturated submit-to-done p95 | 1200 ms | 813 | 835 |
+| swap used | 2048 MiB | 0 | 0 |
+| pressure / thermal / restarts | Normal / Nominal / 0 | same | same |
+
+Security and privacy review of the surfaces M2 added (what was checked, what was found):
+
+| Surface | Checked | Finding |
+|---|---|---|
+| Worker process | runs under Seatbelt, cleared environment, polled limits; escape hooks exist only with `--self-test`, which no production argument list passes | Fixed earlier: nothing. Residual: Seatbelt is deprecated; limits are polled |
+| Provider calls | no transport can reach a network; keys are read from the Keychain at call time; cloud requests pass the egress policy and a transfer record is stored first | Residual: codecs unverified against live endpoints (D2) |
+| Objects at rest | content, keyed hash and index terms protected; key ring in Keychain | Residual: task and event payloads, memories and object sizes are plaintext; master keys stay in process memory while the ring lives |
+| Identity prompt | identical for every provider, categories only, no resources, goals or provider ids | None |
+| Pipeline | provenance computed from the owner's own message, never from model output; `Untrusted<T>` has no conversion; core denies untrusted content by default | Residual: the owner-origin heuristic is conservative and will ask for approval in some legitimate cases |
+| Proactivity | policy enforced at submit, dispatch and switch-off; configuration is a master switch | **Found in this review and fixed:** decision details and trigger payloads were screened with a default classifier that did not know the secrets registered with the core, so a registered secret could have reached the `decisions` table; they now use the core's own classifier (`Core::is_restricted`), with a test and a mutation check that fails without it |
+| Sandbox profile | the profile now grants stat-only access to the parent directories of granted paths | Residual: a sandboxed worker can learn that those directories exist |
+
+Remaining-gaps table (what stops each carried requirement from being `implemented`, and who must act):
+
+| Requirement | Needs | Owner action |
+|---|---|---|
+| AI-GATEWAY-001, -002 | live-endpoint codec verification, real transport, measured quality (M7) | D2: whether any provider is ever enabled, with a key and a cap |
+| AI-GATEWAY-004, PERFORMANCE-002 | a real runtime adapter, a measured quantization table, real TTFT, sustained thermal and battery runs | D1: which model and runtime, permission to download weights |
+| COGNITIVE-001 | multimodal input (M4), entailment-grade verification, daemon-driven pipeline | none until M4 |
+| COGNITIVE-003 | reviewed identity wording, persona applied by the running pipeline | D4: review `config/identity.toml` |
+
+Closure: `jarvis-check milestone M2` fails with exactly these six requirements until [ADR-011](../09-decisions/ADR-011.md), which carries them forward, is accepted by the owner. The assistant has not accepted it.

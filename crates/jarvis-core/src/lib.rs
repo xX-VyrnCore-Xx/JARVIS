@@ -339,6 +339,11 @@ impl Core {
         )
     }
 
+    /// Whether text contains secret material, including the secrets registered with this core.
+    pub fn is_restricted(&self, text: &str) -> bool {
+        self.classifier.classify(text) == Class::Restricted
+    }
+
     /// Whether autonomous work may start now (configuration allows it and the owner switched it on).
     pub fn proactive_enabled(&self) -> bool {
         self.store

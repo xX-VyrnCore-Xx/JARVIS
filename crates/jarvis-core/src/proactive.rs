@@ -10,7 +10,6 @@
 use crate::Core;
 use jarvis_contracts::{ErrorCode, JarvisError};
 use jarvis_gateway::budget::window_range;
-use jarvis_privacy::classify::{Class, Classifier};
 use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug)]
@@ -85,7 +84,6 @@ pub struct Outcome {
 pub struct Proactive {
     core: Arc<Core>,
     limits: Limits,
-    classifier: Classifier,
 }
 
 fn bad(m: &str) -> JarvisError {
@@ -94,11 +92,7 @@ fn bad(m: &str) -> JarvisError {
 
 impl Proactive {
     pub fn new(core: Arc<Core>, limits: Limits) -> Self {
-        Self {
-            core,
-            limits,
-            classifier: Classifier::default(),
-        }
+        Self { core, limits }
     }
 
     fn id_of(
@@ -130,7 +124,7 @@ impl Proactive {
                 "payload must be <= 4096 bytes without control characters",
             ));
         }
-        if self.classifier.classify(payload) == Class::Restricted {
+        if self.core.is_restricted(payload) {
             return Err(bad("payload appears to contain secret material"));
         }
         Ok(())
@@ -361,9 +355,7 @@ impl Proactive {
             || fields
                 .iter()
                 .any(|f| f.len() > 300 || f.chars().any(char::is_control))
-            || fields
-                .iter()
-                .any(|f| self.classifier.classify(f) == Class::Restricted)
+            || fields.iter().any(|f| self.core.is_restricted(f))
         {
             return Err(bad(
                 "decision details are too long or contain restricted content",
