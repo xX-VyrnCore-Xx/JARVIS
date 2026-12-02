@@ -12,7 +12,7 @@ pub struct Migration {
     pub down: &'static str,
 }
 
-pub const LATEST: u32 = 8;
+pub const LATEST: u32 = 9;
 
 pub static MIGRATIONS: &[Migration] = &[
     Migration {
@@ -245,6 +245,31 @@ pub static MIGRATIONS: &[Migration] = &[
         DROP INDEX idx_usage_created; DROP TABLE usage;
         DROP INDEX idx_reservations_active; DROP TABLE reservations;
         DROP TABLE price_caps; DROP TABLE budgets;
+        ",
+    },
+    Migration {
+        // Encryption at rest for objects (REQ-DATA-001), identity profiles and self-model snapshots
+        // (REQ-COGNITIVE-003). `objects.key_id` is NULL for plaintext rows.
+        version: 9,
+        up: "
+        ALTER TABLE objects ADD COLUMN key_id TEXT;
+        CREATE TABLE identity_profiles(
+            version INTEGER PRIMARY KEY, body TEXT NOT NULL, note TEXT NOT NULL,
+            created_at INTEGER NOT NULL);
+        CREATE TABLE identity_active(
+            id INTEGER PRIMARY KEY CHECK(id = 1),
+            version INTEGER NOT NULL REFERENCES identity_profiles(version));
+        CREATE TABLE self_model(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, body TEXT NOT NULL, created_at INTEGER NOT NULL);
+        ",
+        // Refuses (the guard insert violates NOT NULL, the whole migration rolls back) while encrypted
+        // objects exist: dropping the key column would leave unreadable ciphertext behind.
+        down: "
+        CREATE TABLE rollback_guard(x INTEGER NOT NULL);
+        INSERT INTO rollback_guard SELECT NULL WHERE EXISTS(SELECT 1 FROM objects WHERE key_id IS NOT NULL);
+        DROP TABLE rollback_guard;
+        DROP TABLE self_model; DROP TABLE identity_active; DROP TABLE identity_profiles;
+        ALTER TABLE objects DROP COLUMN key_id;
         ",
     },
 ];

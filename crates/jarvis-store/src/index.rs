@@ -17,10 +17,14 @@ pub fn terms(content: &[u8]) -> BTreeSet<String> {
         .collect()
 }
 
-fn index_object(tx: &Transaction<'_>, id: &str, content: &[u8]) -> rusqlite::Result<()> {
-    for t in terms(content) {
+pub(crate) fn index_terms(
+    tx: &Transaction<'_>,
+    id: &str,
+    terms: impl IntoIterator<Item = String>,
+) -> rusqlite::Result<()> {
+    for t in terms {
         tx.execute(
-            "INSERT INTO derived_index(term, object_id) VALUES (?1, ?2)",
+            "INSERT OR IGNORE INTO derived_index(term, object_id) VALUES (?1, ?2)",
             (t, id),
         )?;
     }
@@ -28,49 +32,9 @@ fn index_object(tx: &Transaction<'_>, id: &str, content: &[u8]) -> rusqlite::Res
 }
 
 impl Store {
-    /// Store an object (hash recorded) and index it in the same transaction.
-    pub fn put_object(&self, content: &[u8]) -> Result<String, JarvisError> {
-        let id = jarvis_contracts::new_uuid();
-        let sha: String = Sha256::digest(content)
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect();
-        self.write(|tx| {
-            tx.execute(
-                "INSERT INTO objects(id, sha256, size, content, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
-                (&id, &sha, content.len() as i64, content, jarvis_contracts::now_unix_ms()),
-            )?;
-            index_object(tx, &id, content)
-        })?;
-        Ok(id)
-    }
-
     /// Delete the source; its derived entries go in the same transaction (ON DELETE CASCADE).
     pub fn delete_object(&self, id: &str) -> Result<bool, JarvisError> {
         Ok(self.write(|tx| tx.execute("DELETE FROM objects WHERE id = ?1", [id]))? > 0)
-    }
-
-    pub fn search(&self, term: &str) -> Result<Vec<String>, JarvisError> {
-        self.read(|c| {
-            c.prepare("SELECT object_id FROM derived_index WHERE term = ?1 ORDER BY object_id")?
-                .query_map([term.to_lowercase()], |r| r.get(0))?
-                .collect()
-        })
-    }
-
-    /// Drop and recompute the whole index from source objects (ordered by id).
-    pub fn rebuild_index(&self) -> Result<(), JarvisError> {
-        self.write(|tx| {
-            tx.execute("DELETE FROM derived_index", [])?;
-            let rows: Vec<(String, Vec<u8>)> = tx
-                .prepare("SELECT id, content FROM objects ORDER BY id")?
-                .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
-                .collect::<Result<_, _>>()?;
-            for (id, content) in rows {
-                index_object(tx, &id, &content)?;
-            }
-            Ok(())
-        })
     }
 
     /// Order-independent digest of the index contents.

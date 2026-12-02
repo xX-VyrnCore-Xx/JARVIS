@@ -3,6 +3,7 @@
 //! Timestamps are UTC Unix milliseconds; ids are UUIDv4 text. Objects are stored in-database for
 //! now; encryption/protected object files arrive with the privacy slice (S7).
 
+pub mod atrest;
 pub mod events;
 pub mod index;
 pub mod migrate;
@@ -55,6 +56,7 @@ fn configure(conn: &Connection) -> rusqlite::Result<()> {
 pub struct Store {
     path: PathBuf,
     writer: Mutex<Connection>,
+    cipher: std::sync::RwLock<Option<std::sync::Arc<dyn atrest::ObjectCipher>>>,
 }
 
 impl Store {
@@ -75,6 +77,7 @@ impl Store {
         Ok(Self {
             path: path.into(),
             writer: Mutex::new(conn),
+            cipher: std::sync::RwLock::new(None),
         })
     }
 
@@ -151,28 +154,6 @@ impl Store {
                 .map_err(|e| db_err(&e))?;
         }
         Ok(())
-    }
-
-    /// Recompute the SHA-256 of every stored object; returns ids whose content no longer matches.
-    pub fn verify_objects(&self) -> Result<Vec<String>, JarvisError> {
-        use sha2::{Digest, Sha256};
-        self.read(|c| {
-            let mut bad = Vec::new();
-            let mut st = c.prepare("SELECT id, sha256, content FROM objects ORDER BY id")?;
-            let mut rows = st.query([])?;
-            while let Some(r) = rows.next()? {
-                let (id, want, content): (String, String, Vec<u8>) =
-                    (r.get(0)?, r.get(1)?, r.get(2)?);
-                let got: String = Sha256::digest(&content)
-                    .iter()
-                    .map(|b| format!("{b:02x}"))
-                    .collect();
-                if got != want {
-                    bad.push(id);
-                }
-            }
-            Ok(bad)
-        })
     }
 
     pub fn create_session(&self, owner: &str) -> Result<String, JarvisError> {
