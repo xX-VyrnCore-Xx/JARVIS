@@ -16,7 +16,7 @@
 | M1 | System Core | 22 | 5 | 17 | **Accepted 2026-12-02** with 17 requirements carried forward ([ADR-010](../09-decisions/ADR-010.md)) |
 | M2 | Cognitive Foundation | 8 | 1 | 2 | **Accepted 2026-12-02** with 6 requirements carried forward ([ADR-011](../09-decisions/ADR-011.md)); also owns 8 requirements carried from M1 (7 fulfilled: PRIVACY-001, ARCHITECTURE-001, ARCHITECTURE-002, SECURITY-003, SYSTEM-CORE-003, DATA-001, SECURITY-001) |
 | M3 | Core Experience | 7 | 0 | 0 | **Accepted 2026-12-02** with 13 requirements carried (ADR-012); all 8 slices delivered, the model-dependent half waits for D1 and D4 |
-| M4 | Voice & Perception | 5 | 0 | 0 | Not started |
+| M4 | Voice & Perception | 5 | 0 | 0 | Planned (8 slices, [plan](#m4--voice--perception-slice-plan-planned-2026-12-02-not-started)); also owns 13 requirements carried from M1 to M3 |
 | M5 | Operational Intelligence | 12 | 0 | 0 | Not started |
 | M6 | Memory & Knowledge | 6 | 0 | 0 | Not started |
 | M7 | Autonomous Intelligence | 6 | 0 | 0 | Not started |
@@ -155,6 +155,39 @@ Order: the core side comes first so the UI is built on a tested contract; the UI
 - **Scope creep from the avatar.** Visual polish is not a requirement; the acceptance tests are about states, fallback and adaptation.
 - **Out of scope for M3 (already assigned):** voice and screen permissions (M4), the tool and skill catalog and plugin execution (M5), long-term memory (M6).
 
+## M4 — Voice & Perception: slice plan (planned 2026-12-02, not started)
+
+Dependency: M3 accepted ([ADR-012](../09-decisions/ADR-012.md)). `jarvis-check milestone M4` lists 18 requirements: the 5 M4 owns (VOICE-001..003, AMBIENT-ASSISTANT-001, -002) and 13 carried (PRIVACY-002 by ADR-010; COGNITIVE-001 by ADR-011; SYSTEM-CORE-001, SECURITY-004, RECOVERY-001, PERFORMANCE-001, PERFORMANCE-002, AI-GATEWAY-004, COGNITIVE-003, UX-001, UX-002, UX-003, AVATAR-002 by ADR-012).
+
+Order: permissions and the audio session come first because every later slice depends on "no capture without consent and always stoppable"; the real engines (speech recognition, wake word, neural voice) come after their interfaces are tested on fakes and synthetic audio, so progress does not wait on owner decisions. No real microphone or screen capture runs in tests: the capture source is a trait, tests use synthetic frames, and the real sources are owner-run smoke tests.
+
+| Slice | Delivers | Requirements | Acceptance evidence (tests to write first) | Owner input needed |
+|---|---|---|---|---|
+| **S1 Permission ledger and capture state** | Persistent ledger of capture permissions (microphone, screen, accessibility, per folder) with grant, deny, revoke and expiry (migration 14), a capture-state object in the snapshot (idle, listening, capturing, with the source), a core gate that refuses to open any capture source without a live grant, export and delete of the owner's data and retention settings. | PRIVACY-002 (carried); AMBIENT-ASSISTANT-002 (core side) | Denied or revoked permission means the source is never opened (counted on a fake source); revoking while streaming stops it within a bounded time; state is visible to clients and survives restart; export contains the owner's data, delete removes it, retention removes expired items; a revoked connector cannot fetch; an encrypted backup restores only with the authorized key | none |
+| **S2 Audio session** | Frame contract (sequence, timestamp, sample rate, bounded size), a bounded ring buffer, a session object with cancel and deadline, raw audio discarded by default and kept only on an explicit opt-in (encrypted object), microphone handle released on every exit. A fake device and a synthetic audio generator. | VOICE-003 | Cancel clears the buffers and releases the (fake) microphone; a stalled consumer cannot grow memory (drop policy counted); a crash path still releases the handle; raw audio absent from disk and logs by default (scanned); opt-in stores only encrypted objects | none |
+| **S3 Voice input** | Voice activity detection (deterministic, energy and hangover), a wake-word detector interface (disabled means no capture at all), adjustable sensitivity, push-to-talk shortcut, a streaming recognizer trait with partial and final results, a fake recognizer and recorded synthetic audio, interruption of playback. A native macOS recognizer behind the trait only if it works offline. | VOICE-001 | Wake word disabled opens no capture (zero frames, zero handle opens); enabled and a synthetic trigger starts a session; VAD cuts speech from silence on a synthetic corpus within stated error; interruption stops playback within a measured bound (target 150 ms on the fake sink); partial results stream in order and a cancelled session yields nothing more | **D10** for real Whisper (model, source, license, size) and **D11** for the wake-word detector |
+| **S4 Voice output** | Speech output trait with a native offline path (macOS system voices through a Swift helper, no download), configurable voice, rate, pitch and expressivity, queueing and barge-in, cloud fallback only through the gateway so the egress policy applies (restricted content never leaves), captions of everything spoken. | VOICE-002; UX-003 (voice alternatives and captions) | The offline path works with the network disabled; a restricted utterance is never sent to a cloud voice even with an override; speech stops on interruption; every spoken text has a caption event; parameters are validated | **D12** (system voices only, or permission to download a neural voice) |
+| **S5 Ambient background** | Menu bar item in the shell, quiet hours and notification priority, grouping and quick actions in the notifier, global shortcut, the core and its tasks continuing with the UI closed, authorized event activation. | AMBIENT-ASSISTANT-001; RECOVERY-001 (real banner, owner step) | Quiet hours suppress non-critical notifications and never critical ones (injected clock); grouping collapses repeats; a task keeps running and finishes after the UI process is killed; an unauthorized event cannot activate anything | owner step: notification permission for the real banner |
+| **S6 Screen and accessibility perception** | A Swift helper behind a capture-source trait (ScreenCaptureKit and Accessibility), selective capture of a window or region, a visible indicator carried in the snapshot, consent per session, sensitive-content filtering (password fields, secure inputs, configured apps are blanked before anything leaves the helper), a stop control that always works. Captures are untrusted data, never instructions. | AMBIENT-ASSISTANT-002 | Permission denial prevents capture; revoke stops the stream; a frame containing a secure field never reaches the core unredacted; stop works while the helper is busy; content from the screen cannot authorize an action (end to end through the existing gate) | owner step: macOS Screen Recording and Accessibility permission for the real run |
+| **S7 Voice in the interface and the carried M3 gaps** | The avatar driven by real session events (listening, speaking), captions and a text alternative for every voice interaction, the pipeline driven from user input by the daemon (multimodal input arrives as typed, untrusted parts), real-window runs: frame time of the avatar on a visible window, the shell against a real core, VoiceOver smoke test, notification banner. | AVATAR-002, UX-001, UX-002 (audio and video artifacts, stored context), UX-003, COGNITIVE-001 | A voice turn from synthetic audio to caption and spoken answer on the fakes; avatar states follow session events; the UI works with voice off; frame time recorded on the reference machine with a visible window; the manual checks are recorded with date and result | owner steps: run the window, VoiceOver, **D7** visual review |
+| **S8 Real engines, owner actions and closure** | With D1, D4, D10 to D12 answered: real recognizer, voice and local model behind the existing traits with measurements (TTFT, memory, battery, sustained heat), persona applied by the running pipeline; the D8 owner actions (launchd smoke, signing secret, advisory scan) and the heat run; full regression, mutation sweep, security and privacy review of capture and audio surfaces, benchmark rerun, closure review. | PERFORMANCE-001, PERFORMANCE-002, AI-GATEWAY-004, COGNITIVE-003, SYSTEM-CORE-001, SECURITY-004; all | `jarvis-check milestone M4` passes, or what still waits for an owner decision is carried by a new ADR for the owner to accept; `scripts/check.sh`, `scripts/build.sh` and remote CI green | **D1**, **D4**, **D8**, **D10**, **D11**, **D12** |
+
+### M4 decisions the owner must make
+
+- **D10 (S3):** which speech recognizer and permission to download specific weights (name, source, license, size); weights are never committed. Without it only the fake recognizer exists and VOICE-001 is verified on synthetic audio only.
+- **D11 (S3):** which wake-word detector (or none: push-to-talk only), with its license.
+- **D12 (S4):** system voices only, or permission to download a neural voice.
+- **D13 (S1, S5, S6):** the owner grants the macOS permissions (microphone, screen recording, accessibility, notifications) when the real runs happen; the code never tries to grant them itself.
+- Still open from earlier: **D1**, **D4**, **D7**, **D8**.
+
+### M4 risks and how the plan handles them
+- **Privacy is the main risk.** Capture is off by default, needs a live grant, shows its state, can always be stopped, and raw audio and screen content are not stored unless the owner opts in; each is a test before any real source exists.
+- **Real audio and screen capture cannot be proven in CI.** The sources are traits with fakes; real runs are owner-run smoke tests recorded in the evidence, and anything not run stays `partial`.
+- **Latency claims.** Interruption and first-word times are measured on the reference machine and reported as measured, never as targets met.
+- **Prompt injection through what is heard or seen.** Transcripts and screen content enter as untrusted data and go through the existing gate (`Gate::run_from`).
+- **Four owner decisions block the real engines.** The plan puts them last; if they are missing at S8 a new ADR proposes carrying again instead of claiming them.
+- **Out of scope for M4 (already assigned):** tools and skills and plugin execution (M5), long-term memory (M6).
+
 ## Later milestones (summary; scope per owning specification)
 
 - **M2 Cognitive Foundation** — slice plan above (8 owned requirements plus 8 carried from M1).
@@ -178,6 +211,7 @@ Order: the core side comes first so the UI is built on a tested contract; the UI
 
 ## Changelog
 
+- 2026-12-02: M4 slice plan written (8 slices, decisions D10 to D13); nothing started.
 - 2026-12-02: M3 accepted by the owner via ADR-012 (13 requirements carried to M4 and M8).
 
 - 2026-12-02: M3 slice S8 (hardening) delivered without the model-dependent half; ADR-012 proposed to carry 13 partial requirements.
