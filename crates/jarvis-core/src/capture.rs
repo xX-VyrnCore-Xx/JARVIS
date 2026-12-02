@@ -25,7 +25,7 @@ pub const MAX_TTL_MS: i64 = 30 * 24 * 3_600_000;
 pub const DELETE_PHRASE: &str = "DELETE MY DATA";
 /// Data classes the owner can set a retention for, with how each is aged out. More are added by the
 /// slices that start storing audio and screen content.
-const CLASSES: &[&str] = &["capture_history", "messages"];
+const CLASSES: &[&str] = &["capture_history", "messages", "audio_raw"];
 
 fn bad(m: &str) -> JarvisError {
     JarvisError::new(ErrorCode::InvalidArgument, m)
@@ -431,6 +431,7 @@ impl Core {
                         [cutoff],
                     )
                 })?,
+                "audio_raw" => self.delete_old_recordings(cutoff)?,
                 _ => self.delete_old_messages(cutoff)?,
             };
             out.insert((*class).into(), json!(n));
@@ -439,6 +440,23 @@ impl Core {
             self.store().scrub()?;
         }
         Ok(Value::Object(out))
+    }
+
+    fn delete_old_recordings(&self, cutoff: i64) -> Result<usize, JarvisError> {
+        self.store().write(|tx| {
+            let objs: Vec<String> = tx
+                .prepare("SELECT object_id FROM audio_recordings WHERE created_at < ?1")?
+                .query_map([cutoff], |r| r.get(0))?
+                .collect::<Result<_, _>>()?;
+            tx.execute(
+                "DELETE FROM audio_recordings WHERE created_at < ?1",
+                [cutoff],
+            )?;
+            for o in &objs {
+                tx.execute("DELETE FROM objects WHERE id=?1", [o])?;
+            }
+            Ok(objs.len())
+        })
     }
 
     fn delete_old_messages(&self, cutoff: i64) -> Result<usize, JarvisError> {
@@ -522,8 +540,19 @@ impl Core {
                 .query_map([], |r| Ok(json!({"name": r.get::<_, String>(0)?, "scopes": r.get::<_, String>(1)?, "state": r.get::<_, String>(2)?})))?
                 .collect()
         })?;
+        let recordings: Vec<(String, String, i64, i64)> = self.store().read(|c| {
+            c.prepare("SELECT id, object_id, rate, duration_ms FROM audio_recordings ORDER BY created_at, rowid")?
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+                .collect()
+        })?;
+        let mut audio = vec![];
+        for (id, obj, rate, ms) in recordings {
+            let bytes = self.store().get_object(&obj)?.unwrap_or_default();
+            audio.push(json!({"id": id, "rate": rate, "duration_ms": ms, "format": "pcm_s16le_mono", "content_b64": crate::workspace::b64_encode(&bytes)}));
+        }
         let doc = json!({
             "format": "jarvis-export-v1",
+            "audio_recordings": audio,
             "exported_at": jarvis_contracts::now_unix_ms(),
             "projects": out_projects,
             "permissions": self.capture_state()?["permissions"].clone(),
@@ -573,6 +602,13 @@ impl Core {
                 );
                 v
             };
+            let mut objs = objs;
+            objs.extend(
+                tx.prepare("SELECT object_id FROM audio_recordings")?
+                    .query_map([], |r| r.get::<_, String>(0))?
+                    .collect::<Result<Vec<_>, _>>()?,
+            );
+            tx.execute("DELETE FROM audio_recordings", [])?;
             tx.execute(
                 "DELETE FROM task_progress WHERE task_id IN (SELECT task_id FROM project_tasks)",
                 [],

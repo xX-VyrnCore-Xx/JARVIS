@@ -26,3 +26,8 @@ The core runtime (`crates/jarvis-core`) builds `jarvisd` (daemon: `jarvisd --dat
 
 - Owner calls over the authenticated socket: `permission.set` (`{"kind": "microphone|screen|accessibility|folder", "scope": "*" or an absolute folder, "action": "grant|deny|revoke", "ttl_s": optional, at most 30 days}`), `get.permissions`, `capture.stop` (id), `get.retention` / `set.retention` (`{"class": "messages|capture_history", "days": 1-3650}` or no days to keep forever), `data.export` (writes a 0600 JSON file under `<data>/exports/` and returns its path) and `data.delete` (the payload must be exactly `DELETE MY DATA`). The desktop shell can only call `get.permissions` and `capture.stop`.
 - Nothing captures without a live grant; `Core::run_capture` is the only way a source is opened. The snapshot has a `capture` section with live captures and permissions.
+
+## Audio session (M4 S2)
+
+- `AudioSession::start(&core, source, ring_frames, deadline_ms)` captures through the permission gate; `read`, `stats`, `cancel`, `wait` and dropping the handle are the ways to use it. Frames are `JAF1` | sequence u64 | time ms u64 | rate u32 | sample count u32 | little-endian i16 samples (rates 8, 16, 24, 44.1 and 48 kHz, at most 9600 samples), validated on arrival.
+- Raw audio is discarded. The owner can opt in with `set.audio` (`{"keep_raw": true}`, refused unless encryption at rest is active); a session that finishes by itself is then kept as one encrypted object of at most 60 s (`get.audio` lists them). The `audio_raw` retention class, `data.export` and `data.delete` cover recordings. The desktop shell cannot call `set.audio`.

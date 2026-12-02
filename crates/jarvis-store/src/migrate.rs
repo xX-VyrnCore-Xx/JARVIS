@@ -12,7 +12,7 @@ pub struct Migration {
     pub down: &'static str,
 }
 
-pub const LATEST: u32 = 14;
+pub const LATEST: u32 = 15;
 
 pub static MIGRATIONS: &[Migration] = &[
     Migration {
@@ -407,6 +407,22 @@ pub static MIGRATIONS: &[Migration] = &[
         ",
         down: "
         DROP TABLE retention; DROP INDEX idx_capture_open; DROP TABLE capture_sessions; DROP TABLE permissions;
+        ",
+    },
+    Migration {
+        // Audio (REQ-VOICE-003): raw audio is discarded unless the owner opts in; with the opt-in a
+        // finished session is kept as one encrypted object, listed here with its length.
+        version: 15,
+        up: "
+        CREATE TABLE audio_settings(
+            id INTEGER PRIMARY KEY CHECK(id = 1), keep_raw INTEGER NOT NULL DEFAULT 0 CHECK(keep_raw IN (0, 1)));
+        INSERT INTO audio_settings(id, keep_raw) VALUES (1, 0);
+        CREATE TABLE audio_recordings(
+            id TEXT PRIMARY KEY, object_id TEXT NOT NULL REFERENCES objects(id),
+            rate INTEGER NOT NULL, duration_ms INTEGER NOT NULL, created_at INTEGER NOT NULL);
+        ",
+        down: "
+        DROP TABLE audio_recordings; DROP TABLE audio_settings;
         ",
     },
 ];

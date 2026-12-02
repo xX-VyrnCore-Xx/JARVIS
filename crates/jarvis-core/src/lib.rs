@@ -5,6 +5,7 @@
 mod actor;
 pub mod api;
 pub mod approvals;
+pub mod audio;
 pub mod capture;
 pub mod enforce;
 pub mod launchd;
@@ -907,6 +908,16 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
             Ok(core.export_to(&dir)?.display().to_string().into_bytes())
         }
         "data.delete" => Ok(core.delete_my_data(&text()?)?.to_string().into_bytes()),
+        "get.audio" => Ok(serde_json::json!({"keep_raw": core.audio_keep_raw(), "recordings": core.audio_recordings()?}).to_string().into_bytes()),
+        // Owner action: raw audio is discarded unless this is on (and encryption at rest is active).
+        "set.audio" => {
+            let v = json_of(&text()?)?;
+            let on = v.get("keep_raw").and_then(|x| x.as_bool()).ok_or_else(|| {
+                JarvisError::new(ErrorCode::InvalidArgument, "keep_raw must be true or false")
+            })?;
+            core.set_audio_keep_raw(on)?;
+            Ok(serde_json::json!({"keep_raw": core.audio_keep_raw()}).to_string().into_bytes())
+        }
         "get.proactive" => Ok(core.proactive_enabled().to_string().into_bytes()),
         // Owner action: "on" or "off". Refused when configuration forbids proactivity.
         "set.proactive" => {
