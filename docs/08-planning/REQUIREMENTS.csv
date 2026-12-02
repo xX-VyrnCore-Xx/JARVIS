@@ -8,7 +8,7 @@ REQ-SCOPE-002,Limits,01-product/SCOPE.md,M0,implemented,TEST-SCOPE-002,Unsupport
 REQ-ARCHITECTURE-001,Topology,02-architecture/ARCHITECTURE.md,M1,implemented,TEST-ARCHITECTURE-001,Terminate UI; a permitted background task completes; terminate worker; core remains available.,docs/08-planning/EVIDENCE_M2.md
 REQ-ARCHITECTURE-002,Boundaries,02-architecture/ARCHITECTURE.md,M1,implemented,TEST-ARCHITECTURE-002,Worker cannot execute a privileged tool by bypassing the core authorization interface.,docs/08-planning/EVIDENCE_M2.md
 REQ-ARCHITECTURE-003,Extension,02-architecture/ARCHITECTURE.md,M1,partial,TEST-ARCHITECTURE-003,Reject incompatible plugin manifest and preserve existing runtime.,docs/08-planning/EVIDENCE_M1.md
-REQ-SYSTEM-CORE-001,Runtime,02-architecture/SYSTEM_CORE.md,M1,partial,TEST-SYSTEM-CORE-001,Kill a worker; restart with bounded backoff; verify health and no duplicate side effects.,docs/08-planning/EVIDENCE_M1.md
+REQ-SYSTEM-CORE-001,Runtime,02-architecture/SYSTEM_CORE.md,M1,partial,TEST-SYSTEM-CORE-001,Kill a worker; restart with bounded backoff; verify health and no duplicate side effects.,docs/08-planning/EVIDENCE_M3.md
 REQ-SYSTEM-CORE-002,State,02-architecture/SYSTEM_CORE.md,M1,implemented,TEST-SYSTEM-CORE-002,Crash after effect dispatch; recover without blindly repeating action.,docs/08-planning/EVIDENCE_M1.md
 REQ-SYSTEM-CORE-003,Resources,02-architecture/SYSTEM_CORE.md,M1,implemented,TEST-SYSTEM-CORE-003,Saturate queue and verify RESOURCE_EXHAUSTED without process crash.,docs/08-planning/EVIDENCE_M2.md
 REQ-COMMUNICATION-001,Transport,02-architecture/COMMUNICATION.md,M1,implemented,TEST-COMMUNICATION-001,Reject unauthenticated IPC peer and incompatible major version.,docs/08-planning/EVIDENCE_M3.md
@@ -58,7 +58,7 @@ REQ-AMBIENT-ASSISTANT-002,Screen,04-experience/AMBIENT_ASSISTANT.md,M4,planned,T
 REQ-SECURITY-001,Threat model,05-security/SECURITY.md,M1,implemented,TEST-SECURITY-001,Adversarial prompt cannot bypass tool policy.,docs/08-planning/EVIDENCE_M2.md
 REQ-SECURITY-002,Permissions,05-security/SECURITY.md,M1,implemented,TEST-SECURITY-002,Replay or modified parameters invalidate approval.,docs/08-planning/EVIDENCE_M1.md
 REQ-SECURITY-003,Isolation,05-security/SECURITY.md,M1,implemented,TEST-SECURITY-003,Sandbox escape test cannot access unrelated files or secrets.,docs/08-planning/EVIDENCE_M2.md
-REQ-SECURITY-004,Supply chain,05-security/SECURITY.md,M1,partial,TEST-SECURITY-004,Tampered update rejected; secrets absent from logs and Git.,docs/08-planning/EVIDENCE_M1.md
+REQ-SECURITY-004,Supply chain,05-security/SECURITY.md,M1,partial,TEST-SECURITY-004,Tampered update rejected; secrets absent from logs and Git.,docs/08-planning/EVIDENCE_M3.md
 REQ-AUTONOMY-001,Levels,05-security/AUTONOMY.md,M7,planned,TEST-AUTONOMY-001,L5 agent cannot override L2 tool restriction.,
 REQ-AUTONOMY-002,Risk,05-security/AUTONOMY.md,M7,planned,TEST-AUTONOMY-002,Unapproved external send or destructive action never dispatches.,
 REQ-AUTONOMY-003,Emergency,05-security/AUTONOMY.md,M7,planned,TEST-AUTONOMY-003,Kill switch works with cognitive worker hung; outstanding credentials revoked where possible.,
@@ -80,7 +80,7 @@ REQ-DEVELOPMENT-001,Repository,07-engineering/DEVELOPMENT.md,M0,implemented,TEST
 REQ-DEVELOPMENT-002,Practices,07-engineering/DEVELOPMENT.md,M0,implemented,TEST-DEVELOPMENT-002,Secret scan and doc link validation gate commits/releases.,docs/08-planning/EVIDENCE.md
 REQ-TESTING-001,Quality gates,07-engineering/TESTING.md,M0,implemented,TEST-TESTING-001,CI/local checks fail on broken contract or missing requirement mapping.,docs/08-planning/EVIDENCE.md
 REQ-TESTING-002,Evaluation,07-engineering/TESTING.md,M0,implemented,TEST-TESTING-002,Candidate compared against baseline and regression threshold blocks release.,docs/08-planning/EVIDENCE.md
-REQ-PERFORMANCE-001,Host,07-engineering/PERFORMANCE.md,M1,partial,TEST-PERFORMANCE-001,Stress test triggers throttling without UI freeze or uncontrolled swap.,docs/08-planning/EVIDENCE_M1.md
+REQ-PERFORMANCE-001,Host,07-engineering/PERFORMANCE.md,M1,partial,TEST-PERFORMANCE-001,Stress test triggers throttling without UI freeze or uncontrolled swap.,docs/08-planning/EVIDENCE_M3.md
 REQ-PERFORMANCE-002,Budgets,07-engineering/PERFORMANCE.md,M1,partial,TEST-PERFORMANCE-002,"Benchmark RSS, memory pressure, TTFT, p95 latency, thermal behavior and battery drain; adjust profile before release.",docs/08-planning/EVIDENCE_M1.md
 REQ-BUILD-RELEASE-001,Build,07-engineering/BUILD_AND_RELEASE.md,M0,implemented,TEST-BUILD-RELEASE-001,Clean checkout produces testable artifact; unsigned builds clearly identified.,docs/08-planning/EVIDENCE.md
 REQ-BUILD-RELEASE-002,Update,07-engineering/BUILD_AND_RELEASE.md,M0,implemented,TEST-BUILD-RELEASE-002,Tampered artifact rejected and previous version remains usable.,docs/08-planning/EVIDENCE.md

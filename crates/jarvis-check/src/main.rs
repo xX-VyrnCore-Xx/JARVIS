@@ -1,6 +1,7 @@
 //! Repository gates for M0: registry coverage, doc links, secret scan, ADR lock, artifact manifest.
 
 mod adr;
+mod advisories;
 mod eval;
 mod links;
 mod manifest;
@@ -107,6 +108,31 @@ fn main() -> ExitCode {
             }
             None => report("manifest", vec!["usage: manifest <dir> [--version V] [--key KEYFILE]".into()]),
         },
+        "advisories" => match arg1.as_deref() {
+            Some("chunks") => match advisories::chunks(&root) {
+                Ok(n) => {
+                    println!("{n}");
+                    true
+                }
+                Err(e) => report("advisories", vec![e]),
+            },
+            Some("queries") => match args.get(2).and_then(|i| i.parse().ok()).ok_or_else(|| "usage: advisories queries <chunk>".to_string()).and_then(|i| advisories::queries(&root, i)) {
+                Ok(q) => {
+                    println!("{q}");
+                    true
+                }
+                Err(e) => report("advisories", vec![e]),
+            },
+            Some("check") => {
+                let allow = opt(&args, "--allow").map(|p| std::fs::read_to_string(p).unwrap_or_default());
+                let files: Vec<String> = args.iter().skip(2).filter(|a| !a.starts_with("--")).filter(|a| Some(a.as_str()) != opt(&args, "--allow").as_deref()).cloned().collect();
+                match advisories::read_all(&files) {
+                    Ok(texts) => report("advisories", advisories::check(&root, &texts, allow.as_deref(), advisories::today())),
+                    Err(e) => report("advisories", vec![e]),
+                }
+            }
+            _ => report("advisories", vec!["usage: advisories chunks | queries <chunk> | check <response-files...> [--allow FILE]".into()]),
+        },
         "keygen" => match arg1 {
             Some(f) => keygen(&PathBuf::from(f)),
             None => report("keygen", vec!["usage: keygen <private-key-file>".into()]),
@@ -172,7 +198,7 @@ fn main() -> ExitCode {
         }
         _ => report(
             "usage",
-            vec!["jarvis-check [--root DIR] registry|docs-status [--write]|eval B C|update NEW INSTALL [--trust PK] [--allow-unsigned]|milestone Mn|links|secrets [--history|--dir D]|adr|adr-lock|manifest DIR [--version V] [--key F]|keygen F|sbom|deps|perf REPORT PROFILE|verify DIR [--trust PK]|all".into()],
+            vec!["jarvis-check [--root DIR] registry|docs-status [--write]|eval B C|update NEW INSTALL [--trust PK] [--allow-unsigned]|milestone Mn|links|secrets [--history|--dir D]|adr|adr-lock|manifest DIR [--version V] [--key F]|keygen F|advisories ...|sbom|deps|perf REPORT PROFILE|verify DIR [--trust PK]|all".into()],
         ),
     };
     if ok {

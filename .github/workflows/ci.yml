@@ -20,3 +20,8 @@ jobs:
       - run: scripts/check.sh
       - run: cargo run -q --locked -p jarvis-check -- secrets --history
       - run: scripts/build.sh
+      # Known-vulnerability scan: sends public package names and versions to api.osv.dev, so it runs only
+      # when the owner turns it on (repository variable JARVIS_ADVISORY_SCAN = 1).
+      - name: advisory scan
+        if: vars.JARVIS_ADVISORY_SCAN == '1'
+        run: scripts/advisory-scan.sh

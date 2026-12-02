@@ -51,6 +51,27 @@ pub fn check(report_path: &Path, profile_path: &Path) -> Vec<String> {
             _ => {}
         }
     }
+    // A stress run adds its own measurements; when present they are held to their budgets too.
+    for (rk, bk) in [
+        ("stress_ping_p95_ms", "stress_ping_p95_ms_max"),
+        ("stress_swap_delta_mib", "stress_swap_delta_mib_max"),
+    ] {
+        if rep.contains_key(rk) {
+            match (
+                budget(bk),
+                rep.get(rk)
+                    .and_then(|v| v.parse::<f64>().ok())
+                    .filter(|v| v.is_finite()),
+            ) {
+                (None, _) => errs.push(format!("profile has no budget {bk}")),
+                (_, None) => errs.push(format!("report has an invalid measurement {rk}")),
+                (Some(l), Some(v)) if v > l => {
+                    errs.push(format!("{rk} = {v} exceeds budget {l} ({bk})"))
+                }
+                _ => {}
+            }
+        }
+    }
     if rep
         .get("worker_restarts")
         .and_then(|v| v.parse::<u32>().ok())
@@ -86,6 +107,50 @@ mod tests {
     #[test]
     fn test_performance_002_report_within_budgets_passes() {
         assert_eq!(run(GOOD), Vec::<String>::new());
+    }
+
+    #[test]
+    fn test_performance_001_stress_measurements_are_held_to_their_own_budgets_when_present() {
+        let with = |profile_extra: &str, report_extra: &str| {
+            let d = tmp();
+            write(&d, "p.toml", &format!("{PROFILE}{profile_extra}"));
+            write(&d, "r.txt", &format!("{GOOD}{report_extra}"));
+            check(&d.join("r.txt"), &d.join("p.toml"))
+        };
+        let budgets = "stress_ping_p95_ms_max = 50.0\nstress_swap_delta_mib_max = 512\n";
+        assert_eq!(
+            with(budgets, "stress_ping_p95_ms=3.8\nstress_swap_delta_mib=0\n"),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            with("", ""),
+            Vec::<String>::new(),
+            "no stress run, no stress budget needed"
+        );
+        let e = with(
+            budgets,
+            "stress_ping_p95_ms=80.0\nstress_swap_delta_mib=0\n",
+        );
+        assert!(
+            e.iter()
+                .any(|m| m.contains("stress_ping_p95_ms") && m.contains("exceeds")),
+            "{e:?}"
+        );
+        let e = with(
+            budgets,
+            "stress_ping_p95_ms=3.0\nstress_swap_delta_mib=900\n",
+        );
+        assert!(
+            e.iter().any(|m| m.contains("stress_swap_delta_mib")),
+            "{e:?}"
+        );
+        assert!(with("", "stress_ping_p95_ms=3.0\n")
+            .iter()
+            .any(|m| m.contains("no budget stress_ping_p95_ms_max")));
+        assert!(
+            !with(budgets, "stress_ping_p95_ms=nan\n").is_empty(),
+            "NaN never passes"
+        );
     }
 
     #[test]

@@ -6,6 +6,7 @@ cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 cargo run -q --locked -p jarvis-check -- all
+for t in scripts/tests/*.sh; do "$t"; done
 (cd services/cognition && uv run --locked python -m unittest discover -s tests)
 (cd apps/desktop && pnpm install --frozen-lockfile >/dev/null && pnpm run typecheck && pnpm run test)
 (cd native/JarvisNative && swift test)

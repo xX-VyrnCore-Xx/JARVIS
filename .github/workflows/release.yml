@@ -1,0 +1,31 @@
+name: release
+# Signed release build. Runs on a version tag or by hand. It needs two settings that only the owner can
+# provide: the secret JARVIS_SIGNING_KEY (the contents of a `jarvis-check keygen` file) and the repository
+# variable JARVIS_TRUST_PUBLIC_KEY (its public key). Without the secret the job stops before building.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  release:
+    runs-on: macos-latest
+    steps:
+      - name: checkout (sha256 repo)
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --no-tags origin "+refs/heads/*:refs/remotes/origin/*" "+refs/tags/*:refs/tags/*"
+          git checkout --detach "${GITHUB_SHA}"
+      - run: brew install uv pnpm
+      - name: signed build
+        env:
+          JARVIS_SIGNING_KEY: ${{ secrets.JARVIS_SIGNING_KEY }}
+          JARVIS_TRUST_PUBLIC_KEY: ${{ vars.JARVIS_TRUST_PUBLIC_KEY }}
+        run: scripts/ci-sign.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jarvis-release
+          path: dist/
+          if-no-files-found: error

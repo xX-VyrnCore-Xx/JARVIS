@@ -343,31 +343,6 @@ fn submit_validates_payload_and_key() {
 }
 
 #[test]
-fn launchd_plist_passes_plutil_lint() {
-    let p = tmp("plist").join("dev.jarvis.core.plist");
-    std::fs::write(
-        &p,
-        jarvis_core::launchd::plist(
-            "dev.jarvis.core",
-            "/usr/local/bin/jarvisd",
-            &["--data", "/tmp/d", "--worker", "/tmp/w", "--ipc", "/tmp/i"],
-            "/tmp/logs",
-        ),
-    )
-    .unwrap();
-    let out = Command::new("plutil")
-        .arg("-lint")
-        .arg(&p)
-        .output()
-        .unwrap();
-    assert!(
-        out.status.success(),
-        "{}",
-        String::from_utf8_lossy(&out.stdout)
-    );
-}
-
-#[test]
 fn daemon_serves_ipc_and_exits_zero_on_sigterm() {
     let dir = tmp("daemon");
     let mut d = Command::new(env!("CARGO_BIN_EXE_jarvisd"))

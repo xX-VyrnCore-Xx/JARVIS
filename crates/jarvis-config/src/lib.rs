@@ -105,6 +105,12 @@ pub struct Budgets {
     /// Under a paced load below capacity: what a person waiting would experience.
     pub paced_p95_ms_max: f64,
     pub swap_used_mib_max: u64,
+    /// Under CPU and memory stress (`jarvis-bench --stress`): the IPC latency a person would see.
+    #[serde(default)]
+    pub stress_ping_p95_ms_max: Option<f64>,
+    /// Swap the stress run may add.
+    #[serde(default)]
+    pub stress_swap_delta_mib_max: Option<u64>,
 }
 
 #[derive(Debug, Deserialize, PartialEq)]

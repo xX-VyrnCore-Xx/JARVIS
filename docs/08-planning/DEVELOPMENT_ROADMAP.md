@@ -15,7 +15,7 @@
 | M0 | Foundation | 18 | 18 | 0 | Complete (local gates pass; owner acceptance recorded by directive, see below) |
 | M1 | System Core | 22 | 5 | 17 | **Accepted 2026-12-02** with 17 requirements carried forward ([ADR-010](../09-decisions/ADR-010.md)) |
 | M2 | Cognitive Foundation | 8 | 1 | 2 | **Accepted 2026-12-02** with 6 requirements carried forward ([ADR-011](../09-decisions/ADR-011.md)); also owns 8 requirements carried from M1 (7 fulfilled: PRIVACY-001, ARCHITECTURE-001, ARCHITECTURE-002, SECURITY-003, SYSTEM-CORE-003, DATA-001, SECURITY-001) |
-| M3 | Core Experience | 7 | 0 | 0 | In progress: slices S1-S6 of 8 delivered; also owns 9 requirements carried from M1 and M2 |
+| M3 | Core Experience | 7 | 0 | 0 | In progress: slices S1-S7 of 8 delivered; also owns 9 requirements carried from M1 and M2 |
 | M4 | Voice & Perception | 5 | 0 | 0 | Not started |
 | M5 | Operational Intelligence | 12 | 0 | 0 | Not started |
 | M6 | Memory & Knowledge | 6 | 0 | 0 | Not started |
@@ -135,6 +135,8 @@ Order: the core side comes first so the UI is built on a tested contract; the UI
 | **S7 Platform and release** | A launchd agent installer and uninstaller (the owner runs it), advisory scan of the Rust and JavaScript dependencies in CI, a release signing step in CI that stays unsigned until the owner provides the key, a Swift adapter that reads the real thermal state, and memory and thermal stress runs. | SYSTEM-CORE-001, SECURITY-004, PERFORMANCE-001 | The generated plist is valid and loads in a throw-away user domain; the daemon restarts after a kill under launchd; a known-vulnerable fixture dependency fails the advisory gate; the signing step refuses to run without a key and never prints it; the Swift adapter's reading matches `pmset` in a test and the governor reacts to a simulated serious state | **D8** (owner actions: install the launchd agent; add the signing key as a repository secret; allow the advisory database download in CI) |
 | **S8 Model-dependent closure and hardening** | With D1 and D4 answered: a real local runtime adapter behind the lifecycle manager, a measured quantization table, TTFT and memory with a real model, sustained thermal and battery runs, the persona applied by the running pipeline. Full regression, mutation sweep, security and privacy review of the new surfaces (UI, local API, notifications), benchmark rerun, closure review. | AI-GATEWAY-004, PERFORMANCE-002, COGNITIVE-003 (if D1 and D4 are answered); all | `jarvis-check milestone M3` passes, or the requirements that still wait for an owner decision are carried by a new ADR for the owner to accept; `scripts/check.sh`, `scripts/build.sh` and remote CI green; remaining-gaps table updated | **D1**, **D4** (still open from M2) |
 
+**S7 status: delivered 2026-12-02** (evidence in [EVIDENCE_M3.md](EVIDENCE_M3.md)). Result: SYSTEM-CORE-001, SECURITY-004 and PERFORMANCE-001 stay `partial`, each with a smaller named gap. `jarvisd service print|install|uninstall|status` (refuses without `--yes`), a Swift thermal helper read by the host monitor, `jarvis-bench --stress`, an advisory scan (`jarvis-check advisories`, opt-in in CI) and a release workflow that signs only when the owner supplies the key. Owner actions still open (D8): run `scripts/launchd-smoke.sh`, add the signing secret and public-key variable, enable the advisory scan.
+
 ### M3 decisions the owner must make
 
 - **D1 (S8):** which local model and runtime (MLX or llama.cpp) and permission to download specific weights; without it AI-GATEWAY-004 and PERFORMANCE-002 cannot be implemented and must be carried again.
@@ -176,6 +178,7 @@ Order: the core side comes first so the UI is built on a tested contract; the UI
 
 ## Changelog
 
+- 2026-12-02: M3 slice S7 (platform and release) delivered; SYSTEM-CORE-001, SECURITY-004, PERFORMANCE-001 stay partial with named owner actions (D8).
 - 2026-12-02: M3 slice S6 (workspace) delivered (migration 13); UX-002 partial, UX-003 partial.
 - 2026-12-02: M3 slice S5 (Core Interface and avatar) delivered; AVATAR-001 implemented, AVATAR-002 partial (no frame-time measurement yet).
 - 2026-12-02: M3 slice S4 (desktop shell and design system) delivered; D6 approved; DESIGN-SYSTEM-001/-002 partial.

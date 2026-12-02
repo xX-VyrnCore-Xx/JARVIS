@@ -26,3 +26,5 @@ ping_p95_ms_max = 10.0
 submit_to_done_p95_ms_max = 1200.0
 paced_p95_ms_max = 100.0
 swap_used_mib_max = 2048
+stress_ping_p95_ms_max = 50.0
+stress_swap_delta_mib_max = 512

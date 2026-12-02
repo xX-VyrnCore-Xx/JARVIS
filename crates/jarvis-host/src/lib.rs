@@ -128,12 +128,55 @@ fn run(cmd: &str, args: &[&str]) -> Option<String> {
     String::from_utf8(o.stdout).ok()
 }
 
-/// Real macOS readings. A reading that cannot be taken falls back to its calm default.
+/// The word printed by the `jarvis-thermal` helper (`ProcessInfo.thermalState`).
+pub fn parse_thermal_state(text: &str) -> Option<Thermal> {
+    match text.trim() {
+        "nominal" => Some(Thermal::Nominal),
+        "fair" => Some(Thermal::Fair),
+        "serious" => Some(Thermal::Serious),
+        "critical" => Some(Thermal::Critical),
+        _ => None,
+    }
+}
+
+/// Run the thermal helper and read its answer; `None` when it is missing, fails or answers with
+/// something unknown (callers then use the `pmset` approximation).
+pub fn thermal_from_helper(helper: &std::path::Path) -> Option<Thermal> {
+    let out = Command::new(helper)
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    parse_thermal_state(&String::from_utf8_lossy(&out.stdout))
+}
+
+/// Real macOS readings. A reading that cannot be taken falls back to its calm default. The precise
+/// thermal state comes from the `jarvis-thermal` helper named by `JARVIS_THERMAL_HELPER` when set.
 #[derive(Debug)]
 pub struct SystemProbe;
 
+/// Like [`SystemProbe`] with an explicit thermal helper instead of the environment variable.
+#[derive(Debug)]
+pub struct HelperProbe(pub std::path::PathBuf);
+
+impl Probe for HelperProbe {
+    fn read(&self) -> Signals {
+        read_signals(Some(&self.0))
+    }
+}
+
 impl Probe for SystemProbe {
     fn read(&self) -> Signals {
+        let helper = std::env::var_os("JARVIS_THERMAL_HELPER").map(std::path::PathBuf::from);
+        read_signals(helper.as_deref())
+    }
+}
+
+fn read_signals(helper: Option<&std::path::Path>) -> Signals {
+    {
         let pressure = run(
             "/usr/sbin/sysctl",
             &["-n", "kern.memorystatus_vm_pressure_level"],
@@ -145,8 +188,9 @@ impl Probe for SystemProbe {
         let swap_used_mib = run("/usr/sbin/sysctl", &["-n", "vm.swapusage"])
             .and_then(|t| parse_swap_used_mib(&t))
             .unwrap_or(0);
-        let thermal =
-            run("/usr/bin/pmset", &["-g", "therm"]).map_or(Thermal::Nominal, |t| parse_thermal(&t));
+        let thermal = helper.and_then(thermal_from_helper).unwrap_or_else(|| {
+            run("/usr/bin/pmset", &["-g", "therm"]).map_or(Thermal::Nominal, |t| parse_thermal(&t))
+        });
         let (on_battery, battery_percent) =
             run("/usr/bin/pmset", &["-g", "batt"]).map_or((None, None), |t| parse_battery(&t));
         Signals {

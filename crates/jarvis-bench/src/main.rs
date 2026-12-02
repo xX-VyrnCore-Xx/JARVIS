@@ -214,6 +214,117 @@ fn main() {
     );
     put("worker_rss_mib", format!("{:.1}", mib(peak_worker)));
 
+    // Optional stress phase (`--stress`): all cores busy and some memory held, on the real machine, to see
+    // what the person at the keyboard would feel. The memory is capped at a quarter of the machine so
+    // the test cannot itself push it into swap.
+    if std::env::args().any(|a| a == "--stress") {
+        let total_mib = total_memory_bytes().unwrap_or(0) / (1 << 20);
+        let mem_mib = arg("--stress-mem-mib")
+            .and_then(|v| v.parse::<u64>().ok())
+            .unwrap_or(1024)
+            .min(total_mib / 4);
+        let secs = arg("--stress-seconds")
+            .and_then(|v| v.parse::<u64>().ok())
+            .unwrap_or(10);
+        let threads = std::thread::available_parallelism().map_or(4, std::num::NonZero::get);
+        let swap0 = SystemProbe.read().swap_used_mib;
+        // The IPC pinger from the load phase has stopped; this one runs through the stress.
+        let (stress_stop, stress_ping) = (
+            Arc::new(AtomicBool::new(false)),
+            Arc::new(std::sync::Mutex::new(Vec::<f64>::new())),
+        );
+        let stress_pinger = {
+            let (stop, out, ipc) = (stress_stop.clone(), stress_ping.clone(), dir.join("ipc"));
+            std::thread::spawn(move || {
+                let mut c = jarvis_ipc::Client::connect(&ipc, "owner").expect("client");
+                let mut n = 0u64;
+                while !stop.load(Ordering::SeqCst) {
+                    n += 1;
+                    let t = Instant::now();
+                    if c.call(&jarvis_ipc::request(
+                        &format!("s{n}"),
+                        "owner",
+                        "ping",
+                        "",
+                        5_000,
+                    ))
+                    .is_ok()
+                    {
+                        out.lock().unwrap().push(t.elapsed().as_secs_f64() * 1000.0);
+                    }
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+            })
+        };
+        let burn = Arc::new(AtomicBool::new(false));
+        let burners: Vec<_> = (0..threads)
+            .map(|_| {
+                let b = burn.clone();
+                std::thread::spawn(move || {
+                    let mut x = 1u64;
+                    while !b.load(Ordering::Relaxed) {
+                        for _ in 0..10_000 {
+                            x = x
+                                .wrapping_mul(6364136223846793005)
+                                .wrapping_add(1442695040888963407);
+                        }
+                        std::hint::black_box(x);
+                    }
+                })
+            })
+            .collect();
+        let mut hog = vec![0u8; (mem_mib as usize) << 20];
+        for i in (0..hog.len()).step_by(4096) {
+            hog[i] = 1;
+        }
+        let (mut level_max, mut load_tasks) = (jarvis_host::Level::Normal, Vec::new());
+        let t_stress = Instant::now();
+        let mut k = 0u32;
+        while t_stress.elapsed() < Duration::from_secs(secs) {
+            level_max = level_max.max(core.health().level);
+            if k.is_multiple_of(5) {
+                if let Ok(id) = core.submit("20", &format!("stress-{k}"), 60_000) {
+                    load_tasks.push(id);
+                }
+            }
+            k += 1;
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        let swap_peak = SystemProbe.read().swap_used_mib;
+        burn.store(true, Ordering::Relaxed);
+        for b in burners {
+            let _ = b.join();
+        }
+        std::hint::black_box(&hog);
+        drop(hog);
+        wait_done(&load_tasks);
+        stress_stop.store(true, Ordering::SeqCst);
+        let _ = stress_pinger.join();
+        let mut during: Vec<f64> = stress_ping.lock().unwrap().clone();
+        let mut task_lat = latency_of(&load_tasks);
+        put("stress_cpu_threads", format!("{threads}"));
+        put("stress_mem_mib", format!("{mem_mib}"));
+        put("stress_seconds", format!("{secs}"));
+        put("stress_ping_samples", format!("{}", during.len()));
+        put(
+            "stress_ping_p95_ms",
+            format!("{:.3}", pct(&mut during, 0.95)),
+        );
+        put(
+            "stress_ping_max_ms",
+            format!("{:.3}", pct(&mut during, 1.0)),
+        );
+        put(
+            "stress_task_p95_ms",
+            format!("{:.1}", pct(&mut task_lat, 0.95)),
+        );
+        put("stress_governor_level_max", level_max.as_str().to_string());
+        put(
+            "stress_swap_delta_mib",
+            format!("{}", swap_peak.saturating_sub(swap0)),
+        );
+    }
+
     // "TTFT" for a mock provider: orchestration overhead only (no model is loaded in M1).
     let mut c = jarvis_companion::Companion::new(
         jarvis_companion::Identity::default(),

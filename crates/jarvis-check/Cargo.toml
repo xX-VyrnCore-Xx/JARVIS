@@ -11,6 +11,7 @@ workspace = true
 [dependencies]
 sha2.workspace = true
 toml.workspace = true
+serde_json = "1"
 jarvis-security = { path = "../jarvis-security" }
 jarvis-contracts = { path = "../jarvis-contracts" }
 jarvis-privacy = { path = "../jarvis-privacy" }
@@ -19,5 +20,3 @@ jarvis-privacy = { path = "../jarvis-privacy" }
 name = "jarvis-check"
 path = "src/main.rs"
 
-[dev-dependencies]
-serde_json = "1"
