@@ -23,9 +23,17 @@ jobs:
         env:
           JARVIS_SIGNING_KEY: ${{ secrets.JARVIS_SIGNING_KEY }}
           JARVIS_TRUST_PUBLIC_KEY: ${{ vars.JARVIS_TRUST_PUBLIC_KEY }}
+          # One installation file: the build packages the app, core and helpers into a single .dmg.
+          JARVIS_PACKAGE_ALL: "1"
         run: scripts/ci-sign.sh
+      - name: the release is one installer
+        run: |
+          test "$(ls dist/*.dmg | wc -l)" = "1" || { echo "expected exactly one .dmg in dist/"; ls dist; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
           name: jarvis-release
-          path: dist/
+          path: |
+            dist/*.dmg
+            dist/SHA256SUMS
+            dist/SHA256SUMS.sig
           if-no-files-found: error
