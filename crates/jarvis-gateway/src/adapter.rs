@@ -21,6 +21,8 @@ pub enum ErrKind {
     Unsupported,
     Parse,
     Cancelled,
+    /// A local provider has no memory to load its model (pressure, swap, all slots in use).
+    Resource,
 }
 
 impl ErrKind {
@@ -34,7 +36,7 @@ impl ErrKind {
 
     /// Safe to try another eligible provider (the failure is the provider's, not the request's).
     pub fn failover_ok(self) -> bool {
-        self.retryable() || matches!(self, Self::QuotaExhausted | Self::Auth)
+        self.retryable() || matches!(self, Self::QuotaExhausted | Self::Auth | Self::Resource)
     }
 }
 

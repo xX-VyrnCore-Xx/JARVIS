@@ -1,0 +1,39 @@
+# Local model lifecycle policy and quantization table (REQ-AI-GATEWAY-004).
+# The numbers below are SYNTHETIC placeholders: no model has been downloaded or benchmarked yet.
+# Replace them with measured values after owner decision D1 (which model, which runtime, permission
+# to download weights). The loader refuses a table without a stated source.
+
+[benchmark]
+source = "synthetic placeholder, not measured"
+
+[policy]
+idle_ttl_ms = 300000        # unload a model unused for 5 minutes
+max_loaded = 1              # models resident at once
+memory_budget_mib = 6144    # memory all loaded models may use together
+min_available_percent = 15  # never start a load below this share of available memory
+swap_limit_mib = 1024       # never start a load while swap use is above this
+min_quality = 0.90          # a quantization below this quality is never chosen
+
+[[models]]
+id = "local-chat-small"
+dim = 384
+
+[[models.quants]]
+name = "q8"
+mem_mib = 4500
+quality = 0.99
+
+[[models.quants]]
+name = "q5"
+mem_mib = 3200
+quality = 0.96
+
+[[models.quants]]
+name = "q4"
+mem_mib = 2600
+quality = 0.93
+
+[[models.quants]]
+name = "q2"
+mem_mib = 1500
+quality = 0.78

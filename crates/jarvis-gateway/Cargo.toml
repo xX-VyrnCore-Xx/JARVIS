@@ -10,6 +10,7 @@ workspace = true
 
 [dependencies]
 jarvis-contracts = { path = "../jarvis-contracts" }
+jarvis-host = { path = "../jarvis-host" }
 jarvis-privacy = { path = "../jarvis-privacy" }
 jarvis-store = { path = "../jarvis-store" }
 serde.workspace = true

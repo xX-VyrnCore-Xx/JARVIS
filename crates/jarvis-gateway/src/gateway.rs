@@ -386,6 +386,12 @@ impl Gateway {
                         failovers += 1;
                         break 'provider;
                     }
+                    ErrKind::Resource => {
+                        // Not the provider's fault and not worth tripping its breaker: it just has no
+                        // memory right now. Another provider takes the request.
+                        failovers += 1;
+                        break 'provider;
+                    }
                     ErrKind::Auth => {
                         self.registry
                             .record_failure(id, ErrKind::Auth, self.clock.now_ms());

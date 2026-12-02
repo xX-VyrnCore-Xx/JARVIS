@@ -444,6 +444,7 @@ version = "0.0.1"
 dependencies = [
  "jarvis-config",
  "jarvis-contracts",
+ "jarvis-gateway",
  "jarvis-host",
  "jarvis-ipc",
  "jarvis-privacy",
@@ -460,6 +461,7 @@ version = "0.0.1"
 dependencies = [
  "jarvis-config",
  "jarvis-contracts",
+ "jarvis-host",
  "jarvis-privacy",
  "jarvis-store",
  "serde",

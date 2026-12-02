@@ -441,3 +441,56 @@ fn configuration_drives_sandbox_limits_and_default_deadline() {
     // Configuration demands a sandbox; the core refuses to run without one.
     assert!(Core::start(c, Gate::default()).is_err());
 }
+
+#[test]
+fn model_loads_refused_under_pressure_do_not_slow_the_core_or_the_python_worker() {
+    use jarvis_gateway::gateway::SystemClock;
+    use jarvis_gateway::local::{
+        FakeRuntime, LoadError, LocalPolicy, ModelManager, ModelSpec, Quant,
+    };
+    use jarvis_host::{FakeProbe, Pressure, Signals};
+    let (cfg, _root) = py_cfg("py-pressure", true, false);
+    let core = Core::start(cfg, Gate::default()).unwrap();
+    let probe = Arc::new(FakeProbe::new(Signals {
+        pressure: Pressure::Critical,
+        ..Signals::default()
+    }));
+    let rt = Arc::new(FakeRuntime::default());
+    let mgr = ModelManager::new(
+        rt.clone(),
+        probe,
+        Arc::new(SystemClock),
+        LocalPolicy::default(),
+        vec![ModelSpec {
+            id: "m".into(),
+            dim: 4,
+            quants: vec![Quant {
+                name: "q4".into(),
+                mem_mib: 100,
+                quality: 0.95,
+            }],
+        }],
+    );
+    let mut lat = vec![];
+    for i in 0..500 {
+        assert!(matches!(
+            mgr.acquire("m").err(),
+            Some(LoadError::Pressure(_))
+        ));
+        let t = Instant::now();
+        let h = core.health();
+        lat.push(t.elapsed().as_secs_f64() * 1000.0);
+        assert!(h.worker_pid.is_some());
+        if i % 100 == 0 {
+            assert!(run_to_done(&core, &format!("p{i}"), "20").contains("ok"));
+        }
+    }
+    lat.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    let p95 = lat[lat.len() * 95 / 100];
+    assert!(
+        p95 < 10.0,
+        "core health p95 {p95} ms exceeds the 10 ms budget"
+    );
+    assert_eq!(rt.loads.load(Ordering::SeqCst), 0);
+    core.shutdown();
+}

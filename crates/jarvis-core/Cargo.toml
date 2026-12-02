@@ -19,3 +19,6 @@ jarvis-host = { path = "../jarvis-host" }
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "process", "io-util", "sync", "time", "macros", "signal"] }
 tokio-util = "0.7.20"
 sha2.workspace = true
+
+[dev-dependencies]
+jarvis-gateway = { path = "../jarvis-gateway" }

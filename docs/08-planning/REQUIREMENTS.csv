@@ -24,7 +24,7 @@ REQ-COGNITIVE-004,Proactivity,03-intelligence/COGNITIVE_ENGINE.md,M2,planned,TES
 REQ-AI-GATEWAY-001,Providers,03-intelligence/AI_GATEWAY.md,M2,partial,TEST-AI-GATEWAY-001,Mock each adapter; select compatible provider and fail over on outage.,docs/08-planning/EVIDENCE_M2.md
 REQ-AI-GATEWAY-002,Routing,03-intelligence/AI_GATEWAY.md,M2,partial,TEST-AI-GATEWAY-002,Sensitive context stays local; exhausted provider is excluded.,docs/08-planning/EVIDENCE_M2.md
 REQ-AI-GATEWAY-003,Budget,03-intelligence/AI_GATEWAY.md,M2,implemented,TEST-AI-GATEWAY-003,Concurrent requests cannot exceed configured reservation cap.,docs/08-planning/EVIDENCE_M2.md
-REQ-AI-GATEWAY-004,Lifecycle,03-intelligence/AI_GATEWAY.md,M2,planned,TEST-AI-GATEWAY-004,Memory pressure prevents second model load and preserves responsiveness.,
+REQ-AI-GATEWAY-004,Lifecycle,03-intelligence/AI_GATEWAY.md,M2,partial,TEST-AI-GATEWAY-004,Memory pressure prevents second model load and preserves responsiveness.,docs/08-planning/EVIDENCE_M2.md
 REQ-AGENTS-001,Domains,03-intelligence/AGENTS.md,M5,planned,TEST-AGENTS-001,Registry exposes all 15 profiles with explicit tools and scopes.,
 REQ-AGENTS-002,Factory,03-intelligence/AGENTS.md,M5,planned,TEST-AGENTS-002,Child cannot inherit privileges beyond intersection of parent and policy.,
 REQ-AGENTS-003,Coordination,03-intelligence/AGENTS.md,M5,planned,TEST-AGENTS-003,Conflicting proposed writes are serialized or rejected using revisions.,

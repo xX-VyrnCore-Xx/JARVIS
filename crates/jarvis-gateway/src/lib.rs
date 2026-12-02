@@ -6,6 +6,7 @@ pub mod breaker;
 pub mod budget;
 pub mod codec;
 pub mod gateway;
+pub mod local;
 pub mod registry;
 pub mod router;
 pub mod sse;

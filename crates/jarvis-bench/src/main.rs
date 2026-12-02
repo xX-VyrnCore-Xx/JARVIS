@@ -2,7 +2,7 @@
 //! the real host probe, then prints `key=value` lines that `jarvis-check perf` compares with the
 //! profile budgets. Synthetic work only; no models, no network.
 //!
-//! usage: jarvis-bench --worker PATH [--profile FILE] [--tasks N] [--seconds S] [--out FILE]
+//! usage: jarvis-bench --worker PATH [--worker-args "A B"] [--profile FILE] [--tasks N] [--seconds S] [--out FILE]
 
 use jarvis_core::policy::Gate;
 use jarvis_core::{Core, CoreConfig};
@@ -42,7 +42,7 @@ fn sh(cmd: &str, args: &[&str]) -> String {
 
 fn main() {
     let Some(worker) = arg("--worker") else {
-        eprintln!("usage: jarvis-bench --worker PATH [--profile FILE] [--tasks N] [--seconds S] [--out FILE]");
+        eprintln!("usage: jarvis-bench --worker PATH [--worker-args \"A B\"] [--profile FILE] [--tasks N] [--seconds S] [--out FILE]");
         std::process::exit(2);
     };
     let tasks: usize = arg("--tasks").and_then(|v| v.parse().ok()).unwrap_or(300);
@@ -73,6 +73,10 @@ fn main() {
     if let Some(p) = &profile {
         cfg = cfg.with_profile(p);
     }
+    if let Some(a) = arg("--worker-args") {
+        cfg.worker_args = a.split_whitespace().map(str::to_string).collect();
+    }
+    put("worker_args", cfg.worker_args.join(" "));
     let rss_start = rss_kib(std::process::id()).unwrap_or(0);
     let core = Core::start(cfg, Gate::default()).expect("core must start");
     let svc = core.serve_ipc(&dir.join("ipc"), "owner").expect("ipc");
