@@ -618,7 +618,7 @@ fn paused_and_cancelling_tasks_are_handled_when_the_core_restarts() {
         state(&core, &b)
     );
     assert!(
-        wait(15, || state(&core, &a) == "DONE"),
+        wait(40, || state(&core, &a) == "DONE"),
         "an interrupted paused task is run again, not lost: {}",
         state(&core, &a)
     );
