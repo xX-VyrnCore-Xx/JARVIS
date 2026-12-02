@@ -14,7 +14,7 @@
 |---|---|---|---|---|---|
 | M0 | Foundation | 18 | 18 | 0 | Complete (local gates pass; owner acceptance recorded by directive, see below) |
 | M1 | System Core | 22 | 5 | 17 | **Accepted 2026-12-02** with 17 requirements carried forward ([ADR-010](../09-decisions/ADR-010.md)) |
-| M2 | Cognitive Foundation | 8 | 1 | 2 | All 8 slices delivered; closure waits for owner acceptance of ADR-011; also owns 8 requirements carried from M1 (7 fulfilled: PRIVACY-001, ARCHITECTURE-001, ARCHITECTURE-002, SECURITY-003, SYSTEM-CORE-003, DATA-001, SECURITY-001) |
+| M2 | Cognitive Foundation | 8 | 1 | 2 | **Accepted 2026-12-02** with 6 requirements carried forward ([ADR-011](../09-decisions/ADR-011.md)); also owns 8 requirements carried from M1 (7 fulfilled: PRIVACY-001, ARCHITECTURE-001, ARCHITECTURE-002, SECURITY-003, SYSTEM-CORE-003, DATA-001, SECURITY-001) |
 | M3 | Core Experience | 7 | 0 | 0 | Not started |
 | M4 | Voice & Perception | 5 | 0 | 0 | Not started |
 | M5 | Operational Intelligence | 12 | 0 | 0 | Not started |
@@ -91,7 +91,7 @@ Order follows dependencies: the gateway is needed by identity and the pipeline; 
 **S7 status: delivered 2026-12-02** (evidence in [EVIDENCE_M2.md](EVIDENCE_M2.md)). Result: COGNITIVE-004 `implemented`. Migration 10; `jarvis-core::proactive` (persistent schedules and event triggers, daily start and cost limits, a monthly share, concise decision records); the policy switch is enforced by the core at submission, at dispatch and on switch-off, with configuration as a master switch; `jarvisd` ticks the scheduler and exposes `get.proactive` / `set.proactive`. Not done: an autonomous task type that runs the cognition pipeline (the scheduling and gating are proven with the stub worker).
 | **S8 M2 hardening and closure** | Full regression and mutation sweep over M2, security and privacy review of the new surfaces, benchmark rerun, closure review like M1's, ADR for anything carried again. | all 16 | `jarvis-check milestone M2` passes; `scripts/check.sh`, `scripts/build.sh` and remote CI green; the remaining-gaps table updated | acceptance |
 
-**S8 status: delivered 2026-12-02** (evidence in [EVIDENCE_M2.md](EVIDENCE_M2.md)). Full regression three times clean, benchmarks rerun and within budget with both workers, security and privacy review done (one real finding fixed: registered secrets were not screened in proactive decision records), remaining-gaps table written. `jarvis-check milestone M2` fails on six `partial` requirements until the owner accepts [ADR-011](../09-decisions/ADR-011.md) (proposed, not accepted by the assistant).
+**S8 status: delivered 2026-12-02** (evidence in [EVIDENCE_M2.md](EVIDENCE_M2.md)). Full regression three times clean, benchmarks rerun and within budget with both workers, security and privacy review done (one real finding fixed: registered secrets were not screened in proactive decision records), remaining-gaps table written. [ADR-011](../09-decisions/ADR-011.md) carries the six `partial` requirements forward; the owner accepted it on 2026-12-02 and `jarvis-check milestone M2` passes.
 
 ### Decisions the owner must make (each is needed only from the slice shown)
 - **D1 (blocks the real-model half of S4):** which local model and runtime (MLX or llama.cpp), and permission to download specific weights (name, source, license, size). Weights are never committed. Until then S4 runs on a fake runtime and the carried PERFORMANCE-002 cannot close.
@@ -129,6 +129,7 @@ Order follows dependencies: the gateway is needed by identity and the pipeline; 
 
 ## Changelog
 
+- 2026-12-02: ADR-011 accepted by the owner; M2 accepted with six requirements carried forward (AI-GATEWAY-004, PERFORMANCE-002, COGNITIVE-003 to M3; COGNITIVE-001 to M4; AI-GATEWAY-001 and -002 to M7).
 - 2026-12-02: M2 slice S8 (hardening and closure) delivered; ADR-011 proposed to carry six partial requirements forward; M2 not yet accepted.
 - 2026-12-02: M2 slice S7 (proactivity runtime) delivered (migration 10); COGNITIVE-004 implemented.
 - 2026-12-02: M2 slice S6 (pipeline and planning) delivered (`jarvis-cognition`); COGNITIVE-002 and SECURITY-001 implemented, COGNITIVE-001 partial.

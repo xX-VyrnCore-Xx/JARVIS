@@ -267,6 +267,19 @@ pub fn carries(root: &Path) -> Vec<Carry> {
     out
 }
 
+/// The carry-forward that currently applies to each requirement: when a later ADR carries a
+/// requirement again, it supersedes the earlier ADR's target (ADRs are read in numeric order).
+fn effective(all: &[Carry]) -> Vec<Carry> {
+    let mut out: Vec<Carry> = Vec::new();
+    for c in all {
+        match out.iter_mut().find(|e| e.id == c.id) {
+            Some(e) => *e = c.clone(),
+            None => out.push(c.clone()),
+        }
+    }
+    out
+}
+
 /// REQ-ROADMAP-001: a milestone may close only when every requirement it owns is implemented, or is
 /// partial and explicitly carried to a later milestone by an accepted ADR. Requirements carried *into*
 /// the milestone must themselves be implemented. Planned requirements can never be carried.
@@ -280,7 +293,18 @@ pub fn milestone_gate(root: &Path, milestone: &str) -> Vec<String> {
         .map(parse_csv_line)
         .filter(|f| f.len() == 8)
         .collect();
-    let carried = carries(root);
+    let all = carries(root);
+    for (i, c) in all.iter().enumerate() {
+        if let Some(prev) = all[..i].iter().rev().find(|p| p.id == c.id) {
+            if milestone_number(&c.target) < milestone_number(&prev.target) {
+                errs.push(format!(
+                    "{}: {} was carried to {} by {} and cannot be moved earlier",
+                    c.adr, c.id, prev.target, prev.adr
+                ));
+            }
+        }
+    }
+    let carried = effective(&all);
     let this = milestone_number(milestone);
     for c in &carried {
         match rows.iter().find(|f| f[0] == c.id) {
@@ -469,6 +493,41 @@ mod tests {
             "{:?}",
             milestone_gate(&r, "M2")
         );
+    }
+
+    #[test]
+    fn test_roadmap_001_a_later_adr_can_carry_a_requirement_again_but_not_earlier() {
+        let partial = ROW
+            .replace(",planned,", ",partial,")
+            .replace("Do it.,", "Do it.,docs/E.md");
+        let r = fixture(&partial, DOC, BL);
+        write(&r, "docs/E.md", "TEST-X-001 partial evidence");
+        adr(&r, "Accepted", "Carry-forward: REQ-X-001 -> M2 | first");
+        assert!(milestone_gate(&r, "M2")
+            .iter()
+            .any(|e| e.contains("carried into M2")));
+        write(
+            &r,
+            "docs/09-decisions/ADR-011.md",
+            "# ADR\nStatus: Accepted\nCarry-forward: REQ-X-001 -> M4 | again\n",
+        );
+        assert!(
+            !milestone_gate(&r, "M2")
+                .iter()
+                .any(|e| e.contains("carried into M2")),
+            "the later ADR supersedes the earlier target"
+        );
+        assert!(milestone_gate(&r, "M4")
+            .iter()
+            .any(|e| e.contains("carried into M4 by ADR-011")));
+        write(
+            &r,
+            "docs/09-decisions/ADR-012.md",
+            "# ADR\nStatus: Accepted\nCarry-forward: REQ-X-001 -> M3 | earlier\n",
+        );
+        assert!(milestone_gate(&r, "M4")
+            .iter()
+            .any(|e| e.contains("cannot be moved earlier")));
     }
 
     #[test]

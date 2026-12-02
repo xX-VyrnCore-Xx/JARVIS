@@ -134,4 +134,6 @@ Remaining-gaps table (what stops each carried requirement from being `implemente
 | COGNITIVE-001 | multimodal input (M4), entailment-grade verification, daemon-driven pipeline | none until M4 |
 | COGNITIVE-003 | reviewed identity wording, persona applied by the running pipeline | D4: review `config/identity.toml` |
 
-Closure: `jarvis-check milestone M2` fails with exactly these six requirements until [ADR-011](../09-decisions/ADR-011.md), which carries them forward, is accepted by the owner. The assistant has not accepted it.
+Closure: [ADR-011](../09-decisions/ADR-011.md) carries these six requirements forward. The owner accepted it on 2026-12-02 ("Accept ADR-011"), it was locked with `jarvis-check adr-lock`, and `jarvis-check milestone M2` passes. The gates for M3, M4 and M7 fail until the requirements carried into them are `implemented`.
+
+Supersession note (kept here because accepted ADRs are locked): ADR-010 carried REQ-PERFORMANCE-002 to M2 and ADR-011 carries it again, to M3. So that the second decision can take effect without editing a locked ADR, `jarvis-check milestone` now reads accepted ADRs in numeric order and the latest carry-forward of a requirement applies; a later ADR may move a requirement later but never earlier. Test: `test_roadmap_001_a_later_adr_can_carry_a_requirement_again_but_not_earlier` (a mutation that keeps the earlier target makes it fail). ADR-010 is unchanged.
