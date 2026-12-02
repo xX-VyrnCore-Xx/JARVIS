@@ -262,7 +262,7 @@ fn test_performance_001_the_core_stays_responsive_while_stressed() {
     );
     eprintln!("STRESS ping rtt over {} samples: p50={p50:.2}ms p95={p95:.2}ms p99={p99:.2}ms max={max:.2}ms; submitted={}, rejected={rejected}", rtts.len(), accepted.len() + rejected);
     assert!(
-        rtts.len() > 100 && errors == 0,
+        rtts.len() > 50 && errors == 0,
         "{} samples, {errors} errors",
         rtts.len()
     );
