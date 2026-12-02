@@ -1,0 +1,23 @@
+# The desktop shell is its own Cargo workspace: its dependency tree (the webview toolkit) is large and is
+# built only when the desktop app is built, not by the core's `cargo test --workspace`.
+[workspace]
+
+[package]
+name = "jarvis-desktop"
+version = "0.0.1"
+edition = "2021"
+publish = false
+license = "LicenseRef-Proprietary-Undecided"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", default-features = false, features = ["wry", "common-controls-v6"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+jarvis-ipc = { path = "../../../crates/jarvis-ipc" }
+jarvis-contracts = { path = "../../../crates/jarvis-contracts" }
+
+[lints.rust]
+unsafe_code = "forbid"

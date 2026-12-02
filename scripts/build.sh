@@ -3,6 +3,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 cargo build --release --locked -p jarvis-cli
+# The desktop shell is a separate Cargo workspace (large webview dependency tree): lint it here.
+(cd apps/desktop/src-tauri && cargo clippy --locked -- -D warnings)
 rm -rf dist && mkdir dist
 cp target/release/jarvis dist/jarvis
 VERSION=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)

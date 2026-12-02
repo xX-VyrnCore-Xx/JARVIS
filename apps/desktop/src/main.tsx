@@ -1,10 +1,11 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { ping } from "./smoke";
+import "./styles.css";
+import { App } from "./App";
+import { tauriBridge } from "./core/tauri";
 
-// M0 toolchain smoke: proves React + TS + Vite build. Real UI arrives in M3.
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <p>{ping()}</p>
+    <App bridge={tauriBridge()} />
   </StrictMode>,
 );

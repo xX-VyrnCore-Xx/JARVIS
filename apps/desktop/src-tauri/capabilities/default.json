@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "The main window may use the four core commands and nothing else: no files, shell, network, dialogs or clipboard.",
+  "windows": ["main"],
+  "permissions": ["allow-core-call", "allow-core-stream-open", "allow-core-stream-next", "allow-core-stream-close"]
+}

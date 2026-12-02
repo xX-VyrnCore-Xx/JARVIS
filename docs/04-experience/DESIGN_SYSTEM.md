@@ -1,6 +1,6 @@
 # Design system
 
-**Status:** Approved design baseline; delivery: 0/2 requirements implemented ([roadmap](../08-planning/DEVELOPMENT_ROADMAP.md)). **Primary milestone:** M3.
+**Status:** Approved design baseline; delivery: 0/2 requirements implemented, 2 partial ([roadmap](../08-planning/DEVELOPMENT_ROADMAP.md)). **Primary milestone:** M3.
 
 ## Responsibilities and boundaries
 

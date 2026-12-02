@@ -1,0 +1,87 @@
+import { useEffect, useState } from "react";
+import { moodOf, type Mood } from "../core/state";
+import type { Link } from "../core/useCore";
+import type { ApprovalRow, TaskRow } from "../core/types";
+import { Button } from "../ui/Button";
+import { DecisionDialog } from "../ui/Dialog";
+import { Live } from "../ui/Live";
+import { riskWords, STATE_WORDS, timeLeft } from "./format";
+import type { View } from "../core/state";
+
+const MOOD_TEXT: Record<Mood, string> = {
+  idle: "Ready", working: "Working", attention: "Waiting for your decision", error: "Needs attention",
+};
+
+/** The Core Interface: the avatar's place in the middle, a status line, nothing else by default. The
+ *  activity tray opens on request; decisions arrive as a dialog. There is no sidebar. */
+export function CoreScreen(props: {
+  view: View; link: Link; now: number;
+  onDecide: (id: string, grant: boolean) => void; onCancel: (id: string) => void;
+}) {
+  const { view, link } = props;
+  const mood = moodOf(view);
+  const [tray, setTray] = useState(false);
+  const active = view.tasks.filter((t) => t.state === "RUNNING" || t.state === "QUEUED" || t.state === "CANCEL_REQUESTED");
+  const approval = view.approvals[0];
+  const status = link === "live" ? MOOD_TEXT[mood] : link === "connecting" ? "Connecting to the core" : "Reconnecting to the core";
+  return (
+    <main className="core" aria-label="JARVIS">
+      <Live text={status} />
+      <div className="stage">
+        {/* The avatar (slice S5) takes this place; until then a state ring that never needs a GPU. */}
+        <div className={`ring ring-${mood}`} role="img" aria-label={`JARVIS: ${status}`} />
+        <p className="status" aria-hidden="true">{status}</p>
+        {view.incidents.length > 0 && (
+          <p className="problem" role="alert">{view.incidents.length === 1 ? "1 problem needs attention" : `${view.incidents.length} problems need attention`}</p>
+        )}
+      </div>
+      <div className="bar">
+        <Button aria-expanded={tray} aria-controls="activity" onClick={() => setTray(!tray)}>
+          Activity{active.length > 0 ? ` (${active.length})` : ""}
+        </Button>
+      </div>
+      {tray && (
+        <section id="activity" className="tray" aria-label="Activity">
+          {view.tasks.length === 0 ? <p>Nothing has run yet.</p> : (
+            <ul>
+              {view.tasks.slice(0, 20).map((t) => <TaskItem key={t.id} t={t} onCancel={props.onCancel} />)}
+            </ul>
+          )}
+        </section>
+      )}
+      {approval && <ApprovalDialog key={approval.id} a={approval} now={props.now} onDecide={props.onDecide} />}
+    </main>
+  );
+}
+
+function TaskItem({ t, onCancel }: { t: TaskRow; onCancel: (id: string) => void }) {
+  const cancellable = t.state === "RUNNING" || t.state === "QUEUED";
+  return (
+    <li>
+      <span className="mono">{t.id.slice(0, 8)}</span> {STATE_WORDS[t.state] ?? t.state}
+      {t.origin === "autonomous" ? " (started by JARVIS)" : ""}
+      {cancellable && <Button tone="danger" aria-label={`Cancel task ${t.id.slice(0, 8)}`} onClick={() => onCancel(t.id)}>Cancel</Button>}
+    </li>
+  );
+}
+
+function ApprovalDialog({ a, now, onDecide }: { a: ApprovalRow; now: number; onDecide: (id: string, grant: boolean) => void }) {
+  const [left, setLeft] = useState(now);
+  useEffect(() => { const i = setInterval(() => setLeft(Date.now()), 1000); return () => clearInterval(i); }, []);
+  const expired = a.expires_at <= left;
+  return (
+    <DecisionDialog title="Approve this action?" onDismiss={() => onDecide(a.id, false)} describedBy={`d-${a.id}`}>
+      <dl id={`d-${a.id}`}>
+        <dt>Action</dt><dd className="mono">{a.tool}</dd>
+        <dt>Target</dt><dd className="mono">{a.target}</dd>
+        <dt>Effect</dt><dd>{a.summary}</dd>
+        <dt>Risk</dt><dd>{riskWords(a.risk)}</dd>
+        <dt>Expires in</dt><dd>{expired ? "expired" : timeLeft(a.expires_at, left)}</dd>
+      </dl>
+      <div className="actions">
+        <Button tone="plain" data-initial-focus onClick={() => onDecide(a.id, false)}>Deny</Button>
+        <Button tone="primary" disabled={expired} onClick={() => onDecide(a.id, true)}>Approve</Button>
+      </div>
+    </DecisionDialog>
+  );
+}

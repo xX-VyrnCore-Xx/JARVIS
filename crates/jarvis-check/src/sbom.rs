@@ -14,10 +14,27 @@ pub struct Component {
 
 const CRATES_IO: &str = "registry+https://github.com/rust-lang/crates.io-index";
 
+/// The workspace lock (required) and the desktop shell's own lock (a separate Cargo workspace), whose
+/// dependencies are held to the same rules: registry only, with checksums.
 fn cargo(root: &Path) -> Result<(Vec<Component>, Vec<String>), String> {
-    let text =
-        fs::read_to_string(root.join("Cargo.lock")).map_err(|e| format!("Cargo.lock: {e}"))?;
-    let v: toml::Value = toml::from_str(&text).map_err(|e| format!("Cargo.lock: {e}"))?;
+    let (mut all, mut problems) = cargo_at(root, "Cargo.lock", true)?;
+    let (a, p) = cargo_at(root, "apps/desktop/src-tauri/Cargo.lock", false)?;
+    all.extend(a);
+    problems.extend(p);
+    Ok((all, problems))
+}
+
+fn cargo_at(
+    root: &Path,
+    rel: &str,
+    required: bool,
+) -> Result<(Vec<Component>, Vec<String>), String> {
+    let text = match fs::read_to_string(root.join(rel)) {
+        Ok(t) => t,
+        Err(_) if !required => return Ok((vec![], vec![])),
+        Err(e) => return Err(format!("{rel}: {e}")),
+    };
+    let v: toml::Value = toml::from_str(&text).map_err(|e| format!("{rel}: {e}"))?;
     let (mut out, mut problems) = (Vec::new(), Vec::new());
     for p in v
         .get("package")
@@ -42,13 +59,13 @@ fn cargo(root: &Path) -> Result<(Vec<Component>, Vec<String>), String> {
             .map(str::to_string);
         match source {
             None if !name.starts_with("jarvis-") => problems.push(format!(
-                "Cargo.lock: {name} has no source and is not a workspace crate"
+                "{rel}: {name} has no source and is not a workspace crate"
             )),
-            Some(s) if s != CRATES_IO => problems.push(format!(
-                "Cargo.lock: {name} comes from untrusted source {s}"
-            )),
+            Some(s) if s != CRATES_IO => {
+                problems.push(format!("{rel}: {name} comes from untrusted source {s}"))
+            }
             Some(_) if checksum.as_deref().is_none_or(|c| c.len() != 64) => {
-                problems.push(format!("Cargo.lock: {name} {version} lacks a checksum"))
+                problems.push(format!("{rel}: {name} {version} lacks a checksum"))
             }
             _ => {}
         }
@@ -261,6 +278,35 @@ mod tests {
         );
         assert!(check(&r).iter().any(|m| m.contains("git or URL")));
         assert!(!check(&tmp()).is_empty(), "missing lockfiles are an error");
+    }
+
+    #[test]
+    fn the_desktop_shells_own_lock_is_held_to_the_same_rules() {
+        let r = tmp();
+        write(&r, "Cargo.lock", CARGO_OK);
+        write(
+            &r,
+            "apps/desktop/pnpm-lock.yaml",
+            "packages:\n  react@19.3.1:\n    resolution: {integrity: sha512-abc}\n",
+        );
+        assert!(check(&r).is_empty(), "{:?}", check(&r));
+        write(
+            &r,
+            "apps/desktop/src-tauri/Cargo.lock",
+            "[[package]]\nname = \"webby\"\nversion = \"1.0.0\"\nsource = \"git+https://example.com/webby\"\n",
+        );
+        let e = check(&r);
+        assert!(
+            e.iter()
+                .any(|m| m.contains("src-tauri/Cargo.lock") && m.contains("untrusted source")),
+            "{e:?}"
+        );
+        write(
+            &r,
+            "apps/desktop/src-tauri/Cargo.lock",
+            "[[package]]\nname = \"webby\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n",
+        );
+        assert!(check(&r).iter().any(|m| m.contains("lacks a checksum")));
     }
 
     #[test]
