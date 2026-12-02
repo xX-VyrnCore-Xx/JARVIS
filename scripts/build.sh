@@ -6,17 +6,44 @@ cargo build --release --locked -p jarvis-cli
 # The desktop shell is a separate Cargo workspace (large webview dependency tree): lint it here.
 (cd apps/desktop/src-tauri && cargo clippy --locked -- -D warnings)
 rm -rf dist && mkdir dist
-cp target/release/jarvis dist/jarvis
+# The command line is part of the plain build; the installer carries only what the app needs.
+[ "${JARVIS_PACKAGE_ALL:-0}" = "1" ] || cp target/release/jarvis dist/jarvis
 if [ "${JARVIS_PACKAGE_ALL:-0}" = "1" ]; then
-  # Full package (macOS, Apple silicon): daemon, workers, thermal helper and the desktop app bundle.
-  # Same pipeline below: SBOM, secret scan, manifest, verification. Still UNSIGNED without a key.
+  # One installation file (macOS, Apple silicon): a disk image holding JARVIS.app, with the core, its
+  # workers and the thermal helper inside the app, so there is nothing else to install. The app starts
+  # its bundled core by itself. Same pipeline below: SBOM, secret scan, manifest, verification.
+  # Still UNSIGNED without a key.
   cargo build --release --locked -p jarvis-core
   (cd native/JarvisNative && swift build -c release --product jarvis-thermal --product jarvis-swift-worker)
   (cd apps/desktop && pnpm install --frozen-lockfile \
     && pnpm tauri build --ci --config '{"bundle":{"active":true,"targets":["app"],"icon":["icons/icon.png"]}}')
-  cp target/release/jarvisd target/release/jarvis-worker dist/
-  cp native/JarvisNative/.build/release/jarvis-thermal native/JarvisNative/.build/release/jarvis-swift-worker dist/
-  ditto -c -k --keepParent apps/desktop/src-tauri/target/release/bundle/macos/JARVIS.app dist/JARVIS-macos-aarch64.app.zip
+  VERSION=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+  APP=apps/desktop/src-tauri/target/release/bundle/macos/JARVIS.app
+  for b in jarvisd jarvis-worker; do cp target/release/$b "$APP/Contents/MacOS/$b"; done
+  for b in jarvis-thermal jarvis-swift-worker; do cp native/JarvisNative/.build/release/$b "$APP/Contents/MacOS/$b"; done
+  cargo run -q --locked -p jarvis-check -- sbom --version "$VERSION" > "$APP/Contents/Resources/sbom.json"
+  # Adding files invalidates the bundle's signature: sign it again (ad hoc, no identity).
+  codesign --force --deep --sign - "$APP"
+  STAGE=$(mktemp -d)
+  cp -R "$APP" "$STAGE/JARVIS.app"
+  ln -s /Applications "$STAGE/Applications"
+  cat > "$STAGE/READ ME FIRST.txt" <<TXT
+JARVIS $VERSION preview (macOS, Apple silicon). UNSIGNED and NOT notarized.
+
+1. Drag JARVIS.app onto Applications.
+2. macOS will refuse to open it the first time because it is not signed. If you trust this download
+   (check its SHA-256 against SHA256SUMS on the release page), run once in Terminal:
+       xattr -dr com.apple.quarantine /Applications/JARVIS.app
+   This switches off a macOS protection for this one app.
+3. Open JARVIS. It starts its own core (data in ~/Library/Application Support/JARVIS) and stops it when
+   you quit. To keep the core running in the background, run in Terminal:
+       /Applications/JARVIS.app/Contents/MacOS/jarvisd service install --yes
+
+This is a preview: no language model, speech recognizer or wake word is included yet.
+TXT
+  rm -f dist/*.dmg
+  hdiutil create -quiet -volname "JARVIS $VERSION" -srcfolder "$STAGE" -ov -format UDZO "dist/JARVIS-$VERSION-macos-arm64.dmg"
+  rm -rf "$STAGE"
 fi
 VERSION=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
 cargo run -q --locked -p jarvis-check -- deps
@@ -31,6 +58,6 @@ else
   cargo run -q --locked -p jarvis-check -- verify dist
 fi
 # Release gate: candidate must not regress against the committed baseline (REQ-TESTING-002).
-./dist/jarvis eval-run > target/candidate.csv
+./target/release/jarvis eval-run > target/candidate.csv
 cargo run -q --locked -p jarvis-check -- eval evals/baseline.csv target/candidate.csv --threshold 0.01
-./dist/jarvis version
+./target/release/jarvis version

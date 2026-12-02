@@ -215,6 +215,7 @@ Order: permissions and the audio session come first because every later slice de
 
 ## Changelog
 
+- 2026-12-02: releases are unified: one macOS installer (a single .dmg holding the app with the core and helpers inside) replaces the loose files; the app starts its bundled core and the core exits with the app; preview 0.0.2 published as a pre-release, 0.0.1 superseded.
 - 2026-12-02: M4 slice S4 (voice output) delivered (migration 17); VOICE-002 partial. Preview 0.0.1 published as a GitHub pre-release on the owner's instruction.
 - 2026-12-02: first unsigned preview build (macOS, Apple silicon) packaged and prepared as a draft pre-release; no Windows build (the core is macOS-only until M9); README, index and decision register updated.
 - 2026-12-02: M4 slice S3 (voice input) delivered (migration 16); VOICE-001 partial.

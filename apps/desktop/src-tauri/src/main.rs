@@ -5,7 +5,8 @@
 
 use jarvis_ipc::Client;
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use std::time::Duration;
 use tauri::State;
@@ -27,6 +28,66 @@ fn ipc_dir() -> PathBuf {
         },
         PathBuf::from,
     )
+}
+
+/// Where the app keeps the core's data and socket.
+fn support_dir() -> PathBuf {
+    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+    home.join("Library/Application Support/JARVIS")
+}
+
+/// The command that starts the core bundled inside this app: `jarvisd` and its helpers sit next to the
+/// app's own executable. Only fixed paths inside the bundle are used, never anything the UI supplies.
+/// `None` when they are not there (a development run, which uses `JARVIS_IPC_DIR` instead).
+fn bundled_core(exe: &Path, support: &Path) -> Option<(PathBuf, Vec<String>)> {
+    let bin = exe.parent()?;
+    let (daemon, worker, thermal) = (bin.join("jarvisd"), bin.join("jarvis-worker"), bin.join("jarvis-thermal"));
+    if !daemon.is_file() || !worker.is_file() {
+        return None;
+    }
+    let mut args = vec![
+        "--data".to_string(),
+        support.join("data").display().to_string(),
+        "--ipc".to_string(),
+        support.join("ipc").display().to_string(),
+        "--worker".to_string(),
+        worker.display().to_string(),
+        // Whatever happens to the app, the core it started goes with it.
+        "--exit-with-parent".to_string(),
+    ];
+    if thermal.is_file() {
+        args.push("--thermal-helper".to_string());
+        args.push(thermal.display().to_string());
+    }
+    Some((daemon, args))
+}
+
+/// Start the bundled core unless one already answers on the socket. The returned child is stopped when
+/// the app quits; a core the owner runs themselves (or as a launchd agent) is left alone.
+fn ensure_core(dir: &Path) -> Option<Child> {
+    if Client::connect(dir, ACTOR).is_ok() {
+        return None;
+    }
+    let exe = std::env::current_exe().ok()?;
+    let (daemon, args) = bundled_core(&exe, &support_dir())?;
+    std::fs::create_dir_all(support_dir().join("data")).ok()?;
+    Command::new(daemon).args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().ok()
+}
+
+struct CoreChild(Mutex<Option<Child>>);
+
+/// Ask the core to finish (SIGTERM, which it handles by shutting down cleanly) and kill it only if it
+/// has not exited after three seconds.
+fn stop_core(child: &mut Child) {
+    let _ = Command::new("/bin/kill").args(["-TERM", &child.id().to_string()]).status();
+    for _ in 0..30 {
+        if matches!(child.try_wait(), Ok(Some(_))) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let _ = child.kill();
+    let _ = child.wait();
 }
 
 fn code(e: &jarvis_contracts::JarvisError) -> String {
@@ -101,9 +162,49 @@ fn core_stream_close(shell: State<'_, Shell>, stream: String) {
 }
 
 fn main() {
-    tauri::Builder::default()
-        .manage(Shell { dir: ipc_dir(), streams: Mutex::new(HashMap::new()) })
+    let dir = ipc_dir();
+    let child = ensure_core(&dir);
+    let app = tauri::Builder::default()
+        .manage(Shell { dir, streams: Mutex::new(HashMap::new()) })
+        .manage(CoreChild(Mutex::new(child)))
         .invoke_handler(tauri::generate_handler![core_call, core_stream_open, core_stream_next, core_stream_close])
-        .run(tauri::generate_context!())
+        .build(tauri::generate_context!())
         .expect("the desktop shell failed to start");
+    app.run(|handle, event| {
+        if let tauri::RunEvent::Exit = event {
+            use tauri::Manager as _;
+            if let Some(c) = handle.try_state::<CoreChild>() {
+                if let Ok(mut g) = c.0.lock() {
+                    if let Some(mut child) = g.take() {
+                        stop_core(&mut child);
+                    }
+                }
+            }
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_bundled_core_is_found_next_to_the_app_and_nowhere_else() {
+        let d = std::env::temp_dir().join(format!("jshell-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let exe = d.join("jarvis-desktop");
+        assert!(bundled_core(&exe, Path::new("/s")).is_none(), "nothing bundled: a development run");
+        std::fs::write(d.join("jarvisd"), b"x").unwrap();
+        assert!(bundled_core(&exe, Path::new("/s")).is_none(), "the worker is needed too");
+        std::fs::write(d.join("jarvis-worker"), b"x").unwrap();
+        let (cmd, args) = bundled_core(&exe, Path::new("/s")).unwrap();
+        assert_eq!(cmd, d.join("jarvisd"));
+        assert_eq!(&args[..4], ["--data", "/s/data", "--ipc", "/s/ipc"]);
+        assert!(args.contains(&"--exit-with-parent".to_string()));
+        assert!(!args.contains(&"--thermal-helper".to_string()));
+        std::fs::write(d.join("jarvis-thermal"), b"x").unwrap();
+        assert!(bundled_core(&exe, Path::new("/s")).unwrap().1.contains(&"--thermal-helper".to_string()));
+        assert!(args.iter().all(|a| !a.contains("..")), "{args:?}");
+    }
 }

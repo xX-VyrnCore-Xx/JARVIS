@@ -39,7 +39,9 @@ The core runtime (`crates/jarvis-core`) builds `jarvisd` (daemon: `jarvisd --dat
 
 ## Packaging a preview (macOS)
 
-`JARVIS_PACKAGE_ALL=1 scripts/build.sh` builds, besides the command line, the daemon, both workers, the thermal helper and the desktop app bundle (`pnpm tauri build` with a command-line override that turns bundling on, so `tauri.conf.json` is unchanged), puts them in `dist/` and runs the same SBOM, secret scan, manifest, verification and evaluation gate. Without `JARVIS_SIGNING_KEY_FILE` the result is marked UNSIGNED. See [RELEASES.md](RELEASES.md) for the first preview and for why there is no Windows build.
+`JARVIS_PACKAGE_ALL=1 scripts/build.sh` builds the core, the workers, the thermal helper and the desktop app bundle (`pnpm tauri build` with a command-line override that turns bundling on, so `tauri.conf.json` is unchanged), copies the core and helpers into the app next to its executable, puts the SBOM in its resources, signs the bundle ad hoc, and wraps it in **one disk image** `dist/JARVIS-<version>-macos-arm64.dmg`. It then runs the same SBOM, secret scan, manifest, verification and evaluation gate over `dist/`. Without `JARVIS_SIGNING_KEY_FILE` the result is marked UNSIGNED. See [RELEASES.md](RELEASES.md).
+
+The desktop shell starts the bundled core by itself (`jarvisd --exit-with-parent`, fixed paths inside the app only) when nothing answers on the socket; a development run (no bundled core next to the executable) keeps using `JARVIS_IPC_DIR`. The shell's tests and lint run in `scripts/check.sh` (`cd apps/desktop/src-tauri && cargo test --locked`).
 
 ## Voice output (M4 S4)
 

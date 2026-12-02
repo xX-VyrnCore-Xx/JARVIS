@@ -4,6 +4,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
+# The desktop shell is its own workspace: its tests and lint run here too.
+(cd apps/desktop/src-tauri && cargo test --locked -q && cargo clippy --locked --all-targets -- -D warnings)
 cargo test --workspace --locked
 cargo run -q --locked -p jarvis-check -- all
 for t in scripts/tests/*.sh; do "$t"; done

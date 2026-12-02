@@ -61,3 +61,14 @@ CI finding after the push: the old `jarvis-ipc` test `oversize_frame_is_rejected
 Real finding along the way: a stop that arrived while a voice was still starting (after the sentence left the queue and before the engine returned) was lost, and the sentence then began speaking; it showed up once in ten test runs as a stray event. The speaker now counts stops and drops anything that was being started before the latest one, with a test that makes the engine slow on purpose and fails without the fix.
 
 Design notes: the local voice is always tried first and the cloud voice is only a fallback; a cloud voice never speaks a redacted sentence (it would say something else), so sensitive text is refused for the cloud altogether; what is spoken goes to the engine and the caption channel only; the engines are traits, so a neural voice or a cloud adapter changes none of this logic.
+
+
+## Installer — one installation file (no requirement of its own; supports BUILD-RELEASE-001 and UX-001)
+
+Requested by the owner after the first preview: a release must be one installation file, not many.
+
+- `JARVIS_PACKAGE_ALL=1 scripts/build.sh` now produces `JARVIS-0.0.1-macos-arm64.dmg` (5.9 MB) and the manifest files; the loose binaries are no longer part of a release. `PASS` on the dependency gate, secret scan of the release directory, manifest, verification and evaluation gate.
+- **Checked by running it** (not only by building it): the image mounts; `JARVIS.app` inside passes `codesign --verify --deep --strict` (ad hoc signature); copied into a scratch home directory and launched, the app started its bundled `jarvisd` and `jarvis-worker` by itself, the socket appeared, and killing the app with SIGKILL left no process behind.
+- `a_core_started_with_the_flag_stops_when_its_parent_is_gone` and `without_the_flag_the_core_keeps_running_as_a_launchd_agent_would` (`tests/parent.rs`): a core started with `--exit-with-parent` stops within seconds of its parent ending; without the flag it keeps running. The shell test `the_bundled_core_is_found_next_to_the_app_and_nowhere_else` checks that the core is started only from fixed paths next to the app's executable and always with the flag. Mutations (the parent check removed, the flag dropped from the command) each failed a test.
+- Real finding while testing the installed app: killing the app left its core and worker running (a normal quit would have stopped them, a crash or kill would not). The core now exits when its parent is gone.
+- Gaps: a person has not used the installed window; the app still needs the owner to remove the macOS quarantine flag because nothing is signed or notarized; no Windows installer exists (the core is macOS-only until M9).

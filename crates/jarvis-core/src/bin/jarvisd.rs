@@ -1,4 +1,4 @@
-//! JARVIS core daemon: `jarvisd --data DIR --worker PATH --ipc DIR [--config FILE] [--http-port N] [--no-notify] [--thermal-helper PATH]`.
+//! JARVIS core daemon: `jarvisd --data DIR --worker PATH --ipc DIR [--config FILE] [--http-port N] [--no-notify] [--exit-with-parent] [--thermal-helper PATH]`.
 //! Runs until SIGTERM/SIGINT, then shuts down gracefully (exit 0). Not installed or loaded by this repo.
 
 use jarvis_core::{policy::Gate, Core, CoreConfig};
@@ -161,12 +161,28 @@ fn main() {
         .enable_all()
         .build()
         .unwrap_or_else(|_| die("runtime"));
+    // `--exit-with-parent`: a core started by the desktop app must not outlive it, however the app ends
+    // (a crash, a kill): when the parent process is gone the core is adopted by launchd and stops.
+    let parent = std::os::unix::process::parent_id();
+    let watch_parent = std::env::args().any(|a| a == "--exit-with-parent");
     rt.block_on(async {
         let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
             .unwrap_or_else(|_| die("signal"));
+        let orphaned = async {
+            if !watch_parent {
+                return std::future::pending::<()>().await;
+            }
+            loop {
+                tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+                if std::os::unix::process::parent_id() != parent {
+                    return;
+                }
+            }
+        };
         tokio::select! {
             _ = term.recv() => {}
             _ = tokio::signal::ctrl_c() => {}
+            () = orphaned => {}
         }
     });
     core.shutdown();
