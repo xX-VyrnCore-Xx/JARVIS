@@ -65,7 +65,7 @@ REQ-AUTONOMY-003,Emergency,05-security/AUTONOMY.md,M7,planned,TEST-AUTONOMY-003,
 REQ-PRIVACY-001,Classification,05-security/PRIVACY.md,M1,partial,TEST-PRIVACY-001,Secret canary never appears in cloud request or logs.,docs/08-planning/EVIDENCE_M1.md
 REQ-PRIVACY-002,User control,05-security/PRIVACY.md,M1,partial,TEST-PRIVACY-002,Revoked connector cannot fetch; encrypted backup restores only with authorized key.,docs/08-planning/EVIDENCE_M1.md
 REQ-RECOVERY-001,Incident,05-security/RECOVERY.md,M1,partial,TEST-RECOVERY-001,Injected repeated failures trigger quarantine and notification.,docs/08-planning/EVIDENCE_M1.md
-REQ-RECOVERY-002,Restore,05-security/RECOVERY.md,M1,partial,TEST-RECOVERY-002,"Restore fixture to clean profile and verify hashes, schema and task reconciliation.",docs/08-planning/EVIDENCE_M1.md
+REQ-RECOVERY-002,Restore,05-security/RECOVERY.md,M1,implemented,TEST-RECOVERY-002,"Restore fixture to clean profile and verify hashes, schema and task reconciliation.",docs/08-planning/EVIDENCE_M1.md
 REQ-PLATFORMS-001,Adapters,06-platforms/PLATFORMS.md,M9,planned,TEST-PLATFORMS-001,Capability negotiation hides unsupported operation and reports reason.,
 REQ-PLATFORMS-002,Spatial,06-platforms/PLATFORMS.md,M9,planned,TEST-PLATFORMS-002,Spatial client prototype can consume versioned state without changing core.,
 REQ-DEVICES-001,Pairing,06-platforms/DEVICES.md,M9,planned,TEST-DEVICES-001,Unpaired or revoked device cannot connect.,

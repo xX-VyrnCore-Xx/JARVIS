@@ -1,5 +1,5 @@
 # JARVIS
-Private-use autonomous digital companion, developed from scratch. M0 (foundation) is complete and M1 (system core) is in progress; see the [development roadmap](docs/08-planning/DEVELOPMENT_ROADMAP.md), [M0 evidence](docs/08-planning/EVIDENCE.md), [M1 evidence](docs/08-planning/EVIDENCE_M1.md) and [build instructions](docs/07-engineering/BUILD.md).
+Private-use autonomous digital companion, developed from scratch. M0 (foundation) and M1 (system core) are complete and accepted (M1 with carried gaps, see ADR-010); M2 (cognitive foundation) is next; see the [development roadmap](docs/08-planning/DEVELOPMENT_ROADMAP.md), [M0 evidence](docs/08-planning/EVIDENCE.md), [M1 evidence](docs/08-planning/EVIDENCE_M1.md) and [build instructions](docs/07-engineering/BUILD.md).
 
 ## Start here
 1. Read [CLAUDE.md](CLAUDE.md).

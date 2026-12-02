@@ -13,8 +13,8 @@
 | Milestone | Name | Requirements | Implemented | Partial | State |
 |---|---|---|---|---|---|
 | M0 | Foundation | 18 | 18 | 0 | Complete (local gates pass; owner acceptance recorded by directive, see below) |
-| M1 | System Core | 22 | 4 | 18 | All eight slices delivered; closure open |
-| M2 | Cognitive Foundation | 8 | 0 | 0 | Not started |
+| M1 | System Core | 22 | 5 | 17 | **Accepted 2026-12-02** with 17 requirements carried forward ([ADR-010](../09-decisions/ADR-010.md)) |
+| M2 | Cognitive Foundation | 8 | 0 | 0 | Next (not started); also owns 8 requirements carried from M1 |
 | M3 | Core Experience | 7 | 0 | 0 | Not started |
 | M4 | Voice & Perception | 5 | 0 | 0 | Not started |
 | M5 | Operational Intelligence | 12 | 0 | 0 | Not started |
@@ -27,7 +27,7 @@
 ## M0 — Foundation: complete
 All 18 requirements are `implemented` at M0 scale (mock providers, local updater, golden error-code contract); caveats are in [ADR-009](../09-decisions/ADR-009.md) and [EVIDENCE.md](EVIDENCE.md). Exit gate: `jarvis-check milestone M0` passes locally. Remote CI: GitHub Actions run 46616581664 on the M0 commit passed every step (SHA-256 checkout, `scripts/check.sh`, history secret scan, `scripts/build.sh`) on `macos-latest`. The M1 S1 commit has not been pushed, so it has no remote run yet.
 
-## M1 — System Core: in progress
+## M1 — System Core: accepted (2026-12-02)
 
 Dependency: M0 accepted. Order of slices (each is a vertical, tested increment; later slices depend on earlier ones):
 
@@ -42,22 +42,21 @@ Dependency: M0 accepted. Order of slices (each is a vertical, tested increment; 
 | S7 Privacy & supply chain | PRIVACY-001, -002, SECURITY-004 | `jarvis-privacy`: four-level classification, redaction, egress policy (restricted never to cloud, history withheld, transfer metadata without payload), redacting log, Keychain key store, ChaCha20-Poly1305, connectors with revocation (migration 6); encrypted verified backups; Ed25519-signed releases with quarantine updater and rollback protection; plugin provenance; CycloneDX SBOM; dependency-lock gate; core rejects secret-bearing tasks | partial for all three: no provider-specific routing (M2), no mic/screen/folder permissions, export/delete or retention (M4+), no vulnerability-advisory scan, release signing not yet active in CI |
 | S8 Performance | PERFORMANCE-001, -002 | `jarvis-host`: macOS pressure/swap/thermal/battery readers (parsers tested on real output), governor with hysteresis (NORMAL/REDUCED/PAUSED), RSS measurement; core: interactive and background priority queues (migration 7), limits per level, profile-driven thresholds; `jarvis-bench` harness plus `jarvis-check perf` budget gate and `scripts/bench.sh`; budgets in `config/profiles/macos-16gb.toml` set from measurements | partial: stress uses injected signals (real memory exhaustion not provoked), thermal and battery runs are short, TTFT is a mock-provider overhead figure, no model lifecycle (M2) |
 
-Exit gate: `jarvis-check milestone M1` passes (all 22 M1 tasks implemented with evidence) and owner accepts.
+Exit gate: `jarvis-check milestone M1` passes (each requirement implemented or carried by an accepted ADR) and the owner accepts — met on 2026-12-02.
 
-## M1 closure plan (what stands between "slices delivered" and "M1 accepted")
+## M1 closure (ADR-010)
 
-All eight slices are delivered, but only 4 of 22 M1 requirements are `implemented`; 18 are `partial` and each states its gap in [EVIDENCE_M1.md](EVIDENCE_M1.md). Most gaps need components that belong to later milestones, so closing M1 literally would pull M2-M4 work forward. The gaps fall into these groups:
+M1 was accepted by the owner on 2026-12-02. All eight slices are delivered, tested and pushed with green remote CI. 5 of 22 requirements are `implemented` and 17 are `partial`; none is `planned`. The partial ones are **carried forward** by [ADR-010](../09-decisions/ADR-010.md), which names each remaining gap and its target milestone. No status was raised without evidence. The gate encodes this: `jarvis-check milestone M1` passes because every partial requirement has an accepted carry-forward, and each target milestone's gate fails until the requirements carried into it are implemented (`jarvis-check milestone M2` currently lists 8 such requirements next to the 8 planned M2 requirements).
 
-| Group | Gaps | Natural home |
-|---|---|---|
-| Real workers and UI | Python and Swift workers instead of a Rust stub; Tauri UI instead of an IPC stub; launchd service installed and loaded (owner action) | M2, M3 |
-| Transport | peer-uid check, streams with cancellation and cursors, Tokio-based IPC, idempotency-key dedup at the API, REST/WebSocket for external clients | M1 hardening |
-| Enforcement | worker process itself sandboxed (only tools are), approval requests exposed to the owner, plugin discovery and persistence, plugins actually executed | M1 hardening, M3 |
-| Privacy and data | encrypted objects at rest, vector index, provider-specific routing, microphone/screen/folder permissions, export/delete and retention | M2, M4, M6 |
-| Supply chain | vulnerability-advisory scan, a release signing key in CI | owner decision |
-| Performance | real memory/thermal stress, sustained thermal and battery runs (>= 10 minutes on battery), model lifecycle and TTFT with a real model | M2 |
+| Target | Carried requirements |
+|---|---|
+| M2 | ARCHITECTURE-001, ARCHITECTURE-002, SYSTEM-CORE-003, DATA-001, SECURITY-001, SECURITY-003, PRIVACY-001, PERFORMANCE-002 |
+| M3 | SYSTEM-CORE-001, COMMUNICATION-001, COMMUNICATION-003, SECURITY-004, RECOVERY-001, PERFORMANCE-001 |
+| M4 | PRIVACY-002 |
+| M5 | ARCHITECTURE-003 |
+| M6 | DATA-003 |
 
-**Owner decision needed:** either (a) accept M1 as delivered with the table above carried forward under an explicit scope ADR (as ADR-009 did for M0), or (b) keep M1 open and schedule a hardening slice for the items marked "M1 hardening". Until then `jarvis-check milestone M1` fails by design.
+Open risks that remain with the owner: launchd installation (an owner action), a release signing key for CI, and the unexplained rare worker start hiccup noted in the S8 evidence.
 
 ## Later milestones (summary; scope per owning specification)
 
@@ -83,6 +82,7 @@ All eight slices are delivered, but only 4 of 22 M1 requirements are `implemente
 ## Changelog
 
 - 2026-12-01: M0 completed; M1 started with slice S1.
+- 2026-12-02: M1 accepted by the owner; 17 partial requirements carried forward by ADR-010; RECOVERY-002 raised to `implemented` after the closure review.
 - 2026-12-02: S8 performance delivered (migration 7, `jarvis-host`, `jarvis-bench`); all eight M1 slices are now delivered.
 - 2026-12-01: S7 privacy and supply chain delivered (migration 6, `jarvis-privacy`).
 - 2026-12-01: S6 security enforcement delivered (migration 5, `jarvis-security`).

@@ -214,26 +214,125 @@ pub fn sync_status(root: &Path, write: bool) -> Vec<String> {
     errs
 }
 
-/// REQ-ROADMAP-001: a milestone may close only when every requirement owned by it is implemented.
+/// A requirement an accepted ADR moves to a later milestone: `Carry-forward: REQ-ID -> Mn | why`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Carry {
+    pub id: String,
+    pub target: String,
+    pub adr: String,
+}
+
+fn milestone_number(m: &str) -> Option<u8> {
+    m.strip_prefix('M')
+        .and_then(|n| n.parse().ok())
+        .filter(|n| *n <= 10)
+}
+
+/// Carry-forward entries from accepted ADRs only (a proposed ADR cannot move work).
+pub fn carries(root: &Path) -> Vec<Carry> {
+    let mut out = Vec::new();
+    let Ok(rd) = fs::read_dir(root.join("docs/09-decisions")) else {
+        return out;
+    };
+    let mut files: Vec<_> = rd
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|e| e == "md"))
+        .collect();
+    files.sort();
+    for p in files {
+        let text = fs::read_to_string(&p).unwrap_or_default();
+        if !text.lines().any(|l| l.starts_with("Status: Accepted")) {
+            continue;
+        }
+        let adr = p
+            .file_stem()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_default();
+        for l in text
+            .lines()
+            .filter_map(|l| l.strip_prefix("Carry-forward: "))
+        {
+            let Some((id, rest)) = l.split_once(" -> ") else {
+                continue;
+            };
+            let target = rest.split('|').next().unwrap_or("").trim();
+            out.push(Carry {
+                id: id.trim().into(),
+                target: target.into(),
+                adr: adr.clone(),
+            });
+        }
+    }
+    out
+}
+
+/// REQ-ROADMAP-001: a milestone may close only when every requirement it owns is implemented, or is
+/// partial and explicitly carried to a later milestone by an accepted ADR. Requirements carried *into*
+/// the milestone must themselves be implemented. Planned requirements can never be carried.
 pub fn milestone_gate(root: &Path, milestone: &str) -> Vec<String> {
     let mut errs = check(root);
     let csv =
         fs::read_to_string(root.join("docs/08-planning/REQUIREMENTS.csv")).unwrap_or_default();
-    let mut n = 0;
-    for f in csv
+    let rows: Vec<Vec<String>> = csv
         .lines()
         .skip(1)
         .map(parse_csv_line)
         .filter(|f| f.len() == 8)
-    {
+        .collect();
+    let carried = carries(root);
+    let this = milestone_number(milestone);
+    for c in &carried {
+        match rows.iter().find(|f| f[0] == c.id) {
+            None => errs.push(format!(
+                "{}: carry-forward of unknown requirement {} ",
+                c.adr, c.id
+            )),
+            Some(f) => {
+                let (from, to) = (milestone_number(&f[3]), milestone_number(&c.target));
+                if to.is_none() || from.is_none() || to <= from {
+                    errs.push(format!(
+                        "{}: {} must be carried to a later milestone than {} (got '{}')",
+                        c.adr, c.id, f[3], c.target
+                    ));
+                }
+                if f[4] == "implemented" {
+                    errs.push(format!(
+                        "{}: stale carry-forward, {} is already implemented",
+                        c.adr, c.id
+                    ));
+                }
+                if f[4] == "planned" {
+                    errs.push(format!("{}: {} is only planned and cannot be carried; deliver at least a partial slice", c.adr, c.id));
+                }
+            }
+        }
+    }
+    let mut n = 0;
+    for f in &rows {
         if f[3] == milestone {
             n += 1;
-            if f[4] != "implemented" {
+            let carried_out = carried
+                .iter()
+                .any(|c| c.id == f[0] && f[4] == "partial" && milestone_number(&c.target) > this);
+            if f[4] != "implemented" && !carried_out {
                 errs.push(format!(
                     "{}: status '{}' blocks closing {milestone}",
                     f[0], f[4]
                 ));
             }
+        }
+    }
+    for c in carried.iter().filter(|c| c.target == milestone) {
+        if rows
+            .iter()
+            .find(|f| f[0] == c.id)
+            .is_some_and(|f| f[4] != "implemented")
+        {
+            errs.push(format!(
+                "{}: carried into {milestone} by {} and not yet implemented",
+                c.id, c.adr
+            ));
         }
     }
     if n == 0 {
@@ -338,6 +437,87 @@ mod tests {
         assert!(std::fs::read_to_string(r.join("docs/01-product/X.md"))
             .unwrap()
             .contains("0/1 requirements implemented"));
+    }
+
+    fn adr(r: &Path, status: &str, lines: &str) {
+        write(
+            r,
+            "docs/09-decisions/ADR-010.md",
+            &format!("# ADR\nStatus: {status}\n{lines}\n"),
+        );
+    }
+
+    #[test]
+    fn test_roadmap_001_accepted_adr_can_carry_partial_requirements_forward() {
+        let partial = ROW
+            .replace(",planned,", ",partial,")
+            .replace("Do it.,", "Do it.,docs/E.md");
+        let r = fixture(&partial, DOC, BL);
+        write(&r, "docs/E.md", "TEST-X-001 partial evidence");
+        assert!(milestone_gate(&r, "M0")
+            .iter()
+            .any(|e| e.contains("blocks closing")));
+        adr(&r, "Proposed", "Carry-forward: REQ-X-001 -> M2 | gap");
+        assert!(
+            milestone_gate(&r, "M0")
+                .iter()
+                .any(|e| e.contains("blocks closing")),
+            "a proposed ADR cannot move work"
+        );
+        adr(&r, "Accepted", "Carry-forward: REQ-X-001 -> M2 | gap");
+        assert_eq!(milestone_gate(&r, "M0"), Vec::<String>::new());
+        // The carried item then blocks its target milestone until it is implemented.
+        assert!(
+            milestone_gate(&r, "M2")
+                .iter()
+                .any(|e| e.contains("carried into M2")),
+            "{:?}",
+            milestone_gate(&r, "M2")
+        );
+    }
+
+    #[test]
+    fn test_roadmap_001_carry_forward_is_validated() {
+        let partial = ROW
+            .replace(",planned,", ",partial,")
+            .replace("Do it.,", "Do it.,docs/E.md");
+        let r = fixture(&partial, DOC, BL);
+        write(&r, "docs/E.md", "TEST-X-001 partial evidence");
+        for (lines, why) in [
+            (
+                "Carry-forward: REQ-X-001 -> M0 | same milestone",
+                "later milestone",
+            ),
+            (
+                "Carry-forward: REQ-X-001 -> nonsense | bad",
+                "later milestone",
+            ),
+            (
+                "Carry-forward: REQ-NOPE-1 -> M2 | unknown",
+                "unknown requirement",
+            ),
+        ] {
+            adr(&r, "Accepted", lines);
+            assert!(
+                milestone_gate(&r, "M0").iter().any(|e| e.contains(why)),
+                "{lines}"
+            );
+        }
+        // Planned work cannot be carried; implemented work needs no carry (stale entry is flagged).
+        let planned = fixture(ROW, DOC, BL);
+        adr(&planned, "Accepted", "Carry-forward: REQ-X-001 -> M2 | gap");
+        assert!(milestone_gate(&planned, "M0")
+            .iter()
+            .any(|e| e.contains("cannot be carried")));
+        let done = ROW
+            .replace(",planned,", ",implemented,")
+            .replace("Do it.,", "Do it.,docs/E.md");
+        let r = fixture(&done, DOC, BL);
+        write(&r, "docs/E.md", "TEST-X-001 evidence");
+        adr(&r, "Accepted", "Carry-forward: REQ-X-001 -> M2 | gap");
+        assert!(milestone_gate(&r, "M0")
+            .iter()
+            .any(|e| e.contains("stale carry-forward")));
     }
 
     #[test]
