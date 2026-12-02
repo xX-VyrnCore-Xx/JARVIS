@@ -15,7 +15,7 @@
 | M0 | Foundation | 18 | 18 | 0 | Complete (local gates pass; owner acceptance recorded by directive, see below) |
 | M1 | System Core | 22 | 5 | 17 | **Accepted 2026-12-02** with 17 requirements carried forward ([ADR-010](../09-decisions/ADR-010.md)) |
 | M2 | Cognitive Foundation | 8 | 1 | 2 | **Accepted 2026-12-02** with 6 requirements carried forward ([ADR-011](../09-decisions/ADR-011.md)); also owns 8 requirements carried from M1 (7 fulfilled: PRIVACY-001, ARCHITECTURE-001, ARCHITECTURE-002, SECURITY-003, SYSTEM-CORE-003, DATA-001, SECURITY-001) |
-| M3 | Core Experience | 7 | 0 | 0 | In progress: slices S1-S8 of 8 delivered (S8 only partly: the model-dependent half waits for D1 and D4; ADR-012 proposed); also owns 9 requirements carried from M1 and M2 |
+| M3 | Core Experience | 7 | 0 | 0 | **Accepted 2026-12-02** with 13 requirements carried (ADR-012); all 8 slices delivered, the model-dependent half waits for D1 and D4 |
 | M4 | Voice & Perception | 5 | 0 | 0 | Not started |
 | M5 | Operational Intelligence | 12 | 0 | 0 | Not started |
 | M6 | Memory & Knowledge | 6 | 0 | 0 | Not started |
@@ -177,6 +177,8 @@ Order: the core side comes first so the UI is built on a tested contract; the UI
 - Public repository (ADR-007): publication is irreversible; scan history before each push (`jarvis-check secrets --history`).
 
 ## Changelog
+
+- 2026-12-02: M3 accepted by the owner via ADR-012 (13 requirements carried to M4 and M8).
 
 - 2026-12-02: M3 slice S8 (hardening) delivered without the model-dependent half; ADR-012 proposed to carry 13 partial requirements.
 
