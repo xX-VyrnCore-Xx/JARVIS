@@ -256,3 +256,58 @@ impl Harness {
         self.keys.delete(&format!("provider:{id}")).unwrap();
     }
 }
+
+/// Same wiring as [`harness`] but with a caller-supplied transport and budget (for blocking transports
+/// and the SQL ledger).
+pub fn gateway_with(
+    cfg_text: &str,
+    transport: Arc<dyn jarvis_gateway::transport::Transport>,
+    budget: Arc<dyn BudgetView>,
+    clock: Arc<ManualClock>,
+) -> Gateway {
+    let keys = Arc::new(MemoryKeyStore::default());
+    for (id, ..) in CLOUD {
+        keys.put(&format!("provider:{id}"), key_of(id).as_bytes())
+            .unwrap();
+    }
+    let cfg = load_config(cfg_text).expect("test config must be valid");
+    let registry = build_registry(
+        &cfg,
+        transport,
+        keys,
+        BreakerCfg {
+            threshold: 3,
+            cooldown_ms: 30_000,
+        },
+    );
+    let sleeper = Arc::new(ManualSleeper {
+        clock: clock.clone(),
+        slept: Mutex::new(vec![]),
+    });
+    let mut clf = Classifier::default();
+    clf.register_canary(CANARY);
+    Gateway {
+        registry,
+        egress: Egress::new(clf),
+        budget,
+        transfers: Arc::new(MemTransfers::default()),
+        log: None,
+        clock,
+        sleeper,
+        weights: Weights {
+            quality: 1.0,
+            cost: 0.0,
+            latency: 0.0,
+        },
+        retry: RetryCfg::default(),
+        cloud_enabled: true,
+    }
+}
+
+pub fn temp_store(tag: &str) -> (Arc<Store>, std::path::PathBuf) {
+    let d = std::env::temp_dir().join(format!("jbud-{}-{tag}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    let p = d.join("jarvis.db");
+    (Arc::new(Store::open(&p).unwrap()), p)
+}

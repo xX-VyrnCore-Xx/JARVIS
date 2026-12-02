@@ -3,6 +3,7 @@
 
 pub mod adapter;
 pub mod breaker;
+pub mod budget;
 pub mod codec;
 pub mod gateway;
 pub mod registry;

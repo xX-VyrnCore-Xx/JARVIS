@@ -15,3 +15,6 @@ jarvis-store = { path = "../jarvis-store" }
 serde.workspace = true
 serde_json = "1.0.154"
 toml.workspace = true
+
+[dev-dependencies]
+jarvis-config = { path = "../jarvis-config" }

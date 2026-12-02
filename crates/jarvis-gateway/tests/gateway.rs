@@ -649,6 +649,8 @@ fn scoring_is_deterministic_and_follows_the_weights() {
                 req: &req,
                 classifier: h.gw.egress.classifier(),
                 budget: h.gw.budget.as_ref(),
+                agent: "",
+                task_id: "",
                 override_provider: None,
                 cloud_enabled: true,
                 now,

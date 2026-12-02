@@ -72,6 +72,8 @@ fn the_shipped_config_enables_no_cloud_provider_and_configures_none() {
             req: &req,
             classifier: &clf,
             budget: &budget,
+            agent: "",
+            task_id: "",
             override_provider: None,
             cloud_enabled: false,
             now: 0,

@@ -3,7 +3,7 @@
 
 use crate::adapter::{Cancel, ErrKind};
 use crate::registry::{Kind, Registry};
-use crate::router::{self, BudgetView, Decision, Reject, RouteInput, Weights};
+use crate::router::{self, BudgetCtx, BudgetView, Decision, Reject, RouteInput, Weights};
 use crate::types::{Chunk, GenRequest, Message, Money, Role, Usage};
 use jarvis_contracts::{ErrorCode, JarvisError};
 use jarvis_privacy::egress::{Destination, Egress, TransferRecord};
@@ -85,6 +85,9 @@ pub struct Options {
     pub cancel: Cancel,
     /// Absolute deadline on the gateway clock.
     pub deadline_ms: Option<u64>,
+    /// Who is calling, for per-agent and per-task budgets.
+    pub agent: String,
+    pub task_id: String,
 }
 
 #[derive(Debug)]
@@ -168,6 +171,8 @@ impl Gateway {
                 req,
                 classifier: self.egress.classifier(),
                 budget: self.budget.as_ref(),
+                agent: &opts.agent,
+                task_id: &opts.task_id,
                 override_provider: opts.override_provider.as_deref(),
                 cloud_enabled: self.cloud_enabled,
                 now,
@@ -239,6 +244,40 @@ impl Gateway {
                     self.note("info", &format!("skip {id}: circuit open"));
                     break 'provider;
                 }
+                // Claim the worst-case cost atomically before anything is sent; every exit below either
+                // reconciles it with the real usage or releases it.
+                let reservation = if is_cloud {
+                    let ctx = BudgetCtx {
+                        agent: opts.agent.clone(),
+                        task_id: opts.task_id.clone(),
+                        model: entry.adapter.model(),
+                    };
+                    match self
+                        .budget
+                        .reserve(id, &entry.adapter.estimate(&prepared), &ctx)
+                    {
+                        Ok(r) => r,
+                        Err(v) => {
+                            self.note(
+                                "warn",
+                                &format!("skip {id}: budget {v:?} at reservation time"),
+                            );
+                            break 'provider;
+                        }
+                    }
+                } else {
+                    None
+                };
+                let settle = |u: Option<Usage>| {
+                    if let Some(r) = &reservation {
+                        self.budget.reconcile(r, u, entry.info.price.as_ref());
+                    }
+                };
+                let release = || {
+                    if let Some(r) = &reservation {
+                        self.budget.release(r);
+                    }
+                };
                 tries += 1;
                 attempts += 1;
                 let failure = match entry.adapter.generate(&prepared, &opts.cancel) {
@@ -246,6 +285,11 @@ impl Gateway {
                         let mut stream_err = None;
                         for item in stream {
                             if opts.cancel.is_cancelled() {
+                                if delivered {
+                                    settle(usage);
+                                } else {
+                                    release();
+                                }
                                 return Err(err(
                                     ErrorCode::InvalidArgument,
                                     "cancelled by the caller",
@@ -268,6 +312,7 @@ impl Gateway {
                         }
                         match stream_err {
                             None => {
+                                settle(usage);
                                 self.registry
                                     .record_success(id, self.clock.now_ms().saturating_sub(t));
                                 let cost = usage
@@ -283,6 +328,8 @@ impl Gateway {
                                 });
                             }
                             Some(e) if delivered => {
+                                // Output was produced (and paid for): charge what is known, else the reservation.
+                                settle(usage);
                                 // Output already reached the caller: another provider cannot continue it.
                                 self.registry
                                     .record_failure(id, e.kind, self.clock.now_ms());
@@ -297,6 +344,7 @@ impl Gateway {
                     }
                     Err(e) => e,
                 };
+                release(); // nothing was delivered: the reserved money goes back
                 self.note(
                     "warn",
                     &format!("{id} attempt {tries} failed kind={:?}", failure.kind),

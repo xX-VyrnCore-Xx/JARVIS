@@ -12,7 +12,7 @@ pub struct Migration {
     pub down: &'static str,
 }
 
-pub const LATEST: u32 = 7;
+pub const LATEST: u32 = 8;
 
 pub static MIGRATIONS: &[Migration] = &[
     Migration {
@@ -192,6 +192,60 @@ pub static MIGRATIONS: &[Migration] = &[
         version: 7,
         up: "ALTER TABLE tasks ADD COLUMN priority TEXT NOT NULL DEFAULT 'INTERACTIVE';",
         down: "ALTER TABLE tasks DROP COLUMN priority;",
+    },
+    Migration {
+        // Budgets, atomic reservations and reconciled usage for model calls (REQ-AI-GATEWAY-003).
+        version: 8,
+        up: "
+        CREATE TABLE budgets(
+            scope TEXT NOT NULL CHECK(scope IN ('total','provider','model','agent','task')),
+            subject TEXT NOT NULL,
+            window TEXT NOT NULL CHECK(window IN ('day','month','lifetime')),
+            currency TEXT NOT NULL,
+            limit_micros INTEGER NOT NULL CHECK(limit_micros >= 0),
+            max_concurrent INTEGER CHECK(max_concurrent IS NULL OR max_concurrent >= 0),
+            PRIMARY KEY(scope, subject, window));
+        CREATE TABLE price_caps(
+            provider TEXT NOT NULL,
+            model TEXT NOT NULL,
+            currency TEXT NOT NULL,
+            micros_per_request INTEGER NOT NULL CHECK(micros_per_request > 0),
+            PRIMARY KEY(provider, model));
+        CREATE TABLE reservations(
+            id TEXT PRIMARY KEY,
+            task_id TEXT NOT NULL,
+            agent TEXT NOT NULL,
+            provider TEXT NOT NULL,
+            model TEXT NOT NULL,
+            currency TEXT NOT NULL,
+            micros INTEGER NOT NULL CHECK(micros >= 0),
+            state TEXT NOT NULL CHECK(state IN ('RESERVED','RECONCILED','RELEASED','EXPIRED')),
+            created_at INTEGER NOT NULL,
+            expires_at INTEGER NOT NULL,
+            actual_micros INTEGER);
+        CREATE INDEX idx_reservations_active ON reservations(state, expires_at);
+        CREATE TABLE usage(
+            id TEXT PRIMARY KEY,
+            reservation_id TEXT NOT NULL REFERENCES reservations(id),
+            provider TEXT NOT NULL,
+            model TEXT NOT NULL,
+            agent TEXT NOT NULL,
+            task_id TEXT NOT NULL,
+            currency TEXT NOT NULL,
+            input_tokens INTEGER NOT NULL,
+            output_tokens INTEGER NOT NULL,
+            micros INTEGER NOT NULL CHECK(micros >= 0),
+            estimated INTEGER NOT NULL DEFAULT 0,
+            overrun INTEGER NOT NULL DEFAULT 0,
+            price_as_of INTEGER,
+            created_at INTEGER NOT NULL);
+        CREATE INDEX idx_usage_created ON usage(created_at);
+        ",
+        down: "
+        DROP INDEX idx_usage_created; DROP TABLE usage;
+        DROP INDEX idx_reservations_active; DROP TABLE reservations;
+        DROP TABLE price_caps; DROP TABLE budgets;
+        ",
     },
 ];
 

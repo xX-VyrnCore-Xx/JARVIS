@@ -3,7 +3,7 @@
 //! is always explainable. A user override can narrow the choice but never bypass a filter.
 
 use crate::registry::{Availability, ConfidentialMode, Kind, Registry};
-use crate::types::{Estimate, GenRequest};
+use crate::types::{Estimate, GenRequest, Price, Usage};
 use jarvis_privacy::{Class, Classifier};
 use std::collections::HashSet;
 use std::fmt;
@@ -16,12 +16,49 @@ pub enum BudgetVerdict {
     UnknownPrice,
 }
 
-/// What the router needs from budget accounting (slice S2 provides the real implementation).
-pub trait BudgetView: Send + Sync {
-    fn verdict(&self, provider: &str, est: &Estimate) -> BudgetVerdict;
+/// Who is asking, for per-agent, per-task and per-model budgets.
+#[derive(Clone, Debug, Default)]
+pub struct BudgetCtx {
+    pub agent: String,
+    pub task_id: String,
+    pub model: String,
 }
 
-/// Simple budget used until S2: a set of exhausted providers and providers with an explicit cap.
+/// Money set aside for one call. It must be reconciled or released exactly once.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Reservation {
+    pub id: String,
+    pub micros: u64,
+    pub currency: String,
+    pub provider: String,
+    pub model: String,
+    pub agent: String,
+    pub task_id: String,
+}
+
+/// What the router and the gateway need from budget accounting. `verdict` is a read-only check used
+/// for routing; `reserve` is the authoritative atomic claim made right before a call.
+pub trait BudgetView: Send + Sync {
+    fn verdict(&self, provider: &str, est: &Estimate, ctx: &BudgetCtx) -> BudgetVerdict;
+
+    /// Atomically claim the worst-case cost. `Ok(None)` means this budget does not meter reservations.
+    fn reserve(
+        &self,
+        _provider: &str,
+        _est: &Estimate,
+        _ctx: &BudgetCtx,
+    ) -> Result<Option<Reservation>, BudgetVerdict> {
+        Ok(None)
+    }
+
+    /// Settle with the provider-reported usage; without usage the reserved amount is charged.
+    fn reconcile(&self, _r: &Reservation, _usage: Option<Usage>, _price: Option<&Price>) {}
+
+    /// The call produced nothing: give the reservation back.
+    fn release(&self, _r: &Reservation) {}
+}
+
+/// Simple budget for tests that do not need accounting: exhausted providers and owner-capped providers.
 #[derive(Default)]
 pub struct StaticBudget {
     pub exhausted: Mutex<HashSet<String>>,
@@ -30,7 +67,7 @@ pub struct StaticBudget {
 }
 
 impl BudgetView for StaticBudget {
-    fn verdict(&self, provider: &str, est: &Estimate) -> BudgetVerdict {
+    fn verdict(&self, provider: &str, est: &Estimate, _ctx: &BudgetCtx) -> BudgetVerdict {
         if self
             .exhausted
             .lock()
@@ -155,6 +192,8 @@ pub struct RouteInput<'a> {
     pub req: &'a GenRequest,
     pub classifier: &'a Classifier,
     pub budget: &'a dyn BudgetView,
+    pub agent: &'a str,
+    pub task_id: &'a str,
     pub override_provider: Option<&'a str>,
     pub cloud_enabled: bool,
     pub now: u64,
@@ -227,7 +266,15 @@ pub fn decide(reg: &Registry, w: &Weights, inp: &RouteInput<'_>) -> Decision {
                 Availability::Unhealthy => return Some(Reject::Unhealthy),
             }
             if info.kind == Kind::Cloud {
-                match inp.budget.verdict(&info.id, &e.adapter.estimate(req)) {
+                match inp.budget.verdict(
+                    &info.id,
+                    &e.adapter.estimate(req),
+                    &BudgetCtx {
+                        agent: inp.agent.to_string(),
+                        task_id: inp.task_id.to_string(),
+                        model: e.adapter.model(),
+                    },
+                ) {
                     BudgetVerdict::Ok => {}
                     BudgetVerdict::Exhausted => return Some(Reject::BudgetExhausted),
                     BudgetVerdict::UnknownPrice => return Some(Reject::UnknownPrice),

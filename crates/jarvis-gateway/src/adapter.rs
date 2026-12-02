@@ -95,6 +95,10 @@ pub trait Adapter: Send + Sync {
     fn is_configured(&self) -> bool {
         true
     }
+    /// Model name used for per-model budgets and price caps (empty when not applicable).
+    fn model(&self) -> String {
+        String::new()
+    }
 }
 
 /// A cloud provider reached through a [`Transport`], with its credential read from the key store at
@@ -231,6 +235,10 @@ impl Adapter for CloudAdapter {
 
     fn is_configured(&self) -> bool {
         !self.model.is_empty() && self.keys.get(&self.key_id()).is_ok()
+    }
+
+    fn model(&self) -> String {
+        self.model.clone()
     }
 }
 

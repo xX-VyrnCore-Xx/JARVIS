@@ -458,6 +458,7 @@ dependencies = [
 name = "jarvis-gateway"
 version = "0.0.1"
 dependencies = [
+ "jarvis-config",
  "jarvis-contracts",
  "jarvis-privacy",
  "jarvis-store",
