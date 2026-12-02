@@ -214,6 +214,7 @@ Order: permissions and the audio session come first because every later slice de
 
 ## Changelog
 
+- 2026-12-02: first unsigned preview build (macOS, Apple silicon) packaged and prepared as a draft pre-release; no Windows build (the core is macOS-only until M9); README, index and decision register updated.
 - 2026-12-02: M4 slice S3 (voice input) delivered (migration 16); VOICE-001 partial.
 - 2026-12-02: M4 slice S2 (audio session) delivered (migration 15); VOICE-003 partial.
 - 2026-12-02: M4 slice S1 (permission ledger and capture state) delivered (migration 14); AMBIENT-ASSISTANT-002 partial, PRIVACY-002 partial.

@@ -36,3 +36,6 @@ Implement during M0 or later dependent slices. Record test evidence in the requi
 - [ADR-007](../09-decisions/ADR-007.md)
 - [ADR-008](../09-decisions/ADR-008.md)
 - [ADR-009](../09-decisions/ADR-009.md)
+- [ADR-010](../09-decisions/ADR-010.md)
+- [ADR-011](../09-decisions/ADR-011.md)
+- [ADR-012](../09-decisions/ADR-012.md)

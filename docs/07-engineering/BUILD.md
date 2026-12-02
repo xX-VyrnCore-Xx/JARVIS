@@ -36,3 +36,7 @@ The core runtime (`crates/jarvis-core`) builds `jarvisd` (daemon: `jarvisd --dat
 
 - Owner options: `set.voice` (`{"wake": true|false, "sensitivity": 1-10}`) and `get.voice`. The wake word is off by default and then nothing listens in the background. The desktop shell cannot change these.
 - `VoiceInput` (library) listens through `AudioSession` and the permission gate: `start_background` (only when the wake word is on), `press` and `release` (push-to-talk, for the shortcut of M4 S5), `stop`, and `next_event` (`Listening`, `Wake`, `Partial`, `Final`, `Cancelled`, `Stopped`). Engines are `WakeDetector`, `Recognizer` and `Playback` traits; the ones in the crate (`ToneWake`, `ToneWords`) work on synthetic tones for tests. Transcripts reach the caller only; the event log keeps counts and lengths.
+
+## Packaging a preview (macOS)
+
+`JARVIS_PACKAGE_ALL=1 scripts/build.sh` builds, besides the command line, the daemon, both workers, the thermal helper and the desktop app bundle (`pnpm tauri build` with a command-line override that turns bundling on, so `tauri.conf.json` is unchanged), puts them in `dist/` and runs the same SBOM, secret scan, manifest, verification and evaluation gate. Without `JARVIS_SIGNING_KEY_FILE` the result is marked UNSIGNED. See [RELEASES.md](RELEASES.md) for the first preview and for why there is no Windows build.

@@ -7,6 +7,17 @@ cargo build --release --locked -p jarvis-cli
 (cd apps/desktop/src-tauri && cargo clippy --locked -- -D warnings)
 rm -rf dist && mkdir dist
 cp target/release/jarvis dist/jarvis
+if [ "${JARVIS_PACKAGE_ALL:-0}" = "1" ]; then
+  # Full package (macOS, Apple silicon): daemon, workers, thermal helper and the desktop app bundle.
+  # Same pipeline below: SBOM, secret scan, manifest, verification. Still UNSIGNED without a key.
+  cargo build --release --locked -p jarvis-core
+  (cd native/JarvisNative && swift build -c release --product jarvis-thermal --product jarvis-swift-worker)
+  (cd apps/desktop && pnpm install --frozen-lockfile \
+    && pnpm tauri build --ci --config '{"bundle":{"active":true,"targets":["app"],"icon":["icons/icon.png"]}}')
+  cp target/release/jarvisd target/release/jarvis-worker dist/
+  cp native/JarvisNative/.build/release/jarvis-thermal native/JarvisNative/.build/release/jarvis-swift-worker dist/
+  ditto -c -k --keepParent apps/desktop/src-tauri/target/release/bundle/macos/JARVIS.app dist/JARVIS-macos-aarch64.app.zip
+fi
 VERSION=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
 cargo run -q --locked -p jarvis-check -- deps
 cargo run -q --locked -p jarvis-check -- sbom --version "$VERSION" > dist/sbom.json
