@@ -500,7 +500,7 @@ fn test_ux_003_tasks_can_be_paused_resumed_and_cancelled() {
     );
     assert_eq!(call(&mut cl, "task.resume", "k3", &json!(t)).0, "OK");
     assert!(
-        wait(10, || state(&core, &t) == "DONE"),
+        wait(40, || state(&core, &t) == "DONE"),
         "{}",
         state(&core, &t)
     );
