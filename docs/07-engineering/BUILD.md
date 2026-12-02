@@ -31,3 +31,8 @@ The core runtime (`crates/jarvis-core`) builds `jarvisd` (daemon: `jarvisd --dat
 
 - `AudioSession::start(&core, source, ring_frames, deadline_ms)` captures through the permission gate; `read`, `stats`, `cancel`, `wait` and dropping the handle are the ways to use it. Frames are `JAF1` | sequence u64 | time ms u64 | rate u32 | sample count u32 | little-endian i16 samples (rates 8, 16, 24, 44.1 and 48 kHz, at most 9600 samples), validated on arrival.
 - Raw audio is discarded. The owner can opt in with `set.audio` (`{"keep_raw": true}`, refused unless encryption at rest is active); a session that finishes by itself is then kept as one encrypted object of at most 60 s (`get.audio` lists them). The `audio_raw` retention class, `data.export` and `data.delete` cover recordings. The desktop shell cannot call `set.audio`.
+
+## Voice input (M4 S3)
+
+- Owner options: `set.voice` (`{"wake": true|false, "sensitivity": 1-10}`) and `get.voice`. The wake word is off by default and then nothing listens in the background. The desktop shell cannot change these.
+- `VoiceInput` (library) listens through `AudioSession` and the permission gate: `start_background` (only when the wake word is on), `press` and `release` (push-to-talk, for the shortcut of M4 S5), `stop`, and `next_event` (`Listening`, `Wake`, `Partial`, `Final`, `Cancelled`, `Stopped`). Engines are `WakeDetector`, `Recognizer` and `Playback` traits; the ones in the crate (`ToneWake`, `ToneWords`) work on synthetic tones for tests. Transcripts reach the caller only; the event log keeps counts and lengths.

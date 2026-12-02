@@ -14,6 +14,7 @@ pub mod notify;
 pub mod policy;
 pub mod proactive;
 pub mod recovery;
+pub mod voice;
 pub mod workspace;
 
 pub use actor::{Health, Priority, Task};
@@ -917,6 +918,20 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
             })?;
             core.set_audio_keep_raw(on)?;
             Ok(serde_json::json!({"keep_raw": core.audio_keep_raw()}).to_string().into_bytes())
+        }
+        "get.voice" => {
+            let v = core.voice_settings();
+            Ok(serde_json::json!({"wake": v.wake_enabled, "sensitivity": v.sensitivity}).to_string().into_bytes())
+        }
+        // Owner action: the wake word is off by default; sensitivity is 1 to 10.
+        "set.voice" => {
+            let v = json_of(&text()?)?;
+            core.set_voice_settings(
+                v.get("wake").and_then(|x| x.as_bool()),
+                v.get("sensitivity").and_then(|x| x.as_u64()).map(|x| x.min(255) as u8),
+            )?;
+            let v = core.voice_settings();
+            Ok(serde_json::json!({"wake": v.wake_enabled, "sensitivity": v.sensitivity}).to_string().into_bytes())
         }
         "get.proactive" => Ok(core.proactive_enabled().to_string().into_bytes()),
         // Owner action: "on" or "off". Refused when configuration forbids proactivity.

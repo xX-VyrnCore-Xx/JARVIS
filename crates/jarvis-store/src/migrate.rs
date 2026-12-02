@@ -12,7 +12,7 @@ pub struct Migration {
     pub down: &'static str,
 }
 
-pub const LATEST: u32 = 15;
+pub const LATEST: u32 = 16;
 
 pub static MIGRATIONS: &[Migration] = &[
     Migration {
@@ -424,6 +424,19 @@ pub static MIGRATIONS: &[Migration] = &[
         down: "
         DROP TABLE audio_recordings; DROP TABLE audio_settings;
         ",
+    },
+    Migration {
+        // Voice input settings (REQ-VOICE-001): the wake word is off by default, and while it is off
+        // nothing listens in the background.
+        version: 16,
+        up: "
+        CREATE TABLE voice_settings(
+            id INTEGER PRIMARY KEY CHECK(id = 1),
+            wake_enabled INTEGER NOT NULL DEFAULT 0 CHECK(wake_enabled IN (0, 1)),
+            sensitivity INTEGER NOT NULL DEFAULT 5 CHECK(sensitivity BETWEEN 1 AND 10));
+        INSERT INTO voice_settings(id) VALUES (1);
+        ",
+        down: "DROP TABLE voice_settings;",
     },
 ];
 
