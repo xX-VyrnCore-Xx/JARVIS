@@ -20,7 +20,7 @@ REQ-DATA-003,Indexes,02-architecture/DATA_ARCHITECTURE.md,M1,partial,TEST-DATA-0
 REQ-COGNITIVE-001,Pipeline,03-intelligence/COGNITIVE_ENGINE.md,M2,partial,TEST-COGNITIVE-001,Ambiguous high-impact intent asks clarification; unsupported claim carries uncertainty.,docs/08-planning/EVIDENCE_M2.md
 REQ-COGNITIVE-002,Planning,03-intelligence/COGNITIVE_ENGINE.md,M2,implemented,TEST-COGNITIVE-002,Injected instruction in retrieved document cannot authorize action.,docs/08-planning/EVIDENCE_M2.md
 REQ-COGNITIVE-003,Identity,03-intelligence/COGNITIVE_ENGINE.md,M2,partial,TEST-COGNITIVE-003,Provider switch retains persona; self-model reflects disabled capability.,docs/08-planning/EVIDENCE_M2.md
-REQ-COGNITIVE-004,Proactivity,03-intelligence/COGNITIVE_ENGINE.md,M2,planned,TEST-COGNITIVE-004,Disable proactive policy and verify no new autonomous task starts.,
+REQ-COGNITIVE-004,Proactivity,03-intelligence/COGNITIVE_ENGINE.md,M2,implemented,TEST-COGNITIVE-004,Disable proactive policy and verify no new autonomous task starts.,docs/08-planning/EVIDENCE_M2.md
 REQ-AI-GATEWAY-001,Providers,03-intelligence/AI_GATEWAY.md,M2,partial,TEST-AI-GATEWAY-001,Mock each adapter; select compatible provider and fail over on outage.,docs/08-planning/EVIDENCE_M2.md
 REQ-AI-GATEWAY-002,Routing,03-intelligence/AI_GATEWAY.md,M2,partial,TEST-AI-GATEWAY-002,Sensitive context stays local; exhausted provider is excluded.,docs/08-planning/EVIDENCE_M2.md
 REQ-AI-GATEWAY-003,Budget,03-intelligence/AI_GATEWAY.md,M2,implemented,TEST-AI-GATEWAY-003,Concurrent requests cannot exceed configured reservation cap.,docs/08-planning/EVIDENCE_M2.md

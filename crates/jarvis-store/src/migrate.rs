@@ -12,7 +12,7 @@ pub struct Migration {
     pub down: &'static str,
 }
 
-pub const LATEST: u32 = 9;
+pub const LATEST: u32 = 10;
 
 pub static MIGRATIONS: &[Migration] = &[
     Migration {
@@ -270,6 +270,40 @@ pub static MIGRATIONS: &[Migration] = &[
         DROP TABLE rollback_guard;
         DROP TABLE self_model; DROP TABLE identity_active; DROP TABLE identity_profiles;
         ALTER TABLE objects DROP COLUMN key_id;
+        ",
+    },
+    Migration {
+        // Proactivity (REQ-COGNITIVE-004): who started a task, the owner's runtime policy switch
+        // (default off), persistent triggers and concise decision records.
+        version: 10,
+        up: "
+        ALTER TABLE tasks ADD COLUMN origin TEXT NOT NULL DEFAULT 'owner';
+        CREATE TABLE proactive_policy(
+            id INTEGER PRIMARY KEY CHECK(id = 1), enabled INTEGER NOT NULL, changed_at INTEGER NOT NULL);
+        INSERT INTO proactive_policy(id, enabled, changed_at) VALUES (1, 0, 0);
+        CREATE TABLE proactive_triggers(
+            id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE,
+            kind TEXT NOT NULL CHECK(kind IN ('schedule', 'event')),
+            interval_ms INTEGER, next_run INTEGER, payload TEXT NOT NULL,
+            enabled INTEGER NOT NULL DEFAULT 1, last_status TEXT NOT NULL DEFAULT '',
+            created_at INTEGER NOT NULL);
+        CREATE TABLE decisions(
+            id TEXT PRIMARY KEY, trigger_id TEXT, task_id TEXT, outcome TEXT NOT NULL,
+            rationale TEXT NOT NULL, sources TEXT NOT NULL, tools TEXT NOT NULL,
+            uncertainty TEXT NOT NULL, cost_micros INTEGER NOT NULL DEFAULT 0,
+            currency TEXT NOT NULL DEFAULT 'EUR', created_at INTEGER NOT NULL);
+        CREATE INDEX idx_decisions_created ON decisions(created_at);
+        ",
+        // Refused while autonomous work is pending: without the origin column it would look like
+        // the owner's own work and run regardless of the policy.
+        down: "
+        CREATE TABLE rollback_guard10(x INTEGER NOT NULL);
+        INSERT INTO rollback_guard10 SELECT NULL WHERE EXISTS(
+            SELECT 1 FROM tasks WHERE origin = 'autonomous' AND state IN ('QUEUED', 'RUNNING'));
+        DROP TABLE rollback_guard10;
+        DROP INDEX idx_decisions_created; DROP TABLE decisions; DROP TABLE proactive_triggers;
+        DROP TABLE proactive_policy;
+        ALTER TABLE tasks DROP COLUMN origin;
         ",
     },
 ];

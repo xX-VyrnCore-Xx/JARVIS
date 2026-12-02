@@ -7,6 +7,7 @@ pub mod enforce;
 pub mod launchd;
 pub mod lifecycle;
 pub mod policy;
+pub mod proactive;
 pub mod recovery;
 
 pub use actor::{Health, Priority, Task};
@@ -53,6 +54,9 @@ pub struct CoreConfig {
     pub max_cpu_seconds: Option<u64>,
     /// Deadline for tasks submitted without one (e.g. over IPC).
     pub default_deadline_ms: i64,
+    /// Configuration permits autonomous work at all (`security.proactive_enabled`); the owner's
+    /// runtime switch must also be on.
+    pub proactive_allowed: bool,
     /// Source of host signals (real macOS readings by default; tests inject a fake).
     pub probe: Arc<dyn jarvis_host::Probe>,
     pub throttle: jarvis_host::Throttle,
@@ -80,6 +84,7 @@ impl CoreConfig {
             max_rss_mib: None,
             max_cpu_seconds: None,
             default_deadline_ms: 60_000,
+            proactive_allowed: false,
             probe: Arc::new(jarvis_host::SystemProbe),
             throttle: jarvis_host::Throttle::default(),
             sample_interval_ms: 1_000,
@@ -95,6 +100,7 @@ impl CoreConfig {
         self.max_rss_mib = Some(c.worker.max_rss_mib);
         self.max_cpu_seconds = Some(c.worker.max_cpu_seconds);
         self.default_deadline_ms = i64::try_from(c.worker.default_deadline_ms).unwrap_or(i64::MAX);
+        self.proactive_allowed = c.security.proactive_enabled;
         self
     }
 
@@ -116,6 +122,7 @@ impl CoreConfig {
     pub fn with_limits(mut self, cfg: &jarvis_config::Config) -> Self {
         self.max_active = cfg.core.max_active_tasks as usize;
         self.max_queue = cfg.core.max_queue_depth as usize;
+        self.proactive_allowed = cfg.security.proactive_enabled;
         self
     }
 }
@@ -137,6 +144,7 @@ pub struct Core {
     store: Arc<Store>,
     session_id: String,
     default_deadline_ms: i64,
+    proactive_allowed: bool,
     tx: mpsc::Sender<Task>,
     tx_bg: mpsc::Sender<Task>,
     cancel: CancellationToken,
@@ -218,6 +226,16 @@ impl Core {
         let cancel = CancellationToken::new();
         let ready_wait = Duration::from_millis(cfg.ready_timeout_ms + 1_000);
         let default_deadline_ms = cfg.default_deadline_ms;
+        let proactive_allowed = cfg.proactive_allowed;
+        if !proactive_allowed {
+            // Configuration forbids autonomous work: whatever an earlier run left switched on is off.
+            store.write(|tx| {
+                tx.execute(
+                    "UPDATE proactive_policy SET enabled=0 WHERE id=1 AND enabled=1",
+                    [],
+                )
+            })?;
+        }
         let (recovered, _report) = recovery::reconcile(&store)?;
         let resume = Arc::new(tokio::sync::Notify::new());
         let (probe, throttle) = (cfg.probe.clone(), cfg.throttle.clone());
@@ -239,6 +257,7 @@ impl Core {
             store,
             session_id,
             default_deadline_ms,
+            proactive_allowed,
             tx,
             tx_bg,
             cancel,
@@ -300,6 +319,73 @@ impl Core {
         deadline_ms: i64,
         priority: Priority,
     ) -> Result<String, JarvisError> {
+        self.submit_origin(payload, idempotency_key, deadline_ms, priority, "owner")
+    }
+
+    /// Work the system starts on its own (schedules, events). Refused while the proactive policy is
+    /// off; always background priority, so it yields to the owner's work.
+    pub fn submit_autonomous(
+        &self,
+        payload: &str,
+        idempotency_key: &str,
+        deadline_ms: i64,
+    ) -> Result<String, JarvisError> {
+        self.submit_origin(
+            payload,
+            idempotency_key,
+            deadline_ms,
+            Priority::Background,
+            "autonomous",
+        )
+    }
+
+    /// Whether autonomous work may start now (configuration allows it and the owner switched it on).
+    pub fn proactive_enabled(&self) -> bool {
+        self.store
+            .read(|c| {
+                c.query_row("SELECT enabled FROM proactive_policy WHERE id=1", [], |r| {
+                    r.get::<_, i64>(0)
+                })
+            })
+            .is_ok_and(|e| e == 1)
+            && self.proactive_allowed
+    }
+
+    /// Owner action. Turning it off also cancels autonomous work that has not started. Turning it on
+    /// is refused when configuration forbids proactivity (`security.proactive_enabled = false`).
+    pub fn set_proactive(&self, enabled: bool) -> Result<(), JarvisError> {
+        if enabled && !self.proactive_allowed {
+            return Err(JarvisError::new(
+                ErrorCode::PermissionDenied,
+                "proactivity is disabled by configuration",
+            ));
+        }
+        self.store.write(|tx| {
+            tx.execute(
+                "UPDATE proactive_policy SET enabled=?1, changed_at=?2 WHERE id=1",
+                (i64::from(enabled), jarvis_contracts::now_unix_ms()),
+            )?;
+            if !enabled {
+                tx.execute(
+                    "UPDATE tasks SET state='CANCELLED', revision=revision+1 WHERE origin='autonomous' AND state='QUEUED'",
+                    [],
+                )?;
+            }
+            Ok(())
+        })?;
+        self.log
+            .log("info", &format!("proactive policy set to {enabled}"));
+        Ok(())
+    }
+
+    fn submit_origin(
+        &self,
+        payload: &str,
+        idempotency_key: &str,
+        deadline_ms: i64,
+        priority: Priority,
+        origin: &str,
+    ) -> Result<String, JarvisError> {
         if payload.len() > 4096 || payload.chars().any(char::is_control) {
             return Err(JarvisError::new(
                 ErrorCode::InvalidArgument,
@@ -342,7 +428,14 @@ impl Core {
             )
         })?;
         let session = &self.session_id;
+        let allowed = self.proactive_allowed;
         let (id, fresh) = self.store.write(|tx| {
+            if origin == "autonomous" {
+                let on: i64 = tx.query_row("SELECT enabled FROM proactive_policy WHERE id=1", [], |r| r.get(0))?;
+                if on != 1 || !allowed {
+                    return Ok((String::new(), false));
+                }
+            }
             let existing: Option<String> = tx
                 .query_row("SELECT id FROM tasks WHERE session_id=?1 AND idempotency_key=?2", (session, idempotency_key), |r| r.get(0))
                 .ok();
@@ -351,13 +444,19 @@ impl Core {
             }
             let id = jarvis_contracts::new_uuid();
             tx.execute(
-                "INSERT INTO tasks(id, session_id, state, revision, deadline, idempotency_key, priority) VALUES (?1, ?2, 'QUEUED', 1, ?3, ?4, ?5)",
-                (&id, session, jarvis_contracts::now_unix_ms() + deadline_ms, idempotency_key, priority.as_str()),
+                "INSERT INTO tasks(id, session_id, state, revision, deadline, idempotency_key, priority, origin) VALUES (?1, ?2, 'QUEUED', 1, ?3, ?4, ?5, ?6)",
+                (&id, session, jarvis_contracts::now_unix_ms() + deadline_ms, idempotency_key, priority.as_str(), origin),
             )?;
             publish_in(tx, &id, "task.queued", payload.as_bytes())?;
             recovery::checkpoint(tx, &id, "queued")?;
             Ok((id, true))
         })?;
+        if id.is_empty() {
+            return Err(JarvisError::new(
+                ErrorCode::PermissionDenied,
+                "autonomous work is not permitted: the proactive policy is off",
+            ));
+        }
         if fresh {
             self.log.log("info", &format!("task queued id={id}"));
             permit.send(Task {
@@ -488,6 +587,22 @@ impl Core {
                             )?
                             .into_bytes()),
                         "get.task" => Ok(core.task_state(&text()?)?.into_bytes()),
+                        "get.proactive" => Ok(core.proactive_enabled().to_string().into_bytes()),
+                        // Owner action: "on" or "off". Refused when configuration forbids proactivity.
+                        "set.proactive" => {
+                            let on = match text()?.as_str() {
+                                "on" => true,
+                                "off" => false,
+                                _ => {
+                                    return Err(JarvisError::new(
+                                        ErrorCode::InvalidArgument,
+                                        "expected on or off",
+                                    ))
+                                }
+                            };
+                            core.set_proactive(on)?;
+                            Ok(core.proactive_enabled().to_string().into_bytes())
+                        }
                         _ => Err(JarvisError::new(
                             ErrorCode::InvalidArgument,
                             "unknown method",

@@ -15,10 +15,10 @@ jarvis-ipc = { path = "../jarvis-ipc" }
 jarvis-store = { path = "../jarvis-store" }
 jarvis-security = { path = "../jarvis-security" }
 jarvis-privacy = { path = "../jarvis-privacy" }
+jarvis-gateway = { path = "../jarvis-gateway" }
 jarvis-host = { path = "../jarvis-host" }
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "process", "io-util", "sync", "time", "macros", "signal"] }
 tokio-util = "0.7.20"
 sha2.workspace = true
+serde_json = "1.0.154"
 
-[dev-dependencies]
-jarvis-gateway = { path = "../jarvis-gateway" }

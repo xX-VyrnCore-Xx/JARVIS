@@ -306,7 +306,23 @@ impl Actor {
     fn mark_running(&self, id: &str) -> bool {
         self.store
             .write(|tx| {
-                let n = tx.execute("UPDATE tasks SET state='RUNNING', revision=revision+1 WHERE id=?1 AND state='QUEUED'", [id])?;
+                // The owner's policy switch is read in the same transaction that starts the task, so a
+                // task that is autonomous can never start after the policy was turned off.
+                let n = tx.execute(
+                    "UPDATE tasks SET state='RUNNING', revision=revision+1 WHERE id=?1 AND state='QUEUED' \
+                     AND (origin='owner' OR (SELECT enabled FROM proactive_policy WHERE id=1)=1)",
+                    [id],
+                )?;
+                if n == 0 {
+                    let c = tx.execute(
+                        "UPDATE tasks SET state='CANCELLED', revision=revision+1 WHERE id=?1 AND state='QUEUED' \
+                         AND origin='autonomous' AND (SELECT enabled FROM proactive_policy WHERE id=1)=0",
+                        [id],
+                    )?;
+                    if c == 1 {
+                        checkpoint(tx, id, "cancelled: proactive policy is off")?;
+                    }
+                }
                 if n == 1 {
                     checkpoint(tx, id, "dispatched")?;
                 }
