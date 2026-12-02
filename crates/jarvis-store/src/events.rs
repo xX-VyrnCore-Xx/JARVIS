@@ -545,3 +545,43 @@ mod tests {
         assert_eq!(p.delay_ms(40), 5_000);
     }
 }
+
+/// One entry of the global event log, in the order it was committed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LogEvent {
+    pub gseq: i64,
+    pub aggregate_id: String,
+    pub seq: i64,
+    pub kind: String,
+    pub payload: Vec<u8>,
+    pub created_at: i64,
+}
+
+impl Store {
+    /// Position of the newest event (0 when the log is empty).
+    pub fn log_head(&self) -> Result<i64, JarvisError> {
+        self.read(|c| {
+            c.query_row("SELECT COALESCE(MAX(gseq), 0) FROM events", [], |r| {
+                r.get(0)
+            })
+        })
+    }
+
+    /// Up to `limit` events with a position greater than `cursor`, oldest first.
+    pub fn log_after(&self, cursor: i64, limit: usize) -> Result<Vec<LogEvent>, JarvisError> {
+        self.read(|c| {
+            c.prepare("SELECT gseq, aggregate_id, seq, kind, payload, created_at FROM events WHERE gseq > ?1 ORDER BY gseq LIMIT ?2")?
+                .query_map((cursor, i64::try_from(limit).unwrap_or(i64::MAX)), |r| {
+                    Ok(LogEvent {
+                        gseq: r.get(0)?,
+                        aggregate_id: r.get(1)?,
+                        seq: r.get(2)?,
+                        kind: r.get(3)?,
+                        payload: r.get(4)?,
+                        created_at: r.get(5)?,
+                    })
+                })?
+                .collect()
+        })
+    }
+}

@@ -73,7 +73,10 @@ fn err(code: ErrorCode, msg: &str) -> JarvisError {
 
 /// Methods with side effects must carry an idempotency key.
 fn is_effectful(method: &str) -> bool {
-    !(method.starts_with("get") || method == "ping")
+    !(method.starts_with("get")
+        || method == "ping"
+        || method.starts_with("events.")
+        || method.starts_with("stream."))
 }
 
 /// Trust-boundary validation of the common request contract.
@@ -125,6 +128,89 @@ pub fn error_response(request_id: &str, e: &JarvisError) -> Response {
     }
 }
 
+/// Runs one stream on this connection. A reader thread watches for `stream.cancel` and for the peer
+/// going away; the handler is asked to stop in either case. Writes happen only here, with a timeout,
+/// so a consumer that stops reading is dropped instead of making the server buffer without bound.
+fn run_stream(
+    s: &mut UnixStream,
+    req: &Request,
+    sh: &StreamHandler,
+    server_stop: &AtomicBool,
+) -> std::io::Result<()> {
+    let cancel = Arc::new(AtomicBool::new(false));
+    let gone = Arc::new(AtomicBool::new(false));
+    let mut rs = s.try_clone()?;
+    rs.set_read_timeout(None)?;
+    s.set_write_timeout(Some(STREAM_WRITE_TIMEOUT))?;
+    let (c2, g2) = (cancel.clone(), gone.clone());
+    let reader = std::thread::spawn(move || {
+        loop {
+            match read_frame::<Request>(&mut rs) {
+                Ok(r) if r.method == "stream.cancel" => {
+                    c2.store(true, Ordering::SeqCst);
+                    return;
+                }
+                Ok(_) => {} // other requests are not accepted while a stream is open
+                Err(_) => {
+                    g2.store(true, Ordering::SeqCst);
+                    return;
+                }
+            }
+        }
+    });
+    let stop = || {
+        cancel.load(Ordering::SeqCst)
+            || gone.load(Ordering::SeqCst)
+            || server_stop.load(Ordering::SeqCst)
+    };
+    let mut dropped = false;
+    let mut emit = |payload: Vec<u8>| {
+        let ok = write_frame(
+            s,
+            &Response {
+                request_id: req.request_id.clone(),
+                status: "OK".into(),
+                trace_id: new_trace_id(),
+                payload,
+                ..Default::default()
+            },
+        )
+        .is_ok();
+        dropped |= !ok;
+        ok
+    };
+    let result = sh(req, &mut emit, &stop);
+    let mut final_frame = match result {
+        Ok(()) => Response {
+            request_id: req.request_id.clone(),
+            status: "OK".into(),
+            trace_id: new_trace_id(),
+            message: "end".into(),
+            ..Default::default()
+        },
+        Err(e) => error_response(&req.request_id, &e),
+    };
+    if dropped {
+        final_frame.message = "dropped".into();
+    }
+    let wrote = !gone.load(Ordering::SeqCst) && !dropped && write_frame(s, &final_frame).is_ok();
+    s.set_write_timeout(None)?;
+    if !cancel.load(Ordering::SeqCst) {
+        // The peer went away, the server is stopping, the stream failed or ended on its own: this
+        // connection is finished (the reader is still blocked on it).
+        let _ = s.shutdown(std::net::Shutdown::Both);
+    }
+    let _ = reader.join();
+    if !wrote || gone.load(Ordering::SeqCst) || dropped {
+        return Err(std::io::Error::other("stream ended"));
+    }
+    if cancel.load(Ordering::SeqCst) {
+        s.set_read_timeout(Some(IDLE_TIMEOUT))?;
+        return Ok(());
+    }
+    Err(std::io::Error::other("stream ended"))
+}
+
 fn write_frame<M: Message>(s: &mut UnixStream, m: &M) -> std::io::Result<()> {
     let b = m.encode_to_vec();
     s.write_all(&u32::try_from(b.len()).unwrap_or(u32::MAX).to_be_bytes())?;
@@ -154,6 +240,21 @@ fn ct_eq(a: &[u8], b: &[u8]) -> bool {
 }
 
 pub type Handler = dyn Fn(&Request) -> Result<Vec<u8>, JarvisError> + Send + Sync;
+
+/// Produces a stream: calls `emit` with each payload (it returns `false` when the client is gone or
+/// too slow) and returns when `stop()` is true or the stream ends. Methods starting with
+/// `events.` are routed here; the client ends one with a `stream.cancel` request.
+pub type StreamHandler = dyn Fn(&Request, &mut dyn FnMut(Vec<u8>) -> bool, &dyn Fn() -> bool) -> Result<(), JarvisError>
+    + Send
+    + Sync;
+
+/// How long a stream write may make no progress before the consumer is considered too slow and
+/// dropped. A write that moved some bytes returns early, so a consumer that stops reading is cut off
+/// after about twice this.
+/// A silent authenticated connection is closed after this long (the handshake itself gets 5 s).
+const IDLE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(300);
+
+const STREAM_WRITE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);
 
 pub struct Server {
     dir: PathBuf,
@@ -197,20 +298,38 @@ impl Server {
 
     /// Serve connections until `stop` is set (checked between accepts; use `Client::connect` to wake it).
     pub fn serve(&self, handler: Arc<Handler>, stop: Arc<AtomicBool>) {
+        self.serve_streams(handler, None, stop);
+    }
+
+    /// Like [`Server::serve`], with a handler for `events.*` stream methods.
+    pub fn serve_streams(
+        &self,
+        handler: Arc<Handler>,
+        streams: Option<Arc<StreamHandler>>,
+        stop: Arc<AtomicBool>,
+    ) {
         for conn in self.listener.incoming() {
             if stop.load(Ordering::SeqCst) {
                 break;
             }
             let Ok(mut s) = conn else { continue };
             let (token, actor, h) = (self.token.clone(), self.actor.clone(), handler.clone());
+            let (sh, st) = (streams.clone(), stop.clone());
             std::thread::spawn(move || {
-                let _ = handle(&mut s, &token, &actor, &*h);
+                let _ = handle(&mut s, &token, &actor, &*h, sh.as_deref(), &st);
             });
         }
     }
 }
 
-fn handle(s: &mut UnixStream, token: &[u8], actor: &str, h: &Handler) -> std::io::Result<()> {
+fn handle(
+    s: &mut UnixStream,
+    token: &[u8],
+    actor: &str,
+    h: &Handler,
+    streams: Option<&StreamHandler>,
+    server_stop: &AtomicBool,
+) -> std::io::Result<()> {
     s.set_read_timeout(Some(std::time::Duration::from_secs(5)))?;
     // 1. Authenticate before looking at anything else.
     let hello: Hello = read_frame(s)?;
@@ -244,7 +363,25 @@ fn handle(s: &mut UnixStream, token: &[u8], actor: &str, h: &Handler) -> std::io
         },
     )?;
     // 2. Requests.
+    s.set_read_timeout(Some(IDLE_TIMEOUT))?;
     while let Ok(req) = read_frame::<Request>(s) {
+        if req.method.starts_with("events.") {
+            match (validate_request(&req, now_ms(), actor), streams) {
+                (Ok(()), Some(sh)) => {
+                    run_stream(s, &req, sh, server_stop)?;
+                    continue;
+                }
+                (Err(e), _) => write_frame(s, &error_response(&req.request_id, &e))?,
+                (Ok(()), None) => write_frame(
+                    s,
+                    &error_response(
+                        &req.request_id,
+                        &err(ErrorCode::InvalidArgument, "unknown method"),
+                    ),
+                )?,
+            }
+            continue;
+        }
         let resp = match validate_request(&req, now_ms(), actor).and_then(|()| h(&req)) {
             Ok(payload) => Response {
                 request_id: req.request_id.clone(),
@@ -315,6 +452,30 @@ impl Client {
         let io = |_| err(ErrorCode::CapabilityUnavailable, "connection lost");
         write_frame(&mut self.stream, req).map_err(io)?;
         read_frame(&mut self.stream).map_err(io)
+    }
+
+    /// Start a stream (`events.subscribe`): the server then pushes frames until the stream ends,
+    /// is cancelled with [`Client::cancel_stream`], or this connection closes.
+    pub fn subscribe(&mut self, req: &Request) -> Result<(), JarvisError> {
+        write_frame(&mut self.stream, req)
+            .map_err(|_| err(ErrorCode::CapabilityUnavailable, "connection lost"))
+    }
+
+    /// Next frame of an open stream. A frame whose `message` is `end` closes the stream.
+    pub fn next_frame(&mut self) -> Result<Response, JarvisError> {
+        read_frame(&mut self.stream)
+            .map_err(|_| err(ErrorCode::CapabilityUnavailable, "stream interrupted"))
+    }
+
+    pub fn set_read_timeout(&mut self, d: Option<std::time::Duration>) {
+        let _ = self.stream.set_read_timeout(d);
+    }
+
+    /// Ask the server to end the open stream; read frames until one with `message == "end"`.
+    pub fn cancel_stream(&mut self) -> Result<(), JarvisError> {
+        let r = request("cancel", &self.actor, "stream.cancel", "", 5_000);
+        write_frame(&mut self.stream, &r)
+            .map_err(|_| err(ErrorCode::CapabilityUnavailable, "connection lost"))
     }
 
     /// Send without handshake-less shortcuts: used by tests to prove unauthenticated peers get nothing.

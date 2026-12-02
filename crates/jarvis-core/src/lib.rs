@@ -3,6 +3,7 @@
 //! `jarvis-store`; transport from `jarvis-ipc`.
 
 mod actor;
+pub mod api;
 pub mod enforce;
 pub mod launchd;
 pub mod lifecycle;
@@ -559,61 +560,22 @@ impl Core {
         let stop = Arc::new(AtomicBool::new(false));
         let core = self.clone();
         let st = stop.clone();
+        let core_streams = core.clone();
         std::thread::spawn(move || {
-            server.serve(
+            let streams: Arc<jarvis_ipc::StreamHandler> =
+                Arc::new(move |r, emit, stop| api::stream_events(&core_streams, r, emit, stop));
+            server.serve_streams(
                 Arc::new(move |r: &jarvis_ipc::Request| {
-                    let text = || {
-                        String::from_utf8(r.payload.clone()).map_err(|_| {
-                            JarvisError::new(ErrorCode::InvalidArgument, "payload must be UTF-8")
-                        })
-                    };
-                    match r.method.as_str() {
-                        "ping" => Ok(b"pong".to_vec()),
-                        "get.health" => {
-                            let h = core.health();
-                            Ok(format!(
-                                "state={} pid={:?} restarts={} inflight={} quarantined={}",
-                                core.state().as_str(),
-                                h.worker_pid,
-                                h.restarts,
-                                h.inflight,
-                                h.quarantined
-                            )
-                            .into_bytes())
-                        }
-                        "task.submit" => Ok(core
-                            .submit(&text()?, &r.idempotency_key, core.default_deadline_ms)?
-                            .into_bytes()),
-                        "task.submit.background" => Ok(core
-                            .submit_background(
-                                &text()?,
-                                &r.idempotency_key,
-                                core.default_deadline_ms,
-                            )?
-                            .into_bytes()),
-                        "get.task" => Ok(core.task_state(&text()?)?.into_bytes()),
-                        "get.proactive" => Ok(core.proactive_enabled().to_string().into_bytes()),
-                        // Owner action: "on" or "off". Refused when configuration forbids proactivity.
-                        "set.proactive" => {
-                            let on = match text()?.as_str() {
-                                "on" => true,
-                                "off" => false,
-                                _ => {
-                                    return Err(JarvisError::new(
-                                        ErrorCode::InvalidArgument,
-                                        "expected on or off",
-                                    ))
-                                }
-                            };
-                            core.set_proactive(on)?;
-                            Ok(core.proactive_enabled().to_string().into_bytes())
-                        }
-                        _ => Err(JarvisError::new(
-                            ErrorCode::InvalidArgument,
-                            "unknown method",
-                        )),
+                    let effectful = !(r.method.starts_with("get") || r.method == "ping");
+                    if effectful {
+                        // Repeats of the same request (a UI retrying after a lost answer or a
+                        // restart) return the first answer instead of running again.
+                        api::once(&core, r, || dispatch(&core, r))
+                    } else {
+                        dispatch(&core, r)
                     }
                 }),
+                Some(streams),
                 st,
             );
         });
@@ -643,6 +605,57 @@ impl Core {
         }
         let _ = self.shared.lifecycle.set(State::Stopped);
         self.log.log("info", "core stopped");
+    }
+}
+
+/// The command surface behind the authenticated socket.
+fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, JarvisError> {
+    let text = || {
+        String::from_utf8(r.payload.clone())
+            .map_err(|_| JarvisError::new(ErrorCode::InvalidArgument, "payload must be UTF-8"))
+    };
+    match r.method.as_str() {
+        "ping" => Ok(b"pong".to_vec()),
+        "get.health" => {
+            let h = core.health();
+            Ok(format!(
+                "state={} pid={:?} restarts={} inflight={} quarantined={}",
+                core.state().as_str(),
+                h.worker_pid,
+                h.restarts,
+                h.inflight,
+                h.quarantined
+            )
+            .into_bytes())
+        }
+        "task.submit" => Ok(core
+            .submit(&text()?, &r.idempotency_key, core.default_deadline_ms)?
+            .into_bytes()),
+        "task.submit.background" => Ok(core
+            .submit_background(&text()?, &r.idempotency_key, core.default_deadline_ms)?
+            .into_bytes()),
+        "get.task" => Ok(core.task_state(&text()?)?.into_bytes()),
+        "get.snapshot" => Ok(api::snapshot(core)?.into_bytes()),
+        "get.proactive" => Ok(core.proactive_enabled().to_string().into_bytes()),
+        // Owner action: "on" or "off". Refused when configuration forbids proactivity.
+        "set.proactive" => {
+            let on = match text()?.as_str() {
+                "on" => true,
+                "off" => false,
+                _ => {
+                    return Err(JarvisError::new(
+                        ErrorCode::InvalidArgument,
+                        "expected on or off",
+                    ))
+                }
+            };
+            core.set_proactive(on)?;
+            Ok(core.proactive_enabled().to_string().into_bytes())
+        }
+        _ => Err(JarvisError::new(
+            ErrorCode::InvalidArgument,
+            "unknown method",
+        )),
     }
 }
 

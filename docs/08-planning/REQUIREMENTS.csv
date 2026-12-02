@@ -13,7 +13,7 @@ REQ-SYSTEM-CORE-002,State,02-architecture/SYSTEM_CORE.md,M1,implemented,TEST-SYS
 REQ-SYSTEM-CORE-003,Resources,02-architecture/SYSTEM_CORE.md,M1,implemented,TEST-SYSTEM-CORE-003,Saturate queue and verify RESOURCE_EXHAUSTED without process crash.,docs/08-planning/EVIDENCE_M2.md
 REQ-COMMUNICATION-001,Transport,02-architecture/COMMUNICATION.md,M1,partial,TEST-COMMUNICATION-001,Reject unauthenticated IPC peer and incompatible major version.,docs/08-planning/EVIDENCE_M1.md
 REQ-COMMUNICATION-002,Events,02-architecture/COMMUNICATION.md,M1,implemented,TEST-COMMUNICATION-002,Replay duplicate event; consumer effect occurs once.,docs/08-planning/EVIDENCE_M1.md
-REQ-COMMUNICATION-003,Contract,02-architecture/COMMUNICATION.md,M1,partial,TEST-COMMUNICATION-003,Contract tests reject unknown major versions and expired deadlines.,docs/08-planning/EVIDENCE_M1.md
+REQ-COMMUNICATION-003,Contract,02-architecture/COMMUNICATION.md,M1,implemented,TEST-COMMUNICATION-003,Contract tests reject unknown major versions and expired deadlines.,docs/08-planning/EVIDENCE_M3.md
 REQ-DATA-001,Persistence,02-architecture/DATA_ARCHITECTURE.md,M1,implemented,TEST-DATA-001,Concurrent read/write and crash recovery preserve committed records.,docs/08-planning/EVIDENCE_M2.md
 REQ-DATA-002,Schema,02-architecture/DATA_ARCHITECTURE.md,M1,implemented,TEST-DATA-002,Migration on copied fixture preserves references; rollback or restore path tested.,docs/08-planning/EVIDENCE_M1.md
 REQ-DATA-003,Indexes,02-architecture/DATA_ARCHITECTURE.md,M1,partial,TEST-DATA-003,Delete source and ensure derived indexes are purged; rebuild index deterministically.,docs/08-planning/EVIDENCE_M1.md
@@ -43,7 +43,7 @@ REQ-KNOWLEDGE-002,Graph,03-intelligence/KNOWLEDGE.md,M6,planned,TEST-KNOWLEDGE-0
 REQ-LEARNING-001,Feedback,03-intelligence/LEARNING.md,M7,planned,TEST-LEARNING-001,Regression prevents promotion of candidate strategy.,
 REQ-LEARNING-002,Pipeline,03-intelligence/LEARNING.md,M7,planned,TEST-LEARNING-002,Reproduce evaluation from dataset hash and configuration.,
 REQ-LEARNING-003,Governance,03-intelligence/LEARNING.md,M7,planned,TEST-LEARNING-003,Unapproved candidate cannot become active.,
-REQ-UX-001,Surfaces,04-experience/UX_ARCHITECTURE.md,M3,planned,TEST-UX-001,Close UI while task runs; reopen and recover status.,
+REQ-UX-001,Surfaces,04-experience/UX_ARCHITECTURE.md,M3,partial,TEST-UX-001,Close UI while task runs; reopen and recover status.,docs/08-planning/EVIDENCE_M3.md
 REQ-UX-002,Workspace,04-experience/UX_ARCHITECTURE.md,M3,planned,TEST-UX-002,Resume project after restart; untrusted HTML cannot execute.,
 REQ-UX-003,Interaction,04-experience/UX_ARCHITECTURE.md,M3,planned,TEST-UX-003,Keyboard-only user can approve or deny action and cancel task.,
 REQ-DESIGN-SYSTEM-001,Visual identity,04-experience/DESIGN_SYSTEM.md,M3,planned,TEST-DESIGN-SYSTEM-001,Theme changes preserve contrast and layout; no default sidebar on core screen.,

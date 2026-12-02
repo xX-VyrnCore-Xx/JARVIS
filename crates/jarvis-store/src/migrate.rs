@@ -12,7 +12,7 @@ pub struct Migration {
     pub down: &'static str,
 }
 
-pub const LATEST: u32 = 10;
+pub const LATEST: u32 = 11;
 
 pub static MIGRATIONS: &[Migration] = &[
     Migration {
@@ -304,6 +304,30 @@ pub static MIGRATIONS: &[Migration] = &[
         DROP INDEX idx_decisions_created; DROP TABLE decisions; DROP TABLE proactive_triggers;
         DROP TABLE proactive_policy;
         ALTER TABLE tasks DROP COLUMN origin;
+        ",
+    },
+    Migration {
+        // Streams and API idempotency (REQ-COMMUNICATION-003): a global, gap-free-in-order position
+        // for every event (`gseq`, assigned by a trigger; it stays stable across VACUUM, unlike
+        // rowid) and durable request de-duplication that survives restarts.
+        version: 11,
+        up: "
+        ALTER TABLE events ADD COLUMN gseq INTEGER;
+        UPDATE events SET gseq = rowid;
+        CREATE UNIQUE INDEX idx_events_gseq ON events(gseq);
+        CREATE TRIGGER events_gseq AFTER INSERT ON events WHEN NEW.gseq IS NULL
+        BEGIN
+            UPDATE events SET gseq = (SELECT COALESCE(MAX(gseq), 0) + 1 FROM events) WHERE id = NEW.id;
+        END;
+        CREATE TABLE api_idempotency(
+            actor TEXT NOT NULL, key TEXT NOT NULL, method TEXT NOT NULL, req_hash TEXT NOT NULL,
+            response BLOB, created_at INTEGER NOT NULL,
+            PRIMARY KEY(actor, key));
+        ",
+        down: "
+        DROP TABLE api_idempotency;
+        DROP TRIGGER events_gseq; DROP INDEX idx_events_gseq;
+        ALTER TABLE events DROP COLUMN gseq;
         ",
     },
 ];
