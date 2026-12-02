@@ -47,3 +47,8 @@ The desktop shell starts the bundled core by itself (`jarvisd --exit-with-parent
 
 - `Speech::new(core, local, cloud)` speaks queued sentences (`speak`, `stop`, `next_event`: `Caption`, `Started`, `Finished`, `Stopped`, `Failed`). `SystemSay` is the macOS `say` command (local, offline, no download; `render_to` writes a file instead of playing). A cloud voice is any `Synth` you provide and is used only if the owner enabled the fallback and the local voice failed; sensitive text never goes to it.
 - Owner options: `set.speech` / `get.speech` (`{"voice": "Alex" or "" for the default, "rate": 80-400, "pitch": 0-100, "expressivity": 0-100, "cloud_fallback": false}`). The desktop shell cannot change them. Spoken text is never written to the event log.
+
+## Ambient assistant (M4 S5)
+
+- Owner options: `set.notifications` / `get.notifications` (`{"quiet": {"enabled": true, "start": "22:00", "end": "07:00"}}`; the window may cross midnight; off by default). While quiet hours are on, only critical notices (incidents, kind `critical`) show a banner; everything else is held (kept in the log, the snapshot and the menu) and bursts of one kind become one banner with a count. The desktop shell cannot change these.
+- The desktop app lives in the menu bar: closing the window hides it, a Dock click shows it, and Quit in the menu stops the app and the core it started.

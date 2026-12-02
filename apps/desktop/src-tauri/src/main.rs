@@ -9,7 +9,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use std::time::Duration;
-use tauri::State;
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::TrayIconBuilder;
+use tauri::{Manager as _, State, WindowEvent};
 
 const ACTOR: &str = "owner";
 /// What the UI may ask the core to do. Everything else (including turning proactivity on) is refused here.
@@ -72,6 +74,34 @@ fn ensure_core(dir: &Path) -> Option<Child> {
     let (daemon, args) = bundled_core(&exe, &support_dir())?;
     std::fs::create_dir_all(support_dir().join("data")).ok()?;
     Command::new(daemon).args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().ok()
+}
+
+/// The text of the menu-bar line that shows what waits for the owner.
+fn approvals_label(n: usize) -> String {
+    match n {
+        0 => "Nothing waiting for you".to_string(),
+        1 => "1 approval waiting".to_string(),
+        n => format!("{n} approvals waiting"),
+    }
+}
+
+/// How many approvals are pending, asked of the core (the menu bar shows a count, never the action: the
+/// owner decides only in the window, where the exact action is shown).
+fn pending_approvals(dir: &Path) -> Option<usize> {
+    let mut c = Client::connect(dir, ACTOR).ok()?;
+    let mut r = jarvis_ipc::request(&jarvis_contracts::new_uuid(), ACTOR, "get.approvals", "", 5_000);
+    r.payload = Vec::new();
+    let resp = c.call(&r).ok()?;
+    let v: serde_json::Value = serde_json::from_slice(&resp.payload).ok()?;
+    v.as_array().map(Vec::len)
+}
+
+fn show_window(app: &tauri::AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.show();
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+    }
 }
 
 struct CoreChild(Mutex<Option<Child>>);
@@ -164,15 +194,53 @@ fn core_stream_close(shell: State<'_, Shell>, stream: String) {
 fn main() {
     let dir = ipc_dir();
     let child = ensure_core(&dir);
+    let poll_dir = dir.clone();
     let app = tauri::Builder::default()
         .manage(Shell { dir, streams: Mutex::new(HashMap::new()) })
         .manage(CoreChild(Mutex::new(child)))
         .invoke_handler(tauri::generate_handler![core_call, core_stream_open, core_stream_next, core_stream_close])
+        // Closing the window hides it: the assistant keeps working from the menu bar. Quit is in the menu.
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                let _ = window.hide();
+            }
+        })
+        .setup(move |app| {
+            let open = MenuItem::with_id(app, "open", "Open JARVIS", true, None::<&str>)?;
+            let waiting = MenuItem::with_id(app, "waiting", approvals_label(0), true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", "Quit JARVIS", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&open, &waiting, &quit])?;
+            let mut tray = TrayIconBuilder::new().menu(&menu).tooltip("JARVIS").on_menu_event(|app, event| match event.id.as_ref() {
+                // Both the first and the second line lead to the window, where the decision is made.
+                "open" | "waiting" => show_window(app),
+                "quit" => app.exit(0),
+                _ => {}
+            });
+            if let Some(icon) = app.default_window_icon() {
+                tray = tray.icon(icon.clone());
+            }
+            tray.build(app)?;
+            let label = waiting.clone();
+            std::thread::spawn(move || {
+                let mut shown = usize::MAX;
+                loop {
+                    let n = pending_approvals(&poll_dir).unwrap_or(0);
+                    if n != shown {
+                        let _ = label.set_text(approvals_label(n));
+                        shown = n;
+                    }
+                    std::thread::sleep(Duration::from_secs(5));
+                }
+            });
+            Ok(())
+        })
         .build(tauri::generate_context!())
         .expect("the desktop shell failed to start");
-    app.run(|handle, event| {
-        if let tauri::RunEvent::Exit = event {
-            use tauri::Manager as _;
+    app.run(|handle, event| match event {
+        // Clicking the Dock icon brings the hidden window back.
+        tauri::RunEvent::Reopen { .. } => show_window(handle),
+        tauri::RunEvent::Exit => {
             if let Some(c) = handle.try_state::<CoreChild>() {
                 if let Ok(mut g) = c.0.lock() {
                     if let Some(mut child) = g.take() {
@@ -181,12 +249,20 @@ fn main() {
                 }
             }
         }
+        _ => {}
     });
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_menu_bar_shows_a_count_and_never_an_action() {
+        assert_eq!(approvals_label(0), "Nothing waiting for you");
+        assert_eq!(approvals_label(1), "1 approval waiting");
+        assert_eq!(approvals_label(3), "3 approvals waiting");
+    }
 
     #[test]
     fn the_bundled_core_is_found_next_to_the_app_and_nowhere_else() {

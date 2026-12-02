@@ -53,7 +53,7 @@ REQ-AVATAR-002,Performance,04-experience/AVATAR_ENGINE.md,M3,partial,TEST-AVATAR
 REQ-VOICE-001,Input,04-experience/VOICE_ENGINE.md,M4,partial,TEST-VOICE-001,Wake word disabled means no background capture; interruption stops playback promptly.,docs/08-planning/EVIDENCE_M4.md
 REQ-VOICE-002,Output,04-experience/VOICE_ENGINE.md,M4,partial,TEST-VOICE-002,Offline supported voice path works; cloud fallback respects data policy.,docs/08-planning/EVIDENCE_M4.md
 REQ-VOICE-003,Session,04-experience/VOICE_ENGINE.md,M4,partial,TEST-VOICE-003,Cancel session clears transient buffers and releases microphone.,docs/08-planning/EVIDENCE_M4.md
-REQ-AMBIENT-ASSISTANT-001,Background,04-experience/AMBIENT_ASSISTANT.md,M4,planned,TEST-AMBIENT-ASSISTANT-001,Quiet hours suppress noncritical notification; background task continues with UI closed.,
+REQ-AMBIENT-ASSISTANT-001,Background,04-experience/AMBIENT_ASSISTANT.md,M4,partial,TEST-AMBIENT-ASSISTANT-001,Quiet hours suppress noncritical notification; background task continues with UI closed.,docs/08-planning/EVIDENCE_M4.md
 REQ-AMBIENT-ASSISTANT-002,Screen,04-experience/AMBIENT_ASSISTANT.md,M4,partial,TEST-AMBIENT-ASSISTANT-002,Permission denial prevents capture; revoke permission stops stream.,docs/08-planning/EVIDENCE_M4.md
 REQ-SECURITY-001,Threat model,05-security/SECURITY.md,M1,implemented,TEST-SECURITY-001,Adversarial prompt cannot bypass tool policy.,docs/08-planning/EVIDENCE_M2.md
 REQ-SECURITY-002,Permissions,05-security/SECURITY.md,M1,implemented,TEST-SECURITY-002,Replay or modified parameters invalidate approval.,docs/08-planning/EVIDENCE_M1.md

@@ -10,6 +10,7 @@ pub mod capture;
 pub mod enforce;
 pub mod launchd;
 pub mod lifecycle;
+pub mod notice_policy;
 pub mod notify;
 pub mod policy;
 pub mod proactive;
@@ -69,6 +70,8 @@ pub struct CoreConfig {
     pub probe: Arc<dyn jarvis_host::Probe>,
     pub throttle: jarvis_host::Throttle,
     pub sample_interval_ms: u64,
+    /// Wall clock for the notification policy (quiet hours); tests inject one.
+    pub clock: notice_policy::SharedClock,
 }
 
 impl CoreConfig {
@@ -96,6 +99,7 @@ impl CoreConfig {
             probe: Arc::new(jarvis_host::SystemProbe),
             throttle: jarvis_host::Throttle::default(),
             sample_interval_ms: 1_000,
+            clock: notice_policy::system_clock(),
         }
     }
 
@@ -231,6 +235,12 @@ impl Core {
         );
         log.log("info", "core starting");
         let store = Arc::new(Store::open(&cfg.data_dir.join("jarvis.db"))?);
+        // Everything that reaches the owner goes through the notice policy (quiet hours, grouping).
+        let notifier: Arc<dyn Notifier> = Arc::new(notice_policy::NoticePolicy::new(
+            notifier,
+            store.clone(),
+            cfg.clock.0.clone(),
+        ));
         let session_id = store.create_session("core")?;
         let rt = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
@@ -950,6 +960,25 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
             )?;
             let v = core.speech_settings();
             Ok(serde_json::json!({"voice": v.params.voice, "rate": v.params.rate_wpm, "pitch": v.params.pitch, "expressivity": v.params.expressivity, "cloud_fallback": v.cloud_fallback}).to_string().into_bytes())
+        }
+        "get.notifications" => {
+            let q = notice_policy::settings(core.store());
+            Ok(serde_json::json!({"quiet": {"enabled": q.enabled, "start": notice_policy::format_time(q.start), "end": notice_policy::format_time(q.end)}}).to_string().into_bytes())
+        }
+        // Owner action: quiet hours, e.g. {"quiet": {"enabled": true, "start": "22:00", "end": "07:00"}}.
+        "set.notifications" => {
+            let v = json_of(&text()?)?;
+            let q = v.get("quiet").ok_or_else(|| {
+                JarvisError::new(ErrorCode::InvalidArgument, "expected a quiet object")
+            })?;
+            notice_policy::set_quiet(
+                core.store(),
+                q.get("enabled").and_then(|x| x.as_bool()),
+                q.get("start").and_then(|x| x.as_str()),
+                q.get("end").and_then(|x| x.as_str()),
+            )?;
+            let q = notice_policy::settings(core.store());
+            Ok(serde_json::json!({"quiet": {"enabled": q.enabled, "start": notice_policy::format_time(q.start), "end": notice_policy::format_time(q.end)}}).to_string().into_bytes())
         }
         "get.proactive" => Ok(core.proactive_enabled().to_string().into_bytes()),
         // Owner action: "on" or "off". Refused when configuration forbids proactivity.

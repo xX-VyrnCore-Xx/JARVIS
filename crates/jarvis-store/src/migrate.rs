@@ -12,7 +12,7 @@ pub struct Migration {
     pub down: &'static str,
 }
 
-pub const LATEST: u32 = 17;
+pub const LATEST: u32 = 18;
 
 pub static MIGRATIONS: &[Migration] = &[
     Migration {
@@ -456,6 +456,20 @@ pub static MIGRATIONS: &[Migration] = &[
         ALTER TABLE voice_settings DROP COLUMN tts_rate;
         ALTER TABLE voice_settings DROP COLUMN tts_voice;
         ",
+    },
+    Migration {
+        // Notification preferences (REQ-AMBIENT-ASSISTANT-001): quiet hours as minutes of the local day
+        // (the window may cross midnight). Off by default.
+        version: 18,
+        up: "
+        CREATE TABLE notify_settings(
+            id INTEGER PRIMARY KEY CHECK(id = 1),
+            quiet_enabled INTEGER NOT NULL DEFAULT 0 CHECK(quiet_enabled IN (0, 1)),
+            quiet_start INTEGER NOT NULL DEFAULT 1320 CHECK(quiet_start BETWEEN 0 AND 1439),
+            quiet_end INTEGER NOT NULL DEFAULT 420 CHECK(quiet_end BETWEEN 0 AND 1439));
+        INSERT INTO notify_settings(id) VALUES (1);
+        ",
+        down: "DROP TABLE notify_settings;",
     },
 ];
 
