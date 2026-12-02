@@ -14,7 +14,7 @@
 |---|---|---|---|---|---|
 | M0 | Foundation | 18 | 18 | 0 | Complete (local gates pass; owner acceptance recorded by directive, see below) |
 | M1 | System Core | 22 | 5 | 17 | **Accepted 2026-12-02** with 17 requirements carried forward ([ADR-010](../09-decisions/ADR-010.md)) |
-| M2 | Cognitive Foundation | 8 | 0 | 0 | Next (not started); also owns 8 requirements carried from M1 |
+| M2 | Cognitive Foundation | 8 | 0 | 0 | Planned: 8 slices, [plan below](#m2--cognitive-foundation-slice-plan-planned-2026-12-02-not-started); also owns 8 requirements carried from M1 |
 | M3 | Core Experience | 7 | 0 | 0 | Not started |
 | M4 | Voice & Perception | 5 | 0 | 0 | Not started |
 | M5 | Operational Intelligence | 12 | 0 | 0 | Not started |
@@ -58,9 +58,39 @@ M1 was accepted by the owner on 2026-12-02. All eight slices are delivered, test
 
 Open risks that remain with the owner: launchd installation (an owner action), a release signing key for CI, and the unexplained rare worker start hiccup noted in the S8 evidence.
 
+## M2 — Cognitive Foundation: slice plan (planned 2026-12-02, not started)
+
+Dependency: M1 accepted (done). M2 owns 8 requirements (COGNITIVE-001..004, AI-GATEWAY-001..004, all `planned`) and receives 8 carried from M1 by [ADR-010](../09-decisions/ADR-010.md): ARCHITECTURE-001, ARCHITECTURE-002, SYSTEM-CORE-003, DATA-001, SECURITY-001, SECURITY-003, PRIVACY-001, PERFORMANCE-002. The gate `jarvis-check milestone M2` is green only when all 16 are `implemented`. Same working rules as M1: one slice at a time, tests and mutation checks first-class, evidence in `EVIDENCE_M2.md`, push and CI after every slice, mocks and recorded fixtures by default.
+
+Order follows dependencies: the gateway is needed by identity and the pipeline; budgets by the gateway; the real worker by local models; identity and encryption by the pipeline; the pipeline by proactivity.
+
+| Slice | Delivers | Requirements | Acceptance evidence (tests to write first) | Owner input needed |
+|---|---|---|---|---|
+| **S1 Gateway core** | New crate `jarvis-gateway`: adapter contract (`discover`, `estimate`, `generate` with cancellation, `health`), provider registry with modalities, tools, context, price, latency, health and evaluation scores; adapters for NVIDIA NIM, Anthropic, OpenAI, Google, Mistral, Groq, OpenRouter and a compatible-API adapter, **all against recorded synthetic HTTP fixtures, no live calls**; routing that filters by privacy, capability, availability and budget before scoring, with logged candidates and rejection reasons; timeouts, circuit breakers, bounded retry and safe fallback. Routing consumes the S7 egress policy: sensitive context stays local, and transfer records are persisted. | AI-GATEWAY-001, -002; carried PRIVACY-001 | Each adapter mocked; incompatible provider skipped; outage fails over; sensitive context never routed to cloud even with a user override; exhausted provider excluded; circuit breaker opens and half-opens; transfer record stored without payload | none (no keys, no cost) |
+| **S2 Budget and usage** | Migration 8 (`budgets`, `reservations`, `usage`); atomic reservation before dispatch, reconciliation with provider-reported usage, budgets per period, provider, model, agent and task, concurrency caps, unknown price blocked unless a cap is configured. Default stays `cloud_enabled=false`, monthly limit 0 EUR. | AI-GATEWAY-003 | N concurrent requests can never exceed the cap (property test with threads); reservation survives a crash and is reconciled; unknown price blocks; usage reconciliation corrects an under-estimate; budget config validated | decision D2 (what limits, if you ever enable cloud) |
+| **S3 Real worker and process isolation** | First real Python worker (uv-locked, supervised by the existing core) replacing the Rust stub for cognition, plus a minimal supervised Swift worker; **the worker process itself runs under Seatbelt** (read-only interpreter and venv, scratch dir, no network unless the gateway grants it), CPU and memory limits, deadline enforcement end to end, config schema versioning with a tested migration and rollback. | carried ARCHITECTURE-001, ARCHITECTURE-002, SECURITY-003, SYSTEM-CORE-003 | Worker killed, hung, flooded and escape-attempt tests rerun against the Python worker; sandbox escape test against the worker process; expired deadline cancels worker work; config v1 to v2 migration and rollback on a copied fixture | decision D3 (Python dependencies) |
+| **S4 Local models and lifecycle** | Local runtime adapter (MLX on Apple silicon, llama.cpp as portable fallback) behind the gateway contract; load on demand, unload when idle, **no second model load under memory pressure** (reuses `jarvis-host`), quantization chosen from measured quality and memory, local embeddings with a version stamp. Built and tested against a fake runtime first; the real model path is switched on after D1. Re-measure the profile budgets with the real worker. | AI-GATEWAY-004; carried PERFORMANCE-002 | Memory pressure blocks a second load and keeps ping latency within budget; idle unload; quantization table decided from a benchmark report; embeddings versioned and reproducible; budgets re-measured (real TTFT, worker RSS) and `jarvis-check perf` passes | **decision D1** (which model and runtime, permission to download weights) |
+| **S5 Identity, self-model and data at rest** | Persistent identity profile (professional, intelligent, contextually ironic, multilingual) stored versioned in the database, routed through the gateway; self-model of capabilities, limits, resources, performance and goals that reflects disabled capabilities; **live database objects encrypted at rest** with a Keychain key, with rotation. | COGNITIVE-003; carried DATA-001 | Provider switch keeps persona; disabling a capability changes the self-model; multilingual fixtures; the database file and WAL contain no plaintext object content; key rotation re-encrypts and old key cannot read | decision D4 (review the identity wording) |
+| **S6 Pipeline and planning** | Perception (intent, entities, ambiguity), retrieval hook over the existing derived index, structured planner (goals, constraints, alternatives, dependencies, verification predicates), bounded replanning, verification with uncertainty; **model output is never authorization**: retrieved and generated content carries untrusted provenance into the S6 policy engine. | COGNITIVE-001, -002; carried SECURITY-001 | Ambiguous high-impact intent asks for clarification; an unsupported claim carries uncertainty; an instruction injected in a retrieved document cannot authorize an action (end to end through the core gate and sandbox); replanning stops at its bound | none |
+| **S7 Proactivity runtime** | Requests, events, scheduled analysis and persistent tasks inside budgets; concise decision records (rationale, sources, tools, uncertainty, cost, never hidden reasoning); `proactive_enabled` policy default off and enforced by the core. | COGNITIVE-004 | Disabling the proactive policy starts no new autonomous task (checked under load and after restart); decisions record sources and cost; budget exhaustion stops proactive work first | none |
+| **S8 M2 hardening and closure** | Full regression and mutation sweep over M2, security and privacy review of the new surfaces, benchmark rerun, closure review like M1's, ADR for anything carried again. | all 16 | `jarvis-check milestone M2` passes; `scripts/check.sh`, `scripts/build.sh` and remote CI green; the remaining-gaps table updated | acceptance |
+
+### Decisions the owner must make (each is needed only from the slice shown)
+- **D1 (blocks the real-model half of S4):** which local model and runtime (MLX or llama.cpp), and permission to download specific weights (name, source, license, size). Weights are never committed. Until then S4 runs on a fake runtime and the carried PERFORMANCE-002 cannot close.
+- **D2 (S2, and any live cloud call):** whether cloud providers are ever enabled, with which monthly cap and which providers. Live calls need an owner-supplied API key stored in the Keychain and explicit authorization; this plan never spends money, and CI never calls a provider.
+- **D3 (S3):** approval to add the first third-party Python dependencies to `services/cognition` (pinned and locked with uv, listed in the SBOM) and to build the Swift worker with the installed Xcode.
+- **D4 (S5):** review of the identity profile wording (tone, languages, humor boundaries) before it becomes persistent.
+
+### Risks and how the plan handles them
+- **Real runtimes are heavy and hardware dependent:** the lifecycle logic and routing are built and tested on fakes and recorded fixtures first, so M2 progress does not wait on D1; only the final measurements do.
+- **Sandboxing the Python worker may need broader file access than the stub:** the Seatbelt profile is derived from a traced run and kept deny-by-default; the escape tests from S6 are rerun against it.
+- **Flaky timing tests:** every slice repeats its integration suite several times and uses injected clocks and probes; the S8 start-up hiccup diagnostics stay in place.
+- **Scope creep from the carried items:** each carried requirement is bound to exactly one slice above, and the M2 gate lists them, so none is silently forgotten.
+- **Out of scope for M2 (deferred, already assigned):** UI and Tauri (M3), voice and screen permissions (M4), tool/skill catalog and plugin execution (M5), long-term memory and knowledge graph (M6).
+
 ## Later milestones (summary; scope per owning specification)
 
-- **M2 Cognitive Foundation** — depends on M1 accepted. Requirements: COGNITIVE-001, COGNITIVE-002, COGNITIVE-003, COGNITIVE-004, AI-GATEWAY-001, AI-GATEWAY-002, AI-GATEWAY-003, AI-GATEWAY-004.
+- **M2 Cognitive Foundation** — slice plan above (8 owned requirements plus 8 carried from M1).
 - **M3 Core Experience** — depends on M2 accepted. Requirements: UX-001, UX-002, UX-003, DESIGN-SYSTEM-001, DESIGN-SYSTEM-002, AVATAR-001, AVATAR-002.
 - **M4 Voice & Perception** — depends on M3 accepted. Requirements: VOICE-001, VOICE-002, VOICE-003, AMBIENT-ASSISTANT-001, AMBIENT-ASSISTANT-002.
 - **M5 Operational Intelligence** — depends on M4 accepted. Requirements: AGENTS-001, AGENTS-002, AGENTS-003, TOOLS-SKILLS-001, TOOLS-SKILLS-002, TOOLS-SKILLS-003, WORKFLOW-001, WORKFLOW-002, WORKFLOW-003, INTEGRATIONS-001, INTEGRATIONS-002, INTEGRATIONS-003.
@@ -76,11 +106,12 @@ Open risks that remain with the owner: launchd installation (an owner action), a
 - Exact libraries for TTS, embeddings, vector index and wake word are benchmark decisions (REQ-TECH-STACK-002), due before M2/M4/M6.
 - Benchmark budgets are calibrated to the reference laptop; CI runners differ, so `scripts/bench.sh` is run manually on the reference hardware and is not a CI gate.
 - Protocol Buffers are hand-mirrored with prost derive; `protoc`-based generation can replace it if a gRPC need appears.
-- Real provider adapters, budget enforcement and model lifecycle (M2) need owner authorization for any paid calls.
+- Real provider adapters, budget enforcement and model lifecycle (M2) need owner authorization for any paid calls, any model download and any new Python dependency: see decisions D1-D4 in the M2 plan.
 - Public repository (ADR-007): publication is irreversible; scan history before each push (`jarvis-check secrets --history`).
 
 ## Changelog
 
+- 2026-12-02: M2 slice plan written (8 slices, decisions D1-D4); implementation not started.
 - 2026-12-01: M0 completed; M1 started with slice S1.
 - 2026-12-02: M1 accepted by the owner; 17 partial requirements carried forward by ADR-010; RECOVERY-002 raised to `implemented` after the closure review.
 - 2026-12-02: S8 performance delivered (migration 7, `jarvis-host`, `jarvis-bench`); all eight M1 slices are now delivered.

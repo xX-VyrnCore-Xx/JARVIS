@@ -334,6 +334,8 @@ Status: accepted 2026-12-02 with carried gaps ([ADR-010](../09-decisions/ADR-010
 
 Dependency: M1 accepted. Exit: all listed checks pass; security and regression checks pass.
 
+Slice plan: see [development roadmap, M2](DEVELOPMENT_ROADMAP.md#m2--cognitive-foundation-slice-plan-planned-2026-12-02-not-started). Task to slice: TASK-M2-05 and -06 are slice S1, -07 is S2, -08 is S4, -03 is S5, -01 and -02 are S6, -04 is S7. Requirements carried from M1 by [ADR-010](../09-decisions/ADR-010.md) are also exit conditions of M2: PRIVACY-001 (S1), ARCHITECTURE-001, ARCHITECTURE-002, SECURITY-003, SYSTEM-CORE-003 (S3), PERFORMANCE-002 (S4), DATA-001 (S5), SECURITY-001 (S6).
+
 ### TASK-M2-01 — Pipeline
 
 - Priority: P1; status: planned.
