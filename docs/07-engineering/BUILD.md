@@ -52,3 +52,7 @@ The desktop shell starts the bundled core by itself (`jarvisd --exit-with-parent
 
 - Owner options: `set.notifications` / `get.notifications` (`{"quiet": {"enabled": true, "start": "22:00", "end": "07:00"}}`; the window may cross midnight; off by default). While quiet hours are on, only critical notices (incidents, kind `critical`) show a banner; everything else is held (kept in the log, the snapshot and the menu) and bursts of one kind become one banner with a count. The desktop shell cannot change these.
 - The desktop app lives in the menu bar: closing the window hides it, a Dock click shows it, and Quit in the menu stops the app and the core it started.
+
+## Push-to-talk key (D14)
+
+The desktop app registers Control+Option+Space as a global shortcut (hold to talk). It sends `voice.press` and `voice.release` to the core, which answers `CAPABILITY_UNAVAILABLE` until a voice engine is installed with `Core::set_voice_key` and `PERMISSION_DENIED` without the microphone permission. The bundled core installs no engine yet.

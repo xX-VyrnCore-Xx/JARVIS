@@ -168,6 +168,7 @@ pub struct Core {
     handle: Mutex<Option<tokio::task::JoinHandle<()>>>,
     rt: Mutex<Option<tokio::runtime::Runtime>>,
     captures: capture::LiveMap,
+    voice_key: Mutex<Option<Arc<dyn voice::VoiceKey>>>,
 }
 
 pub struct IpcService {
@@ -297,6 +298,7 @@ impl Core {
             handle: Mutex::new(Some(handle)),
             rt: Mutex::new(Some(rt)),
             captures: Mutex::new(std::collections::HashMap::new()),
+            voice_key: Mutex::new(None),
         });
         core.close_stale_captures()?;
         core.apply_retention(jarvis_contracts::now_unix_ms())?;
@@ -727,6 +729,7 @@ impl Core {
 
     /// STOPPING -> stop the supervisor and worker -> STOPPED. Idempotent.
     pub fn shutdown(&self) {
+        self.clear_voice_key();
         let _ = self.shared.lifecycle.set(State::Stopping);
         self.cancel.cancel();
         let rt = self
@@ -979,6 +982,15 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
             )?;
             let q = notice_policy::settings(core.store());
             Ok(serde_json::json!({"quiet": {"enabled": q.enabled, "start": notice_policy::format_time(q.start), "end": notice_policy::format_time(q.end)}}).to_string().into_bytes())
+        }
+        // The push-to-talk key (the desktop shell's global shortcut): down and up.
+        "voice.press" => {
+            core.voice_press()?;
+            Ok(b"LISTENING".to_vec())
+        }
+        "voice.release" => {
+            core.voice_release()?;
+            Ok(b"RELEASED".to_vec())
         }
         "get.proactive" => Ok(core.proactive_enabled().to_string().into_bytes()),
         // Owner action: "on" or "off". Refused when configuration forbids proactivity.

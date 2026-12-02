@@ -182,7 +182,7 @@ Order: permissions and the audio session come first because every later slice de
 - **D10 (S3):** which speech recognizer and permission to download specific weights (name, source, license, size); weights are never committed. Without it only the fake recognizer exists and VOICE-001 is verified on synthetic audio only.
 - **D11 (S3):** which wake-word detector (or none: push-to-talk only), with its license.
 - **D12 (S4):** system voices only, or permission to download a neural voice. S4 was built on system voices (no download); a neural voice remains an owner option.
-- **D14 (S5):** the push-to-talk global shortcut needs the Tauri plugin `tauri-plugin-global-shortcut` (a new third-party dependency); until the owner approves it, push-to-talk can only be started through the core's `press` and `release` calls.
+- **D14 (S5): approved 2026-12-02** — the push-to-talk global shortcut uses the Tauri plugin `tauri-plugin-global-shortcut` (a new third-party dependency, with its transitive crates, in `apps/desktop/src-tauri/Cargo.lock`). The shortcut is Control+Option+Space, held to talk.
 - **D13 (S1, S5, S6):** the owner grants the macOS permissions (microphone, screen recording, accessibility, notifications) when the real runs happen; the code never tries to grant them itself.
 - Still open from earlier: **D1**, **D4**, **D7**, **D8**.
 
@@ -217,6 +217,7 @@ Order: permissions and the audio session come first because every later slice de
 
 ## Changelog
 
+- 2026-12-02: D14 approved by the owner: global push-to-talk shortcut (Control+Option+Space) added with `tauri-plugin-global-shortcut`; the core has `voice.press` and `voice.release`, which need an installed voice engine and the microphone permission. `scripts/check.sh` runs the shell's tests after the front end is built (the first remote run of S5 failed because it ran them before).
 - 2026-12-02: M4 slice S5 (ambient background) delivered (migration 18); AMBIENT-ASSISTANT-001 partial. Decision D14 (global shortcut dependency) added.
 - 2026-12-02: releases are unified: one macOS installer (a single .dmg holding the app with the core and helpers inside) replaces the loose files; the app starts its bundled core and the core exits with the app; preview 0.0.2 published as a pre-release, 0.0.1 superseded.
 - 2026-12-02: M4 slice S4 (voice output) delivered (migration 17); VOICE-002 partial. Preview 0.0.1 published as a GitHub pre-release on the owner's instruction.

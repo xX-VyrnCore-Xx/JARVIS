@@ -675,3 +675,82 @@ fn the_wake_word_silences_the_assistant_even_when_it_is_too_faint_for_the_speech
     v.stop();
     core.shutdown();
 }
+
+#[test]
+fn test_voice_001_the_global_shortcut_reaches_the_voice_input_through_the_core_and_only_with_permission(
+) {
+    let dir = tmp("key");
+    let core = start(&dir.join("d"));
+    let svc = core.serve_ipc(&dir.join("ipc"), "owner").unwrap();
+    let mut cl = Client::connect(&dir.join("ipc"), "owner").unwrap();
+    // No voice engine installed: the key says so and does nothing.
+    assert_eq!(
+        call(&mut cl, "voice.press", "k0", &json!("")).0,
+        "CAPABILITY_UNAVAILABLE"
+    );
+    assert_eq!(
+        call(&mut cl, "voice.release", "k0r", &json!("")).0,
+        "CAPABILITY_UNAVAILABLE"
+    );
+    let (p, spk) = (Arc::new(Probe::default()), Arc::new(Speaker::default()));
+    spk.playing.store(true, Ordering::SeqCst);
+    let v = Arc::new(VoiceInput::new(
+        core.clone(),
+        deps(&p, frames(&hello_jarvis()), After::Quiet, &spk),
+    ));
+    core.set_voice_key(v.clone());
+    // An engine, but no permission for the microphone: refused, nothing opened, the assistant keeps speaking.
+    assert_eq!(
+        call(&mut cl, "voice.press", "k1", &json!("")).0,
+        "PERMISSION_DENIED"
+    );
+    assert_eq!(
+        (
+            p.made.load(Ordering::SeqCst),
+            p.opens.load(Ordering::SeqCst)
+        ),
+        (0, 0)
+    );
+    assert!(spk.is_playing());
+    // With the permission the key listens (and silences the assistant); the release gives the text.
+    grant(&core);
+    let (st, b) = call(&mut cl, "voice.press", "k2", &json!(""));
+    assert_eq!((st.as_str(), b.as_str()), ("OK", "LISTENING"));
+    assert!(!spk.is_playing());
+    assert_eq!(
+        v.next_event(Duration::from_secs(2)),
+        Some(VoiceEvent::Listening)
+    );
+    assert!(wait(10, || p.delivered.load(Ordering::SeqCst) == 60));
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(call(&mut cl, "voice.release", "k3", &json!("")).0, "OK");
+    let ev = collect(&v, 3, |e| matches!(e, VoiceEvent::Stopped(_)));
+    assert!(
+        ev.contains(&VoiceEvent::Final("hello jarvis".into())),
+        "{ev:?}"
+    );
+    assert_eq!(
+        (
+            p.opens.load(Ordering::SeqCst),
+            p.closes.load(Ordering::SeqCst)
+        ),
+        (1, 1)
+    );
+    // The shell may send the key, nothing else about voice.
+    let main = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/desktop/src-tauri/src/main.rs"),
+    )
+    .unwrap();
+    let line = main
+        .lines()
+        .find(|l| l.starts_with("const ALLOWED"))
+        .unwrap();
+    assert!(line.contains("\"voice.press\"") && line.contains("\"voice.release\""));
+    svc.stop("owner");
+    core.shutdown();
+    assert_eq!(
+        Arc::strong_count(&v),
+        1,
+        "shutting the core down lets go of the engine"
+    );
+}

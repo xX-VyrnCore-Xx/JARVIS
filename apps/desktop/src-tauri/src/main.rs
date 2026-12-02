@@ -12,10 +12,11 @@ use std::time::Duration;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{Manager as _, State, WindowEvent};
+use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt as _, Modifiers, Shortcut, ShortcutState};
 
 const ACTOR: &str = "owner";
 /// What the UI may ask the core to do. Everything else (including turning proactivity on) is refused here.
-const ALLOWED: &[&str] = &["ping", "get.snapshot", "get.host", "get.approvals", "get.health", "approval.decide", "task.cancel", "task.pause", "task.resume", "get.projects", "get.project", "get.artifact", "workspace.project.create", "workspace.message.add", "get.permissions", "capture.stop"];
+const ALLOWED: &[&str] = &["ping", "get.snapshot", "get.host", "get.approvals", "get.health", "approval.decide", "task.cancel", "task.pause", "task.resume", "get.projects", "get.project", "get.artifact", "workspace.project.create", "workspace.message.add", "get.permissions", "capture.stop", "voice.press", "voice.release"];
 
 struct Shell {
     dir: PathBuf,
@@ -102,6 +103,31 @@ fn show_window(app: &tauri::AppHandle) {
         let _ = w.unminimize();
         let _ = w.set_focus();
     }
+}
+
+/// The push-to-talk key: Control, Option and Space. Held down it listens; let go it ends the utterance.
+fn talk_key() -> Shortcut {
+    Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::Space)
+}
+
+/// What the core is told when the key goes down or up.
+fn key_method(pressed: bool) -> &'static str {
+    if pressed {
+        "voice.press"
+    } else {
+        "voice.release"
+    }
+}
+
+/// Tell the core about the key, off the thread the key arrived on. A core without a voice engine, or
+/// without the microphone permission, answers with an error, which is all the key needs to hear.
+fn send_key(dir: PathBuf, pressed: bool) {
+    std::thread::spawn(move || {
+        if let Ok(mut c) = Client::connect(&dir, ACTOR) {
+            let r = jarvis_ipc::request(&jarvis_contracts::new_uuid(), ACTOR, key_method(pressed), &jarvis_contracts::new_uuid(), 5_000);
+            let _ = c.call(&r);
+        }
+    });
 }
 
 struct CoreChild(Mutex<Option<Child>>);
@@ -195,9 +221,19 @@ fn main() {
     let dir = ipc_dir();
     let child = ensure_core(&dir);
     let poll_dir = dir.clone();
+    let key_dir = dir.clone();
     let app = tauri::Builder::default()
         .manage(Shell { dir, streams: Mutex::new(HashMap::new()) })
         .manage(CoreChild(Mutex::new(child)))
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(move |_app, shortcut, event| {
+                    if *shortcut == talk_key() {
+                        send_key(key_dir.clone(), event.state() == ShortcutState::Pressed);
+                    }
+                })
+                .build(),
+        )
         .invoke_handler(tauri::generate_handler![core_call, core_stream_open, core_stream_next, core_stream_close])
         // Closing the window hides it: the assistant keeps working from the menu bar. Quit is in the menu.
         .on_window_event(|window, event| {
@@ -221,6 +257,8 @@ fn main() {
                 tray = tray.icon(icon.clone());
             }
             tray.build(app)?;
+            // Another program may already own the key: the app still works, the key just does nothing.
+            let _ = app.global_shortcut().register(talk_key());
             let label = waiting.clone();
             std::thread::spawn(move || {
                 let mut shown = usize::MAX;
@@ -256,6 +294,15 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_key_tells_the_core_down_and_up_and_both_are_allowed_to_the_window_process() {
+        assert_eq!(key_method(true), "voice.press");
+        assert_eq!(key_method(false), "voice.release");
+        for m in [key_method(true), key_method(false)] {
+            assert!(ALLOWED.contains(&m), "{m} must be callable");
+        }
+    }
 
     #[test]
     fn the_menu_bar_shows_a_count_and_never_an_action() {

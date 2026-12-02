@@ -16,6 +16,8 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", default-features = false, features = ["wry", "common-controls-v6", "tray-icon"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# Owner decision D14 (2026-12-02): the push-to-talk global shortcut.
+tauri-plugin-global-shortcut = "2"
 jarvis-ipc = { path = "../../../crates/jarvis-ipc" }
 jarvis-contracts = { path = "../../../crates/jarvis-contracts" }
 

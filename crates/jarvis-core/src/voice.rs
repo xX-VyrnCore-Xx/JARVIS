@@ -303,6 +303,72 @@ impl Core {
     }
 }
 
+// ---- the key ----
+
+/// What the push-to-talk key drives. A voice engine installs one with [`Core::set_voice_key`]; until
+/// then the key does nothing, and says so.
+pub trait VoiceKey: Send + Sync {
+    fn press(&self) -> Result<(), JarvisError>;
+    fn release(&self);
+}
+
+impl Core {
+    pub fn set_voice_key(&self, k: Arc<dyn VoiceKey>) {
+        *self
+            .voice_key
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(k);
+    }
+
+    /// Remove the engine (also done on shutdown, so the engine and the core do not keep each other alive).
+    pub fn clear_voice_key(&self) {
+        *self
+            .voice_key
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+    }
+
+    fn voice_key(&self) -> Result<Arc<dyn VoiceKey>, JarvisError> {
+        self.voice_key
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+            .ok_or_else(|| {
+                JarvisError::new(
+                    ErrorCode::CapabilityUnavailable,
+                    "no voice engine is installed",
+                )
+            })
+    }
+
+    /// The key went down. Refused without the microphone permission whatever engine is installed.
+    pub fn voice_press(&self) -> Result<(), JarvisError> {
+        let k = self.voice_key()?;
+        if self.permission_state("microphone", "*")? != "GRANTED" {
+            return Err(JarvisError::new(
+                ErrorCode::PermissionDenied,
+                "the owner has not allowed the microphone",
+            ));
+        }
+        k.press()
+    }
+
+    /// The key went up (a release with nothing pressed is harmless).
+    pub fn voice_release(&self) -> Result<(), JarvisError> {
+        self.voice_key()?.release();
+        Ok(())
+    }
+}
+
+impl VoiceKey for VoiceInput {
+    fn press(&self) -> Result<(), JarvisError> {
+        VoiceInput::press(self)
+    }
+    fn release(&self) {
+        VoiceInput::release(self);
+    }
+}
+
 // ---- the controller ----
 
 #[derive(Debug, PartialEq, Eq, Clone)]
