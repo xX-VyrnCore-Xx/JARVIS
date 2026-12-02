@@ -1,6 +1,6 @@
 # Releases
 
-Every build so far is an **unsigned, not notarized preview**. The project's own release gate marks such a build "Do not distribute as a release" (`UNSIGNED.txt`), so a preview is published only as a **draft** pre-release that the owner reviews and publishes, and it is never presented as a finished release. A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/SECURITY.md)): see [BUILD.md](BUILD.md).
+Every build so far is an **unsigned, not notarized preview**. The project's own release gate marks such a build "Do not distribute as a release" (`UNSIGNED.txt`), so a preview is published only as a GitHub **pre-release**, first as a draft that the owner reviews and then published on the owner's instruction, and it is never presented as a finished release. A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/SECURITY.md)): see [BUILD.md](BUILD.md).
 
 ## Preview 0.0.1 (macOS, Apple silicon)
 
@@ -24,4 +24,4 @@ Checked by running them: the binaries are arm64 Mach-O files; `jarvis-thermal` p
 - **Not an update channel.** The signed-update path (`jarvis-check update`) is tested but nothing has been published to update from.
 
 ### How to publish it
-It exists as a draft on GitHub (not visible to the public). To make a real signed release instead: add the secret `JARVIS_SIGNING_KEY` and the variable `JARVIS_TRUST_PUBLIC_KEY`, then push a `vX.Y.Z` tag; `release.yml` signs and uploads. Notarization needs an Apple Developer ID, which the project does not have.
+Published as the pre-release [preview-0.0.1](https://github.com/xX-VyrnCore-Xx/JARVIS/releases/tag/preview-0.0.1) on 2026-12-02 on the owner's instruction (tag at commit `d96eb5d`; the tag does not match `v*`, so the signing workflow did not run). To make a real signed release instead: add the secret `JARVIS_SIGNING_KEY` and the variable `JARVIS_TRUST_PUBLIC_KEY`, then push a `vX.Y.Z` tag; `release.yml` signs and uploads. Notarization needs an Apple Developer ID, which the project does not have.

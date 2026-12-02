@@ -12,7 +12,7 @@ pub struct Migration {
     pub down: &'static str,
 }
 
-pub const LATEST: u32 = 16;
+pub const LATEST: u32 = 17;
 
 pub static MIGRATIONS: &[Migration] = &[
     Migration {
@@ -437,6 +437,25 @@ pub static MIGRATIONS: &[Migration] = &[
         INSERT INTO voice_settings(id) VALUES (1);
         ",
         down: "DROP TABLE voice_settings;",
+    },
+    Migration {
+        // Voice output settings (REQ-VOICE-002): which voice, how fast, how high, how expressive, and
+        // whether a cloud voice may be used when the local one fails (off by default).
+        version: 17,
+        up: "
+        ALTER TABLE voice_settings ADD COLUMN tts_voice TEXT;
+        ALTER TABLE voice_settings ADD COLUMN tts_rate INTEGER NOT NULL DEFAULT 175 CHECK(tts_rate BETWEEN 80 AND 400);
+        ALTER TABLE voice_settings ADD COLUMN tts_pitch INTEGER NOT NULL DEFAULT 50 CHECK(tts_pitch BETWEEN 0 AND 100);
+        ALTER TABLE voice_settings ADD COLUMN tts_expressivity INTEGER NOT NULL DEFAULT 50 CHECK(tts_expressivity BETWEEN 0 AND 100);
+        ALTER TABLE voice_settings ADD COLUMN cloud_fallback INTEGER NOT NULL DEFAULT 0 CHECK(cloud_fallback IN (0, 1));
+        ",
+        down: "
+        ALTER TABLE voice_settings DROP COLUMN cloud_fallback;
+        ALTER TABLE voice_settings DROP COLUMN tts_expressivity;
+        ALTER TABLE voice_settings DROP COLUMN tts_pitch;
+        ALTER TABLE voice_settings DROP COLUMN tts_rate;
+        ALTER TABLE voice_settings DROP COLUMN tts_voice;
+        ",
     },
 ];
 

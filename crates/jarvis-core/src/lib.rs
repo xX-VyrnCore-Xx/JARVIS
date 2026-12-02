@@ -14,6 +14,7 @@ pub mod notify;
 pub mod policy;
 pub mod proactive;
 pub mod recovery;
+pub mod speech;
 pub mod voice;
 pub mod workspace;
 
@@ -932,6 +933,23 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
             )?;
             let v = core.voice_settings();
             Ok(serde_json::json!({"wake": v.wake_enabled, "sensitivity": v.sensitivity}).to_string().into_bytes())
+        }
+        "get.speech" => {
+            let v = core.speech_settings();
+            Ok(serde_json::json!({"voice": v.params.voice, "rate": v.params.rate_wpm, "pitch": v.params.pitch, "expressivity": v.params.expressivity, "cloud_fallback": v.cloud_fallback}).to_string().into_bytes())
+        }
+        // Owner action: voice, rate (80-400), pitch and expressivity (0-100), cloud fallback (off by default).
+        "set.speech" => {
+            let v = json_of(&text()?)?;
+            core.set_speech_settings(
+                v.get("voice").and_then(|x| x.as_str()),
+                v.get("rate").and_then(|x| x.as_u64()).map(|x| x.min(100_000) as u32),
+                v.get("pitch").and_then(|x| x.as_u64()).map(|x| x.min(255) as u8),
+                v.get("expressivity").and_then(|x| x.as_u64()).map(|x| x.min(255) as u8),
+                v.get("cloud_fallback").and_then(|x| x.as_bool()),
+            )?;
+            let v = core.speech_settings();
+            Ok(serde_json::json!({"voice": v.params.voice, "rate": v.params.rate_wpm, "pitch": v.params.pitch, "expressivity": v.params.expressivity, "cloud_fallback": v.cloud_fallback}).to_string().into_bytes())
         }
         "get.proactive" => Ok(core.proactive_enabled().to_string().into_bytes()),
         // Owner action: "on" or "off". Refused when configuration forbids proactivity.

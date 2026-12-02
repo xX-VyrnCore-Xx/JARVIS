@@ -40,3 +40,8 @@ The core runtime (`crates/jarvis-core`) builds `jarvisd` (daemon: `jarvisd --dat
 ## Packaging a preview (macOS)
 
 `JARVIS_PACKAGE_ALL=1 scripts/build.sh` builds, besides the command line, the daemon, both workers, the thermal helper and the desktop app bundle (`pnpm tauri build` with a command-line override that turns bundling on, so `tauri.conf.json` is unchanged), puts them in `dist/` and runs the same SBOM, secret scan, manifest, verification and evaluation gate. Without `JARVIS_SIGNING_KEY_FILE` the result is marked UNSIGNED. See [RELEASES.md](RELEASES.md) for the first preview and for why there is no Windows build.
+
+## Voice output (M4 S4)
+
+- `Speech::new(core, local, cloud)` speaks queued sentences (`speak`, `stop`, `next_event`: `Caption`, `Started`, `Finished`, `Stopped`, `Failed`). `SystemSay` is the macOS `say` command (local, offline, no download; `render_to` writes a file instead of playing). A cloud voice is any `Synth` you provide and is used only if the owner enabled the fallback and the local voice failed; sensitive text never goes to it.
+- Owner options: `set.speech` / `get.speech` (`{"voice": "Alex" or "" for the default, "rate": 80-400, "pitch": 0-100, "expressivity": 0-100, "cloud_fallback": false}`). The desktop shell cannot change them. Spoken text is never written to the event log.
