@@ -15,7 +15,7 @@
 | M0 | Foundation | 18 | 18 | 0 | Complete (local gates pass; owner acceptance recorded by directive, see below) |
 | M1 | System Core | 22 | 5 | 17 | **Accepted 2026-12-02** with 17 requirements carried forward ([ADR-010](../09-decisions/ADR-010.md)) |
 | M2 | Cognitive Foundation | 8 | 1 | 2 | **Accepted 2026-12-02** with 6 requirements carried forward ([ADR-011](../09-decisions/ADR-011.md)); also owns 8 requirements carried from M1 (7 fulfilled: PRIVACY-001, ARCHITECTURE-001, ARCHITECTURE-002, SECURITY-003, SYSTEM-CORE-003, DATA-001, SECURITY-001) |
-| M3 | Core Experience | 7 | 0 | 0 | Not started |
+| M3 | Core Experience | 7 | 0 | 0 | Slice plan written (8 slices, decisions D5-D8); not started; also owns 9 requirements carried from M1 and M2 |
 | M4 | Voice & Perception | 5 | 0 | 0 | Not started |
 | M5 | Operational Intelligence | 12 | 0 | 0 | Not started |
 | M6 | Memory & Knowledge | 6 | 0 | 0 | Not started |
@@ -51,7 +51,7 @@ M1 was accepted by the owner on 2026-12-02. All eight slices are delivered, test
 | Target | Carried requirements |
 |---|---|
 | M2 | ARCHITECTURE-001, ARCHITECTURE-002, SYSTEM-CORE-003, DATA-001, SECURITY-001, SECURITY-003, PERFORMANCE-002 (PRIVACY-001 fulfilled in M2 S1) |
-| M3 | SYSTEM-CORE-001, COMMUNICATION-001, COMMUNICATION-003, SECURITY-004, RECOVERY-001, PERFORMANCE-001 |
+| M3 | SYSTEM-CORE-001, COMMUNICATION-001, COMMUNICATION-003, SECURITY-004, RECOVERY-001, PERFORMANCE-001 (ADR-010); AI-GATEWAY-004, PERFORMANCE-002, COGNITIVE-003 (ADR-011) |
 | M4 | PRIVACY-002 |
 | M5 | ARCHITECTURE-003 |
 | M6 | DATA-003 |
@@ -106,10 +106,44 @@ Order follows dependencies: the gateway is needed by identity and the pipeline; 
 - **Scope creep from the carried items:** each carried requirement is bound to exactly one slice above, and the M2 gate lists them, so none is silently forgotten.
 - **Out of scope for M2 (deferred, already assigned):** UI and Tauri (M3), voice and screen permissions (M4), tool/skill catalog and plugin execution (M5), long-term memory and knowledge graph (M6).
 
+## M3 — Core Experience: slice plan (planned 2026-12-02, not started)
+
+Dependency: M2 accepted ([ADR-011](../09-decisions/ADR-011.md)). M3 owns 7 requirements (UX-001..003, DESIGN-SYSTEM-001..002, AVATAR-001..002, all `planned`) and receives 9 carried ones: SYSTEM-CORE-001, COMMUNICATION-001, COMMUNICATION-003, SECURITY-004, RECOVERY-001 and PERFORMANCE-001 from [ADR-010](../09-decisions/ADR-010.md), and AI-GATEWAY-004, PERFORMANCE-002 and COGNITIVE-003 from ADR-011. `jarvis-check milestone M3` is green only when all 16 are `implemented` or an accepted ADR carries them again. Same working rules as M1 and M2: one slice at a time, tests and mutation checks first-class, evidence in `EVIDENCE_M3.md`, push and CI after every slice, synthetic fixtures only, nothing downloaded, spent or installed without the owner.
+
+Order: the core side comes first so the UI is built on a tested contract; the UI follows from the foundation (tokens, accessibility) to the avatar to the workspace; platform and model-dependent items come last because they need owner actions.
+
+| Slice | Delivers | Requirements | Acceptance evidence (tests to write first) | Owner input needed |
+|---|---|---|---|---|
+| **S1 Event streams and recoverable state** | Subscription streams over the durable events with cursors and cancellation, idempotency-key de-duplication at the API, a "state snapshot" call (tasks, approvals, incidents, proactive policy, health) so any client can rebuild its view from the core alone. | COMMUNICATION-003; UX-001 (core side) | A client that disconnects mid-task and reconnects with its cursor receives every event once, in order, with no gap and no duplicate; a replayed request with the same key does not run twice; a UI-less core completes a task and the snapshot shows it; slow consumers are bounded (backpressure, no unbounded memory) | none |
+| **S2 IPC hardening and local API** | Peer-uid check on the Unix socket, request handling moved to the Tokio runtime, and an optional loopback-only HTTP/WebSocket gateway for external clients with the same token and schema checks. | COMMUNICATION-001 | A connection from another user is refused; a malformed or oversized frame cannot stall other clients; the HTTP/WebSocket listener binds 127.0.0.1 only, is off by default, and refuses requests without the session token; fuzz-style tests on the frame parser | **D5** (a small third-party crate for the peer credential, because `unsafe` is forbidden; and whether the loopback API is wanted at all) |
+| **S3 Approvals, confirmations and notifications** | Pending approvals as typed objects (target, effect, risk, expiry) with approve, deny and cancel over IPC, bound to the existing single-use approval records; an owner notification channel (OS notification and the snapshot) for incidents, reconciliations and approvals. | UX-003 (core side); RECOVERY-001 | An approval shows exactly the action hash that will run; an expired, replayed or altered approval is refused; denying or cancelling stops the task; a reconciliation or incident produces a notification that the owner can see without opening a terminal; keyboard-reachable actions are exercised in S4-S6 | none |
+| **S4 Desktop shell and design system** | Tauri 2 app that talks to the core through the local IPC (webview has no network and a strict content security policy), React primitives, CSS design tokens, configurable themes, text scaling, reduced motion, keyboard navigation and screen-reader labels. | DESIGN-SYSTEM-001, -002; UX-001 (UI side) | Theme changes keep contrast above the threshold (computed from the tokens in a test) and keep the layout; the Core Interface has no default sidebar; automated accessibility checks pass on every primitive; closing the UI while a task runs and reopening shows the recovered status; the webview cannot reach the network | **D6** (new JavaScript dependencies: component test runner, accessibility checker, 3D libraries; Tauri build settings) and **D7** (visual identity review) |
+| **S5 Core Interface and avatar** | Centered holographic avatar with Three.js and React Three Fiber, a state machine driven by typed core events (idle, listening, thinking, speaking, working, error), static fallback without GPU support, adaptive quality and frame rate from the host governor's signals, pause when hidden, reduced-motion mode. | AVATAR-001, -002 | Simulated event sequences produce exactly the expected state transitions (including illegal ones ignored); a missing WebGL capability yields the static fallback; memory or thermal pressure lowers quality in steps and recovers with hysteresis without touching the audio path; hidden window renders nothing; frame time is measured on the reference machine and recorded | none beyond D6 and D7 |
+| **S6 Workspace** | Projects, conversations, artifacts and tasks persisted (migration 11), activity timeline with progress, intermediate results, pause and cancel, safe rendering of text, Markdown, code, tables and charts, and untrusted HTML shown only in a sandboxed, script-free frame. | UX-002; UX-003 (UI side) | A project resumes after a restart with its conversation and tasks; hostile HTML, SVG, links and Markdown cannot run script or load remote content (a corpus of payloads is tested, plus the CSP); a keyboard-only run approves, denies and cancels; pause and cancel reach the worker | none |
+| **S7 Platform and release** | A launchd agent installer and uninstaller (the owner runs it), advisory scan of the Rust and JavaScript dependencies in CI, a release signing step in CI that stays unsigned until the owner provides the key, a Swift adapter that reads the real thermal state, and memory and thermal stress runs. | SYSTEM-CORE-001, SECURITY-004, PERFORMANCE-001 | The generated plist is valid and loads in a throw-away user domain; the daemon restarts after a kill under launchd; a known-vulnerable fixture dependency fails the advisory gate; the signing step refuses to run without a key and never prints it; the Swift adapter's reading matches `pmset` in a test and the governor reacts to a simulated serious state | **D8** (owner actions: install the launchd agent; add the signing key as a repository secret; allow the advisory database download in CI) |
+| **S8 Model-dependent closure and hardening** | With D1 and D4 answered: a real local runtime adapter behind the lifecycle manager, a measured quantization table, TTFT and memory with a real model, sustained thermal and battery runs, the persona applied by the running pipeline. Full regression, mutation sweep, security and privacy review of the new surfaces (UI, local API, notifications), benchmark rerun, closure review. | AI-GATEWAY-004, PERFORMANCE-002, COGNITIVE-003 (if D1 and D4 are answered); all | `jarvis-check milestone M3` passes, or the requirements that still wait for an owner decision are carried by a new ADR for the owner to accept; `scripts/check.sh`, `scripts/build.sh` and remote CI green; remaining-gaps table updated | **D1**, **D4** (still open from M2) |
+
+### M3 decisions the owner must make
+
+- **D1 (S8):** which local model and runtime (MLX or llama.cpp) and permission to download specific weights; without it AI-GATEWAY-004 and PERFORMANCE-002 cannot be implemented and must be carried again.
+- **D4 (S8):** review of `config/identity.toml`; without it COGNITIVE-003 stays `partial`.
+- **D5 (S2):** a small third-party Rust crate for the peer credential of a Unix socket, and whether an optional loopback HTTP/WebSocket API is wanted. Public exposure beyond 127.0.0.1 is not planned and would need its own decision.
+- **D6 (S4):** the first third-party JavaScript dependencies beyond React (a component test runner, an accessibility checker, `three` and `@react-three/fiber`, a Markdown renderer with a sanitizer), pinned in `pnpm-lock.yaml` and listed in the SBOM.
+- **D7 (S4):** a review of the visual identity (palette, typography, motion) once the first screens exist; contrast and accessibility are tested, taste is not.
+- **D8 (S7):** owner actions that code cannot do: running the launchd installer, supplying a signing key as a CI secret, allowing the advisory database download in CI.
+
+### Risks and how the plan handles them
+
+- **Three of the carried requirements cannot be finished without the owner (D1, D4, parts of D8).** The plan puts them last and says so: if the answers are not there by S8, a new ADR will propose carrying them again instead of claiming them.
+- **UI testing needs a display and a GPU.** Components, the state machine and the quality governor are tested without a browser engine or with a mocked one; real rendering and frame rates are measured manually on the reference machine and recorded as such, not as CI results.
+- **Webview security.** The Tauri webview gets no network, a strict content security policy and only the commands the core exposes; the corpus test in S6 guards the renderer.
+- **Scope creep from the avatar.** Visual polish is not a requirement; the acceptance tests are about states, fallback and adaptation.
+- **Out of scope for M3 (already assigned):** voice and screen permissions (M4), the tool and skill catalog and plugin execution (M5), long-term memory (M6).
+
 ## Later milestones (summary; scope per owning specification)
 
 - **M2 Cognitive Foundation** — slice plan above (8 owned requirements plus 8 carried from M1).
-- **M3 Core Experience** — depends on M2 accepted. Requirements: UX-001, UX-002, UX-003, DESIGN-SYSTEM-001, DESIGN-SYSTEM-002, AVATAR-001, AVATAR-002.
+- **M3 Core Experience** — depends on M2 accepted (done); slice plan above. Requirements: UX-001, UX-002, UX-003, DESIGN-SYSTEM-001, DESIGN-SYSTEM-002, AVATAR-001, AVATAR-002.
 - **M4 Voice & Perception** — depends on M3 accepted. Requirements: VOICE-001, VOICE-002, VOICE-003, AMBIENT-ASSISTANT-001, AMBIENT-ASSISTANT-002.
 - **M5 Operational Intelligence** — depends on M4 accepted. Requirements: AGENTS-001, AGENTS-002, AGENTS-003, TOOLS-SKILLS-001, TOOLS-SKILLS-002, TOOLS-SKILLS-003, WORKFLOW-001, WORKFLOW-002, WORKFLOW-003, INTEGRATIONS-001, INTEGRATIONS-002, INTEGRATIONS-003.
 - **M6 Memory & Knowledge** — depends on M5 accepted. Requirements: MEMORY-001, MEMORY-002, MEMORY-003, MEMORY-004, KNOWLEDGE-001, KNOWLEDGE-002.
@@ -129,6 +163,7 @@ Order follows dependencies: the gateway is needed by identity and the pipeline; 
 
 ## Changelog
 
+- 2026-12-02: M3 slice plan written (8 slices, owner decisions D5-D8 plus D1 and D4 from M2); implementation not started.
 - 2026-12-02: ADR-011 accepted by the owner; M2 accepted with six requirements carried forward (AI-GATEWAY-004, PERFORMANCE-002, COGNITIVE-003 to M3; COGNITIVE-001 to M4; AI-GATEWAY-001 and -002 to M7).
 - 2026-12-02: M2 slice S8 (hardening and closure) delivered; ADR-011 proposed to carry six partial requirements forward; M2 not yet accepted.
 - 2026-12-02: M2 slice S7 (proactivity runtime) delivered (migration 10); COGNITIVE-004 implemented.
