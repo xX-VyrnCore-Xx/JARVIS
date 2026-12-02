@@ -1,4 +1,4 @@
-//! JARVIS core daemon: `jarvisd --data DIR --worker PATH --ipc DIR [--config FILE] [--http-port N]`.
+//! JARVIS core daemon: `jarvisd --data DIR --worker PATH --ipc DIR [--config FILE] [--http-port N] [--no-notify]`.
 //! Runs until SIGTERM/SIGINT, then shuts down gracefully (exit 0). Not installed or loaded by this repo.
 
 use jarvis_core::{policy::Gate, Core, CoreConfig};
@@ -19,7 +19,7 @@ fn die(msg: &str) -> ! {
 fn main() {
     let (Some(data), Some(worker), Some(ipc)) = (arg("--data"), arg("--worker"), arg("--ipc"))
     else {
-        die("usage: jarvisd --data DIR --worker PATH --ipc DIR [--config FILE] [--http-port N]");
+        die("usage: jarvisd --data DIR --worker PATH --ipc DIR [--config FILE] [--http-port N] [--no-notify]");
     };
     let mut limits = None;
     let mut cfg = CoreConfig::new(&PathBuf::from(data), &PathBuf::from(worker));
@@ -37,7 +37,15 @@ fn main() {
             });
         }
     }
-    let core = Core::start(cfg, Gate::default()).unwrap_or_else(|e| die(&e.to_string()));
+    // Owner notifications (incidents, approvals waiting) use macOS notifications unless switched off.
+    let notifier: std::sync::Arc<dyn jarvis_core::recovery::Notifier> =
+        if std::env::args().any(|a| a == "--no-notify") {
+            std::sync::Arc::new(jarvis_core::recovery::LocalNotifier)
+        } else {
+            std::sync::Arc::new(jarvis_core::notify::OsNotifier::system())
+        };
+    let core =
+        Core::start_with(cfg, Gate::default(), notifier).unwrap_or_else(|e| die(&e.to_string()));
     // The loopback HTTP API exists only when asked for: `--http-port N` (127.0.0.1 only).
     let http_port = arg("--http-port").map(|p| {
         p.parse::<u16>()

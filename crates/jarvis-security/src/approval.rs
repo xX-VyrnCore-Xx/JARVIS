@@ -9,6 +9,32 @@ use sha2::{Digest, Sha256};
 
 pub struct Approvals<'a>(pub &'a Store);
 
+/// What the owner is shown with a pending approval.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Context {
+    /// Risk class label such as `R3`.
+    pub risk: String,
+    /// One short sentence: what will happen if the owner says yes.
+    pub summary: String,
+    pub task_id: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Pending {
+    pub id: String,
+    pub action_hash: String,
+    pub actor: String,
+    pub tool: String,
+    pub target: String,
+    pub params: std::collections::BTreeMap<String, String>,
+    pub risk: String,
+    pub summary: String,
+    pub task_id: Option<String>,
+    pub created_at: i64,
+    pub expires_at: i64,
+    pub state: String,
+}
+
 fn sha(s: &str) -> String {
     Sha256::digest(s.as_bytes())
         .iter()
@@ -41,6 +67,28 @@ impl Approvals<'_> {
         ttl_ms: i64,
         now_ms: i64,
     ) -> Result<String, JarvisError> {
+        self.request_with(
+            a,
+            ttl_ms,
+            now_ms,
+            &Context {
+                risk: String::new(),
+                summary: String::new(),
+                task_id: None,
+            },
+        )
+    }
+
+    /// Like [`Approvals::request`], keeping what the owner needs to decide: tool, parameters, risk,
+    /// summary and the task it belongs to. A pending approval for the same action (same hash) is
+    /// returned instead of creating a second one.
+    pub fn request_with(
+        &self,
+        a: &CanonicalAction,
+        ttl_ms: i64,
+        now_ms: i64,
+        ctx: &Context,
+    ) -> Result<String, JarvisError> {
         if ttl_ms <= 0 {
             return Err(JarvisError::new(
                 ErrorCode::InvalidArgument,
@@ -48,13 +96,99 @@ impl Approvals<'_> {
             ));
         }
         let id = jarvis_contracts::new_uuid();
+        let hash = a.hash();
+        let params = serde_json::to_string(&a.args).map_err(|_| {
+            JarvisError::new(ErrorCode::InvalidArgument, "parameters not encodable")
+        })?;
+        self.0.write(|tx| {
+            let existing: Option<String> = tx
+                .query_row(
+                    "SELECT id FROM approvals WHERE action_hash=?1 AND state='PENDING' AND expires_at > ?2",
+                    (&hash, now_ms),
+                    |r| r.get(0),
+                )
+                .ok();
+            if let Some(e) = existing {
+                return Ok(e);
+            }
+            tx.execute(
+                "INSERT INTO approvals(id, action_hash, expires_at, actor, target, state, created_at, tool, risk, params, summary, task_id) VALUES (?1, ?2, ?3, ?4, ?5, 'PENDING', ?6, ?7, ?8, ?9, ?10, ?11)",
+                (&id, &hash, now_ms + ttl_ms, &a.actor, &a.target, now_ms, &a.tool, &ctx.risk, &params, &ctx.summary, &ctx.task_id),
+            )?;
+            publish_in(tx, &id, "approval.requested", a.tool.as_bytes())?;
+            Ok(id)
+        })
+    }
+
+    fn row(r: &jarvis_store::rusqlite::Row<'_>) -> jarvis_store::rusqlite::Result<Pending> {
+        let params: String = r.get(5)?;
+        Ok(Pending {
+            id: r.get(0)?,
+            action_hash: r.get(1)?,
+            actor: r.get(2)?,
+            tool: r.get(3)?,
+            target: r.get(4)?,
+            params: serde_json::from_str(&params).unwrap_or_default(),
+            risk: r.get(6)?,
+            summary: r.get(7)?,
+            task_id: r.get(8)?,
+            created_at: r.get(9)?,
+            expires_at: r.get(10)?,
+            state: r.get(11)?,
+        })
+    }
+
+    const COLS: &'static str = "id, action_hash, actor, tool, target, params, risk, summary, task_id, created_at, expires_at, state";
+
+    /// Approvals the owner can still decide, oldest first.
+    pub fn pending(&self, now_ms: i64) -> Result<Vec<Pending>, JarvisError> {
+        self.0.read(|c| {
+            c.prepare(&format!("SELECT {} FROM approvals WHERE state='PENDING' AND expires_at > ?1 ORDER BY created_at, rowid", Self::COLS))?
+                .query_map([now_ms], Self::row)?
+                .collect()
+        })
+    }
+
+    pub fn get(&self, id: &str) -> Result<Option<Pending>, JarvisError> {
+        self.0.read(|c| {
+            c.query_row(
+                &format!("SELECT {} FROM approvals WHERE id=?1", Self::COLS),
+                [id],
+                Self::row,
+            )
+            .map(Some)
+            .or_else(|e| match e {
+                jarvis_store::rusqlite::Error::QueryReturnedNoRows => Ok(None),
+                e => Err(e),
+            })
+        })
+    }
+
+    /// The action an approval is bound to, rebuilt from the stored fields; fails if the row no longer
+    /// hashes to what was approved (the table was altered).
+    pub fn action_of(p: &Pending) -> Result<CanonicalAction, JarvisError> {
+        let a = CanonicalAction {
+            actor: p.actor.clone(),
+            tool: p.tool.clone(),
+            target: p.target.clone(),
+            args: p.params.clone(),
+        };
+        if a.hash() != p.action_hash {
+            return Err(denied(
+                "the stored approval no longer matches its action hash",
+            ));
+        }
+        Ok(a)
+    }
+
+    /// Withdraw every pending approval of a task (it was cancelled).
+    pub fn deny_for_task(&self, task_id: &str, now_ms: i64) -> Result<usize, JarvisError> {
         self.0.write(|tx| {
             tx.execute(
-                "INSERT INTO approvals(id, action_hash, expires_at, actor, target, state, created_at) VALUES (?1, ?2, ?3, ?4, ?5, 'PENDING', ?6)",
-                (&id, a.hash(), now_ms + ttl_ms, &a.actor, &a.target, now_ms),
+                "UPDATE approvals SET state='DENIED', decided_at=?2 WHERE task_id=?1 AND state='PENDING'",
+                (task_id, now_ms),
             )
-        })?;
-        Ok(id)
+        })
     }
 
     /// Owner decision: grant. Returns the nonce exactly once; only its hash is stored.

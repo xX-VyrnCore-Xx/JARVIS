@@ -17,6 +17,19 @@ pub trait Policy: Send + Sync {
     /// Authorization when the origin of the action is known. Anything derived from retrieved or
     /// generated content (`Untrusted`) is denied unless an implementation explicitly decides
     /// otherwise: content can never grant itself permission. The default is safe by construction.
+    /// The risk label when the action is allowed only with the owner's explicit approval, so the core
+    /// can put a pending approval in front of the owner instead of silently denying.
+    fn requires_approval(&self, _: &str, _: &str, _: &str, _: Provenance) -> Option<String> {
+        None
+    }
+
+    /// Decision for an action the owner has approved. Approval stands in for a required step-up and
+    /// for nothing else: unknown tools, missing grants and critical risk stay denied. The default
+    /// refuses, so a policy that does not opt in can never be overridden by an approval.
+    fn authorize_approved(&self, _: &str, _: &str, _: &str) -> Decision {
+        Decision::Deny("approval cannot override this policy")
+    }
+
     fn authorize_from(&self, actor: &str, tool: &str, arg: &str, from: Provenance) -> Decision {
         match from {
             Provenance::Untrusted => Decision::Deny("untrusted content cannot authorize an action"),
@@ -103,6 +116,32 @@ impl Gate {
                 format!("{tool} denied: {why}"),
             )),
         }
+    }
+
+    pub fn requires_approval(
+        &self,
+        actor: &str,
+        tool: &str,
+        arg: &str,
+        from: Provenance,
+    ) -> Option<String> {
+        self.policy.requires_approval(actor, tool, arg, from)
+    }
+
+    /// Whether an approval could stand in for what this action needs, without running anything.
+    pub fn check_approved(&self, actor: &str, tool: &str, arg: &str) -> Result<(), JarvisError> {
+        Self::verdict(tool, self.policy.authorize_approved(actor, tool, arg))
+    }
+
+    /// Execute an action the owner approved, if the policy allows an approval to stand in for it.
+    pub fn execute_approved(
+        &self,
+        actor: &str,
+        tool: &str,
+        arg: &str,
+    ) -> Result<String, JarvisError> {
+        Self::verdict(tool, self.policy.authorize_approved(actor, tool, arg))?;
+        self.execute(tool, arg)
     }
 
     /// Authorize with provenance, then execute.

@@ -4,9 +4,11 @@
 
 mod actor;
 pub mod api;
+pub mod approvals;
 pub mod enforce;
 pub mod launchd;
 pub mod lifecycle;
+pub mod notify;
 pub mod policy;
 pub mod proactive;
 pub mod recovery;
@@ -151,6 +153,8 @@ pub struct Core {
     cancel: CancellationToken,
     resume: Arc<tokio::sync::Notify>,
     classifier: Arc<Classifier>,
+    gate: Gate,
+    notifier: Arc<dyn Notifier>,
     log: Arc<RedactingLog>,
     handle: Mutex<Option<tokio::task::JoinHandle<()>>>,
     rt: Mutex<Option<tokio::runtime::Runtime>>,
@@ -250,13 +254,14 @@ impl Core {
             cfg: Arc::new(cfg),
             shared: shared.clone(),
             store: store.clone(),
-            gate,
-            notifier,
+            gate: gate.clone(),
+            notifier: notifier.clone(),
             resume: resume.clone(),
             recovered,
             log: log.clone(),
             probe,
             throttle,
+            screen: (*classifier).clone(),
         };
         let handle = rt.spawn(actor.run(rx, rx_bg, cancel.clone()));
         let core = Arc::new(Self {
@@ -270,6 +275,8 @@ impl Core {
             cancel,
             resume,
             classifier,
+            gate,
+            notifier,
             log,
             handle: Mutex::new(Some(handle)),
             rt: Mutex::new(Some(rt)),
@@ -344,6 +351,42 @@ impl Core {
             Priority::Background,
             "autonomous",
         )
+    }
+
+    /// Owner action: stop a task. A task that has not started never will; a running one is told to
+    /// stop (`CANCEL`) at the next heartbeat; approvals still waiting for it are withdrawn. A task that
+    /// already finished or is unknown cannot be cancelled.
+    pub fn cancel_task(&self, id: &str) -> Result<String, JarvisError> {
+        let now = jarvis_contracts::now_unix_ms();
+        let state = self.store.write(|tx| {
+            let n = tx.execute(
+                "UPDATE tasks SET state='CANCELLED', revision=revision+1 WHERE id=?1 AND state='QUEUED'",
+                [id],
+            )?;
+            if n == 1 {
+                publish_in(tx, id, "task.cancelled", b"")?;
+                recovery::checkpoint(tx, id, "cancelled by the owner")?;
+                return Ok(Some("CANCELLED"));
+            }
+            let m = tx.execute(
+                "UPDATE tasks SET state='CANCEL_REQUESTED', revision=revision+1 WHERE id=?1 AND state='RUNNING'",
+                [id],
+            )?;
+            if m == 1 {
+                publish_in(tx, id, "task.cancel_requested", b"")?;
+                return Ok(Some("CANCEL_REQUESTED"));
+            }
+            Ok(None)
+        })?;
+        let Some(state) = state else {
+            return Err(JarvisError::new(
+                ErrorCode::InvalidArgument,
+                "the task is unknown or has already finished",
+            ));
+        };
+        let _ = jarvis_security::approval::Approvals(&self.store).deny_for_task(id, now);
+        self.log.log("info", &format!("task {id} cancel: {state}"));
+        Ok(state.into())
     }
 
     /// Whether text contains secret material, including the secrets registered with this core.
@@ -646,6 +689,21 @@ impl Core {
     }
 }
 
+fn approvals_json(core: &Core) -> Result<serde_json::Value, JarvisError> {
+    let list: Vec<serde_json::Value> = core
+        .pending_approvals()?
+        .into_iter()
+        .map(|p| {
+            serde_json::json!({
+                "id": p.id, "tool": p.tool, "target": p.target, "params": p.params,
+                "risk": p.risk, "summary": p.summary, "actor": p.actor, "task_id": p.task_id,
+                "action_hash": p.action_hash, "created_at": p.created_at, "expires_at": p.expires_at,
+            })
+        })
+        .collect();
+    Ok(serde_json::Value::Array(list))
+}
+
 /// The command surface behind the authenticated socket.
 fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, JarvisError> {
     let text = || {
@@ -674,6 +732,28 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
             .into_bytes()),
         "get.task" => Ok(core.task_state(&text()?)?.into_bytes()),
         "get.snapshot" => Ok(api::snapshot(core)?.into_bytes()),
+        "get.approvals" => {
+            let list = approvals_json(core)?;
+            Ok(list.to_string().into_bytes())
+        }
+        // Owner action: `grant <id>` or `deny <id>`.
+        "approval.decide" => {
+            let t = text()?;
+            let (verb, id) = t.split_once(' ').unwrap_or(("", ""));
+            let grant = match verb {
+                "grant" => true,
+                "deny" => false,
+                _ => {
+                    return Err(JarvisError::new(
+                        ErrorCode::InvalidArgument,
+                        "expected `grant <id>` or `deny <id>`",
+                    ))
+                }
+            };
+            let out = core.decide_approval(id.trim(), grant)?;
+            Ok(format!("{out:?}").into_bytes())
+        }
+        "task.cancel" => Ok(core.cancel_task(text()?.trim())?.into_bytes()),
         "get.proactive" => Ok(core.proactive_enabled().to_string().into_bytes()),
         // Owner action: "on" or "off". Refused when configuration forbids proactivity.
         "set.proactive" => {

@@ -113,6 +113,11 @@ impl Engine {
         self.grants.push(g);
     }
 
+    /// The risk class registered for a tool.
+    pub fn risk_of(&self, tool: &str) -> Option<Risk> {
+        self.tools.get(tool).map(|t| t.risk)
+    }
+
     pub fn revoke_actor(&mut self, actor: &str) {
         self.grants.retain(|g| g.actor != actor);
     }

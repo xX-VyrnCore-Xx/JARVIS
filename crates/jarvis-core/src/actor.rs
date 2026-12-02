@@ -127,6 +127,8 @@ pub(crate) struct Actor {
     pub log: Arc<RedactingLog>,
     pub probe: Arc<dyn Probe>,
     pub throttle: Throttle,
+    /// Screens text that is about to be stored or shown to the owner.
+    pub screen: jarvis_privacy::Classifier,
 }
 
 fn backoff(cfg: &CoreConfig, failures: u32) -> Duration {
@@ -371,6 +373,39 @@ impl Actor {
     /// Deadline enforcement: queued tasks past their deadline are expired without ever reaching the
     /// worker; running ones are cancelled at the worker and expired. Late results are ignored.
     async fn enforce_deadlines(&self, stdin: &mut ChildStdin, inflight: &mut Vec<Task>) -> bool {
+        // Owner cancellations of running tasks: tell the worker, then record the outcome.
+        let asked: Vec<String> = self
+            .store
+            .read(|c| {
+                c.prepare("SELECT id FROM tasks WHERE state='CANCEL_REQUESTED'")?
+                    .query_map([], |r| r.get(0))?
+                    .collect()
+            })
+            .unwrap_or_default();
+        for id in asked {
+            if let Some(pos) = inflight.iter().position(|t| t.id == id) {
+                inflight.remove(pos);
+                if stdin
+                    .write_all(format!("CANCEL {id}\n").as_bytes())
+                    .await
+                    .is_err()
+                {
+                    return false;
+                }
+                self.publish_inflight(inflight);
+            }
+            let _ = self.store.write(|tx| {
+                let n = tx.execute(
+                    "UPDATE tasks SET state='CANCELLED', revision=revision+1 WHERE id=?1 AND state='CANCEL_REQUESTED'",
+                    [&id],
+                )?;
+                if n == 1 {
+                    publish_in(tx, &id, "task.cancelled", b"")?;
+                    checkpoint(tx, &id, "cancelled by the owner")?;
+                }
+                Ok(())
+            });
+        }
         let now = jarvis_contracts::now_unix_ms();
         let queued: Vec<String> = self
             .store
@@ -447,6 +482,28 @@ impl Actor {
             None => {}
         }
         if self.gate.authorize("worker", tool, arg).is_err() {
+            // Allowed only with the owner's approval? Put exactly this action in front of them.
+            if let Some(risk) =
+                self.gate
+                    .requires_approval("worker", tool, arg, crate::policy::Provenance::Trusted)
+            {
+                let asked = crate::approvals::request(
+                    &self.store,
+                    self.notifier.as_ref(),
+                    &|t| self.screen.classify(t) == jarvis_privacy::Class::Restricted,
+                    &crate::approvals::Ask {
+                        actor: "worker",
+                        tool,
+                        target: arg,
+                        risk: &risk,
+                        summary: &format!("Run {tool} on the target shown"),
+                        task_id: Some(task_id),
+                    },
+                );
+                if asked.is_ok() {
+                    return "REPLY NEEDS_APPROVAL";
+                }
+            }
             return "REPLY DENIED";
         }
         let logged = self.store.write(|tx| {

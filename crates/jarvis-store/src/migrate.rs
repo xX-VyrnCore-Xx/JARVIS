@@ -12,7 +12,7 @@ pub struct Migration {
     pub down: &'static str,
 }
 
-pub const LATEST: u32 = 11;
+pub const LATEST: u32 = 12;
 
 pub static MIGRATIONS: &[Migration] = &[
     Migration {
@@ -328,6 +328,25 @@ pub static MIGRATIONS: &[Migration] = &[
         DROP TABLE api_idempotency;
         DROP TRIGGER events_gseq; DROP INDEX idx_events_gseq;
         ALTER TABLE events DROP COLUMN gseq;
+        ",
+    },
+    Migration {
+        // What the owner sees when asked to approve (REQ-UX-003): the tool, its parameters, a risk
+        // label and a short summary, next to the hash the approval is bound to.
+        version: 12,
+        up: "
+        ALTER TABLE approvals ADD COLUMN tool TEXT NOT NULL DEFAULT '';
+        ALTER TABLE approvals ADD COLUMN risk TEXT NOT NULL DEFAULT '';
+        ALTER TABLE approvals ADD COLUMN params TEXT NOT NULL DEFAULT '{}';
+        ALTER TABLE approvals ADD COLUMN summary TEXT NOT NULL DEFAULT '';
+        ALTER TABLE approvals ADD COLUMN task_id TEXT;
+        ",
+        down: "
+        ALTER TABLE approvals DROP COLUMN task_id;
+        ALTER TABLE approvals DROP COLUMN summary;
+        ALTER TABLE approvals DROP COLUMN params;
+        ALTER TABLE approvals DROP COLUMN risk;
+        ALTER TABLE approvals DROP COLUMN tool;
         ",
     },
 ];

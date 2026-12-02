@@ -217,9 +217,22 @@ pub struct Incident {
     pub detail: String,
 }
 
+/// Something the owner should know about that is not an incident (an approval is waiting, a task was
+/// cancelled). `text` is already free of secrets and short; delivery channels still sanitize it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Notice {
+    pub kind: String,
+    pub text: String,
+}
+
 pub trait Notifier: Send + Sync {
     fn channel(&self) -> &str;
     fn notify(&self, incident: &Incident) -> Result<(), String>;
+    /// Deliver a notice. Channels that only record incidents ignore it (the durable event and the
+    /// snapshot are the other way to see it).
+    fn notice(&self, _: &Notice) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 /// Default notifier: the durable `notifications` row is the notification (UI/OS delivery is a later slice).

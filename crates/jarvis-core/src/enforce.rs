@@ -40,6 +40,44 @@ impl Policy for EnginePolicy {
             EngineDecision::Deny(why) => Decision::Deny(why),
         }
     }
+
+    fn requires_approval(
+        &self,
+        actor: &str,
+        tool: &str,
+        arg: &str,
+        from: Provenance,
+    ) -> Option<String> {
+        let req = Request {
+            actor: actor.into(),
+            tool: tool.into(),
+            resource: arg.into(),
+            context: BTreeSet::new(),
+            provenance: from,
+        };
+        match self.engine.decide(&req, jarvis_contracts::now_unix_ms()) {
+            EngineDecision::NeedsApproval(_) => Some(
+                self.engine
+                    .risk_of(tool)
+                    .map_or_else(|| "R3".to_string(), |r| format!("{r:?}")),
+            ),
+            _ => None,
+        }
+    }
+
+    fn authorize_approved(&self, actor: &str, tool: &str, arg: &str) -> Decision {
+        let req = Request {
+            actor: actor.into(),
+            tool: tool.into(),
+            resource: arg.into(),
+            context: BTreeSet::new(),
+            provenance: Provenance::Owner,
+        };
+        match self.engine.decide(&req, jarvis_contracts::now_unix_ms()) {
+            EngineDecision::Allow | EngineDecision::NeedsApproval(_) => Decision::Allow,
+            EngineDecision::Deny(why) => Decision::Deny(why),
+        }
+    }
 }
 
 /// A registered tool: a fixed executable. The proposal's argument becomes one argv entry, never a

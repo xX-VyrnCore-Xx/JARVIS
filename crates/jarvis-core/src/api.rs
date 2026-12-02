@@ -170,9 +170,9 @@ pub fn snapshot_with(core: &Core, between: &dyn Fn()) -> Result<String, JarvisEr
             })?
             .collect::<Result<_, _>>()?;
         let approvals: Vec<serde_json::Value> = tx
-            .prepare("SELECT id, action_hash, target, actor, expires_at FROM approvals WHERE state='PENDING' AND expires_at > ?1 ORDER BY created_at")?
+            .prepare("SELECT id, action_hash, target, actor, expires_at, tool, risk, summary, params, task_id FROM approvals WHERE state='PENDING' AND expires_at > ?1 ORDER BY created_at, rowid")?
             .query_map([now], |r| {
-                Ok(serde_json::json!({"id": r.get::<_, String>(0)?, "action_hash": r.get::<_, String>(1)?, "target": r.get::<_, String>(2)?, "actor": r.get::<_, String>(3)?, "expires_at": r.get::<_, i64>(4)?}))
+                Ok(serde_json::json!({"id": r.get::<_, String>(0)?, "action_hash": r.get::<_, String>(1)?, "target": r.get::<_, String>(2)?, "actor": r.get::<_, String>(3)?, "expires_at": r.get::<_, i64>(4)?, "tool": r.get::<_, String>(5)?, "risk": r.get::<_, String>(6)?, "summary": r.get::<_, String>(7)?, "params": serde_json::from_str::<serde_json::Value>(&r.get::<_, String>(8)?).unwrap_or_default(), "task_id": r.get::<_, Option<String>>(9)?}))
             })?
             .collect::<Result<_, _>>()?;
         let incidents: Vec<serde_json::Value> = tx

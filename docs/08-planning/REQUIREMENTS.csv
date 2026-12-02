@@ -45,7 +45,7 @@ REQ-LEARNING-002,Pipeline,03-intelligence/LEARNING.md,M7,planned,TEST-LEARNING-0
 REQ-LEARNING-003,Governance,03-intelligence/LEARNING.md,M7,planned,TEST-LEARNING-003,Unapproved candidate cannot become active.,
 REQ-UX-001,Surfaces,04-experience/UX_ARCHITECTURE.md,M3,partial,TEST-UX-001,Close UI while task runs; reopen and recover status.,docs/08-planning/EVIDENCE_M3.md
 REQ-UX-002,Workspace,04-experience/UX_ARCHITECTURE.md,M3,planned,TEST-UX-002,Resume project after restart; untrusted HTML cannot execute.,
-REQ-UX-003,Interaction,04-experience/UX_ARCHITECTURE.md,M3,planned,TEST-UX-003,Keyboard-only user can approve or deny action and cancel task.,
+REQ-UX-003,Interaction,04-experience/UX_ARCHITECTURE.md,M3,partial,TEST-UX-003,Keyboard-only user can approve or deny action and cancel task.,docs/08-planning/EVIDENCE_M3.md
 REQ-DESIGN-SYSTEM-001,Visual identity,04-experience/DESIGN_SYSTEM.md,M3,planned,TEST-DESIGN-SYSTEM-001,Theme changes preserve contrast and layout; no default sidebar on core screen.,
 REQ-DESIGN-SYSTEM-002,Accessibility,04-experience/DESIGN_SYSTEM.md,M3,planned,TEST-DESIGN-SYSTEM-002,Automated accessibility checks plus manual keyboard and screen reader smoke test.,
 REQ-AVATAR-001,Rendering,04-experience/AVATAR_ENGINE.md,M3,planned,TEST-AVATAR-001,Simulated events trigger correct state; missing GPU capability uses static fallback.,
@@ -64,7 +64,7 @@ REQ-AUTONOMY-002,Risk,05-security/AUTONOMY.md,M7,planned,TEST-AUTONOMY-002,Unapp
 REQ-AUTONOMY-003,Emergency,05-security/AUTONOMY.md,M7,planned,TEST-AUTONOMY-003,Kill switch works with cognitive worker hung; outstanding credentials revoked where possible.,
 REQ-PRIVACY-001,Classification,05-security/PRIVACY.md,M1,implemented,TEST-PRIVACY-001,Secret canary never appears in cloud request or logs.,docs/08-planning/EVIDENCE_M2.md
 REQ-PRIVACY-002,User control,05-security/PRIVACY.md,M1,partial,TEST-PRIVACY-002,Revoked connector cannot fetch; encrypted backup restores only with authorized key.,docs/08-planning/EVIDENCE_M1.md
-REQ-RECOVERY-001,Incident,05-security/RECOVERY.md,M1,partial,TEST-RECOVERY-001,Injected repeated failures trigger quarantine and notification.,docs/08-planning/EVIDENCE_M1.md
+REQ-RECOVERY-001,Incident,05-security/RECOVERY.md,M1,partial,TEST-RECOVERY-001,Injected repeated failures trigger quarantine and notification.,docs/08-planning/EVIDENCE_M3.md
 REQ-RECOVERY-002,Restore,05-security/RECOVERY.md,M1,implemented,TEST-RECOVERY-002,"Restore fixture to clean profile and verify hashes, schema and task reconciliation.",docs/08-planning/EVIDENCE_M1.md
 REQ-PLATFORMS-001,Adapters,06-platforms/PLATFORMS.md,M9,planned,TEST-PLATFORMS-001,Capability negotiation hides unsupported operation and reports reason.,
 REQ-PLATFORMS-002,Spatial,06-platforms/PLATFORMS.md,M9,planned,TEST-PLATFORMS-002,Spatial client prototype can consume versioned state without changing core.,
