@@ -14,7 +14,7 @@
 |---|---|---|---|---|---|
 | M0 | Foundation | 18 | 18 | 0 | Complete (local gates pass; owner acceptance recorded by directive, see below) |
 | M1 | System Core | 22 | 5 | 17 | **Accepted 2026-12-02** with 17 requirements carried forward ([ADR-010](../09-decisions/ADR-010.md)) |
-| M2 | Cognitive Foundation | 8 | 1 | 2 | In progress: slices S1-S5 of 8 delivered; also owns 8 requirements carried from M1 (6 fulfilled: PRIVACY-001, ARCHITECTURE-001, ARCHITECTURE-002, SECURITY-003, SYSTEM-CORE-003, DATA-001) |
+| M2 | Cognitive Foundation | 8 | 1 | 2 | In progress: slices S1-S6 of 8 delivered; also owns 8 requirements carried from M1 (7 fulfilled: PRIVACY-001, ARCHITECTURE-001, ARCHITECTURE-002, SECURITY-003, SYSTEM-CORE-003, DATA-001, SECURITY-001) |
 | M3 | Core Experience | 7 | 0 | 0 | Not started |
 | M4 | Voice & Perception | 5 | 0 | 0 | Not started |
 | M5 | Operational Intelligence | 12 | 0 | 0 | Not started |
@@ -84,6 +84,8 @@ Order follows dependencies: the gateway is needed by identity and the pipeline; 
 
 **S5 status: delivered 2026-12-02** (evidence in [EVIDENCE_M2.md](EVIDENCE_M2.md)). Result: carried DATA-001 `implemented`, COGNITIVE-003 `partial`. Migration 9; objects and their term index are encrypted at rest with a Keychain-backed key ring, keyed hashes, blinded index terms, atomic conversion and rotation, and a WAL/file scrub; an identity profile is stored in versions with rollback; a self-model is built from live registry state and reflects disabled and failing capabilities; the persona prompt is identical for every provider. Not done: the identity wording is a draft waiting for decision D4, the persona is not yet applied by a running pipeline (S6), and task and event payloads and memories remain plaintext in the database.
 | **S6 Pipeline and planning** | Perception (intent, entities, ambiguity), retrieval hook over the existing derived index, structured planner (goals, constraints, alternatives, dependencies, verification predicates), bounded replanning, verification with uncertainty; **model output is never authorization**: retrieved and generated content carries untrusted provenance into the S6 policy engine. | COGNITIVE-001, -002; carried SECURITY-001 | Ambiguous high-impact intent asks for clarification; an unsupported claim carries uncertainty; an instruction injected in a retrieved document cannot authorize an action (end to end through the core gate and sandbox); replanning stops at its bound | none |
+
+**S6 status: delivered 2026-12-02** (evidence in [EVIDENCE_M2.md](EVIDENCE_M2.md)). Result: carried SECURITY-001 `implemented`, COGNITIVE-002 `implemented`, COGNITIVE-001 `partial`. New crate `jarvis-cognition` (perception, retrieval as untrusted data, structured plans with bounded replanning, claim verification) and `Policy::authorize_from` in the core gate. An instruction injected into a retrieved document cannot authorize an action even when the model obeys it, end to end through the real policy engine and sandbox. Not done: multimodal perception (M4), entailment-grade verification, and driving the pipeline from the daemon.
 | **S7 Proactivity runtime** | Requests, events, scheduled analysis and persistent tasks inside budgets; concise decision records (rationale, sources, tools, uncertainty, cost, never hidden reasoning); `proactive_enabled` policy default off and enforced by the core. | COGNITIVE-004 | Disabling the proactive policy starts no new autonomous task (checked under load and after restart); decisions record sources and cost; budget exhaustion stops proactive work first | none |
 | **S8 M2 hardening and closure** | Full regression and mutation sweep over M2, security and privacy review of the new surfaces, benchmark rerun, closure review like M1's, ADR for anything carried again. | all 16 | `jarvis-check milestone M2` passes; `scripts/check.sh`, `scripts/build.sh` and remote CI green; the remaining-gaps table updated | acceptance |
 
@@ -123,6 +125,7 @@ Order follows dependencies: the gateway is needed by identity and the pipeline; 
 
 ## Changelog
 
+- 2026-12-02: M2 slice S6 (pipeline and planning) delivered (`jarvis-cognition`); COGNITIVE-002 and SECURITY-001 implemented, COGNITIVE-001 partial.
 - 2026-12-02: M2 slice S5 (identity, self-model, data at rest) delivered (migration 9); DATA-001 implemented, COGNITIVE-003 partial; identity wording awaits D4.
 - 2026-12-02: M2 slice S4 (local models and lifecycle) delivered with a fake runtime; AI-GATEWAY-004 partial; worker budgets re-measured with the Python worker; real models await D1.
 - 2026-12-02: M2 slice S3 (real worker and process isolation) delivered; ARCHITECTURE-001, ARCHITECTURE-002, SECURITY-003, SYSTEM-CORE-003 implemented; config schema v2.

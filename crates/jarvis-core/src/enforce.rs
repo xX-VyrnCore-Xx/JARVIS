@@ -23,12 +23,16 @@ impl EnginePolicy {
 
 impl Policy for EnginePolicy {
     fn authorize(&self, actor: &str, tool: &str, arg: &str) -> Decision {
+        self.authorize_from(actor, tool, arg, Provenance::Trusted)
+    }
+
+    fn authorize_from(&self, actor: &str, tool: &str, arg: &str, from: Provenance) -> Decision {
         let req = Request {
             actor: actor.into(),
             tool: tool.into(),
             resource: arg.into(),
             context: BTreeSet::new(),
-            provenance: Provenance::Trusted,
+            provenance: from,
         };
         match self.engine.decide(&req, jarvis_contracts::now_unix_ms()) {
             EngineDecision::Allow => Decision::Allow,

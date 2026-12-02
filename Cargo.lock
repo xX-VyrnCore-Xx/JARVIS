@@ -418,6 +418,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "jarvis-cognition"
+version = "0.0.1"
+dependencies = [
+ "jarvis-contracts",
+ "jarvis-core",
+ "jarvis-gateway",
+ "jarvis-privacy",
+ "jarvis-security",
+ "jarvis-store",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "jarvis-companion"
 version = "0.0.1"
 dependencies = [

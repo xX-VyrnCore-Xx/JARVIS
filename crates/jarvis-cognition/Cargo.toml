@@ -1,0 +1,21 @@
+[package]
+name = "jarvis-cognition"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+jarvis-contracts = { path = "../jarvis-contracts" }
+jarvis-core = { path = "../jarvis-core" }
+jarvis-gateway = { path = "../jarvis-gateway" }
+jarvis-security = { path = "../jarvis-security" }
+jarvis-store = { path = "../jarvis-store" }
+serde.workspace = true
+serde_json = "1.0.154"
+
+[dev-dependencies]
+jarvis-privacy = { path = "../jarvis-privacy" }

@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
   "crates/jarvis-bench",
+  "crates/jarvis-cognition",
   "crates/jarvis-companion",
   "crates/jarvis-contracts",
   "crates/jarvis-core",

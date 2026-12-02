@@ -2,6 +2,7 @@
 //! Workers only *propose*; the core decides deterministically (default deny) and executes.
 
 use jarvis_contracts::{ErrorCode, JarvisError};
+pub use jarvis_security::policy::Provenance;
 use std::sync::Arc;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -12,6 +13,16 @@ pub enum Decision {
 
 pub trait Policy: Send + Sync {
     fn authorize(&self, actor: &str, tool: &str, arg: &str) -> Decision;
+
+    /// Authorization when the origin of the action is known. Anything derived from retrieved or
+    /// generated content (`Untrusted`) is denied unless an implementation explicitly decides
+    /// otherwise: content can never grant itself permission. The default is safe by construction.
+    fn authorize_from(&self, actor: &str, tool: &str, arg: &str, from: Provenance) -> Decision {
+        match from {
+            Provenance::Untrusted => Decision::Deny("untrusted content cannot authorize an action"),
+            Provenance::Owner | Provenance::Trusted => self.authorize(actor, tool, arg),
+        }
+    }
 }
 
 pub trait Executor: Send + Sync {
@@ -70,13 +81,40 @@ impl Gate {
 
     /// Policy decision only (no side effects).
     pub fn authorize(&self, actor: &str, tool: &str, arg: &str) -> Result<(), JarvisError> {
-        match self.policy.authorize(actor, tool, arg) {
+        Self::verdict(tool, self.policy.authorize(actor, tool, arg))
+    }
+
+    /// Policy decision for an action whose origin is known (see [`Policy::authorize_from`]).
+    pub fn authorize_from(
+        &self,
+        actor: &str,
+        tool: &str,
+        arg: &str,
+        from: Provenance,
+    ) -> Result<(), JarvisError> {
+        Self::verdict(tool, self.policy.authorize_from(actor, tool, arg, from))
+    }
+
+    fn verdict(tool: &str, d: Decision) -> Result<(), JarvisError> {
+        match d {
             Decision::Allow => Ok(()),
             Decision::Deny(why) => Err(JarvisError::new(
                 ErrorCode::PermissionDenied,
                 format!("{tool} denied: {why}"),
             )),
         }
+    }
+
+    /// Authorize with provenance, then execute.
+    pub fn run_from(
+        &self,
+        actor: &str,
+        tool: &str,
+        arg: &str,
+        from: Provenance,
+    ) -> Result<String, JarvisError> {
+        self.authorize_from(actor, tool, arg, from)?;
+        self.execute(tool, arg)
     }
 
     /// Execute an already authorized tool. Callers record intent before and the result after.
@@ -115,6 +153,24 @@ mod tests {
             ErrorCode::PermissionDenied
         );
         assert!(rec.0.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn untrusted_content_is_denied_by_default_even_for_an_allowed_tool() {
+        let rec = Arc::new(Rec(Mutex::new(vec![])));
+        let g = Gate::new(Arc::new(AllowList(vec!["tool.echo".into()])), rec.clone());
+        for from in [Provenance::Owner, Provenance::Trusted] {
+            assert_eq!(g.run_from("a", "tool.echo", "x", from).unwrap(), "ran");
+        }
+        let e = g
+            .run_from("a", "tool.echo", "x", Provenance::Untrusted)
+            .unwrap_err();
+        assert_eq!(e.code, ErrorCode::PermissionDenied);
+        assert_eq!(
+            rec.0.lock().unwrap().len(),
+            2,
+            "the untrusted request never executed"
+        );
     }
 
     #[test]

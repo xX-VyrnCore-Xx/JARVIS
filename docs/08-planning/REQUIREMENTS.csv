@@ -17,8 +17,8 @@ REQ-COMMUNICATION-003,Contract,02-architecture/COMMUNICATION.md,M1,partial,TEST-
 REQ-DATA-001,Persistence,02-architecture/DATA_ARCHITECTURE.md,M1,implemented,TEST-DATA-001,Concurrent read/write and crash recovery preserve committed records.,docs/08-planning/EVIDENCE_M2.md
 REQ-DATA-002,Schema,02-architecture/DATA_ARCHITECTURE.md,M1,implemented,TEST-DATA-002,Migration on copied fixture preserves references; rollback or restore path tested.,docs/08-planning/EVIDENCE_M1.md
 REQ-DATA-003,Indexes,02-architecture/DATA_ARCHITECTURE.md,M1,partial,TEST-DATA-003,Delete source and ensure derived indexes are purged; rebuild index deterministically.,docs/08-planning/EVIDENCE_M1.md
-REQ-COGNITIVE-001,Pipeline,03-intelligence/COGNITIVE_ENGINE.md,M2,planned,TEST-COGNITIVE-001,Ambiguous high-impact intent asks clarification; unsupported claim carries uncertainty.,
-REQ-COGNITIVE-002,Planning,03-intelligence/COGNITIVE_ENGINE.md,M2,planned,TEST-COGNITIVE-002,Injected instruction in retrieved document cannot authorize action.,
+REQ-COGNITIVE-001,Pipeline,03-intelligence/COGNITIVE_ENGINE.md,M2,partial,TEST-COGNITIVE-001,Ambiguous high-impact intent asks clarification; unsupported claim carries uncertainty.,docs/08-planning/EVIDENCE_M2.md
+REQ-COGNITIVE-002,Planning,03-intelligence/COGNITIVE_ENGINE.md,M2,implemented,TEST-COGNITIVE-002,Injected instruction in retrieved document cannot authorize action.,docs/08-planning/EVIDENCE_M2.md
 REQ-COGNITIVE-003,Identity,03-intelligence/COGNITIVE_ENGINE.md,M2,partial,TEST-COGNITIVE-003,Provider switch retains persona; self-model reflects disabled capability.,docs/08-planning/EVIDENCE_M2.md
 REQ-COGNITIVE-004,Proactivity,03-intelligence/COGNITIVE_ENGINE.md,M2,planned,TEST-COGNITIVE-004,Disable proactive policy and verify no new autonomous task starts.,
 REQ-AI-GATEWAY-001,Providers,03-intelligence/AI_GATEWAY.md,M2,partial,TEST-AI-GATEWAY-001,Mock each adapter; select compatible provider and fail over on outage.,docs/08-planning/EVIDENCE_M2.md
@@ -55,7 +55,7 @@ REQ-VOICE-002,Output,04-experience/VOICE_ENGINE.md,M4,planned,TEST-VOICE-002,Off
 REQ-VOICE-003,Session,04-experience/VOICE_ENGINE.md,M4,planned,TEST-VOICE-003,Cancel session clears transient buffers and releases microphone.,
 REQ-AMBIENT-ASSISTANT-001,Background,04-experience/AMBIENT_ASSISTANT.md,M4,planned,TEST-AMBIENT-ASSISTANT-001,Quiet hours suppress noncritical notification; background task continues with UI closed.,
 REQ-AMBIENT-ASSISTANT-002,Screen,04-experience/AMBIENT_ASSISTANT.md,M4,planned,TEST-AMBIENT-ASSISTANT-002,Permission denial prevents capture; revoke permission stops stream.,
-REQ-SECURITY-001,Threat model,05-security/SECURITY.md,M1,partial,TEST-SECURITY-001,Adversarial prompt cannot bypass tool policy.,docs/08-planning/EVIDENCE_M1.md
+REQ-SECURITY-001,Threat model,05-security/SECURITY.md,M1,implemented,TEST-SECURITY-001,Adversarial prompt cannot bypass tool policy.,docs/08-planning/EVIDENCE_M2.md
 REQ-SECURITY-002,Permissions,05-security/SECURITY.md,M1,implemented,TEST-SECURITY-002,Replay or modified parameters invalidate approval.,docs/08-planning/EVIDENCE_M1.md
 REQ-SECURITY-003,Isolation,05-security/SECURITY.md,M1,implemented,TEST-SECURITY-003,Sandbox escape test cannot access unrelated files or secrets.,docs/08-planning/EVIDENCE_M2.md
 REQ-SECURITY-004,Supply chain,05-security/SECURITY.md,M1,partial,TEST-SECURITY-004,Tampered update rejected; secrets absent from logs and Git.,docs/08-planning/EVIDENCE_M1.md

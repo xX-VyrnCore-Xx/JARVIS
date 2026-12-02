@@ -1,6 +1,6 @@
 # Security architecture
 
-**Status:** Approved design baseline; delivery: 2/4 requirements implemented, 2 partial ([roadmap](../08-planning/DEVELOPMENT_ROADMAP.md)). **Primary milestone:** M1.
+**Status:** Approved design baseline; delivery: 3/4 requirements implemented, 1 partial ([roadmap](../08-planning/DEVELOPMENT_ROADMAP.md)). **Primary milestone:** M1.
 
 ## Responsibilities and boundaries
 

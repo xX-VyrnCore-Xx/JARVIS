@@ -1,6 +1,6 @@
 # Cognitive engine
 
-**Status:** Approved design baseline; delivery: 0/4 requirements implemented, 1 partial ([roadmap](../08-planning/DEVELOPMENT_ROADMAP.md)). **Primary milestone:** M2.
+**Status:** Approved design baseline; delivery: 1/4 requirements implemented, 2 partial ([roadmap](../08-planning/DEVELOPMENT_ROADMAP.md)). **Primary milestone:** M2.
 
 ## Responsibilities and boundaries
 
