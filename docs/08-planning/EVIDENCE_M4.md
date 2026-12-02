@@ -56,6 +56,8 @@ The local engine is the real macOS system voice (`/usr/bin/say`), rendered to fi
 
 Mutation checks (not committed, each restored; 17): the cloud voice used without the owner's switch or without the egress check, redactions or confidential class let through (each alone is caught only when both go; either is enough to block), no transfer record, an unbounded queue, stop keeping the queue, no caption, the text written to the log, parameters or text unchecked (also inside the engine), no neutralizing of speech commands, the owner's settings ignored and an unchecked voice name each failed at least one test; the redundant pair of cloud checks is defense in depth on purpose.
 
+CI finding after the push: the old `jarvis-ipc` test `oversize_frame_is_rejected` failed once on the runner (it set a read timeout on a connection the server had already closed, which macOS refuses with EINVAL); the timeout is now set before the frame is sent.
+
 Real finding along the way: a stop that arrived while a voice was still starting (after the sentence left the queue and before the engine returned) was lost, and the sentence then began speaking; it showed up once in ten test runs as a stray event. The speaker now counts stops and drops anything that was being started before the latest one, with a test that makes the engine slow on purpose and fails without the fix.
 
 Design notes: the local voice is always tried first and the cloud voice is only a fallback; a cloud voice never speaks a redacted sentence (it would say something else), so sensitive text is refused for the cloud altogether; what is spoken goes to the engine and the caption channel only; the engines are traits, so a neural voice or a cloud adapter changes none of this logic.

@@ -746,10 +746,12 @@ mod tests {
     fn oversize_frame_is_rejected() {
         let (dir, _calls, stop) = spawn("big");
         let mut raw = Client::raw_stream(&dir).unwrap();
-        raw.write_all(&u32::MAX.to_be_bytes()).unwrap();
-        let mut buf = Vec::new();
+        // Before sending: once the server has rejected the frame it closes the connection, and macOS
+        // refuses to set a timeout on a socket whose peer is gone (EINVAL).
         raw.set_read_timeout(Some(std::time::Duration::from_secs(5)))
             .unwrap();
+        raw.write_all(&u32::MAX.to_be_bytes()).unwrap();
+        let mut buf = Vec::new();
         let _ = raw.read_to_end(&mut buf);
         assert!(buf.is_empty());
         stop.store(true, Ordering::SeqCst);
