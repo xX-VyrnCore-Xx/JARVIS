@@ -13,7 +13,7 @@
 | Milestone | Name | Requirements | Implemented | Partial | State |
 |---|---|---|---|---|---|
 | M0 | Foundation | 18 | 18 | 0 | Complete (local gates pass; owner acceptance recorded by directive, see below) |
-| M1 | System Core | 22 | 4 | 16 | In progress |
+| M1 | System Core | 22 | 4 | 18 | All eight slices delivered; closure open |
 | M2 | Cognitive Foundation | 8 | 0 | 0 | Not started |
 | M3 | Core Experience | 7 | 0 | 0 | Not started |
 | M4 | Voice & Perception | 5 | 0 | 0 | Not started |
@@ -40,9 +40,24 @@ Dependency: M0 accepted. Order of slices (each is a vertical, tested increment; 
 | S5 State & recovery | SYSTEM-CORE-002, RECOVERY-001, -002 | Migration 4 (effect log, checkpoints, reconciliations, incidents, notifications); startup reconciliation; durable intent/result records; owner resolution; incident response (quarantine, suspend, redacted evidence, notification record, resume); online backup with manifest and verified restore | SYSTEM-CORE-002 implemented; RECOVERY-001/-002 partial: no human-visible notification channel yet (UI, M3), no encrypted backups (S7) |
 | S6 Security enforcement | SECURITY-001, -002, -003, ARCHITECTURE-003 | `jarvis-security`: deterministic policy engine (default deny, scoped grants, expiry, context, risk classes, untrusted provenance), single-use approvals bound to canonical action hash, actor, nonce and expiry (migration 5), `run_approved` owner path, Seatbelt sandbox with self-test and fail-closed behavior, plugin SDK v1 manifest validation and capability registry; core adapters `EnginePolicy` and `SandboxedExecutor` | SECURITY-002 implemented; SECURITY-001, -003 and ARCHITECTURE-003 partial: worker process itself not yet sandboxed, no approval UI/IPC channel, plugin discovery/persistence minimal, secret-leakage and update controls are S7 |
 | S7 Privacy & supply chain | PRIVACY-001, -002, SECURITY-004 | `jarvis-privacy`: four-level classification, redaction, egress policy (restricted never to cloud, history withheld, transfer metadata without payload), redacting log, Keychain key store, ChaCha20-Poly1305, connectors with revocation (migration 6); encrypted verified backups; Ed25519-signed releases with quarantine updater and rollback protection; plugin provenance; CycloneDX SBOM; dependency-lock gate; core rejects secret-bearing tasks | partial for all three: no provider-specific routing (M2), no mic/screen/folder permissions, export/delete or retention (M4+), no vulnerability-advisory scan, release signing not yet active in CI |
-| S8 Performance | PERFORMANCE-001, -002 | Resource profile enforcement and benchmarks on the 16 GB target | planned |
+| S8 Performance | PERFORMANCE-001, -002 | `jarvis-host`: macOS pressure/swap/thermal/battery readers (parsers tested on real output), governor with hysteresis (NORMAL/REDUCED/PAUSED), RSS measurement; core: interactive and background priority queues (migration 7), limits per level, profile-driven thresholds; `jarvis-bench` harness plus `jarvis-check perf` budget gate and `scripts/bench.sh`; budgets in `config/profiles/macos-16gb.toml` set from measurements | partial: stress uses injected signals (real memory exhaustion not provoked), thermal and battery runs are short, TTFT is a mock-provider overhead figure, no model lifecycle (M2) |
 
 Exit gate: `jarvis-check milestone M1` passes (all 22 M1 tasks implemented with evidence) and owner accepts.
+
+## M1 closure plan (what stands between "slices delivered" and "M1 accepted")
+
+All eight slices are delivered, but only 4 of 22 M1 requirements are `implemented`; 18 are `partial` and each states its gap in [EVIDENCE_M1.md](EVIDENCE_M1.md). Most gaps need components that belong to later milestones, so closing M1 literally would pull M2-M4 work forward. The gaps fall into these groups:
+
+| Group | Gaps | Natural home |
+|---|---|---|
+| Real workers and UI | Python and Swift workers instead of a Rust stub; Tauri UI instead of an IPC stub; launchd service installed and loaded (owner action) | M2, M3 |
+| Transport | peer-uid check, streams with cancellation and cursors, Tokio-based IPC, idempotency-key dedup at the API, REST/WebSocket for external clients | M1 hardening |
+| Enforcement | worker process itself sandboxed (only tools are), approval requests exposed to the owner, plugin discovery and persistence, plugins actually executed | M1 hardening, M3 |
+| Privacy and data | encrypted objects at rest, vector index, provider-specific routing, microphone/screen/folder permissions, export/delete and retention | M2, M4, M6 |
+| Supply chain | vulnerability-advisory scan, a release signing key in CI | owner decision |
+| Performance | real memory/thermal stress, sustained thermal and battery runs (>= 10 minutes on battery), model lifecycle and TTFT with a real model | M2 |
+
+**Owner decision needed:** either (a) accept M1 as delivered with the table above carried forward under an explicit scope ADR (as ADR-009 did for M0), or (b) keep M1 open and schedule a hardening slice for the items marked "M1 hardening". Until then `jarvis-check milestone M1` fails by design.
 
 ## Later milestones (summary; scope per owning specification)
 
@@ -60,6 +75,7 @@ Exit gate: `jarvis-check milestone M1` passes (all 22 M1 tasks implemented with 
 
 - Remote CI runs can sit in the macOS queue for 10+ minutes; a superseded run (46616299489) was still queued at last check.
 - Exact libraries for TTS, embeddings, vector index and wake word are benchmark decisions (REQ-TECH-STACK-002), due before M2/M4/M6.
+- Benchmark budgets are calibrated to the reference laptop; CI runners differ, so `scripts/bench.sh` is run manually on the reference hardware and is not a CI gate.
 - Protocol Buffers are hand-mirrored with prost derive; `protoc`-based generation can replace it if a gRPC need appears.
 - Real provider adapters, budget enforcement and model lifecycle (M2) need owner authorization for any paid calls.
 - Public repository (ADR-007): publication is irreversible; scan history before each push (`jarvis-check secrets --history`).
@@ -67,6 +83,7 @@ Exit gate: `jarvis-check milestone M1` passes (all 22 M1 tasks implemented with 
 ## Changelog
 
 - 2026-12-01: M0 completed; M1 started with slice S1.
+- 2026-12-02: S8 performance delivered (migration 7, `jarvis-host`, `jarvis-bench`); all eight M1 slices are now delivered.
 - 2026-12-01: S7 privacy and supply chain delivered (migration 6, `jarvis-privacy`).
 - 2026-12-01: S6 security enforcement delivered (migration 5, `jarvis-security`).
 - 2026-12-01: S5 recovery delivered (migration 4).

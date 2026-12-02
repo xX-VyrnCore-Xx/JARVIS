@@ -1,9 +1,11 @@
 [workspace]
 resolver = "2"
 members = [
+  "crates/jarvis-bench",
   "crates/jarvis-companion",
   "crates/jarvis-contracts",
   "crates/jarvis-core",
+  "crates/jarvis-host",
   "crates/jarvis-ipc",
   "crates/jarvis-privacy",
   "crates/jarvis-security",

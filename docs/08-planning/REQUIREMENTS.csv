@@ -80,8 +80,8 @@ REQ-DEVELOPMENT-001,Repository,07-engineering/DEVELOPMENT.md,M0,implemented,TEST
 REQ-DEVELOPMENT-002,Practices,07-engineering/DEVELOPMENT.md,M0,implemented,TEST-DEVELOPMENT-002,Secret scan and doc link validation gate commits/releases.,docs/08-planning/EVIDENCE.md
 REQ-TESTING-001,Quality gates,07-engineering/TESTING.md,M0,implemented,TEST-TESTING-001,CI/local checks fail on broken contract or missing requirement mapping.,docs/08-planning/EVIDENCE.md
 REQ-TESTING-002,Evaluation,07-engineering/TESTING.md,M0,implemented,TEST-TESTING-002,Candidate compared against baseline and regression threshold blocks release.,docs/08-planning/EVIDENCE.md
-REQ-PERFORMANCE-001,Host,07-engineering/PERFORMANCE.md,M1,planned,TEST-PERFORMANCE-001,Stress test triggers throttling without UI freeze or uncontrolled swap.,
-REQ-PERFORMANCE-002,Budgets,07-engineering/PERFORMANCE.md,M1,planned,TEST-PERFORMANCE-002,"Benchmark RSS, memory pressure, TTFT, p95 latency, thermal behavior and battery drain; adjust profile before release.",
+REQ-PERFORMANCE-001,Host,07-engineering/PERFORMANCE.md,M1,partial,TEST-PERFORMANCE-001,Stress test triggers throttling without UI freeze or uncontrolled swap.,docs/08-planning/EVIDENCE_M1.md
+REQ-PERFORMANCE-002,Budgets,07-engineering/PERFORMANCE.md,M1,partial,TEST-PERFORMANCE-002,"Benchmark RSS, memory pressure, TTFT, p95 latency, thermal behavior and battery drain; adjust profile before release.",docs/08-planning/EVIDENCE_M1.md
 REQ-BUILD-RELEASE-001,Build,07-engineering/BUILD_AND_RELEASE.md,M0,implemented,TEST-BUILD-RELEASE-001,Clean checkout produces testable artifact; unsigned builds clearly identified.,docs/08-planning/EVIDENCE.md
 REQ-BUILD-RELEASE-002,Update,07-engineering/BUILD_AND_RELEASE.md,M0,implemented,TEST-BUILD-RELEASE-002,Tampered artifact rejected and previous version remains usable.,docs/08-planning/EVIDENCE.md
 REQ-BUILD-RELEASE-003,Public hygiene,07-engineering/BUILD_AND_RELEASE.md,M0,implemented,TEST-BUILD-RELEASE-003,Scan history and release contents before publication.,docs/08-planning/EVIDENCE.md

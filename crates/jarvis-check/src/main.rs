@@ -4,6 +4,7 @@ mod adr;
 mod eval;
 mod links;
 mod manifest;
+mod perf;
 mod registry;
 mod sbom;
 mod secrets;
@@ -117,6 +118,10 @@ fn main() -> ExitCode {
             }
             Err(e) => report("sbom", vec![e]),
         },
+        "perf" => match (args.get(1), args.get(2)) {
+            (Some(r), Some(p)) => report("perf budgets", perf::check(&PathBuf::from(r), &PathBuf::from(p))),
+            _ => report("perf", vec!["usage: perf <report.txt> <profile.toml>".into()]),
+        },
         "deps" => report("deps", sbom::check(&root)),
         "eval" => match (args.get(1), args.get(2)) {
             (Some(b), Some(c)) => {
@@ -167,7 +172,7 @@ fn main() -> ExitCode {
         }
         _ => report(
             "usage",
-            vec!["jarvis-check [--root DIR] registry|docs-status [--write]|eval B C|update NEW INSTALL [--trust PK] [--allow-unsigned]|milestone Mn|links|secrets [--history|--dir D]|adr|adr-lock|manifest DIR [--version V] [--key F]|keygen F|sbom|deps|verify DIR [--trust PK]|all".into()],
+            vec!["jarvis-check [--root DIR] registry|docs-status [--write]|eval B C|update NEW INSTALL [--trust PK] [--allow-unsigned]|milestone Mn|links|secrets [--history|--dir D]|adr|adr-lock|manifest DIR [--version V] [--key F]|keygen F|sbom|deps|perf REPORT PROFILE|verify DIR [--trust PK]|all".into()],
         ),
     };
     if ok {

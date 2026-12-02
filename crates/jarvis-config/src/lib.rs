@@ -66,6 +66,32 @@ pub struct Profile {
     pub resources: Resources,
     pub avatar: Avatar,
     pub background: Background,
+    pub throttle: ThrottleCfg,
+    pub budgets: Budgets,
+}
+
+/// How the host governor turns signals into a throttling level.
+#[derive(Debug, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct ThrottleCfg {
+    pub sample_interval_ms: u64,
+    pub hysteresis_samples: u32,
+    pub swap_limit_mib: u64,
+    pub low_battery_percent: u8,
+}
+
+/// Release budgets checked by `jarvis-check perf` against a benchmark report.
+#[derive(Debug, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Budgets {
+    pub core_rss_mib_max: u64,
+    pub worker_rss_mib_max: u64,
+    pub ping_p95_ms_max: f64,
+    /// Under saturation (queue kept full): queueing delay dominates.
+    pub submit_to_done_p95_ms_max: f64,
+    /// Under a paced load below capacity: what a person waiting would experience.
+    pub paced_p95_ms_max: f64,
+    pub swap_used_mib_max: u64,
 }
 
 #[derive(Debug, Deserialize, PartialEq)]
@@ -102,6 +128,18 @@ pub fn load_profile(text: &str) -> Result<Profile, JarvisError> {
         return Err(bad(
             "profile limits invalid (zero or fallback_fps > target_fps)",
         ));
+    }
+    let (t, b) = (&p.throttle, &p.budgets);
+    if t.sample_interval_ms < 10 || t.hysteresis_samples == 0 || t.low_battery_percent > 100 {
+        return Err(bad("throttle settings invalid"));
+    }
+    if b.core_rss_mib_max == 0
+        || b.worker_rss_mib_max == 0
+        || b.ping_p95_ms_max <= 0.0
+        || b.submit_to_done_p95_ms_max <= 0.0
+        || b.paced_p95_ms_max <= 0.0
+    {
+        return Err(bad("budgets must be positive"));
     }
     Ok(p)
 }
@@ -173,6 +211,19 @@ mod tests {
         assert!(load_profile(t).is_ok());
         let bad = t.replace("fallback_fps = 15", "fallback_fps = 60");
         assert!(load_profile(&bad).is_err());
+        for (from, to) in [
+            ("hysteresis_samples = 3", "hysteresis_samples = 0"),
+            ("sample_interval_ms = 1000", "sample_interval_ms = 1"),
+            ("core_rss_mib_max = 64", "core_rss_mib_max = 0"),
+            ("ping_p95_ms_max = 10.0", "ping_p95_ms_max = -1.0"),
+        ] {
+            assert!(load_profile(&t.replace(from, to)).is_err(), "{to}");
+        }
+        let p = load_profile(t).unwrap();
+        assert_eq!(
+            (p.throttle.swap_limit_mib, p.budgets.worker_rss_mib_max),
+            (2048, 32)
+        );
     }
 
     #[test]

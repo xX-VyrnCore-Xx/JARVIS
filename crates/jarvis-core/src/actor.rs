@@ -11,6 +11,7 @@ use crate::recovery::{
     Notifier,
 };
 use crate::CoreConfig;
+use jarvis_host::{limits, Governor, Level, Probe, Signals, Throttle};
 use jarvis_privacy::log::RedactingLog;
 use jarvis_store::{events::publish_in, Store};
 use std::collections::VecDeque;
@@ -21,10 +22,35 @@ use tokio::process::{Child, ChildStdin, Command};
 use tokio::sync::{mpsc, Notify};
 use tokio_util::sync::CancellationToken;
 
+/// Interactive work (a person waiting) is always served before background work.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Priority {
+    Interactive,
+    Background,
+}
+
+impl Priority {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Interactive => "INTERACTIVE",
+            Self::Background => "BACKGROUND",
+        }
+    }
+
+    pub fn parse(s: &str) -> Self {
+        if s == "BACKGROUND" {
+            Self::Background
+        } else {
+            Self::Interactive
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Task {
     pub id: String,
     pub payload: String,
+    pub priority: Priority,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -32,12 +58,19 @@ pub struct Health {
     pub worker_pid: Option<u32>,
     pub restarts: u32,
     pub inflight: usize,
+    pub background_inflight: usize,
     pub quarantined: bool,
     pub duplicate_done: u64,
     pub protocol_violations: u64,
     /// Number of `JARVIS_*` environment variables visible to the worker (must be 0).
     pub worker_env_leaks: Option<usize>,
     pub last_restart_delay_ms: Option<u64>,
+    /// Current throttling level decided by the host governor.
+    pub level: Level,
+    /// Number of times the level changed (observability for flapping).
+    pub level_changes: u32,
+    /// Most recent host signals sampled by the governor.
+    pub signals: Option<Signals>,
 }
 
 #[derive(Default)]
@@ -88,6 +121,8 @@ pub(crate) struct Actor {
     /// Tasks found safe to run by startup reconciliation, oldest first.
     pub recovered: Vec<Task>,
     pub log: Arc<RedactingLog>,
+    pub probe: Arc<dyn Probe>,
+    pub throttle: Throttle,
 }
 
 fn backoff(cfg: &CoreConfig, failures: u32) -> Duration {
@@ -100,15 +135,31 @@ fn backoff(cfg: &CoreConfig, failures: u32) -> Duration {
 }
 
 impl Actor {
-    pub async fn run(self, mut rx: mpsc::Receiver<Task>, cancel: CancellationToken) {
+    pub async fn run(
+        self,
+        mut rx: mpsc::Receiver<Task>,
+        mut rx_bg: mpsc::Receiver<Task>,
+        cancel: CancellationToken,
+    ) {
         let mut redo: VecDeque<Task> = self.recovered.iter().cloned().collect();
         let mut failures = 0u32;
+        let mut governor = Governor::new(self.throttle.clone());
         loop {
             if cancel.is_cancelled() {
                 break;
             }
             let end = match self.spawn() {
-                Ok(child) => self.session(child, &mut rx, &mut redo, &cancel).await,
+                Ok(child) => {
+                    self.session(
+                        child,
+                        &mut rx,
+                        &mut rx_bg,
+                        &mut redo,
+                        &mut governor,
+                        &cancel,
+                    )
+                    .await
+                }
                 Err(()) => End::Died(Duration::ZERO),
             };
             let ran = match end {
@@ -120,7 +171,7 @@ impl Actor {
                         h.inflight = 0;
                     });
                     if !self
-                        .safe_mode(kind, &detail, &mut rx, &mut redo, &cancel)
+                        .safe_mode(kind, &detail, &mut rx, &mut rx_bg, &mut redo, &cancel)
                         .await
                     {
                         break;
@@ -142,7 +193,14 @@ impl Actor {
             if failures > self.cfg.max_consecutive_failures {
                 let detail = format!("{failures} consecutive worker failures");
                 if !self
-                    .safe_mode("worker.crash_loop", &detail, &mut rx, &mut redo, &cancel)
+                    .safe_mode(
+                        "worker.crash_loop",
+                        &detail,
+                        &mut rx,
+                        &mut rx_bg,
+                        &mut redo,
+                        &cancel,
+                    )
                     .await
                 {
                     break;
@@ -169,12 +227,14 @@ impl Actor {
         kind: &str,
         detail: &str,
         rx: &mut mpsc::Receiver<Task>,
+        rx_bg: &mut mpsc::Receiver<Task>,
         redo: &mut VecDeque<Task>,
         cancel: &CancellationToken,
     ) -> bool {
         self.shared.update(|h| h.quarantined = true);
         let _ = self.shared.lifecycle.set(State::Degraded);
         while rx.try_recv().is_ok() {}
+        while rx_bg.try_recv().is_ok() {}
         redo.clear();
         let _ = suspend_pending(&self.store);
         let _ = open_incident(&self.store, self.notifier.as_ref(), kind, detail);
@@ -200,7 +260,21 @@ impl Actor {
             .stderr(std::process::Stdio::null())
             .kill_on_drop(true)
             .spawn()
-            .map_err(|_| ())
+            .map_err(|e| {
+                self.log
+                    .log("error", &format!("worker spawn failed: {:?}", e.kind()))
+            })
+    }
+
+    fn publish_inflight(&self, inflight: &[Task]) {
+        let bg = inflight
+            .iter()
+            .filter(|t| t.priority == Priority::Background)
+            .count();
+        self.shared.update(|h| {
+            h.inflight = inflight.len();
+            h.background_inflight = bg;
+        });
     }
 
     fn mark_running(&self, id: &str) -> bool {
@@ -240,7 +314,7 @@ impl Actor {
         }
         let line = format!("TASK {} {}\n", t.id, t.payload);
         inflight.push(t);
-        self.shared.update(|h| h.inflight = inflight.len());
+        self.publish_inflight(inflight);
         stdin.write_all(line.as_bytes()).await.is_ok()
     }
 
@@ -307,7 +381,7 @@ impl Actor {
             if let Some(pos) = inflight.iter().position(|t| t.id == id) {
                 inflight.remove(pos);
                 self.complete(id, result);
-                self.shared.update(|h| h.inflight = inflight.len());
+                self.publish_inflight(inflight);
             } else {
                 self.shared.update(|h| h.duplicate_done += 1); // repeated or never-dispatched: ignored
             }
@@ -331,7 +405,7 @@ impl Actor {
                     let _ = self
                         .store
                         .write(|tx| open_reconciliation(tx, task_id, "tool effect is ambiguous"));
-                    self.shared.update(|h| h.inflight = inflight.len());
+                    self.publish_inflight(inflight);
                 }
             }
             if stdin
@@ -358,7 +432,9 @@ impl Actor {
         &self,
         mut child: Child,
         rx: &mut mpsc::Receiver<Task>,
+        rx_bg: &mut mpsc::Receiver<Task>,
         redo: &mut VecDeque<Task>,
+        governor: &mut Governor,
         cancel: &CancellationToken,
     ) -> End {
         let started = Instant::now();
@@ -377,7 +453,15 @@ impl Actor {
                 .split("envleaks=")
                 .nth(1)
                 .and_then(|v| v.trim().parse::<usize>().ok()),
-            _ => {
+            other => {
+                let why = match other {
+                    Err(_) => "timed out waiting for READY".to_string(),
+                    Ok(Err(e)) => format!("read error {:?}", e.kind()),
+                    Ok(Ok(None)) => "output closed before READY".to_string(),
+                    Ok(Ok(Some(_))) => "unexpected first line".to_string(),
+                };
+                self.log
+                    .log("error", &format!("worker did not become ready: {why}"));
                 let _ = child.kill().await;
                 return End::Died(started.elapsed());
             }
@@ -396,33 +480,79 @@ impl Actor {
         let mut last_pong = Instant::now();
         let mut violations = 0u64;
         let mut incident: Option<(&'static str, String)> = None;
+        let mut death = "unknown";
         let hb_timeout = Duration::from_millis(self.cfg.hb_timeout_ms);
+        let mut sample = tokio::time::interval(Duration::from_millis(self.cfg.sample_interval_ms));
+        sample.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
 
         let cancelled = 'run: loop {
-            while inflight.len() < self.cfg.max_active {
-                let Some(t) = redo.pop_front() else { break };
+            let lim = limits(governor.level(), self.cfg.max_active);
+            let bg_inflight = |v: &[Task]| {
+                v.iter()
+                    .filter(|t| t.priority == Priority::Background)
+                    .count()
+            };
+            // Redelivered work first, oldest first, skipping background tasks the level does not allow.
+            while inflight.len() < lim.total {
+                let bg = bg_inflight(&inflight);
+                let Some(pos) = redo
+                    .iter()
+                    .position(|t| t.priority == Priority::Interactive || bg < lim.background)
+                else {
+                    break;
+                };
+                let Some(t) = redo.remove(pos) else { break };
                 if !self.dispatch(&mut stdin, &mut inflight, t).await {
+                    death = "task could not be written";
                     break 'run false;
                 }
             }
+            let (can_interactive, can_background) = (
+                inflight.len() < lim.total,
+                inflight.len() < lim.total && bg_inflight(&inflight) < lim.background,
+            );
             tokio::select! {
                 () = cancel.cancelled() => break 'run true,
                 line = lines.next_line() => match line {
                     Ok(Some(l)) => match self.on_line(&l, &mut inflight, &mut stdin, &mut last_pong, &mut violations).await {
                         Flow::Continue => {}
-                        Flow::Stop => break 'run false,
-                        Flow::Incident(k, d) => { incident = Some((k, d)); break 'run false; }
+                        Flow::Stop => { death = "reply could not be written"; break 'run false }
+                        Flow::Incident(k, d) => { incident = Some((k, d)); death = "incident"; break 'run false; }
                     },
-                    _ => break 'run false, // EOF or read error: worker is gone
+                    _ => { death = "worker output closed (process exited)"; break 'run false } // EOF or read error
                 },
                 _ = hb.tick() => {
-                    if last_pong.elapsed() > hb_timeout || stdin.write_all(b"PING\n").await.is_err() {
+                    if last_pong.elapsed() > hb_timeout {
+                        death = "heartbeat timeout";
                         break 'run false; // unresponsive: treated as a crash
                     }
+                    if stdin.write_all(b"PING\n").await.is_err() {
+                        death = "ping could not be written";
+                        break 'run false;
+                    }
                 }
-                t = rx.recv(), if inflight.len() < self.cfg.max_active => match t {
+                _ = sample.tick() => {
+                    let signals = self.probe.read();
+                    let before = governor.level();
+                    let now = governor.observe(&signals);
+                    if now != before {
+                        self.log.log("warn", &format!("throttle level {} -> {} (pressure={:?} thermal={:?} swap={}MiB)", before.as_str(), now.as_str(), signals.pressure, signals.thermal, signals.swap_used_mib));
+                    }
+                    self.shared.update(|h| {
+                        h.level = now;
+                        if now != before { h.level_changes += 1; }
+                        h.signals = Some(signals);
+                    });
+                }
+                t = rx.recv(), if can_interactive => match t {
                     Some(t) => {
-                        if !self.dispatch(&mut stdin, &mut inflight, t).await { break 'run false; }
+                        if !self.dispatch(&mut stdin, &mut inflight, t).await { death = "task could not be written"; break 'run false; }
+                    }
+                    None => break 'run true,
+                },
+                t = rx_bg.recv(), if can_background => match t {
+                    Some(t) => {
+                        if !self.dispatch(&mut stdin, &mut inflight, t).await { death = "task could not be written"; break 'run false; }
                     }
                     None => break 'run true,
                 },
@@ -430,6 +560,8 @@ impl Actor {
         };
         if cancelled {
             let _ = stdin.write_all(b"EXIT\n").await;
+        } else {
+            self.log.log("warn", &format!("worker stopped: {death}"));
         }
         let _ = child.kill().await;
         let _ = child.wait().await;
@@ -439,7 +571,10 @@ impl Actor {
             self.requeue(&t.id);
             redo.push_front(t);
         }
-        self.shared.update(|h| h.inflight = 0);
+        self.shared.update(|h| {
+            h.inflight = 0;
+            h.background_inflight = 0;
+        });
         if cancelled {
             End::Cancelled
         } else if let Some((kind, detail)) = incident {

@@ -385,6 +385,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 
 [[package]]
+name = "jarvis-bench"
+version = "0.0.1"
+dependencies = [
+ "jarvis-companion",
+ "jarvis-config",
+ "jarvis-core",
+ "jarvis-host",
+ "jarvis-ipc",
+]
+
+[[package]]
 name = "jarvis-check"
 version = "0.0.1"
 dependencies = [
@@ -433,6 +444,7 @@ version = "0.0.1"
 dependencies = [
  "jarvis-config",
  "jarvis-contracts",
+ "jarvis-host",
  "jarvis-ipc",
  "jarvis-privacy",
  "jarvis-security",
@@ -441,6 +453,10 @@ dependencies = [
  "tokio",
  "tokio-util",
 ]
+
+[[package]]
+name = "jarvis-host"
+version = "0.0.1"
 
 [[package]]
 name = "jarvis-ipc"

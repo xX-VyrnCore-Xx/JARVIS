@@ -12,7 +12,7 @@ pub struct Migration {
     pub down: &'static str,
 }
 
-pub const LATEST: u32 = 6;
+pub const LATEST: u32 = 7;
 
 pub static MIGRATIONS: &[Migration] = &[
     Migration {
@@ -186,6 +186,12 @@ pub static MIGRATIONS: &[Migration] = &[
         down: "
         DROP TABLE transfers; DROP TABLE connectors;
         ",
+    },
+    Migration {
+        // Interactive work is served before background work under load (REQ-PERFORMANCE-001).
+        version: 7,
+        up: "ALTER TABLE tasks ADD COLUMN priority TEXT NOT NULL DEFAULT 'INTERACTIVE';",
+        down: "ALTER TABLE tasks DROP COLUMN priority;",
     },
 ];
 

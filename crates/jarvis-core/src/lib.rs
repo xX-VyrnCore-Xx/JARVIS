@@ -9,7 +9,7 @@ pub mod lifecycle;
 pub mod policy;
 pub mod recovery;
 
-pub use actor::{Health, Task};
+pub use actor::{Health, Priority, Task};
 pub use lifecycle::State;
 
 use actor::{Actor, Shared};
@@ -42,6 +42,10 @@ pub struct CoreConfig {
     pub ready_timeout_ms: u64,
     /// Exact secrets (e.g. canaries) that must never be accepted, logged or sent to a cloud provider.
     pub registered_secrets: Vec<String>,
+    /// Source of host signals (real macOS readings by default; tests inject a fake).
+    pub probe: Arc<dyn jarvis_host::Probe>,
+    pub throttle: jarvis_host::Throttle,
+    pub sample_interval_ms: u64,
 }
 
 impl CoreConfig {
@@ -59,7 +63,24 @@ impl CoreConfig {
             hb_timeout_ms: 2_000,
             ready_timeout_ms: 5_000,
             registered_secrets: Vec::new(),
+            probe: Arc::new(jarvis_host::SystemProbe),
+            throttle: jarvis_host::Throttle::default(),
+            sample_interval_ms: 1_000,
         }
+    }
+
+    /// Apply a validated hardware profile: concurrency, throttling thresholds and sampling rate.
+    pub fn with_profile(mut self, p: &jarvis_config::Profile) -> Self {
+        self.max_active = p.resources.max_active_tasks as usize;
+        self.sample_interval_ms = p.throttle.sample_interval_ms;
+        self.throttle = jarvis_host::Throttle {
+            swap_limit_mib: p.throttle.swap_limit_mib,
+            low_battery_percent: p.throttle.low_battery_percent,
+            hysteresis_samples: p.throttle.hysteresis_samples,
+            pause_on_pressure: p.background.pause_on_high_memory_pressure,
+            pause_on_thermal: p.background.pause_on_serious_thermal_state,
+        };
+        self
     }
 
     /// Take concurrency and queue limits from the validated shipped configuration.
@@ -75,6 +96,7 @@ pub struct Core {
     store: Arc<Store>,
     session_id: String,
     tx: mpsc::Sender<Task>,
+    tx_bg: mpsc::Sender<Task>,
     cancel: CancellationToken,
     resume: Arc<tokio::sync::Notify>,
     classifier: Arc<Classifier>,
@@ -144,10 +166,12 @@ impl Core {
             .map_err(|_| JarvisError::new(ErrorCode::ResourceExhausted, "cannot start runtime"))?;
         let shared = Arc::new(Shared::default());
         let (tx, rx) = mpsc::channel(cfg.max_queue);
+        let (tx_bg, rx_bg) = mpsc::channel(cfg.max_queue);
         let cancel = CancellationToken::new();
         let ready_wait = Duration::from_millis(cfg.ready_timeout_ms + 1_000);
         let (recovered, _report) = recovery::reconcile(&store)?;
         let resume = Arc::new(tokio::sync::Notify::new());
+        let (probe, throttle) = (cfg.probe.clone(), cfg.throttle.clone());
         let actor = Actor {
             cfg: Arc::new(cfg),
             shared: shared.clone(),
@@ -157,13 +181,16 @@ impl Core {
             resume: resume.clone(),
             recovered,
             log: log.clone(),
+            probe,
+            throttle,
         };
-        let handle = rt.spawn(actor.run(rx, cancel.clone()));
+        let handle = rt.spawn(actor.run(rx, rx_bg, cancel.clone()));
         let core = Arc::new(Self {
             shared,
             store,
             session_id,
             tx,
+            tx_bg,
             cancel,
             resume,
             classifier,
@@ -203,6 +230,26 @@ impl Core {
         idempotency_key: &str,
         deadline_ms: i64,
     ) -> Result<String, JarvisError> {
+        self.submit_with(payload, idempotency_key, deadline_ms, Priority::Interactive)
+    }
+
+    /// Background work yields to interactive work and is the first thing paused under pressure.
+    pub fn submit_background(
+        &self,
+        payload: &str,
+        idempotency_key: &str,
+        deadline_ms: i64,
+    ) -> Result<String, JarvisError> {
+        self.submit_with(payload, idempotency_key, deadline_ms, Priority::Background)
+    }
+
+    pub fn submit_with(
+        &self,
+        payload: &str,
+        idempotency_key: &str,
+        deadline_ms: i64,
+        priority: Priority,
+    ) -> Result<String, JarvisError> {
         if payload.len() > 4096 || payload.chars().any(char::is_control) {
             return Err(JarvisError::new(
                 ErrorCode::InvalidArgument,
@@ -234,7 +281,11 @@ impl Core {
             }
         }
         // Reserve queue capacity first so overload is rejected before any state is written.
-        let permit = self.tx.try_reserve().map_err(|_| {
+        let queue = match priority {
+            Priority::Interactive => &self.tx,
+            Priority::Background => &self.tx_bg,
+        };
+        let permit = queue.try_reserve().map_err(|_| {
             JarvisError::new(
                 ErrorCode::ResourceExhausted,
                 "task queue is full; retry later",
@@ -250,8 +301,8 @@ impl Core {
             }
             let id = jarvis_contracts::new_uuid();
             tx.execute(
-                "INSERT INTO tasks(id, session_id, state, revision, deadline, idempotency_key) VALUES (?1, ?2, 'QUEUED', 1, ?3, ?4)",
-                (&id, session, jarvis_contracts::now_unix_ms() + deadline_ms, idempotency_key),
+                "INSERT INTO tasks(id, session_id, state, revision, deadline, idempotency_key, priority) VALUES (?1, ?2, 'QUEUED', 1, ?3, ?4, ?5)",
+                (&id, session, jarvis_contracts::now_unix_ms() + deadline_ms, idempotency_key, priority.as_str()),
             )?;
             publish_in(tx, &id, "task.queued", payload.as_bytes())?;
             recovery::checkpoint(tx, &id, "queued")?;
@@ -262,6 +313,7 @@ impl Core {
             permit.send(Task {
                 id: id.clone(),
                 payload: payload.into(),
+                priority,
             });
         }
         Ok(id)
@@ -376,6 +428,9 @@ impl Core {
                         }
                         "task.submit" => Ok(core
                             .submit(&text()?, &r.idempotency_key, 60_000)?
+                            .into_bytes()),
+                        "task.submit.background" => Ok(core
+                            .submit_background(&text()?, &r.idempotency_key, 60_000)?
                             .into_bytes()),
                         "get.task" => Ok(core.task_state(&text()?)?.into_bytes()),
                         _ => Err(JarvisError::new(

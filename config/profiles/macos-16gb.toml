@@ -1,11 +1,28 @@
-# Provisional engineering targets, not measured limits.
+# Provisional engineering targets, not measured guarantees. Budgets below were set from a measured
+# run on the reference machine (see docs/08-planning/EVIDENCE_M1.md, slice S8) with headroom.
 [resources]
 os_headroom_mib = 4096
 max_local_generation_models = 1
 max_active_tasks = 2
+
 [avatar]
 target_fps = 30
 fallback_fps = 15
+
 [background]
 pause_on_high_memory_pressure = true
 pause_on_serious_thermal_state = true
+
+[throttle]
+sample_interval_ms = 1000
+hysteresis_samples = 3
+swap_limit_mib = 2048
+low_battery_percent = 20
+
+[budgets]
+core_rss_mib_max = 64
+worker_rss_mib_max = 32
+ping_p95_ms_max = 10.0
+submit_to_done_p95_ms_max = 1200.0
+paced_p95_ms_max = 100.0
+swap_used_mib_max = 2048

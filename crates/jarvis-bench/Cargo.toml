@@ -1,0 +1,20 @@
+[package]
+name = "jarvis-bench"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+jarvis-config = { path = "../jarvis-config" }
+jarvis-companion = { path = "../jarvis-companion" }
+jarvis-core = { path = "../jarvis-core" }
+jarvis-host = { path = "../jarvis-host" }
+jarvis-ipc = { path = "../jarvis-ipc" }
+
+[[bin]]
+name = "jarvis-bench"
+path = "src/main.rs"

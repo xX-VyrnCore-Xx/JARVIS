@@ -5,7 +5,7 @@
 //! as NEEDS_RECONCILIATION until the owner decides. Everything else is safe to replay because
 //! completed effects are deduplicated by their durable `effect_log` record.
 
-use crate::actor::Task;
+use crate::actor::{Priority, Task};
 use jarvis_contracts::{ErrorCode, JarvisError};
 use jarvis_privacy::crypto;
 use jarvis_privacy::keystore::KeyStore;
@@ -27,6 +27,19 @@ pub fn checkpoint(tx: &Transaction<'_>, task_id: &str, label: &str) -> rusqlite:
         (task_id, label, jarvis_contracts::now_unix_ms()),
     )?;
     Ok(())
+}
+
+/// A stored task as it must run again: original payload (kept in its `task.queued` event) and priority.
+fn load_task(tx: &Transaction<'_>, id: String) -> rusqlite::Result<Task> {
+    let payload = payload_of(tx, &id)?;
+    let p: String = tx.query_row("SELECT priority FROM tasks WHERE id=?1", [&id], |r| {
+        r.get(0)
+    })?;
+    Ok(Task {
+        id,
+        payload,
+        priority: Priority::parse(&p),
+    })
 }
 
 /// Original payload of a task (kept in its `task.queued` event).
@@ -89,10 +102,7 @@ pub fn reconcile(store: &Store) -> Result<(Vec<Task>, ReconcileReport), JarvisEr
                 )?;
                 checkpoint(tx, &id, "recovered:requeued")?;
             }
-            tasks.push(Task {
-                payload: payload_of(tx, &id)?,
-                id,
-            });
+            tasks.push(load_task(tx, id)?);
             rep.replay += 1;
         }
         Ok((tasks, rep))
@@ -153,7 +163,7 @@ pub fn resolve(
         checkpoint(tx, &task_id, &format!("reconciliation:resolved:{label}"))?;
         if rerun {
             tx.execute("UPDATE tasks SET state='QUEUED', revision=revision+1 WHERE id=?1", [&task_id])?;
-            return Ok(Some(Task { payload: payload_of(tx, &task_id)?, id: task_id }));
+            return Ok(Some(load_task(tx, task_id)?));
         }
         Ok(None)
     })
@@ -190,10 +200,7 @@ pub fn resume_suspended(store: &Store) -> Result<Vec<Task>, JarvisError> {
                 [&id],
             )?;
             checkpoint(tx, &id, "resumed")?;
-            out.push(Task {
-                payload: payload_of(tx, &id)?,
-                id,
-            });
+            out.push(load_task(tx, id)?);
         }
         Ok(out)
     })

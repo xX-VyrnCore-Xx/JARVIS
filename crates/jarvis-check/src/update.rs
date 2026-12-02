@@ -72,7 +72,12 @@ fn reject(install: &Path, errs: &[String]) {
     let dir = sibling(install, ".rejected");
     if fs::create_dir_all(&dir).is_ok() {
         let _ = fs::write(
-            dir.join(format!("{}-REASON", jarvis_contracts::now_unix_ms())),
+            // Unique per rejection: two refusals in the same millisecond must not overwrite each other.
+            dir.join(format!(
+                "{}-{}-REASON",
+                jarvis_contracts::now_unix_ms(),
+                jarvis_contracts::new_uuid()
+            )),
             errs.join("\n") + "\n",
         );
     }

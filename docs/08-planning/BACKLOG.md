@@ -152,7 +152,7 @@ Dependency: none. Exit: all listed checks pass; security and regression checks p
 
 ## Epic M1 — System Core
 
-Status: in progress (slices S1 transport/contract, S2 persistence and S3 events, S4 runtime, S5 recovery, S6 security enforcement and S7 privacy/supply chain done; see roadmap). Dependency: M0 accepted. Exit: all listed checks pass; security and regression checks pass.
+Status: in progress (slices S1 transport/contract, S2 persistence and S3 events, S4 runtime, S5 recovery, S6 security enforcement, S7 privacy/supply chain and S8 performance done; see roadmap). Dependency: M0 accepted. Exit: all listed checks pass; security and regression checks pass.
 
 ### TASK-M1-01 — Topology
 
@@ -316,7 +316,7 @@ Status: in progress (slices S1 transport/contract, S2 persistence and S3 events,
 
 ### TASK-M1-21 — Host
 
-- Priority: P0; status: planned.
+- Priority: P0; status: partial.
 
 - Requirement: [REQ-PERFORMANCE-001](../07-engineering/PERFORMANCE.md); dependency: milestone gate and owning contract readiness.
 
@@ -324,7 +324,7 @@ Status: in progress (slices S1 transport/contract, S2 persistence and S3 events,
 
 ### TASK-M1-22 — Budgets
 
-- Priority: P0; status: planned.
+- Priority: P0; status: partial.
 
 - Requirement: [REQ-PERFORMANCE-002](../07-engineering/PERFORMANCE.md); dependency: milestone gate and owning contract readiness.
 
