@@ -1,0 +1,147 @@
+import { useCallback, useEffect, useState } from "react";
+import type { CoreBridge, ProjectSummary, ProjectTask, ProjectView, ArtifactContent } from "../core/types";
+import type { View } from "../core/state";
+import { Button } from "../ui/Button";
+import { Live } from "../ui/Live";
+import { ArtifactBody, Rendered } from "../render/Safe";
+import { ApprovalDialog } from "./CoreScreen";
+import { STATE_WORDS } from "./format";
+
+const LAST = "jarvis.lastProject";
+const remember = (id: string) => { try { localStorage.setItem(LAST, id); } catch { /* private mode: resume is best effort */ } };
+const lastId = () => { try { return localStorage.getItem(LAST); } catch { return null; } };
+
+/** The projects, the open project, and a way to reload it when the core reports events. */
+export function useProjects(bridge: CoreBridge, cursor: number) {
+  const [list, setList] = useState<ProjectSummary[]>([]);
+  const [open, setOpen] = useState<ProjectView | null>(null);
+  const [error, setError] = useState("");
+  const [id, setId] = useState<string | null>(lastId());
+  const reload = useCallback(async () => {
+    try {
+      const l = await bridge.listProjects();
+      setList(l);
+      const want = id && l.some((p) => p.id === id) ? id : l[0]?.id ?? null;
+      if (want !== id) setId(want);
+      setOpen(want ? await bridge.openProject(want) : null);
+      setError("");
+    } catch { setError("The workspace could not be loaded from the core."); }
+  }, [bridge, id]);
+  useEffect(() => { void reload(); }, [reload, cursor]);
+  const choose = (next: string) => { remember(next); setId(next); };
+  return { list, open, error, reload, choose, id };
+}
+
+function TaskRow(p: { t: ProjectTask; onPause: (id: string) => void; onResume: (id: string) => void; onCancel: (id: string) => void }) {
+  const { t } = p;
+  const live = ["RUNNING", "QUEUED"].includes(t.state);
+  const held = ["PAUSED", "PAUSING", "PAUSE_REQUESTED", "RESUME_REQUESTED"].includes(t.state);
+  const note = t.progress.at(-1)?.note;
+  return (
+    <li>
+      <div><strong>{t.title}</strong> <span>{STATE_WORDS[t.state] ?? t.state.toLowerCase().replaceAll("_", " ")}</span></div>
+      <progress max={100} value={t.percent} aria-label={`${t.title}: ${t.percent} percent`} />
+      {note && <p className="note">{note}</p>}
+      <div className="row">
+        {t.state === "RUNNING" && <Button onClick={() => p.onPause(t.task_id)} aria-label={`Pause ${t.title}`}>Pause</Button>}
+        {held && <Button onClick={() => p.onResume(t.task_id)} aria-label={`Resume ${t.title}`}>Resume</Button>}
+        {(live || held) && <Button tone="danger" onClick={() => p.onCancel(t.task_id)} aria-label={`Cancel ${t.title}`}>Cancel</Button>}
+      </div>
+    </li>
+  );
+}
+
+/** The Workspace surface: a project's conversation, files and activity. It is separate from the Core
+ *  Interface and reachable from it; decisions still reach the owner here. */
+export function Workspace(props: {
+  bridge: CoreBridge; view: View; now: number; onBack: () => void;
+  onDecide: (id: string, grant: boolean) => void; onCancel: (id: string) => void;
+}) {
+  const { bridge } = props;
+  const { list, open, error, reload, choose, id } = useProjects(bridge, props.view.cursor);
+  const [draft, setDraft] = useState("");
+  const [name, setName] = useState("");
+  const [preview, setPreview] = useState<{ meta: string; c: ArtifactContent } | null>(null);
+  const act = async (f: () => Promise<unknown>) => { try { await f(); } finally { await reload(); } };
+  const send = async () => {
+    if (!open || !draft.trim()) return;
+    const text = draft;
+    setDraft("");
+    await act(() => bridge.addMessage(open.id, open.conversations[0]?.id ?? null, "user", "markdown", text));
+  };
+  const approval = props.view.approvals[0];
+  return (
+    <main className="workspace" aria-label="Workspace">
+      <header className="row">
+        <Button onClick={props.onBack}>Back to JARVIS</Button>
+        <h1>Workspace</h1>
+      </header>
+      <Live text={open ? `Project ${open.name} open` : "No project open"} />
+      {error && <p role="alert" className="problem">{error}</p>}
+      <section aria-label="Projects" className="row">
+        <label>Project{" "}
+          <select value={id ?? ""} onChange={(e) => choose(e.target.value)} disabled={list.length === 0}>
+            {list.length === 0 && <option value="">No projects yet</option>}
+            {list.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        </label>
+        <form className="row" onSubmit={(e) => { e.preventDefault(); const n = name.trim(); if (!n) return; setName(""); void act(async () => { choose(await bridge.createProject(n)); }); }}>
+          <label>New project <input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} /></label>
+          <Button type="submit">Create</Button>
+        </form>
+      </section>
+      {open && (
+        <>
+          <section aria-label="Conversation">
+            <h2>{open.name}</h2>
+            {open.conversations.flatMap((c) => c.messages).length === 0 && <p>No messages yet.</p>}
+            {open.conversations.flatMap((c) => c.messages).map((m) => (
+              <article key={m.id} className={`msg msg-${m.role}`} aria-label={m.role === "user" ? "You said" : m.role === "assistant" ? "JARVIS said" : "System note"}>
+                <Rendered format={m.format} body={m.body} />
+              </article>
+            ))}
+            <form onSubmit={(e) => { e.preventDefault(); void send(); }}>
+              <label>Message
+                <textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={3} maxLength={60000}
+                  onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(); } }} />
+              </label>
+              <Button type="submit" tone="primary">Send</Button>
+            </form>
+          </section>
+          <section aria-label="Files">
+            <h2>Files</h2>
+            {open.artifacts.length === 0 ? <p>No files yet.</p> : (
+              <ul>
+                {open.artifacts.map((a) => (
+                  <li key={a.id}>{a.name} <span className="note">({a.media_type}, {a.size} bytes)</span>{" "}
+                    <Button aria-label={`Preview ${a.name}`} onClick={() => void bridge.getArtifact(a.id).then((c) => setPreview({ meta: a.id, c }), () => setPreview(null))}>Preview</Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {preview && (
+              <div className="preview" role="region" aria-label={`Preview of ${preview.c.name}`}>
+                <ArtifactBody name={preview.c.name} media={preview.c.media_type} text={preview.c.text} b64={preview.c.b64} />
+                <Button onClick={() => setPreview(null)}>Close preview</Button>
+              </div>
+            )}
+          </section>
+          <section aria-label="Activity">
+            <h2>Activity</h2>
+            {open.tasks.length === 0 ? <p>No tasks in this project.</p> : (
+              <ol className="timeline">
+                {open.tasks.map((t) => (
+                  <TaskRow key={t.task_id} t={t}
+                    onPause={(i) => void act(() => bridge.pauseTask(i))}
+                    onResume={(i) => void act(() => bridge.resumeTask(i))}
+                    onCancel={(i) => { props.onCancel(i); void reload(); }} />
+                ))}
+              </ol>
+            )}
+          </section>
+        </>
+      )}
+      {approval && <ApprovalDialog key={approval.id} a={approval} now={props.now} onDecide={props.onDecide} />}
+    </main>
+  );
+}

@@ -12,6 +12,7 @@ pub mod notify;
 pub mod policy;
 pub mod proactive;
 pub mod recovery;
+pub mod workspace;
 
 pub use actor::{Health, Priority, Task};
 pub use lifecycle::State;
@@ -369,7 +370,7 @@ impl Core {
                 return Ok(Some("CANCELLED"));
             }
             let m = tx.execute(
-                "UPDATE tasks SET state='CANCEL_REQUESTED', revision=revision+1 WHERE id=?1 AND state='RUNNING'",
+                &format!("UPDATE tasks SET state='CANCEL_REQUESTED', revision=revision+1 WHERE id=?1 AND state IN ({})", recovery::LIVE_STATES),
                 [id],
             )?;
             if m == 1 {
@@ -387,6 +388,46 @@ impl Core {
         let _ = jarvis_security::approval::Approvals(&self.store).deny_for_task(id, now);
         self.log.log("info", &format!("task {id} cancel: {state}"));
         Ok(state.into())
+    }
+
+    /// Owner action: pause a running task. The worker is asked to hold it; a worker that does not
+    /// support pausing leaves the task running after five seconds (`task.pause_unsupported`). Time spent
+    /// paused still counts against the task's deadline.
+    pub fn pause_task(&self, id: &str) -> Result<(), JarvisError> {
+        let n = self.store.write(|tx| {
+            let n = tx.execute("UPDATE tasks SET state='PAUSE_REQUESTED', revision=revision+1 WHERE id=?1 AND state='RUNNING'", [id])?;
+            if n == 1 {
+                publish_in(tx, id, "task.pause_requested", b"")?;
+            }
+            Ok(n)
+        })?;
+        if n == 0 {
+            return Err(JarvisError::new(
+                ErrorCode::InvalidArgument,
+                "only a running task can be paused",
+            ));
+        }
+        Ok(())
+    }
+
+    /// Owner action: let a paused (or pausing) task continue.
+    pub fn resume_task(&self, id: &str) -> Result<(), JarvisError> {
+        let n = self.store.write(|tx| {
+            // Asked to pause but the worker was not told yet: just undo the request.
+            let a = tx.execute("UPDATE tasks SET state='RUNNING', revision=revision+1 WHERE id=?1 AND state='PAUSE_REQUESTED'", [id])?;
+            let b = tx.execute("UPDATE tasks SET state='RESUME_REQUESTED', revision=revision+1 WHERE id=?1 AND state IN ('PAUSING','PAUSED')", [id])?;
+            if a + b == 1 {
+                publish_in(tx, id, "task.resume_requested", b"")?;
+            }
+            Ok(a + b)
+        })?;
+        if n == 0 {
+            return Err(JarvisError::new(
+                ErrorCode::InvalidArgument,
+                "the task is not paused",
+            ));
+        }
+        Ok(())
     }
 
     /// Whether text contains secret material, including the secrets registered with this core.
@@ -704,6 +745,17 @@ fn approvals_json(core: &Core) -> Result<serde_json::Value, JarvisError> {
     Ok(serde_json::Value::Array(list))
 }
 
+fn json_of(t: &str) -> Result<serde_json::Value, JarvisError> {
+    serde_json::from_str(t)
+        .map_err(|_| JarvisError::new(ErrorCode::InvalidArgument, "payload must be JSON"))
+}
+
+fn str_of<'a>(v: &'a serde_json::Value, k: &str) -> Result<&'a str, JarvisError> {
+    v.get(k)
+        .and_then(|x| x.as_str())
+        .ok_or_else(|| JarvisError::new(ErrorCode::InvalidArgument, format!("`{k}` is required")))
+}
+
 /// The command surface behind the authenticated socket.
 fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, JarvisError> {
     let text = || {
@@ -755,6 +807,65 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
             Ok(format!("{out:?}").into_bytes())
         }
         "task.cancel" => Ok(core.cancel_task(text()?.trim())?.into_bytes()),
+        "get.projects" => Ok(core.list_projects()?.to_string().into_bytes()),
+        "get.project" => Ok(core.project_view(text()?.trim())?.to_string().into_bytes()),
+        "get.artifact" => Ok(core
+            .artifact_content(text()?.trim())?
+            .to_string()
+            .into_bytes()),
+        "workspace.project.create" => {
+            let v = json_of(&text()?)?;
+            Ok(core.create_project(str_of(&v, "name")?)?.into_bytes())
+        }
+        "workspace.message.add" => {
+            let v = json_of(&text()?)?;
+            let conv = v.get("conversation").and_then(|c| c.as_str());
+            Ok(core
+                .add_message(
+                    str_of(&v, "project")?,
+                    conv,
+                    str_of(&v, "role")?,
+                    str_of(&v, "format")?,
+                    str_of(&v, "body")?,
+                )?
+                .to_string()
+                .into_bytes())
+        }
+        "workspace.artifact.add" => {
+            let v = json_of(&text()?)?;
+            let bytes = if let Some(b) = v.get("content_b64").and_then(|b| b.as_str()) {
+                workspace::b64_decode(b).ok_or_else(|| {
+                    JarvisError::new(ErrorCode::InvalidArgument, "content_b64 is not base64")
+                })?
+            } else {
+                str_of(&v, "content")?.as_bytes().to_vec()
+            };
+            Ok(core
+                .add_artifact(
+                    str_of(&v, "project")?,
+                    str_of(&v, "name")?,
+                    str_of(&v, "media_type")?,
+                    &bytes,
+                )?
+                .into_bytes())
+        }
+        "workspace.task.link" => {
+            let v = json_of(&text()?)?;
+            core.link_task(
+                str_of(&v, "project")?,
+                str_of(&v, "task")?,
+                str_of(&v, "title")?,
+            )?;
+            Ok(b"linked".to_vec())
+        }
+        "task.pause" => {
+            core.pause_task(text()?.trim())?;
+            Ok(b"PAUSE_REQUESTED".to_vec())
+        }
+        "task.resume" => {
+            core.resume_task(text()?.trim())?;
+            Ok(b"RESUMING".to_vec())
+        }
         "get.proactive" => Ok(core.proactive_enabled().to_string().into_bytes()),
         // Owner action: "on" or "off". Refused when configuration forbids proactivity.
         "set.proactive" => {

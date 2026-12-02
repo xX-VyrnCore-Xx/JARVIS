@@ -34,3 +34,19 @@ body { margin: 0; background: var(--c-bg); color: var(--c-text); font-family: va
 .actions { display: flex; gap: var(--space-3); justify-content: flex-end; margin-top: var(--space-4); }
 .avatar { width: 14rem; height: 14rem; display: grid; place-items: center; }
 .avatar canvas { width: 100% !important; height: 100% !important; }
+.workspace { max-width: 60rem; margin: 0 auto; padding: var(--space-6); display: grid; gap: var(--space-4); }
+.row { display: flex; gap: var(--space-3); align-items: center; flex-wrap: wrap; }
+.msg { background: var(--c-surface); border: 1px solid var(--c-border); border-radius: var(--radius); padding: var(--space-3) var(--space-4); margin-bottom: var(--space-3); overflow-wrap: anywhere; }
+.msg-user { border-left: .25rem solid var(--c-accent); }
+.note { color: var(--c-muted); margin: 0; }
+.plain { white-space: pre-wrap; margin: 0; }
+.code { background: var(--c-raised); padding: var(--space-3); border-radius: var(--radius); overflow-x: auto; white-space: pre-wrap; font-family: var(--font-mono); }
+.link { text-decoration: underline; }
+.md table, .workspace table { border-collapse: collapse; }
+.md th, .md td, .workspace th, .workspace td { border: 1px solid var(--c-border); padding: var(--space-2) var(--space-3); text-align: left; }
+.chart svg { width: 100%; max-width: 30rem; height: auto; background: var(--c-surface); border-radius: var(--radius); }
+.art-img { max-width: 100%; height: auto; image-rendering: pixelated; }
+.timeline { list-style: none; padding: 0; display: grid; gap: var(--space-3); }
+.timeline progress { width: 100%; max-width: 24rem; accent-color: var(--c-accent); }
+.workspace textarea, .workspace input, .workspace select { font: inherit; color: var(--c-text); background: var(--c-surface); border: 1px solid var(--c-border); border-radius: var(--radius); padding: var(--space-2); }
+.workspace textarea { width: 100%; display: block; margin: var(--space-2) 0; }

@@ -1,6 +1,7 @@
 //! Stub worker process for tests and M1 demos. Speaks the line protocol; has no privileges and no
 //! knowledge of the store or IPC token. Real cognition workers (Python) replace it in M2.
 
+use std::collections::HashSet;
 use std::io::{BufRead, Write};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -17,11 +18,21 @@ fn main() {
         .count();
     say(&format!("READY envleaks={leaks}"));
     let last_reply = Arc::new(Mutex::new(String::from("NONE")));
+    let paused: Arc<Mutex<HashSet<String>>> = Arc::default();
+    let cancelled: Arc<Mutex<HashSet<String>>> = Arc::default();
     for line in std::io::stdin().lock().lines().map_while(Result::ok) {
         if line == "PING" {
             say("PONG");
         } else if line == "EXIT" {
             return;
+        } else if let Some(id) = line.strip_prefix("PAUSE ") {
+            paused.lock().unwrap().insert(id.to_string());
+            say(&format!("PAUSED {id}"));
+        } else if let Some(id) = line.strip_prefix("RESUME ") {
+            paused.lock().unwrap().remove(id);
+            say(&format!("RESUMED {id}"));
+        } else if let Some(id) = line.strip_prefix("CANCEL ") {
+            cancelled.lock().unwrap().insert(id.to_string());
         } else if let Some(rest) = line.strip_prefix("REPLY ") {
             *last_reply.lock().unwrap() = rest.to_string();
         } else if let Some(rest) = line.strip_prefix("TASK ") {
@@ -38,6 +49,7 @@ fn main() {
                 }
             }
             let reply = last_reply.clone();
+            let (paused, cancelled) = (paused.clone(), cancelled.clone());
             std::thread::spawn(move || {
                 if let Some(p) = opt.strip_prefix("propose:") {
                     // propose:<tool>[:<argument>]
@@ -49,7 +61,25 @@ fn main() {
                         say(&format!("???garbage-{i}"));
                     }
                 }
-                std::thread::sleep(Duration::from_millis(ms));
+                // Work in 20 ms slices: report progress, hold while paused, stop when cancelled.
+                let mut done = 0u64;
+                let mut said = 0u64;
+                while done < ms {
+                    if cancelled.lock().unwrap().contains(&id) {
+                        return;
+                    }
+                    if paused.lock().unwrap().contains(&id) {
+                        std::thread::sleep(Duration::from_millis(20));
+                        continue;
+                    }
+                    std::thread::sleep(Duration::from_millis(20));
+                    done += 20;
+                    let pct = (done * 100 / ms.max(1)).min(100);
+                    if opt.contains("progress") && pct / 25 > said {
+                        said = pct / 25;
+                        say(&format!("PROGRESS {id} {pct} step {said} of 4"));
+                    }
+                }
                 let result = if opt.starts_with("propose:") {
                     format!("proposed:{}", reply.lock().unwrap())
                 } else {

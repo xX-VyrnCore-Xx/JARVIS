@@ -1,4 +1,4 @@
-import { CursorRefused, type CoreBridge, type Frame, type Host, type Snapshot } from "./types";
+import { CursorRefused, type ArtifactContent, type CoreBridge, type Frame, type Host, type ProjectSummary, type ProjectView, type Snapshot } from "./types";
 
 /** The only way the UI reaches the core: Tauri commands of the desktop shell, which talk to the local
  *  socket. The webview itself has no network access (see the content security policy). */
@@ -14,6 +14,15 @@ export function tauriBridge(): CoreBridge {
   const call = async (method: string, payload = "", key = ""): Promise<string> =>
     (await invoke("core_call", { method, key, payload })) as string;
   return {
+    async listProjects() { return JSON.parse(await call("get.projects")) as ProjectSummary[]; },
+    async openProject(id) { return JSON.parse(await call("get.project", id)) as ProjectView; },
+    async createProject(name) { return await call("workspace.project.create", JSON.stringify({ name }), crypto.randomUUID()); },
+    async addMessage(project, conversation, role, format, body) {
+      await call("workspace.message.add", JSON.stringify({ project, conversation, role, format, body }), crypto.randomUUID());
+    },
+    async getArtifact(id) { return JSON.parse(await call("get.artifact", id)) as ArtifactContent; },
+    async pauseTask(id) { await call("task.pause", id, crypto.randomUUID()); },
+    async resumeTask(id) { await call("task.resume", id, crypto.randomUUID()); },
     async host() { return JSON.parse(await call("get.host")) as Host; },
     async snapshot() { return JSON.parse(await call("get.snapshot")) as Snapshot; },
     async decideApproval(id, grant) { await call("approval.decide", `${grant ? "grant" : "deny"} ${id}`, crypto.randomUUID()); },

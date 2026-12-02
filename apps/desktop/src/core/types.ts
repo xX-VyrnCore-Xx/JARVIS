@@ -18,13 +18,34 @@ export interface Frame { cursor: number; events: EventRow[] }
 export interface Host { level: string; pressure: string; thermal: string; swap_used_mib: number }
 
 /** Everything the UI may ask of the core. The desktop shell implements it over the local socket. */
-export interface CoreBridge {
+export interface CoreBridge extends WorkspaceBridge {
   snapshot(): Promise<Snapshot>;
   host(): Promise<Host>;
   /** Start a stream after `cursor`; resolves when it ends. Calling `signal.abort()` cancels it. */
   subscribe(cursor: number, onFrame: (f: Frame) => void, signal: AbortSignal): Promise<void>;
   decideApproval(id: string, grant: boolean): Promise<void>;
   cancelTask(id: string): Promise<void>;
+}
+
+export interface ProjectSummary { id: string; name: string; updated_at: number; tasks: number; artifacts: number }
+export type MessageFormat = "text" | "markdown" | "code" | "html" | "table" | "chart";
+export interface Message { id: string; role: "user" | "assistant" | "system"; format: MessageFormat; body: string; at: number }
+export interface Conversation { id: string; title: string; messages: Message[] }
+export interface ArtifactMeta { id: string; name: string; media_type: string; size: number; at: number }
+export interface ProgressNote { percent: number; note: string; at: number }
+export interface ProjectTask { task_id: string; title: string; state: string; percent: number; progress: ProgressNote[] }
+export interface ProjectView { id: string; name: string; conversations: Conversation[]; artifacts: ArtifactMeta[]; tasks: ProjectTask[] }
+export interface ArtifactContent { name: string; media_type: string; text?: string; b64?: string }
+
+/** The workspace half of the core's API: projects, their content and the control of their tasks. */
+export interface WorkspaceBridge {
+  listProjects(): Promise<ProjectSummary[]>;
+  openProject(id: string): Promise<ProjectView>;
+  createProject(name: string): Promise<string>;
+  addMessage(project: string, conversation: string | null, role: Message["role"], format: MessageFormat, body: string): Promise<void>;
+  getArtifact(id: string): Promise<ArtifactContent>;
+  pauseTask(id: string): Promise<void>;
+  resumeTask(id: string): Promise<void>;
 }
 
 /** The core refused the cursor (it is ahead of the log): the view must be rebuilt from a snapshot. */

@@ -1,4 +1,5 @@
 import os
+import select
 import subprocess
 import sys
 import tempfile
@@ -49,6 +50,40 @@ class WorkerProtocol(unittest.TestCase):
         self.assertEqual(w.read(), "DONE t1 ok")
         w.close()
         self.assertEqual(w.p.returncode, 0)
+
+    def test_progress_pause_and_resume(self):
+        w = Worker()
+        w.send("TASK p1 400 progress")
+        lines = [w.read() for _ in range(2)]
+        self.assertTrue(lines[0].startswith("PROGRESS p1 25 "), lines)
+        self.assertTrue(lines[1].startswith("PROGRESS p1 50 "), lines)
+        w.send("PAUSE p1")
+        self.assertEqual(w.read(), "PAUSED p1")
+        t = time.monotonic()
+        # While paused nothing is reported and the task does not finish.
+        self.assertEqual(select.select([w.p.stdout], [], [], 0.6)[0], [])
+        w.send("RESUME p1")
+        # The remaining output is fully determined: the ack, the last two reports, then the result.
+        seen = [w.read() for _ in range(4)]
+        self.assertIn("RESUMED p1", seen)
+        self.assertTrue(any(x.startswith("PROGRESS p1 75 ") for x in seen), seen)
+        self.assertIn("DONE p1 ok", seen)
+        self.assertGreater(time.monotonic() - t, 0.5)
+        w.close()
+
+    def test_a_paused_task_can_still_be_cancelled(self):
+        w = Worker()
+        with tempfile.TemporaryDirectory() as d:
+            marker = os.path.join(d, "cancelled")
+            w.send(f"TASK c1 5000 marker:{marker}")
+            w.send("PAUSE c1")
+            self.assertEqual(w.read(), "PAUSED c1")
+            w.send("CANCEL c1")
+            deadline = time.monotonic() + 3
+            while not os.path.exists(marker) and time.monotonic() < deadline:
+                time.sleep(0.02)
+            self.assertTrue(os.path.exists(marker))
+        w.close()
 
     def test_environment_is_reported_not_trusted(self):
         w = Worker(env={"JARVIS_CANARY": "leak"})

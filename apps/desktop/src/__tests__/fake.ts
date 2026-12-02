@@ -1,4 +1,4 @@
-import { CursorRefused, type CoreBridge, type EventRow, type Frame, type Host, type Snapshot } from "../core/types";
+import { CursorRefused, type ArtifactContent, type CoreBridge, type EventRow, type Frame, type Host, type Message, type ProjectSummary, type ProjectView, type Snapshot } from "../core/types";
 
 export const task = (id: string, state: string, origin = "owner") => ({ id, state, priority: "interactive", origin, deadline: 0 });
 export const snapshot = (over: Partial<Snapshot> = {}): Snapshot => ({
@@ -16,6 +16,35 @@ type Script = (cursor: number, push: (f: Frame) => void, signal: AbortSignal) =>
 
 /** A core that answers from scripts and records what the UI asked. */
 export class FakeCore implements CoreBridge {
+  projects: ProjectView[] = [];
+  artifacts: Record<string, ArtifactContent> = {};
+  sent: { project: string; conversation: string | null; role: string; format: string; body: string }[] = [];
+  paused: string[] = [];
+  resumed: string[] = [];
+  opened: string[] = [];
+  async listProjects(): Promise<ProjectSummary[]> {
+    return this.projects.map((p) => ({ id: p.id, name: p.name, updated_at: 0, tasks: p.tasks.length, artifacts: p.artifacts.length }));
+  }
+  async openProject(id: string): Promise<ProjectView> {
+    this.opened.push(id);
+    const p = this.projects.find((x) => x.id === id);
+    if (!p) throw new Error("unknown project");
+    return structuredClone(p);
+  }
+  async createProject(name: string) {
+    const id = `p${this.projects.length + 1}`;
+    this.projects.push({ id, name, conversations: [], artifacts: [], tasks: [] });
+    return id;
+  }
+  async addMessage(project: string, conversation: string | null, role: Message["role"], format: Message["format"], body: string) {
+    this.sent.push({ project, conversation, role, format, body });
+    const p = this.projects.find((x) => x.id === project)!;
+    if (!p.conversations.length) p.conversations.push({ id: "c1", title: "Conversation 1", messages: [] });
+    p.conversations[0].messages.push({ id: `m${this.sent.length}`, role, format, body, at: 0 });
+  }
+  async getArtifact(id: string) { return this.artifacts[id]; }
+  async pauseTask(id: string) { this.paused.push(id); }
+  async resumeTask(id: string) { this.resumed.push(id); }
   hostNow: Host = { level: "NORMAL", pressure: "Normal", thermal: "Nominal", swap_used_mib: 0 };
   async host() { return this.hostNow; }
   snapshots: Snapshot[] = [snapshot()];

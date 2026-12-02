@@ -12,7 +12,7 @@ use tauri::State;
 
 const ACTOR: &str = "owner";
 /// What the UI may ask the core to do. Everything else (including turning proactivity on) is refused here.
-const ALLOWED: &[&str] = &["ping", "get.snapshot", "get.host", "get.approvals", "get.health", "approval.decide", "task.cancel"];
+const ALLOWED: &[&str] = &["ping", "get.snapshot", "get.host", "get.approvals", "get.health", "approval.decide", "task.cancel", "task.pause", "task.resume", "get.projects", "get.project", "get.artifact", "workspace.project.create", "workspace.message.add"];
 
 struct Shell {
     dir: PathBuf,
@@ -35,7 +35,7 @@ fn code(e: &jarvis_contracts::JarvisError) -> String {
 
 #[tauri::command]
 async fn core_call(shell: State<'_, Shell>, method: String, key: String, payload: String) -> Result<String, String> {
-    if !ALLOWED.contains(&method.as_str()) || payload.len() > 4096 || key.len() > 128 {
+    if !ALLOWED.contains(&method.as_str()) || payload.len() > 70_000 || key.len() > 128 {
         return Err("INVALID_ARGUMENT".into());
     }
     let dir = shell.dir.clone();

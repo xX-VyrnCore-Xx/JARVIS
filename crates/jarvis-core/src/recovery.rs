@@ -78,17 +78,34 @@ pub struct ReconcileReport {
 }
 
 /// Run at startup before any dispatch. Returns the tasks that are safe to (re)run, oldest first.
+/// States of a task whose worker is (or was) running it. After a restart the worker is gone, so all of
+/// them are treated like RUNNING.
+pub const LIVE_STATES: &str = "'RUNNING','PAUSE_REQUESTED','PAUSING','PAUSED','RESUME_REQUESTED'";
+
 pub fn reconcile(store: &Store) -> Result<(Vec<Task>, ReconcileReport), JarvisError> {
     store.write(|tx| {
+        // The owner asked to stop these and the worker that would have been told is gone.
+        let cancelled: Vec<String> = tx
+            .prepare("SELECT id FROM tasks WHERE state='CANCEL_REQUESTED'")?
+            .query_map([], |r| r.get(0))?
+            .collect::<Result<_, _>>()?;
+        for id in &cancelled {
+            tx.execute(
+                "UPDATE tasks SET state='CANCELLED', revision=revision+1 WHERE id=?1",
+                [id],
+            )?;
+            publish_in(tx, id, "task.cancelled", b"")?;
+            checkpoint(tx, id, "recovered:cancelled")?;
+        }
         let rows: Vec<(String, String)> = tx
-            .prepare(
-                "SELECT id, state FROM tasks WHERE state IN ('QUEUED','RUNNING') ORDER BY rowid",
-            )?
+            .prepare(&format!(
+                "SELECT id, state FROM tasks WHERE state IN ('QUEUED',{LIVE_STATES}) ORDER BY rowid"
+            ))?
             .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
             .collect::<Result<_, _>>()?;
         let (mut tasks, mut rep) = (Vec::new(), ReconcileReport::default());
         for (id, state) in rows {
-            if state == "RUNNING" {
+            if state != "QUEUED" {
                 let ambiguous: i64 = tx.query_row(
                     "SELECT COUNT(*) FROM effect_log WHERE task_id=?1 AND status='INTENT'",
                     [&id],
@@ -176,7 +193,9 @@ pub fn resolve(
 pub fn suspend_pending(store: &Store) -> Result<usize, JarvisError> {
     store.write(|tx| {
         let ids: Vec<String> = tx
-            .prepare("SELECT id FROM tasks WHERE state IN ('QUEUED','RUNNING')")?
+            .prepare(&format!(
+                "SELECT id FROM tasks WHERE state IN ('QUEUED',{LIVE_STATES})"
+            ))?
             .query_map([], |r| r.get(0))?
             .collect::<Result<_, _>>()?;
         for id in &ids {

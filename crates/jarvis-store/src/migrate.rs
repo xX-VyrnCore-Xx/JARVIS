@@ -12,7 +12,7 @@ pub struct Migration {
     pub down: &'static str,
 }
 
-pub const LATEST: u32 = 12;
+pub const LATEST: u32 = 13;
 
 pub static MIGRATIONS: &[Migration] = &[
     Migration {
@@ -347,6 +347,42 @@ pub static MIGRATIONS: &[Migration] = &[
         ALTER TABLE approvals DROP COLUMN params;
         ALTER TABLE approvals DROP COLUMN risk;
         ALTER TABLE approvals DROP COLUMN tool;
+        ",
+    },
+    Migration {
+        // The workspace (REQ-UX-002): projects, conversations, messages and artifacts (their content is
+        // stored as objects, so it is encrypted at rest when a cipher is installed), the tasks of a
+        // project and what a running task reports as progress.
+        version: 13,
+        up: "
+        CREATE TABLE projects(
+            id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+        CREATE TABLE conversations(
+            id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            title TEXT NOT NULL, created_at INTEGER NOT NULL);
+        CREATE TABLE messages(
+            id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+            role TEXT NOT NULL CHECK(role IN ('user', 'assistant', 'system')),
+            format TEXT NOT NULL CHECK(format IN ('text', 'markdown', 'code', 'html', 'table', 'chart')),
+            object_id TEXT NOT NULL REFERENCES objects(id), created_at INTEGER NOT NULL);
+        CREATE INDEX idx_messages_conv ON messages(conversation_id, created_at);
+        CREATE TABLE artifacts(
+            id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            name TEXT NOT NULL, media_type TEXT NOT NULL, object_id TEXT NOT NULL REFERENCES objects(id),
+            size INTEGER NOT NULL, created_at INTEGER NOT NULL);
+        CREATE TABLE project_tasks(
+            task_id TEXT PRIMARY KEY REFERENCES tasks(id), project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            title TEXT NOT NULL, created_at INTEGER NOT NULL);
+        CREATE TABLE task_progress(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, task_id TEXT NOT NULL REFERENCES tasks(id),
+            percent INTEGER NOT NULL CHECK(percent BETWEEN 0 AND 100), note TEXT NOT NULL,
+            created_at INTEGER NOT NULL);
+        CREATE INDEX idx_progress_task ON task_progress(task_id, id);
+        ",
+        down: "
+        DROP INDEX idx_progress_task; DROP TABLE task_progress; DROP TABLE project_tasks;
+        DROP TABLE artifacts; DROP INDEX idx_messages_conv; DROP TABLE messages;
+        DROP TABLE conversations; DROP TABLE projects;
         ",
     },
 ];

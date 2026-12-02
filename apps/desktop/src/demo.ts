@@ -24,6 +24,13 @@ export function demoBridge(): CoreBridge {
   return {
     snapshot: async () => snap(),
     host: async () => ({ ...host }),
+    listProjects: async () => [],
+    openProject: async () => { throw new Error("no projects in the demo"); },
+    createProject: async () => "p",
+    addMessage: async () => {},
+    getArtifact: async () => ({ name: "x", media_type: "text/plain", text: "" }),
+    pauseTask: async () => {},
+    resumeTask: async () => {},
     decideApproval: async () => {},
     cancelTask: async () => {},
     subscribe: (_c, onFrame, signal) => new Promise<void>((res) => {

@@ -19,7 +19,7 @@ const MOOD_TEXT: Record<Mood, string> = {
  *  activity tray opens on request; decisions arrive as a dialog. There is no sidebar. */
 export function CoreScreen(props: {
   view: View; link: Link; now: number; facts: Facts; host: HostState | null; reducedMotion: boolean;
-  onDecide: (id: string, grant: boolean) => void; onCancel: (id: string) => void;
+  onDecide: (id: string, grant: boolean) => void; onCancel: (id: string) => void; onWorkspace?: () => void;
 }) {
   const { view, link } = props;
   const mood = moodOf(view);
@@ -41,6 +41,7 @@ export function CoreScreen(props: {
         <Button aria-expanded={tray} aria-controls="activity" onClick={() => setTray(!tray)}>
           Activity{active.length > 0 ? ` (${active.length})` : ""}
         </Button>
+        {props.onWorkspace && <Button onClick={props.onWorkspace}>Workspace</Button>}
       </div>
       {tray && (
         <section id="activity" className="tray" aria-label="Activity">
@@ -67,7 +68,7 @@ function TaskItem({ t, onCancel }: { t: TaskRow; onCancel: (id: string) => void 
   );
 }
 
-function ApprovalDialog({ a, now, onDecide }: { a: ApprovalRow; now: number; onDecide: (id: string, grant: boolean) => void }) {
+export function ApprovalDialog({ a, now, onDecide }: { a: ApprovalRow; now: number; onDecide: (id: string, grant: boolean) => void }) {
   const [left, setLeft] = useState(now);
   useEffect(() => { const i = setInterval(() => setLeft(Date.now()), 1000); return () => clearInterval(i); }, []);
   const expired = a.expires_at <= left;

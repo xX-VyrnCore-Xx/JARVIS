@@ -372,7 +372,83 @@ impl Actor {
 
     /// Deadline enforcement: queued tasks past their deadline are expired without ever reaching the
     /// worker; running ones are cancelled at the worker and expired. Late results are ignored.
+    /// Owner requests to pause and resume running tasks: pass them to the worker, and give a worker
+    /// that does not understand `PAUSE` five seconds before the task goes back to running.
+    async fn control(&self, stdin: &mut ChildStdin, inflight: &[Task]) -> bool {
+        let ids = |state: &'static str| -> Vec<String> {
+            self.store
+                .read(|c| {
+                    c.prepare("SELECT id FROM tasks WHERE state=?1")?
+                        .query_map([state], |r| r.get(0))?
+                        .collect()
+                })
+                .unwrap_or_default()
+        };
+        for id in ids("PAUSE_REQUESTED") {
+            if !inflight.iter().any(|t| t.id == id) {
+                continue;
+            }
+            if stdin
+                .write_all(format!("PAUSE {id}\n").as_bytes())
+                .await
+                .is_err()
+            {
+                return false;
+            }
+            let _ = self.store.write(|tx| {
+                let n = tx.execute("UPDATE tasks SET state='PAUSING', revision=revision+1 WHERE id=?1 AND state='PAUSE_REQUESTED'", [&id])?;
+                if n == 1 {
+                    publish_in(tx, &id, "task.pause_sent", b"")?;
+                }
+                Ok(())
+            });
+        }
+        for id in ids("RESUME_REQUESTED") {
+            if inflight.iter().any(|t| t.id == id)
+                && stdin
+                    .write_all(format!("RESUME {id}\n").as_bytes())
+                    .await
+                    .is_err()
+            {
+                return false;
+            }
+            let _ = self.store.write(|tx| {
+                let n = tx.execute("UPDATE tasks SET state='RUNNING', revision=revision+1 WHERE id=?1 AND state='RESUME_REQUESTED'", [&id])?;
+                if n == 1 {
+                    publish_in(tx, &id, "task.resumed", b"")?;
+                }
+                Ok(())
+            });
+        }
+        let now = jarvis_contracts::now_unix_ms();
+        for id in ids("PAUSING") {
+            let sent: i64 = self
+                .store
+                .read(|c| {
+                    c.query_row(
+                        "SELECT COALESCE(MAX(created_at), 0) FROM events WHERE aggregate_id=?1 AND kind='task.pause_sent'",
+                        [&id],
+                        |r| r.get(0),
+                    )
+                })
+                .unwrap_or(now);
+            if now - sent > 5_000 {
+                let _ = self.store.write(|tx| {
+                    let n = tx.execute("UPDATE tasks SET state='RUNNING', revision=revision+1 WHERE id=?1 AND state='PAUSING'", [&id])?;
+                    if n == 1 {
+                        publish_in(tx, &id, "task.pause_unsupported", b"")?;
+                    }
+                    Ok(())
+                });
+            }
+        }
+        true
+    }
+
     async fn enforce_deadlines(&self, stdin: &mut ChildStdin, inflight: &mut Vec<Task>) -> bool {
+        if !self.control(stdin, inflight).await {
+            return false;
+        }
         // Owner cancellations of running tasks: tell the worker, then record the outcome.
         let asked: Vec<String> = self
             .store
@@ -551,6 +627,45 @@ impl Actor {
             } else {
                 self.shared.update(|h| h.duplicate_done += 1); // repeated or never-dispatched: ignored
             }
+        } else if let Some(rest) = line.strip_prefix("PROGRESS ") {
+            // PROGRESS <task> <percent> <note>: what a running task reports about itself.
+            let mut it = rest.splitn(3, ' ');
+            let (id, pct, note) = (
+                it.next().unwrap_or(""),
+                it.next().unwrap_or(""),
+                it.next().unwrap_or(""),
+            );
+            let pct: Option<i64> = pct.parse().ok().filter(|p| (0..=100).contains(p));
+            let note: String = note.chars().filter(|c| !c.is_control()).take(200).collect();
+            match (pct, inflight.iter().any(|t| t.id == id)) {
+                (Some(p), true) => {
+                    let _ = self.store.write(|tx| {
+                        let n: i64 = tx.query_row("SELECT COUNT(*) FROM task_progress WHERE task_id=?1", [id], |r| r.get(0))?;
+                        if n < 500 {
+                            tx.execute(
+                                "INSERT INTO task_progress(task_id, percent, note, created_at) VALUES (?1, ?2, ?3, ?4)",
+                                (id, p, &note, jarvis_contracts::now_unix_ms()),
+                            )?;
+                            publish_in(tx, id, "task.progress", format!("{p}:{note}").as_bytes())?;
+                        }
+                        Ok(())
+                    });
+                }
+                _ => {
+                    *violations += 1;
+                    self.shared.update(|h| h.protocol_violations += 1);
+                }
+            }
+        } else if let Some(id) = line.strip_prefix("PAUSED ") {
+            let _ = self.store.write(|tx| {
+                let n = tx.execute("UPDATE tasks SET state='PAUSED', revision=revision+1 WHERE id=?1 AND state IN ('PAUSING','PAUSE_REQUESTED')", [id])?;
+                if n == 1 {
+                    publish_in(tx, id, "task.paused", b"")?;
+                }
+                Ok(())
+            });
+        } else if line.starts_with("RESUMED ") {
+            // Acknowledgement only: the state was already set when the owner asked.
         } else if let Some(rest) = line.strip_prefix("PROPOSE ") {
             let mut it = rest.splitn(3, ' ');
             let (task_id, tool, arg) = (

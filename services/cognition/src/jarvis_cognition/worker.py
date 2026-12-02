@@ -26,6 +26,7 @@ class State:
     def __init__(self, self_test: bool) -> None:
         self.self_test = self_test
         self.cancelled: set[str] = set()
+        self.paused: set[str] = set()
         self.last_reply = "NONE"
         self.lock = threading.Lock()
 
@@ -37,6 +38,14 @@ class State:
         with self.lock:
             return task_id in self.cancelled
 
+    def set_paused(self, task_id: str, on: bool) -> None:
+        with self.lock:
+            (self.paused.add if on else self.paused.discard)(task_id)
+
+    def is_paused(self, task_id: str) -> bool:
+        with self.lock:
+            return task_id in self.paused
+
 
 def _opts(opt: str) -> dict[str, str]:
     """Options are space separated `name` or `name:value` words."""
@@ -47,13 +56,24 @@ def _opts(opt: str) -> dict[str, str]:
     return out
 
 
-def _sleep(state: State, task_id: str, ms: int) -> bool:
-    """Sleep in short slices; returns False if the task was cancelled meanwhile."""
-    end = time.monotonic() + ms / 1000.0
-    while time.monotonic() < end:
+def _sleep(state: State, task_id: str, ms: int, progress: bool = False) -> bool:
+    """Work for `ms` of unpaused time, in short slices; returns False if the task was cancelled."""
+    left = ms / 1000.0
+    total = max(left, 0.001)
+    said = 0
+    while left > 0:
         if state.is_cancelled(task_id):
             return False
-        time.sleep(min(0.02, max(0.0, end - time.monotonic())))
+        if state.is_paused(task_id):
+            time.sleep(0.02)  # paused time does not count as work
+            continue
+        step = min(0.02, left)
+        time.sleep(step)
+        left -= step
+        pct = int(100 * (total - left) / total)
+        if progress and pct // 25 > said:
+            said = pct // 25
+            say(f"PROGRESS {task_id} {pct} step {said} of 4")
     return not state.is_cancelled(task_id)
 
 
@@ -115,7 +135,7 @@ def run_task(state: State, task_id: str, ms: int, opt: str) -> None:
     if "garbage" in o:
         for i in range(10):
             say(f"???garbage-{i}")
-    if not _sleep(state, task_id, ms):
+    if not _sleep(state, task_id, ms, progress="progress" in o):
         if "marker" in o:
             _touch(o["marker"])
         return  # cancelled: no DONE
@@ -147,6 +167,12 @@ def main(argv: list[str]) -> int:
                 state.last_reply = line[6:]
         elif line.startswith("CANCEL "):
             state.cancel(line[7:])
+        elif line.startswith("PAUSE "):
+            state.set_paused(line[6:], True)
+            say(f"PAUSED {line[6:]}")
+        elif line.startswith("RESUME "):
+            state.set_paused(line[7:], False)
+            say(f"RESUMED {line[7:]}")
         elif line.startswith("TASK "):
             parts = line[5:].split(" ", 2)
             task_id = parts[0]
