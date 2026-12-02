@@ -296,12 +296,7 @@ pub fn milestone_gate(root: &Path, milestone: &str) -> Vec<String> {
                         c.adr, c.id, f[3], c.target
                     ));
                 }
-                if f[4] == "implemented" {
-                    errs.push(format!(
-                        "{}: stale carry-forward, {} is already implemented",
-                        c.adr, c.id
-                    ));
-                }
+                // An implemented requirement with a carry-forward is a fulfilled promise, not an error.
                 if f[4] == "planned" {
                     errs.push(format!("{}: {} is only planned and cannot be carried; deliver at least a partial slice", c.adr, c.id));
                 }
@@ -515,9 +510,11 @@ mod tests {
         let r = fixture(&done, DOC, BL);
         write(&r, "docs/E.md", "TEST-X-001 evidence");
         adr(&r, "Accepted", "Carry-forward: REQ-X-001 -> M2 | gap");
-        assert!(milestone_gate(&r, "M0")
+        // A fulfilled carry-forward is fine, and it no longer blocks the milestone it was carried to.
+        assert_eq!(milestone_gate(&r, "M0"), Vec::<String>::new());
+        assert!(!milestone_gate(&r, "M2")
             .iter()
-            .any(|e| e.contains("stale carry-forward")));
+            .any(|e| e.contains("carried into")));
     }
 
     #[test]

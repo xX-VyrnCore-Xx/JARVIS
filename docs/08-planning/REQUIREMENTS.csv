@@ -21,8 +21,8 @@ REQ-COGNITIVE-001,Pipeline,03-intelligence/COGNITIVE_ENGINE.md,M2,planned,TEST-C
 REQ-COGNITIVE-002,Planning,03-intelligence/COGNITIVE_ENGINE.md,M2,planned,TEST-COGNITIVE-002,Injected instruction in retrieved document cannot authorize action.,
 REQ-COGNITIVE-003,Identity,03-intelligence/COGNITIVE_ENGINE.md,M2,planned,TEST-COGNITIVE-003,Provider switch retains persona; self-model reflects disabled capability.,
 REQ-COGNITIVE-004,Proactivity,03-intelligence/COGNITIVE_ENGINE.md,M2,planned,TEST-COGNITIVE-004,Disable proactive policy and verify no new autonomous task starts.,
-REQ-AI-GATEWAY-001,Providers,03-intelligence/AI_GATEWAY.md,M2,planned,TEST-AI-GATEWAY-001,Mock each adapter; select compatible provider and fail over on outage.,
-REQ-AI-GATEWAY-002,Routing,03-intelligence/AI_GATEWAY.md,M2,planned,TEST-AI-GATEWAY-002,Sensitive context stays local; exhausted provider is excluded.,
+REQ-AI-GATEWAY-001,Providers,03-intelligence/AI_GATEWAY.md,M2,partial,TEST-AI-GATEWAY-001,Mock each adapter; select compatible provider and fail over on outage.,docs/08-planning/EVIDENCE_M2.md
+REQ-AI-GATEWAY-002,Routing,03-intelligence/AI_GATEWAY.md,M2,partial,TEST-AI-GATEWAY-002,Sensitive context stays local; exhausted provider is excluded.,docs/08-planning/EVIDENCE_M2.md
 REQ-AI-GATEWAY-003,Budget,03-intelligence/AI_GATEWAY.md,M2,planned,TEST-AI-GATEWAY-003,Concurrent requests cannot exceed configured reservation cap.,
 REQ-AI-GATEWAY-004,Lifecycle,03-intelligence/AI_GATEWAY.md,M2,planned,TEST-AI-GATEWAY-004,Memory pressure prevents second model load and preserves responsiveness.,
 REQ-AGENTS-001,Domains,03-intelligence/AGENTS.md,M5,planned,TEST-AGENTS-001,Registry exposes all 15 profiles with explicit tools and scopes.,
@@ -62,7 +62,7 @@ REQ-SECURITY-004,Supply chain,05-security/SECURITY.md,M1,partial,TEST-SECURITY-0
 REQ-AUTONOMY-001,Levels,05-security/AUTONOMY.md,M7,planned,TEST-AUTONOMY-001,L5 agent cannot override L2 tool restriction.,
 REQ-AUTONOMY-002,Risk,05-security/AUTONOMY.md,M7,planned,TEST-AUTONOMY-002,Unapproved external send or destructive action never dispatches.,
 REQ-AUTONOMY-003,Emergency,05-security/AUTONOMY.md,M7,planned,TEST-AUTONOMY-003,Kill switch works with cognitive worker hung; outstanding credentials revoked where possible.,
-REQ-PRIVACY-001,Classification,05-security/PRIVACY.md,M1,partial,TEST-PRIVACY-001,Secret canary never appears in cloud request or logs.,docs/08-planning/EVIDENCE_M1.md
+REQ-PRIVACY-001,Classification,05-security/PRIVACY.md,M1,implemented,TEST-PRIVACY-001,Secret canary never appears in cloud request or logs.,docs/08-planning/EVIDENCE_M2.md
 REQ-PRIVACY-002,User control,05-security/PRIVACY.md,M1,partial,TEST-PRIVACY-002,Revoked connector cannot fetch; encrypted backup restores only with authorized key.,docs/08-planning/EVIDENCE_M1.md
 REQ-RECOVERY-001,Incident,05-security/RECOVERY.md,M1,partial,TEST-RECOVERY-001,Injected repeated failures trigger quarantine and notification.,docs/08-planning/EVIDENCE_M1.md
 REQ-RECOVERY-002,Restore,05-security/RECOVERY.md,M1,implemented,TEST-RECOVERY-002,"Restore fixture to clean profile and verify hashes, schema and task reconciliation.",docs/08-planning/EVIDENCE_M1.md

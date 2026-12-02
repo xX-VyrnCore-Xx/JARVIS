@@ -1,0 +1,110 @@
+# AI provider registry (REQ-AI-GATEWAY-001). Everything cloud is DISABLED and unconfigured on purpose:
+# no model, no verified price, no credential. To use a provider the owner sets `model`, verifies and
+# enters its price, stores its API key in the Keychain under `provider:<id>`, enables it here, and sets
+# [ai] cloud_enabled = true in config/default.toml. Prices are never assumed; unknown price = blocked.
+
+[[provider]]
+id = "local-mock"
+kind = "local"
+enabled = true
+modalities = ["text"]
+tools = false
+context_tokens = 8192
+eval_score = 0.5
+latency_ms = 80
+
+[[provider]]
+id = "nvidia-nim"
+kind = "cloud"
+api = "openai"
+base_url = "https://integrate.api.nvidia.com/v1"
+enabled = false
+modalities = ["text"]
+tools = true
+context_tokens = 32768
+eval_score = 0.5
+latency_ms = 500
+
+[[provider]]
+id = "anthropic"
+kind = "cloud"
+api = "anthropic"
+base_url = "https://api.anthropic.com"
+enabled = false
+modalities = ["text", "image"]
+tools = true
+context_tokens = 100000
+eval_score = 0.5
+latency_ms = 500
+
+[[provider]]
+id = "openai"
+kind = "cloud"
+api = "openai"
+base_url = "https://api.openai.com/v1"
+enabled = false
+modalities = ["text", "image"]
+tools = true
+context_tokens = 100000
+eval_score = 0.5
+latency_ms = 500
+
+[[provider]]
+id = "google"
+kind = "cloud"
+api = "gemini"
+base_url = "https://generativelanguage.googleapis.com/v1beta"
+enabled = false
+modalities = ["text", "image", "audio"]
+tools = true
+context_tokens = 100000
+eval_score = 0.5
+latency_ms = 500
+
+[[provider]]
+id = "mistral"
+kind = "cloud"
+api = "openai"
+base_url = "https://api.mistral.ai/v1"
+enabled = false
+modalities = ["text"]
+tools = true
+context_tokens = 32768
+eval_score = 0.5
+latency_ms = 500
+
+[[provider]]
+id = "groq"
+kind = "cloud"
+api = "openai"
+base_url = "https://api.groq.com/openai/v1"
+enabled = false
+modalities = ["text"]
+tools = true
+context_tokens = 32768
+eval_score = 0.5
+latency_ms = 300
+
+[[provider]]
+id = "openrouter"
+kind = "cloud"
+api = "openai"
+base_url = "https://openrouter.ai/api/v1"
+enabled = false
+modalities = ["text"]
+tools = true
+context_tokens = 32768
+eval_score = 0.5
+latency_ms = 600
+
+[[provider]]
+id = "compatible"
+kind = "cloud"
+api = "openai"
+base_url = "https://compatible.example.invalid/v1"
+enabled = false
+modalities = ["text"]
+tools = false
+context_tokens = 8192
+eval_score = 0.5
+latency_ms = 500

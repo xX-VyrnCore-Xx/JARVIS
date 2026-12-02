@@ -14,7 +14,7 @@
 |---|---|---|---|---|---|
 | M0 | Foundation | 18 | 18 | 0 | Complete (local gates pass; owner acceptance recorded by directive, see below) |
 | M1 | System Core | 22 | 5 | 17 | **Accepted 2026-12-02** with 17 requirements carried forward ([ADR-010](../09-decisions/ADR-010.md)) |
-| M2 | Cognitive Foundation | 8 | 0 | 0 | Planned: 8 slices, [plan below](#m2--cognitive-foundation-slice-plan-planned-2026-12-02-not-started); also owns 8 requirements carried from M1 |
+| M2 | Cognitive Foundation | 8 | 0 | 2 | In progress: slice S1 of 8 delivered; also owns 8 requirements carried from M1 (1 fulfilled: PRIVACY-001) |
 | M3 | Core Experience | 7 | 0 | 0 | Not started |
 | M4 | Voice & Perception | 5 | 0 | 0 | Not started |
 | M5 | Operational Intelligence | 12 | 0 | 0 | Not started |
@@ -50,7 +50,7 @@ M1 was accepted by the owner on 2026-12-02. All eight slices are delivered, test
 
 | Target | Carried requirements |
 |---|---|
-| M2 | ARCHITECTURE-001, ARCHITECTURE-002, SYSTEM-CORE-003, DATA-001, SECURITY-001, SECURITY-003, PRIVACY-001, PERFORMANCE-002 |
+| M2 | ARCHITECTURE-001, ARCHITECTURE-002, SYSTEM-CORE-003, DATA-001, SECURITY-001, SECURITY-003, PERFORMANCE-002 (PRIVACY-001 fulfilled in M2 S1) |
 | M3 | SYSTEM-CORE-001, COMMUNICATION-001, COMMUNICATION-003, SECURITY-004, RECOVERY-001, PERFORMANCE-001 |
 | M4 | PRIVACY-002 |
 | M5 | ARCHITECTURE-003 |
@@ -67,6 +67,9 @@ Order follows dependencies: the gateway is needed by identity and the pipeline; 
 | Slice | Delivers | Requirements | Acceptance evidence (tests to write first) | Owner input needed |
 |---|---|---|---|---|
 | **S1 Gateway core** | New crate `jarvis-gateway`: adapter contract (`discover`, `estimate`, `generate` with cancellation, `health`), provider registry with modalities, tools, context, price, latency, health and evaluation scores; adapters for NVIDIA NIM, Anthropic, OpenAI, Google, Mistral, Groq, OpenRouter and a compatible-API adapter, **all against recorded synthetic HTTP fixtures, no live calls**; routing that filters by privacy, capability, availability and budget before scoring, with logged candidates and rejection reasons; timeouts, circuit breakers, bounded retry and safe fallback. Routing consumes the S7 egress policy: sensitive context stays local, and transfer records are persisted. | AI-GATEWAY-001, -002; carried PRIVACY-001 | Each adapter mocked; incompatible provider skipped; outage fails over; sensitive context never routed to cloud even with a user override; exhausted provider excluded; circuit breaker opens and half-opens; transfer record stored without payload | none (no keys, no cost) |
+
+**S1 status: delivered 2026-12-02** (evidence in [EVIDENCE_M2.md](EVIDENCE_M2.md)). Result: AI-GATEWAY-001 and -002 `partial`, carried PRIVACY-001 `implemented`. Remaining for the two gateway requirements: MLX and llama.cpp local adapters (S4), real budgets (S2), a real network transport and live-endpoint verification of the codecs (owner decision D2), and a measured evaluation score instead of the configured prior (M7 evaluation pipeline).
+
 | **S2 Budget and usage** | Migration 8 (`budgets`, `reservations`, `usage`); atomic reservation before dispatch, reconciliation with provider-reported usage, budgets per period, provider, model, agent and task, concurrency caps, unknown price blocked unless a cap is configured. Default stays `cloud_enabled=false`, monthly limit 0 EUR. | AI-GATEWAY-003 | N concurrent requests can never exceed the cap (property test with threads); reservation survives a crash and is reconciled; unknown price blocks; usage reconciliation corrects an under-estimate; budget config validated | decision D2 (what limits, if you ever enable cloud) |
 | **S3 Real worker and process isolation** | First real Python worker (uv-locked, supervised by the existing core) replacing the Rust stub for cognition, plus a minimal supervised Swift worker; **the worker process itself runs under Seatbelt** (read-only interpreter and venv, scratch dir, no network unless the gateway grants it), CPU and memory limits, deadline enforcement end to end, config schema versioning with a tested migration and rollback. | carried ARCHITECTURE-001, ARCHITECTURE-002, SECURITY-003, SYSTEM-CORE-003 | Worker killed, hung, flooded and escape-attempt tests rerun against the Python worker; sandbox escape test against the worker process; expired deadline cancels worker work; config v1 to v2 migration and rollback on a copied fixture | decision D3 (Python dependencies) |
 | **S4 Local models and lifecycle** | Local runtime adapter (MLX on Apple silicon, llama.cpp as portable fallback) behind the gateway contract; load on demand, unload when idle, **no second model load under memory pressure** (reuses `jarvis-host`), quantization chosen from measured quality and memory, local embeddings with a version stamp. Built and tested against a fake runtime first; the real model path is switched on after D1. Re-measure the profile budgets with the real worker. | AI-GATEWAY-004; carried PERFORMANCE-002 | Memory pressure blocks a second load and keeps ping latency within budget; idle unload; quantization table decided from a benchmark report; embeddings versioned and reproducible; budgets re-measured (real TTFT, worker RSS) and `jarvis-check perf` passes | **decision D1** (which model and runtime, permission to download weights) |
@@ -111,6 +114,7 @@ Order follows dependencies: the gateway is needed by identity and the pipeline; 
 
 ## Changelog
 
+- 2026-12-02: M2 slice S1 (gateway core) delivered: `jarvis-gateway`, `config/providers.toml`; PRIVACY-001 fulfilled; the milestone gate now accepts fulfilled carry-forwards.
 - 2026-12-02: M2 slice plan written (8 slices, decisions D1-D4); implementation not started.
 - 2026-12-01: M0 completed; M1 started with slice S1.
 - 2026-12-02: M1 accepted by the owner; 17 partial requirements carried forward by ADR-010; RECOVERY-002 raised to `implemented` after the closure review.

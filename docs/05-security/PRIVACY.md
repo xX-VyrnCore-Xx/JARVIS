@@ -1,6 +1,6 @@
 # Privacy and data gateway
 
-**Status:** Approved design baseline; delivery: 0/2 requirements implemented, 2 partial ([roadmap](../08-planning/DEVELOPMENT_ROADMAP.md)). **Primary milestone:** M1.
+**Status:** Approved design baseline; delivery: 1/2 requirements implemented, 1 partial ([roadmap](../08-planning/DEVELOPMENT_ROADMAP.md)). **Primary milestone:** M1.
 
 ## Responsibilities and boundaries
 

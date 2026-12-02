@@ -41,4 +41,5 @@
 - [ADR template](09-decisions/TEMPLATE.md)
 - [M0 evidence log](08-planning/EVIDENCE.md)
 - [M1 evidence log](08-planning/EVIDENCE_M1.md)
+- [M2 evidence log](08-planning/EVIDENCE_M2.md)
 - [Build and verify](07-engineering/BUILD.md)

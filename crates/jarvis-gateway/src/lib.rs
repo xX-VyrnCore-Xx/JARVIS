@@ -1,0 +1,12 @@
+//! AI gateway (M2 slice S1): provider adapters over a transport, a registry, routing with privacy,
+//! capability, availability and budget filters, circuit breakers, bounded retry and failover.
+
+pub mod adapter;
+pub mod breaker;
+pub mod codec;
+pub mod gateway;
+pub mod registry;
+pub mod router;
+pub mod sse;
+pub mod transport;
+pub mod types;

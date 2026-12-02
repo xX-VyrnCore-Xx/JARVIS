@@ -20,7 +20,7 @@ Every requirement has a test ID, owner, milestone and status. Acceptance require
 |---|---|---|
 | M0 | `jarvis-check milestone M0` PASS, `scripts/check.sh` and `scripts/build.sh` exit 0 (2026-12-01) | Owner directive 2026-12-01 to proceed to M1 conditional on M0 being complete; remote CI run 46616581664 on the M0 commit passed |
 | M1 | `jarvis-check milestone M1` PASS; 8 slices delivered with green remote CI; 5 requirements implemented, 17 carried forward by ADR-010 (2026-12-02) | Owner directive 2026-12-02 ("push and close M1") |
-| M2 | not started; `jarvis-check milestone M2` lists the planned and carried requirements | no |
+| M2 | in progress: slice S1 delivered; `jarvis-check milestone M2` lists what remains | no |
 
 ## Operational contract
 

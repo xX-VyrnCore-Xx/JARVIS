@@ -1,6 +1,6 @@
 # AI gateway
 
-**Status:** Approved design baseline; delivery: 0/4 requirements implemented ([roadmap](../08-planning/DEVELOPMENT_ROADMAP.md)). **Primary milestone:** M2.
+**Status:** Approved design baseline; delivery: 0/4 requirements implemented, 2 partial ([roadmap](../08-planning/DEVELOPMENT_ROADMAP.md)). **Primary milestone:** M2.
 
 ## Responsibilities and boundaries
 

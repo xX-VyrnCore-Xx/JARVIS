@@ -1,0 +1,1 @@
+{"id": "msg_synthetic", "type": "message", "role": "assistant", "content": [{"type": "text", "text": "Hello from the synthetic fixture."}], "stop_reason": "end_turn", "usage": {"input_tokens": 12, "output_tokens": 7}}
