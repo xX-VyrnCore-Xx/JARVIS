@@ -752,13 +752,17 @@ fn the_real_swift_helper_blanks_secrets_itself_and_the_core_drops_the_rest() {
         line.starts_with("screen=") && line.contains("accessibility="),
         "{line}"
     );
-    // Without both permissions the real capture refuses and writes nothing.
-    let cap = Command::new(h)
-        .args(["--capture", "display"])
-        .output()
-        .unwrap();
+    // Without both permissions the real capture refuses and writes nothing. It is run **only** when the
+    // preflight says a permission is missing: with both granted (as on a machine where they were given
+    // to the test runner) `--capture` would really read the screen's accessibility text and never end.
     if line.contains("screen=denied") || line.contains("accessibility=denied") {
+        let cap = Command::new(h)
+            .args(["--capture", "display"])
+            .output()
+            .unwrap();
         assert_eq!((cap.status.code(), cap.stdout.len()), (Some(2), 0));
+    } else {
+        eprintln!("both permissions are granted here: the refusal of --capture was not exercised");
     }
     core.shutdown();
 }

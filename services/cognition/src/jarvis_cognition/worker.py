@@ -131,6 +131,9 @@ def run_task(state: State, task_id: str, ms: int, opt: str) -> None:
     if "propose" in o or opt.startswith("propose:"):
         spec = opt.split("propose:", 1)[1].split(" ", 1)[0]
         tool, _, arg = spec.partition(":")
+        # Forget the answer to the previous proposal: this one's answer is the one to report.
+        with state.lock:
+            state.last_reply = "NONE"
         say(f"PROPOSE {task_id} {tool} {arg or 'target'}")
     if "garbage" in o:
         for i in range(10):
@@ -143,6 +146,14 @@ def run_task(state: State, task_id: str, ms: int, opt: str) -> None:
         spec = opt.split("escape:", 1)[1].split(" ", 1)[0]
         result = _escape(state, spec)
     elif "propose" in o or opt.startswith("propose:"):
+        # The core's answer may arrive after the task's own wait on a busy machine: wait for it (up to
+        # five seconds) instead of reporting whatever came last, which could be an earlier proposal's.
+        deadline = time.monotonic() + 5.0
+        while time.monotonic() < deadline:
+            with state.lock:
+                if state.last_reply != "NONE":
+                    break
+            time.sleep(0.01)
         with state.lock:
             result = f"proposed:{state.last_reply}"
     else:

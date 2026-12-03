@@ -103,6 +103,21 @@ class WorkerProtocol(unittest.TestCase):
         self.assertEqual(sum(1 for line in lines if line.startswith("???garbage")), 10)
         w.close()
 
+    def test_a_late_answer_to_a_proposal_is_reported_not_the_previous_one(self):
+        # On a busy machine the core's answer can arrive after the task's own short wait: the result must
+        # be this proposal's answer, never the one before it.
+        w = Worker()
+        w.send("TASK a 10 propose:tool.echo:/x")
+        self.assertEqual(w.read(), "PROPOSE a tool.echo /x")
+        w.send("REPLY ALLOWED")
+        self.assertEqual(w.read(), "DONE a proposed:ALLOWED")
+        w.send("TASK b 10 propose:tool.shell:rm")
+        self.assertEqual(w.read(), "PROPOSE b tool.shell rm")
+        time.sleep(0.3)  # the task's own wait is over; the answer is not here yet
+        w.send("REPLY DENIED")
+        self.assertEqual(w.read(), "DONE b proposed:DENIED")
+        w.close()
+
     def test_cancel_stops_a_task_without_a_result(self):
         with tempfile.TemporaryDirectory() as d:
             marker = os.path.join(d, "cancelled")

@@ -65,7 +65,9 @@ func capture() -> Int32 {
         return 2
     }
     var seq: UInt64 = 0
-    while true {
+    // Never longer than the longest session the core allows, whatever else goes wrong.
+    let end = Date().addingTimeInterval(10 * 60)
+    while Date() < end {
         if let app = NSWorkspace.shared.frontmostApplication, let bundle = app.bundleIdentifier, !appDenied(bundle, deny) {
             let root = AXUIElementCreateApplication(app.processIdentifier)
             var els: [ScreenElement] = []
@@ -76,6 +78,7 @@ func capture() -> Int32 {
         }
         Thread.sleep(forTimeInterval: 1.0)
     }
+    return 0
 }
 
 switch args.first {
