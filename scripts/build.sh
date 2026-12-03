@@ -17,7 +17,8 @@ if [ "${JARVIS_PACKAGE_ALL:-0}" = "1" ]; then
   # its bundled core by itself. Same pipeline below: SBOM, secret scan, manifest, verification.
   # Still UNSIGNED without a key.
   cargo build --release --locked -p jarvis-core
-  (cd native/JarvisNative && swift build -c release --product jarvis-thermal --product jarvis-swift-worker --product jarvis-screen)
+  # One call per product: with several --product flags the CI runner's SwiftPM built only the last one.
+  (cd native/JarvisNative && for p in jarvis-thermal jarvis-swift-worker jarvis-screen; do swift build -c release --product "$p"; done)
   (cd apps/desktop && pnpm install --frozen-lockfile \
     && pnpm tauri build --ci --config '{"bundle":{"active":true,"targets":["app"],"icon":["icons/icon.png"]}}')
   VERSION=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)

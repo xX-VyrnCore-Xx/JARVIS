@@ -74,3 +74,5 @@ Mutation checks (not committed, each restored; 18, 1 equivalent and 1 removed as
 Release: the release run for the first `v0.1.0` tag failed because `scripts/build.sh` did not build the front end first (fixed in 713d29d); CI on 713d29d passed and the tag was moved to it (the tag had produced no release).
 
 Commands: `cargo test -q -p jarvis-agents` (16 passed), `cargo clippy -q -p jarvis-agents --all-targets -- -D warnings` clean.
+
+Release follow-up: the second release run (on the moved `v0.1.0` tag) got past the front-end fix and failed one step later: `swift build` with three `--product` flags built only the last product on the CI runner's SwiftPM, so `jarvis-thermal` was missing. `scripts/build.sh` now builds each product with its own call. Verified locally by deleting the Swift build output and running `JARVIS_PACKAGE_ALL=1 scripts/build.sh` to the end (exit 0, one `.dmg`). The tag was moved again to the commit with this fix (it had produced no release).
