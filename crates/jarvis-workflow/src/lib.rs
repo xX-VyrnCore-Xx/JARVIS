@@ -5,8 +5,11 @@
 
 use jarvis_contracts::{new_uuid, ErrorCode, JarvisError};
 use jarvis_store::Store;
-use rusqlite::{params, Transaction};
+use rusqlite::{params, OptionalExtension, Transaction};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+
+mod effects;
+pub use effects::{EffectSpec, Effector, Outcome, Reconciliation};
 
 pub const MAX_STEPS: usize = 200;
 const MAX_PARALLEL: usize = 16;
@@ -35,6 +38,7 @@ pub enum RunState {
     Queued,
     Running,
     Paused,
+    Reconciling,
     Cancelled,
     Succeeded,
     Failed,
@@ -46,6 +50,7 @@ impl RunState {
             Self::Queued => "QUEUED",
             Self::Running => "RUNNING",
             Self::Paused => "PAUSED",
+            Self::Reconciling => "RECONCILING",
             Self::Cancelled => "CANCELLED",
             Self::Succeeded => "SUCCEEDED",
             Self::Failed => "FAILED",
@@ -55,6 +60,7 @@ impl RunState {
         match s {
             "RUNNING" => Self::Running,
             "PAUSED" => Self::Paused,
+            "RECONCILING" => Self::Reconciling,
             "CANCELLED" => Self::Cancelled,
             "SUCCEEDED" => Self::Succeeded,
             "FAILED" => Self::Failed,
@@ -79,7 +85,7 @@ pub struct StepInfo {
 }
 
 pub struct Engine<'a> {
-    store: &'a Store,
+    pub(crate) store: &'a Store,
 }
 
 fn invalid(m: &str) -> JarvisError {
@@ -291,6 +297,24 @@ impl<'a> Engine<'a> {
     /// running runs go back to the queue. Finished steps are never touched.
     pub fn recover(&self) -> Result<usize, JarvisError> {
         self.store.write(|tx| {
+            // An unsafe effect whose intent was recorded may or may not have happened: never re-run it.
+            let doubtful: Vec<(String, String, String)> = {
+                let mut q = tx.prepare(
+                    "SELECT s.run_id, s.name, e.key FROM wf_steps s JOIN wf_effects e ON e.run_id = s.run_id AND e.step = s.name
+                     WHERE s.state = 'RUNNING' AND e.safe = 0 AND e.status IN ('INTENT','UNKNOWN')
+                       AND s.run_id IN (SELECT id FROM wf_runs WHERE state IN ('QUEUED','RUNNING','PAUSED'))",
+                )?;
+                let rows = q.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<Result<_, _>>()?;
+                rows
+            };
+            for (run, step, key) in doubtful {
+                effects::open(tx, &run, &step, &key, "interrupted while an effect was in flight", 0)?;
+                tx.execute("UPDATE wf_steps SET state = 'RECONCILING' WHERE run_id = ?1 AND name = ?2", params![run, step])?;
+                tx.execute(
+                    "UPDATE wf_runs SET state = 'RECONCILING', revision = revision + 1 WHERE id = ?1 AND state IN ('QUEUED','RUNNING','PAUSED')",
+                    params![run],
+                )?;
+            }
             let n = tx.execute(
                 "UPDATE wf_steps SET state = 'PENDING' WHERE state = 'RUNNING' AND run_id IN (SELECT id FROM wf_runs WHERE state IN ('QUEUED','RUNNING','PAUSED'))",
                 [],
@@ -308,7 +332,7 @@ impl<'a> Engine<'a> {
                 |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )?;
             let st = RunState::parse(&state);
-            if st.is_terminal() || st == RunState::Paused {
+            if st.is_terminal() || matches!(st, RunState::Paused | RunState::Reconciling) {
                 return Ok(Plan::Done(st));
             }
             if cancel == 1 {
@@ -420,6 +444,22 @@ impl<'a> Engine<'a> {
                     )?;
                 }
                 Err(_) => {
+                    let open: i64 = tx
+                        .query_row(
+                            "SELECT COUNT(*) FROM wf_reconciliations WHERE run_id = ?1 AND step = ?2 AND state = 'OPEN'",
+                            params![id, step],
+                            |r| r.get(0),
+                        )
+                        .optional()?
+                        .unwrap_or(0);
+                    if open > 0 {
+                        tx.execute("UPDATE wf_steps SET state = 'RECONCILING' WHERE run_id = ?1 AND name = ?2", params![id, step])?;
+                        tx.execute(
+                            "UPDATE wf_runs SET state = 'RECONCILING', revision = revision + 1 WHERE id = ?1 AND state IN ('QUEUED','RUNNING','PAUSED')",
+                            params![id],
+                        )?;
+                        return Ok(());
+                    }
                     let (attempts, max): (i64, i64) = tx.query_row(
                         "SELECT attempts, max_attempts FROM wf_steps WHERE run_id = ?1 AND name = ?2",
                         params![id, step],

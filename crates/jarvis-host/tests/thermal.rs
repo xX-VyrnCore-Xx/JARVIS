@@ -2,8 +2,8 @@
 //! `pmset` approximation, agreement with the real machine and the governor's reaction.
 
 use jarvis_host::{
-    parse_thermal, parse_thermal_state, thermal_from_helper, Governor, HelperProbe, Level, Probe,
-    Thermal, Throttle,
+    parse_thermal, parse_thermal_state, thermal_from_helper, Governor, HelperProbe, Level,
+    Pressure, Probe, Thermal, Throttle,
 };
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -78,7 +78,15 @@ fn test_performance_001_the_governor_reacts_to_the_precise_state_the_helper_repo
         let mut g = Governor::new(Throttle::default());
         let mut level = Level::Normal;
         for _ in 0..6 {
-            level = g.observe(&probe.read());
+            // Only the thermal reading is under test: the machine's own battery, memory and swap
+            // (a laptop at 14% on battery is legitimately "reduced") must not leak into the result.
+            let mut s = probe.read();
+            s.pressure = Pressure::Normal;
+            s.mem_available_percent = None;
+            s.swap_used_mib = 0;
+            s.on_battery = None;
+            s.battery_percent = None;
+            level = g.observe(&s);
         }
         assert_eq!(level, want, "{word}");
     }

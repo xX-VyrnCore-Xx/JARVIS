@@ -12,7 +12,7 @@ pub struct Migration {
     pub down: &'static str,
 }
 
-pub const LATEST: u32 = 20;
+pub const LATEST: u32 = 21;
 
 pub static MIGRATIONS: &[Migration] = &[
     Migration {
@@ -495,7 +495,7 @@ pub static MIGRATIONS: &[Migration] = &[
         up: "
         CREATE TABLE wf_runs(
             id TEXT PRIMARY KEY,
-            state TEXT NOT NULL CHECK(state IN ('QUEUED','RUNNING','PAUSED','CANCELLED','SUCCEEDED','FAILED')),
+            state TEXT NOT NULL CHECK(state IN ('QUEUED','RUNNING','PAUSED','RECONCILING','CANCELLED','SUCCEEDED','FAILED')),
             revision INTEGER NOT NULL,
             priority INTEGER NOT NULL,
             deadline_ms INTEGER NOT NULL,
@@ -505,7 +505,7 @@ pub static MIGRATIONS: &[Migration] = &[
         CREATE TABLE wf_steps(
             run_id TEXT NOT NULL REFERENCES wf_runs(id),
             name TEXT NOT NULL,
-            state TEXT NOT NULL CHECK(state IN ('PENDING','RUNNING','SUCCEEDED','FAILED','SKIPPED')),
+            state TEXT NOT NULL CHECK(state IN ('PENDING','RUNNING','RECONCILING','SUCCEEDED','FAILED','SKIPPED')),
             priority INTEGER NOT NULL,
             attempts INTEGER NOT NULL DEFAULT 0,
             max_attempts INTEGER NOT NULL,
@@ -521,6 +521,37 @@ pub static MIGRATIONS: &[Migration] = &[
             PRIMARY KEY(run_id, step, depends_on));
         ",
         down: "DROP TABLE wf_edges; DROP TABLE wf_steps; DROP TABLE wf_runs;",
+    },
+    Migration {
+        // Effects of workflow steps (REQ-WORKFLOW-002): one durable intent/result record per
+        // idempotency key, and the reconciliations opened when an outcome is unknown.
+        version: 21,
+        up: "
+        CREATE TABLE wf_effects(
+            run_id TEXT NOT NULL REFERENCES wf_runs(id),
+            key TEXT NOT NULL,
+            step TEXT NOT NULL,
+            tool TEXT NOT NULL,
+            arg_hash TEXT NOT NULL,
+            safe INTEGER NOT NULL CHECK(safe IN (0, 1)),
+            reversible INTEGER NOT NULL CHECK(reversible IN (0, 1)),
+            status TEXT NOT NULL CHECK(status IN ('INTENT','DONE','UNKNOWN','COMPENSATED')),
+            result TEXT,
+            created_at INTEGER NOT NULL,
+            PRIMARY KEY(run_id, key));
+        CREATE TABLE wf_reconciliations(
+            id TEXT PRIMARY KEY,
+            run_id TEXT NOT NULL REFERENCES wf_runs(id),
+            step TEXT NOT NULL,
+            key TEXT NOT NULL,
+            reason TEXT NOT NULL,
+            state TEXT NOT NULL CHECK(state IN ('OPEN','RESOLVED')),
+            resolution TEXT,
+            created_at INTEGER NOT NULL,
+            resolved_at INTEGER);
+        CREATE UNIQUE INDEX idx_wf_recon_open ON wf_reconciliations(run_id, key) WHERE state = 'OPEN';
+        ",
+        down: "DROP TABLE wf_reconciliations; DROP TABLE wf_effects;",
     },
 ];
 

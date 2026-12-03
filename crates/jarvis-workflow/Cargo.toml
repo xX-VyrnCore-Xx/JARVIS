@@ -12,3 +12,4 @@ workspace = true
 jarvis-contracts = { path = "../jarvis-contracts" }
 jarvis-store = { path = "../jarvis-store" }
 rusqlite = { version = "0.43.0", features = ["backup", "bundled"] }
+sha2.workspace = true
