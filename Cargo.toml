@@ -12,6 +12,7 @@ members = [
   "crates/jarvis-ipc",
   "crates/jarvis-privacy",
   "crates/jarvis-security",
+  "crates/jarvis-integrations",
   "crates/jarvis-skills",
   "crates/jarvis-store",
   "crates/jarvis-tools",

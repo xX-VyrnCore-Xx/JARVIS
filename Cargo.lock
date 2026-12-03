@@ -513,6 +513,18 @@ name = "jarvis-host"
 version = "0.1.0"
 
 [[package]]
+name = "jarvis-integrations"
+version = "0.1.0"
+dependencies = [
+ "jarvis-contracts",
+ "jarvis-privacy",
+ "jarvis-security",
+ "jarvis-store",
+ "jarvis-tools",
+ "rusqlite",
+]
+
+[[package]]
 name = "jarvis-ipc"
 version = "0.1.0"
 dependencies = [

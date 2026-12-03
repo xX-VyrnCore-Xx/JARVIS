@@ -71,8 +71,8 @@ REQ-PLATFORMS-002,Spatial,06-platforms/PLATFORMS.md,M9,planned,TEST-PLATFORMS-00
 REQ-DEVICES-001,Pairing,06-platforms/DEVICES.md,M9,planned,TEST-DEVICES-001,Unpaired or revoked device cannot connect.,
 REQ-DEVICES-002,Sync,06-platforms/DEVICES.md,M9,planned,TEST-DEVICES-002,Concurrent changes report conflict; reconnect resumes from cursor.,
 REQ-DEVICES-003,Delegation,06-platforms/DEVICES.md,M9,planned,TEST-DEVICES-003,Offline client cannot dispatch core-only operation and clearly reports unavailable host.,
-REQ-INTEGRATIONS-001,Catalog,06-platforms/INTEGRATIONS.md,M5,planned,TEST-INTEGRATIONS-001,All 15 domains registered with status and capability declarations.,
-REQ-INTEGRATIONS-002,Connectors,06-platforms/INTEGRATIONS.md,M5,planned,TEST-INTEGRATIONS-002,Revocation stops access; 429 honors retry policy.,
+REQ-INTEGRATIONS-001,Catalog,06-platforms/INTEGRATIONS.md,M5,implemented,TEST-INTEGRATIONS-001,All 15 domains registered with status and capability declarations.,docs/08-planning/EVIDENCE_M5.md
+REQ-INTEGRATIONS-002,Connectors,06-platforms/INTEGRATIONS.md,M5,partial,TEST-INTEGRATIONS-002,Revocation stops access; 429 honors retry policy.,docs/08-planning/EVIDENCE_M5.md
 REQ-INTEGRATIONS-003,Gateways,06-platforms/INTEGRATIONS.md,M5,planned,TEST-INTEGRATIONS-003,External content cannot trigger unauthorized action; webhook replay rejected.,
 REQ-TECH-STACK-001,Stack,07-engineering/TECH_STACK.md,M0,implemented,TEST-TECH-STACK-001,M0 build smoke test validates toolchain on macOS arm64.,docs/08-planning/EVIDENCE.md
 REQ-TECH-STACK-002,Dependency policy,07-engineering/TECH_STACK.md,M0,implemented,TEST-TECH-STACK-002,Lockfiles and reproducible build instructions exist before M1.,docs/08-planning/EVIDENCE.md

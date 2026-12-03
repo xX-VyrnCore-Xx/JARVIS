@@ -12,7 +12,7 @@ pub struct Migration {
     pub down: &'static str,
 }
 
-pub const LATEST: u32 = 24;
+pub const LATEST: u32 = 25;
 
 pub static MIGRATIONS: &[Migration] = &[
     Migration {
@@ -651,6 +651,20 @@ pub static MIGRATIONS: &[Migration] = &[
             PRIMARY KEY(id, version));
         ",
         down: "DROP TABLE skills; DROP TABLE tool_candidates;",
+    },
+    Migration {
+        // Connector health: circuit breaker and rate-limit state survive a restart (REQ-INTEGRATIONS-002).
+        version: 25,
+        up: "
+        CREATE TABLE connector_health(
+            name TEXT PRIMARY KEY,
+            circuit TEXT NOT NULL CHECK(circuit IN ('CLOSED','OPEN','HALF_OPEN')),
+            failures INTEGER NOT NULL DEFAULT 0,
+            opened_at INTEGER,
+            not_before INTEGER,
+            rate_hits INTEGER NOT NULL DEFAULT 0);
+        ",
+        down: "DROP TABLE connector_health;",
     },
 ];
 
