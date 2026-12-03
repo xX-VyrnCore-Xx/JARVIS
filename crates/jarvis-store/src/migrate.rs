@@ -12,7 +12,7 @@ pub struct Migration {
     pub down: &'static str,
 }
 
-pub const LATEST: u32 = 21;
+pub const LATEST: u32 = 22;
 
 pub static MIGRATIONS: &[Migration] = &[
     Migration {
@@ -552,6 +552,31 @@ pub static MIGRATIONS: &[Migration] = &[
         CREATE UNIQUE INDEX idx_wf_recon_open ON wf_reconciliations(run_id, key) WHERE state = 'OPEN';
         ",
         down: "DROP TABLE wf_reconciliations; DROP TABLE wf_effects;",
+    },
+    Migration {
+        // Agents made from manifests (REQ-AGENTS-002): effective tools are already the intersection
+        // of the request, the profile, the policy and the parent; `budget_used` includes what was
+        // reserved for children; retiring an agent retires its descendants.
+        version: 22,
+        up: "
+        CREATE TABLE agents(
+            id TEXT PRIMARY KEY,
+            manifest_version TEXT NOT NULL,
+            kind TEXT NOT NULL CHECK(kind IN ('permanent','temporary')),
+            profile TEXT NOT NULL,
+            objective TEXT NOT NULL,
+            tools TEXT NOT NULL,
+            context_scope TEXT NOT NULL,
+            budget_total INTEGER NOT NULL CHECK(budget_total >= 0),
+            budget_used INTEGER NOT NULL DEFAULT 0 CHECK(budget_used >= 0),
+            expires_at INTEGER,
+            parent TEXT REFERENCES agents(id),
+            depth INTEGER NOT NULL,
+            state TEXT NOT NULL CHECK(state IN ('ACTIVE','RETIRED')),
+            created_at INTEGER NOT NULL);
+        CREATE INDEX idx_agents_parent ON agents(parent);
+        ",
+        down: "DROP TABLE agents;",
     },
 ];
 

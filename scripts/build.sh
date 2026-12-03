@@ -3,6 +3,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 cargo build --release --locked -p jarvis-cli
+# The shell embeds the built front end (`frontendDist`), so it must exist before the shell is compiled
+# or linted; a clean checkout (CI) has no `dist` yet.
+(cd apps/desktop && pnpm install --frozen-lockfile >/dev/null && pnpm run build >/dev/null)
 # The desktop shell is a separate Cargo workspace (large webview dependency tree): lint it here.
 (cd apps/desktop/src-tauri && cargo clippy --locked -- -D warnings)
 rm -rf dist && mkdir dist
