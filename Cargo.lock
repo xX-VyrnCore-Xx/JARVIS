@@ -554,6 +554,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "jarvis-skills"
+version = "0.1.0"
+dependencies = [
+ "jarvis-contracts",
+ "jarvis-privacy",
+ "jarvis-security",
+ "jarvis-store",
+ "jarvis-tools",
+ "rusqlite",
+ "serde_json",
+]
+
+[[package]]
 name = "jarvis-store"
 version = "0.1.0"
 dependencies = [

@@ -30,7 +30,7 @@ REQ-AGENTS-002,Factory,03-intelligence/AGENTS.md,M5,partial,TEST-AGENTS-002,Chil
 REQ-AGENTS-003,Coordination,03-intelligence/AGENTS.md,M5,partial,TEST-AGENTS-003,Conflicting proposed writes are serialized or rejected using revisions.,docs/08-planning/EVIDENCE_M5.md
 REQ-TOOLS-SKILLS-001,Catalog,03-intelligence/TOOLS_AND_SKILLS.md,M5,implemented,TEST-TOOLS-SKILLS-001,All 20 categories have manifest entries and explicit implementation status.,docs/08-planning/EVIDENCE_M5.md
 REQ-TOOLS-SKILLS-002,Execution,03-intelligence/TOOLS_AND_SKILLS.md,M5,partial,TEST-TOOLS-SKILLS-002,Invalid path or schema rejected before dispatch; malicious MCP result is untrusted data.,docs/08-planning/EVIDENCE_M5.md
-REQ-TOOLS-SKILLS-003,Skills,03-intelligence/TOOLS_AND_SKILLS.md,M5,planned,TEST-TOOLS-SKILLS-003,"New tool is quarantined until reviewed, tested and approved.",
+REQ-TOOLS-SKILLS-003,Skills,03-intelligence/TOOLS_AND_SKILLS.md,M5,partial,TEST-TOOLS-SKILLS-003,"New tool is quarantined until reviewed, tested and approved.",docs/08-planning/EVIDENCE_M5.md
 REQ-WORKFLOW-001,Execution,03-intelligence/WORKFLOW_ENGINE.md,M5,implemented,TEST-WORKFLOW-001,DAG executes dependencies in order and rejects cyclic graph.,docs/08-planning/EVIDENCE_M5.md
 REQ-WORKFLOW-002,Effects,03-intelligence/WORKFLOW_ENGINE.md,M5,partial,TEST-WORKFLOW-002,Simulated network loss after dispatch enters reconciliation rather than blind retry.,docs/08-planning/EVIDENCE_M5.md
 REQ-WORKFLOW-003,Long tasks,03-intelligence/WORKFLOW_ENGINE.md,M5,partial,TEST-WORKFLOW-003,Restart during task and resume from last committed checkpoint.,docs/08-planning/EVIDENCE_M5.md

@@ -378,9 +378,10 @@ fn test_ux_001_a_voice_turn_goes_from_the_key_to_a_spoken_answer_and_a_written_o
         v.next_event(Duration::from_secs(2)),
         Some(VoiceEvent::Listening)
     );
-    assert_eq!(
-        snap(&core)["capture"]["active"][0]["kind"],
-        json!("microphone"),
+    // The snapshot is published a moment after the event, and a loaded machine stretches that.
+    assert!(
+        wait(10, || snap(&core)["capture"]["active"][0]["kind"]
+            == json!("microphone")),
         "the snapshot shows the microphone is open"
     );
     // Wait for the frames themselves: a slow machine stretches the pacing.

@@ -12,7 +12,7 @@ pub struct Migration {
     pub down: &'static str,
 }
 
-pub const LATEST: u32 = 23;
+pub const LATEST: u32 = 24;
 
 pub static MIGRATIONS: &[Migration] = &[
     Migration {
@@ -618,6 +618,39 @@ pub static MIGRATIONS: &[Migration] = &[
             PRIMARY KEY(task, agent_id));
         ",
         down: "DROP TABLE agent_outcomes; DROP TABLE agent_proposals; DROP TABLE shared_state; DROP TABLE agent_private; DROP TABLE agent_evidence;",
+    },
+    Migration {
+        // Quarantine for new tools and the skills made from tools (REQ-TOOLS-SKILLS-003). A review
+        // or a test only counts for the source hash it was recorded against.
+        version: 24,
+        up: "
+        CREATE TABLE tool_candidates(
+            id TEXT PRIMARY KEY,
+            manifest TEXT NOT NULL,
+            source_sha256 TEXT NOT NULL,
+            proposed_by TEXT NOT NULL,
+            state TEXT NOT NULL CHECK(state IN ('QUARANTINED','ACTIVE','REJECTED')),
+            reviewer TEXT,
+            review_ok INTEGER,
+            review_hash TEXT,
+            test_passed INTEGER,
+            test_hash TEXT,
+            approved_by TEXT,
+            created_at INTEGER NOT NULL,
+            decided_at INTEGER);
+        CREATE TABLE skills(
+            id TEXT NOT NULL,
+            version TEXT NOT NULL,
+            steps TEXT NOT NULL,
+            state TEXT NOT NULL CHECK(state IN ('DRAFT','ACTIVE','RETIRED')),
+            learned INTEGER NOT NULL CHECK(learned IN (0, 1)),
+            redactions INTEGER NOT NULL DEFAULT 0,
+            test_passed INTEGER,
+            approved_by TEXT,
+            created_at INTEGER NOT NULL,
+            PRIMARY KEY(id, version));
+        ",
+        down: "DROP TABLE skills; DROP TABLE tool_candidates;",
     },
 ];
 
