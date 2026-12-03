@@ -16,4 +16,11 @@ grep -q "scripts/ci-sign.sh" "$rel" || fail "the release does not use the signin
 grep -qE "echo .*secrets|set -x|ACTIONS_STEP_DEBUG" "$rel" && fail "the release could print a secret"
 grep -q "secrets\." "$ci" && fail "the check workflow must not use secrets"
 grep -q "if: vars.JARVIS_ADVISORY_SCAN == '1'" "$ci" || fail "the advisory scan (network) must be opt-in"
+# Publishing: one job may write, only on a version tag, and it prunes to at least two releases.
+[ "$(grep -c 'contents: write' "$rel")" = "1" ] || fail "the release workflow must have exactly one write permission"
+grep -q 'contents: write' "$ci" && fail "the check workflow must not write"
+grep -q "startsWith(github.ref, 'refs/tags/v')" "$rel" || fail "publishing must be limited to version tags"
+grep -q "KEEP=2 scripts/prune-releases.sh --yes" "$rel" || fail "the release workflow must prune to the newest two"
+grep -qE "KEEP=[01]( |$)" "$rel" && fail "the release workflow must keep at least two"
+grep -q 'GH_TOKEN: ${{ github.token }}' "$rel" || fail "the release token must be the workflow token"
 echo "PASS workflows"

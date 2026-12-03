@@ -219,6 +219,7 @@ Order: permissions and the audio session come first because every later slice de
 
 ## Changelog
 
+- 2026-12-03: release retention added (`scripts/prune-releases.sh`: the newest two releases are always kept, older ones and their tags deleted) and the release workflow now publishes the single signed installer on a version tag and prunes; official release waits for the owner's signing key (D8).
 - 2026-12-03: M4 slice S8 (hardening) delivered without the real engines and device runs; ADR-013 proposed to carry 18 partial requirements to M5 and M6. Benchmarks rerun, a privacy sweep added, a newer installer built (not published).
 - 2026-12-02: M4 slice S7 (voice in the interface) delivered; captions, turn storage and voice states in the interface; frame time not measured (the in-app browser is not a valid baseline).
 - 2026-12-02: M4 slice S6 (screen and accessibility perception) delivered (migration 19); AMBIENT-ASSISTANT-002 partial; nothing captured from a real screen.

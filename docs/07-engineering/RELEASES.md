@@ -19,11 +19,17 @@ Built on 2026-12-02 with `JARVIS_PACKAGE_ALL=1 scripts/build.sh` (see the commit
 - **Not a Windows build.** The core uses Unix sockets, the Seatbelt sandbox, launchd and the macOS Keychain, none of which exist on Windows; the specification places Windows packaging at M9, with native adapters (named pipes, a Windows sandbox, Credential Manager). Building it now would produce something that cannot run, so no Windows installer exists.
 - **Not an update channel.** The signed-update path (`jarvis-check update`) is tested but nothing has been published to update from.
 
-### Making a signed release
-Add the secret `JARVIS_SIGNING_KEY` and the variable `JARVIS_TRUST_PUBLIC_KEY`, then push a `vX.Y.Z` tag; `release.yml` signs and uploads. Notarization needs an Apple Developer ID, which the project does not have. Until then the workflow's output should be checked to contain exactly one `.dmg`.
+### Making an official (signed) release
+Official means signed with the project's own key; it does **not** mean notarized, which needs an Apple Developer ID the project does not have, so macOS still asks the user to allow the app. Steps, all owner actions (the private key never needs to leave the owner's hands):
 
-## After 0.0.2
-The installer built from the final M4 tree (menu bar, push-to-talk shortcut, screen helper, captions and conversation turns) is 6.2 MB and was smoke-tested (the app starts its core, a kill leaves nothing running), but it is **not published**: publishing is the owner's decision.
+1. Create the key on a machine you control: `cargo run -q -p jarvis-check -- keygen ~/jarvis-release.key` (writes a 0600 file outside the repository and prints the public key).
+2. In the repository settings add the secret `JARVIS_SIGNING_KEY` (the file's contents) and the variable `JARVIS_TRUST_PUBLIC_KEY` (the public key). With the GitHub command line: `gh secret set JARVIS_SIGNING_KEY < ~/jarvis-release.key` and `gh variable set JARVIS_TRUST_PUBLIC_KEY --body <public key>`.
+3. Push a version tag, for example `git tag v0.1.0 && git push origin v0.1.0`. `release.yml` builds, signs, checks that `dist/` holds exactly one `.dmg`, publishes the GitHub release with the image, `SHA256SUMS` and `SHA256SUMS.sig`, and then prunes old releases.
+
+A manual run of the workflow (without a tag) builds and signs but publishes nothing; the files stay as a workflow artifact.
+
+### Retention: at least two releases are always kept
+`scripts/prune-releases.sh` keeps the newest two published releases (previews included) and deletes every older one together with its tag, to free space. It never keeps fewer than two (`KEEP` below 2 is refused), never touches drafts, prints what it would delete unless given `--yes`, and deletes nothing if the list cannot be read or understood (`scripts/tests/prune-releases-test.sh`). The release workflow runs it after publishing. Run it by hand with `scripts/prune-releases.sh` (a dry run) or `scripts/prune-releases.sh --yes`.
 
 ## Earlier previews
 - **Preview 0.0.1** (tag `preview-0.0.1`, commit `d96eb5d`): the same software as ten loose files. Superseded by 0.0.2; its files were removed from the release page.

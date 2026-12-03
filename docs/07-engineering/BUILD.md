@@ -67,3 +67,6 @@ The desktop app registers Control+Option+Space as a global shortcut (hold to tal
 
 - `conversation.say` (`{"project", "conversation"?, "text", "speak"?}`): the owner's turn is stored as text, the installed `Responder` answers (`Core::set_responder`; the default says no model is installed), the answer is stored and, with `speak` and an installed speaker (`Core::set_speaker`, which `Speech` implements), spoken. `get.captions` (argument: the last sequence number seen) returns what was spoken, newest 20, from memory. Both can be called by the desktop window.
 - The snapshot has `speech: {speaking, thinking}` and `capture.active`; the interface shows the avatar's listening, speaking and thinking states from them.
+
+## Releases, signing and retention
+See [RELEASES.md](RELEASES.md): an official release is one signed `.dmg` published by pushing a `vX.Y.Z` tag once the signing secret and variable exist; `scripts/prune-releases.sh` keeps the newest two releases and deletes older ones with their tags.
