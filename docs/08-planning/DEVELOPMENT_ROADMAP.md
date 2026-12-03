@@ -16,7 +16,7 @@
 | M1 | System Core | 22 | 5 | 17 | **Accepted 2026-12-02** with 17 requirements carried forward ([ADR-010](../09-decisions/ADR-010.md)) |
 | M2 | Cognitive Foundation | 8 | 1 | 2 | **Accepted 2026-12-02** with 6 requirements carried forward ([ADR-011](../09-decisions/ADR-011.md)); also owns 8 requirements carried from M1 (7 fulfilled: PRIVACY-001, ARCHITECTURE-001, ARCHITECTURE-002, SECURITY-003, SYSTEM-CORE-003, DATA-001, SECURITY-001) |
 | M3 | Core Experience | 7 | 0 | 0 | **Accepted 2026-12-02** with 13 requirements carried (ADR-012); all 8 slices delivered, the model-dependent half waits for D1 and D4 |
-| M4 | Voice & Perception | 5 | 0 | 0 | Planned (8 slices, [plan](#m4--voice--perception-slice-plan-planned-2026-12-02-not-started)); also owns 13 requirements carried from M1 to M3 |
+| M4 | Voice & Perception | 5 | 0 | 0 | All 8 slices delivered, ADR-013 proposed to close it. Planned (8 slices, [plan](#m4--voice--perception-slice-plan-planned-2026-12-02-not-started)); also owns 13 requirements carried from M1 to M3 |
 | M5 | Operational Intelligence | 12 | 0 | 0 | Not started |
 | M6 | Memory & Knowledge | 6 | 0 | 0 | Not started |
 | M7 | Autonomous Intelligence | 6 | 0 | 0 | Not started |
@@ -219,6 +219,7 @@ Order: permissions and the audio session come first because every later slice de
 
 ## Changelog
 
+- 2026-12-03: M4 slice S8 (hardening) delivered without the real engines and device runs; ADR-013 proposed to carry 18 partial requirements to M5 and M6. Benchmarks rerun, a privacy sweep added, a newer installer built (not published).
 - 2026-12-02: M4 slice S7 (voice in the interface) delivered; captions, turn storage and voice states in the interface; frame time not measured (the in-app browser is not a valid baseline).
 - 2026-12-02: M4 slice S6 (screen and accessibility perception) delivered (migration 19); AMBIENT-ASSISTANT-002 partial; nothing captured from a real screen.
 - 2026-12-02: D14 approved by the owner: global push-to-talk shortcut (Control+Option+Space) added with `tauri-plugin-global-shortcut`; the core has `voice.press` and `voice.release`, which need an installed voice engine and the microphone permission. `scripts/check.sh` runs the shell's tests after the front end is built (the first remote run of S5 failed because it ran them before).

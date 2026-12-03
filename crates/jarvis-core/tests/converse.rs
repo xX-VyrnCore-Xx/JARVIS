@@ -307,14 +307,20 @@ fn captions_are_a_short_list_read_after_a_position() {
     core.shutdown();
 }
 
-struct Mic(std::collections::VecDeque<Vec<u8>>);
+struct Mic(
+    std::collections::VecDeque<Vec<u8>>,
+    Arc<std::sync::atomic::AtomicUsize>,
+);
 impl CaptureSource for Mic {
     fn open(&mut self) -> Result<(), JarvisError> {
         Ok(())
     }
     fn poll(&mut self, wait: Duration) -> Poll {
         std::thread::sleep(Duration::from_millis(10).min(wait));
-        self.0.pop_front().map_or(Poll::Idle, Poll::Frame)
+        self.0.pop_front().map_or(Poll::Idle, |f| {
+            self.1.fetch_add(1, Ordering::SeqCst);
+            Poll::Frame(f)
+        })
     }
     fn close(&mut self) {}
 }
@@ -355,10 +361,12 @@ fn test_ux_001_a_voice_turn_goes_from_the_key_to_a_spoken_answer_and_a_written_o
             .encode()
         })
         .collect();
+    let delivered = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let delivered2 = delivered.clone();
     let v = VoiceInput::new(
         core.clone(),
         Deps {
-            source: Box::new(move || Box::new(Mic(frames.clone().into()))),
+            source: Box::new(move || Box::new(Mic(frames.clone().into(), delivered2.clone()))),
             detector: Box::new(|s| Box::new(ToneWake::new(s))),
             recognizer: Box::new(|| Box::new(ToneWords::default())),
             sink: speech.clone() as Arc<dyn Playback>,
@@ -375,7 +383,9 @@ fn test_ux_001_a_voice_turn_goes_from_the_key_to_a_spoken_answer_and_a_written_o
         json!("microphone"),
         "the snapshot shows the microphone is open"
     );
-    std::thread::sleep(Duration::from_millis(900));
+    // Wait for the frames themselves: a slow machine stretches the pacing.
+    assert!(wait(10, || delivered.load(Ordering::SeqCst) == 60));
+    std::thread::sleep(Duration::from_millis(100));
     v.release();
     let mut heard = String::new();
     let t = Instant::now();

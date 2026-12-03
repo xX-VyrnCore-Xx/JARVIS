@@ -22,5 +22,8 @@ Built on 2026-12-02 with `JARVIS_PACKAGE_ALL=1 scripts/build.sh` (see the commit
 ### Making a signed release
 Add the secret `JARVIS_SIGNING_KEY` and the variable `JARVIS_TRUST_PUBLIC_KEY`, then push a `vX.Y.Z` tag; `release.yml` signs and uploads. Notarization needs an Apple Developer ID, which the project does not have. Until then the workflow's output should be checked to contain exactly one `.dmg`.
 
+## After 0.0.2
+The installer built from the final M4 tree (menu bar, push-to-talk shortcut, screen helper, captions and conversation turns) is 6.2 MB and was smoke-tested (the app starts its core, a kill leaves nothing running), but it is **not published**: publishing is the owner's decision.
+
 ## Earlier previews
 - **Preview 0.0.1** (tag `preview-0.0.1`, commit `d96eb5d`): the same software as ten loose files. Superseded by 0.0.2; its files were removed from the release page.
