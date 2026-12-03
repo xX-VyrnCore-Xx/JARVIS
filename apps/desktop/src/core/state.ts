@@ -7,16 +7,23 @@ export interface View {
   tasks: TaskRow[];
   approvals: ApprovalRow[];
   incidents: IncidentRow[];
+  /** The microphone is open, the assistant is speaking, the assistant is working out an answer. */
+  listening: boolean;
+  speaking: boolean;
+  thinking: boolean;
   /** Something happened that the event alone does not describe: take a new snapshot. */
   stale: boolean;
 }
 
-export const EMPTY: View = { cursor: 0, coreState: "UNKNOWN", tasks: [], approvals: [], incidents: [], stale: false };
+export const EMPTY: View = { cursor: 0, coreState: "UNKNOWN", tasks: [], approvals: [], incidents: [], listening: false, speaking: false, thinking: false, stale: false };
 
 export function fromSnapshot(s: Snapshot): View {
   return {
     cursor: s.cursor, coreState: s.state, tasks: s.tasks, approvals: s.approvals,
     incidents: s.incidents, stale: false,
+    // Only a microphone counts as listening: an open screen capture is not the assistant hearing you.
+    listening: (s.capture?.active ?? []).some((c) => c.kind === "microphone"),
+    speaking: s.speech?.speaking ?? false, thinking: s.speech?.thinking ?? false,
   };
 }
 
@@ -25,7 +32,7 @@ const TASK_STATE: Record<string, string> = {
   "task.cancel_requested": "CANCEL_REQUESTED", "task.deadline_exceeded": "DEADLINE_EXCEEDED",
 };
 /** Events that change what the owner must decide or see beyond a task's state. */
-const NEEDS_SNAPSHOT = /^(approval\.|incident\.|reconciliation\.|task\.queued$)/;
+const NEEDS_SNAPSHOT = /^(approval\.|incident\.|reconciliation\.|task\.queued$|capture\.|speech\.|conversation\.)/;
 
 /** Apply events in order. An event at or before the cursor was already seen and is ignored, so a
  *  repeated or overlapping frame never changes the view. */

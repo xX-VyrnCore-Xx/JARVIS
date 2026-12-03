@@ -7,6 +7,7 @@ pub mod api;
 pub mod approvals;
 pub mod audio;
 pub mod capture;
+pub mod converse;
 pub mod enforce;
 pub mod launchd;
 pub mod lifecycle;
@@ -171,6 +172,11 @@ pub struct Core {
     captures: capture::LiveMap,
     voice_key: Mutex<Option<Arc<dyn voice::VoiceKey>>>,
     consents: Mutex<std::collections::HashMap<String, (String, i64)>>,
+    captions: Mutex<converse::Captions>,
+    speaking: std::sync::atomic::AtomicBool,
+    thinking: std::sync::atomic::AtomicUsize,
+    responder: Mutex<Arc<dyn converse::Responder>>,
+    speaker: Mutex<Option<Arc<dyn converse::Say>>>,
 }
 
 pub struct IpcService {
@@ -302,6 +308,11 @@ impl Core {
             captures: Mutex::new(std::collections::HashMap::new()),
             voice_key: Mutex::new(None),
             consents: Mutex::new(std::collections::HashMap::new()),
+            captions: Mutex::new(converse::Captions::default()),
+            speaking: std::sync::atomic::AtomicBool::new(false),
+            thinking: std::sync::atomic::AtomicUsize::new(0),
+            responder: Mutex::new(Arc::new(converse::NoModel)),
+            speaker: Mutex::new(None),
         });
         core.close_stale_captures()?;
         core.apply_retention(jarvis_contracts::now_unix_ms())?;
@@ -738,6 +749,7 @@ impl Core {
     /// STOPPING -> stop the supervisor and worker -> STOPPED. Idempotent.
     pub fn shutdown(&self) {
         self.clear_voice_key();
+        self.clear_speaker();
         let _ = self.shared.lifecycle.set(State::Stopping);
         self.cancel.cancel();
         let rt = self
@@ -1017,6 +1029,21 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
         }
         // Owner action: consent for one screen capture session of one target; returns the ticket.
         "screen.consent" => Ok(core.screen_consent(text()?.trim())?.into_bytes()),
+        "get.captions" => {
+            let after = text()?.trim().parse::<u64>().unwrap_or(0);
+            Ok(core.captions(after).to_string().into_bytes())
+        }
+        // One turn of conversation: {"project", "conversation"?, "text", "speak"?}.
+        "conversation.say" => {
+            let v = json_of(&text()?)?;
+            let out = core.converse(
+                str_of(&v, "project")?,
+                v.get("conversation").and_then(|c| c.as_str()),
+                str_of(&v, "text")?,
+                v.get("speak").and_then(|b| b.as_bool()).unwrap_or(false),
+            )?;
+            Ok(out.to_string().into_bytes())
+        }
         "get.proactive" => Ok(core.proactive_enabled().to_string().into_bytes()),
         // Owner action: "on" or "off". Refused when configuration forbids proactivity.
         "set.proactive" => {

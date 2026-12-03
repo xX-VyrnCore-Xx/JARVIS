@@ -11,6 +11,9 @@ export interface Snapshot {
   health: { worker_pid: number | null; restarts: number; inflight: number; quarantined: boolean };
   tasks: TaskRow[]; approvals: ApprovalRow[]; incidents: IncidentRow[];
   reconciliations: { id: string; task_id: string; reason: string }[];
+  /** What is being captured right now (the microphone, the screen) and what the assistant is doing aloud. */
+  capture?: { active: { id: string; kind: string; scope: string; since: number }[] };
+  speech?: { speaking: boolean; thinking: boolean };
 }
 export interface EventRow { gseq: number; aggregate: string; seq: number; kind: string; payload: string; at: number }
 export interface Frame { cursor: number; events: EventRow[] }
@@ -25,7 +28,11 @@ export interface CoreBridge extends WorkspaceBridge {
   subscribe(cursor: number, onFrame: (f: Frame) => void, signal: AbortSignal): Promise<void>;
   decideApproval(id: string, grant: boolean): Promise<void>;
   cancelTask(id: string): Promise<void>;
+  /** What was spoken, as text, after sequence number `after` (kept in memory by the core, not stored). */
+  captions(after: number): Promise<CaptionList>;
 }
+
+export interface CaptionList { last: number; captions: { seq: number; text: string }[] }
 
 export interface ProjectSummary { id: string; name: string; updated_at: number; tasks: number; artifacts: number }
 export type MessageFormat = "text" | "markdown" | "code" | "html" | "table" | "chart";

@@ -63,6 +63,12 @@ export class FakeCore implements CoreBridge {
   }
   async decideApproval(id: string, grant: boolean) { this.decided.push([id, grant]); }
   async cancelTask(id: string) { this.cancelled.push(id); }
+  captionList: { seq: number; text: string }[] = [];
+  captionCalls: number[] = [];
+  async captions(after: number) {
+    this.captionCalls.push(after);
+    return { last: this.captionList.at(-1)?.seq ?? 0, captions: this.captionList.filter((c) => c.seq > after) };
+  }
 }
 export { CursorRefused };
 export const until = async (f: () => boolean, ms = 2000) => {

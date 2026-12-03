@@ -7,6 +7,7 @@ import type { Link } from "../core/useCore";
 import type { ApprovalRow, TaskRow } from "../core/types";
 import { Button } from "../ui/Button";
 import { DecisionDialog } from "../ui/Dialog";
+import { Captions } from "../ui/Captions";
 import { Live } from "../ui/Live";
 import { riskWords, STATE_WORDS, timeLeft } from "./format";
 import type { View } from "../core/state";
@@ -19,6 +20,7 @@ const MOOD_TEXT: Record<Mood, string> = {
  *  activity tray opens on request; decisions arrive as a dialog. There is no sidebar. */
 export function CoreScreen(props: {
   view: View; link: Link; now: number; facts: Facts; host: HostState | null; reducedMotion: boolean;
+  captions?: string[];
   onDecide: (id: string, grant: boolean) => void; onCancel: (id: string) => void; onWorkspace?: () => void;
 }) {
   const { view, link } = props;
@@ -33,6 +35,7 @@ export function CoreScreen(props: {
       <div className="stage">
         <Avatar facts={props.facts} host={props.host} reducedMotion={props.reducedMotion} />
         <p className="status" aria-hidden="true">{status}</p>
+        <Captions lines={props.captions ?? []} />
         {view.incidents.length > 0 && (
           <p className="problem" role="alert">{view.incidents.length === 1 ? "1 problem needs attention" : `${view.incidents.length} problems need attention`}</p>
         )}

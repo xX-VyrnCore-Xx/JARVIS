@@ -50,3 +50,7 @@ body { margin: 0; background: var(--c-bg); color: var(--c-text); font-family: va
 .timeline progress { width: 100%; max-width: 24rem; accent-color: var(--c-accent); }
 .workspace textarea, .workspace input, .workspace select { font: inherit; color: var(--c-text); background: var(--c-surface); border: 1px solid var(--c-border); border-radius: var(--radius); padding: var(--space-2); }
 .workspace textarea { width: 100%; display: block; margin: var(--space-2) 0; }
+
+.captions { max-width: 36rem; margin: var(--space-3) auto 0; text-align: center; }
+.caption { margin: 0.125rem 0; color: var(--c-muted); font-size: 1rem; }
+.caption.latest { color: var(--c-text); font-size: 1.125rem; }

@@ -33,6 +33,7 @@ export function demoBridge(): CoreBridge {
     resumeTask: async () => {},
     decideApproval: async () => {},
     cancelTask: async () => {},
+    captions: async (after) => ({ last: after, captions: [] }),
     subscribe: (_c, onFrame, signal) => new Promise<void>((res) => {
       listeners.add(onFrame);
       signal.addEventListener("abort", () => { listeners.delete(onFrame); res(); });

@@ -244,6 +244,7 @@ struct State {
 }
 
 pub struct Speech {
+    core: Arc<Core>,
     st: Arc<Mutex<State>>,
     rx: Mutex<Receiver<SpeechEvent>>,
     tx: Sender<SpeechEvent>,
@@ -254,6 +255,7 @@ pub struct Speech {
 impl Speech {
     /// `cloud` is used only if the owner turned the fallback on and the local voice failed.
     pub fn new(core: Arc<Core>, local: Arc<dyn Synth>, cloud: Option<Arc<dyn Synth>>) -> Self {
+        let core_for_struct = core.clone();
         let st = Arc::new(Mutex::new(State {
             queue: VecDeque::new(),
             current: None,
@@ -269,6 +271,7 @@ impl Speech {
             }
         });
         Speech {
+            core: core_for_struct,
             st,
             rx: Mutex::new(rx),
             tx,
@@ -328,6 +331,10 @@ impl Playback for Speech {
             (was, queued)
         };
         let had = was.is_some() || queued;
+        self.core.set_speaking(false);
+        if had {
+            self.core.speech_note("speech.stopped");
+        }
         if let Some(mut u) = was {
             u.stop();
         }
@@ -367,6 +374,8 @@ fn work(
         };
         if done {
             s.current = None;
+            core.set_speaking(false);
+            core.speech_note("speech.finished");
             let _ = tx.send(SpeechEvent::Finished);
         }
         if s.current.is_some() {
@@ -380,6 +389,7 @@ fn work(
     let settings = core.speech_settings();
     // Everything spoken is captioned, also what then fails to be spoken.
     let _ = tx.send(SpeechEvent::Caption(next.clone()));
+    core.push_caption(&next);
     let started = match local.start(&next, &settings.params) {
         Ok(u) => Ok((u, local.name().to_string())),
         Err(e) => match (settings.cloud_fallback, cloud) {
@@ -416,6 +426,7 @@ fn work(
                 return;
             }
             s.current = Some(u);
+            core.set_speaking(true);
             let _ = tx.send(SpeechEvent::Started(engine));
         }
         Err(e) => {
@@ -437,4 +448,20 @@ fn cloud_allowed(core: &Core, text: &str, engine: &str) -> Result<(), JarvisErro
         ));
     }
     record_transfer(core.store(), &p.record)
+}
+
+impl crate::converse::Say for Speech {
+    fn say(&self, text: &str) -> Result<(), JarvisError> {
+        self.speak(text)
+    }
+}
+
+impl Core {
+    /// Record that speech ended (no text: the log is not encrypted).
+    pub(crate) fn speech_note(&self, kind: &str) {
+        let _ = self.store().write(|tx| {
+            jarvis_store::events::publish_in(tx, "voice", kind, b"{}")?;
+            Ok(())
+        });
+    }
 }
