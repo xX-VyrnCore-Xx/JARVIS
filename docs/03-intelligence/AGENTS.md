@@ -1,6 +1,6 @@
 # Agents
 
-**Status:** Approved design baseline; delivery: 1/3 requirements implemented, 1 partial ([roadmap](../08-planning/DEVELOPMENT_ROADMAP.md)). **Primary milestone:** M5.
+**Status:** Approved design baseline; delivery: 1/3 requirements implemented, 2 partial ([roadmap](../08-planning/DEVELOPMENT_ROADMAP.md)). **Primary milestone:** M5.
 
 ## Responsibilities and boundaries
 

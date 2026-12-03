@@ -27,7 +27,7 @@ REQ-AI-GATEWAY-003,Budget,03-intelligence/AI_GATEWAY.md,M2,implemented,TEST-AI-G
 REQ-AI-GATEWAY-004,Lifecycle,03-intelligence/AI_GATEWAY.md,M2,partial,TEST-AI-GATEWAY-004,Memory pressure prevents second model load and preserves responsiveness.,docs/08-planning/EVIDENCE_M2.md
 REQ-AGENTS-001,Domains,03-intelligence/AGENTS.md,M5,implemented,TEST-AGENTS-001,Registry exposes all 15 profiles with explicit tools and scopes.,docs/08-planning/EVIDENCE_M5.md
 REQ-AGENTS-002,Factory,03-intelligence/AGENTS.md,M5,partial,TEST-AGENTS-002,Child cannot inherit privileges beyond intersection of parent and policy.,docs/08-planning/EVIDENCE_M5.md
-REQ-AGENTS-003,Coordination,03-intelligence/AGENTS.md,M5,planned,TEST-AGENTS-003,Conflicting proposed writes are serialized or rejected using revisions.,
+REQ-AGENTS-003,Coordination,03-intelligence/AGENTS.md,M5,partial,TEST-AGENTS-003,Conflicting proposed writes are serialized or rejected using revisions.,docs/08-planning/EVIDENCE_M5.md
 REQ-TOOLS-SKILLS-001,Catalog,03-intelligence/TOOLS_AND_SKILLS.md,M5,implemented,TEST-TOOLS-SKILLS-001,All 20 categories have manifest entries and explicit implementation status.,docs/08-planning/EVIDENCE_M5.md
 REQ-TOOLS-SKILLS-002,Execution,03-intelligence/TOOLS_AND_SKILLS.md,M5,partial,TEST-TOOLS-SKILLS-002,Invalid path or schema rejected before dispatch; malicious MCP result is untrusted data.,docs/08-planning/EVIDENCE_M5.md
 REQ-TOOLS-SKILLS-003,Skills,03-intelligence/TOOLS_AND_SKILLS.md,M5,planned,TEST-TOOLS-SKILLS-003,"New tool is quarantined until reviewed, tested and approved.",

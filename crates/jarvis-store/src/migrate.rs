@@ -12,7 +12,7 @@ pub struct Migration {
     pub down: &'static str,
 }
 
-pub const LATEST: u32 = 22;
+pub const LATEST: u32 = 23;
 
 pub static MIGRATIONS: &[Migration] = &[
     Migration {
@@ -577,6 +577,47 @@ pub static MIGRATIONS: &[Migration] = &[
         CREATE INDEX idx_agents_parent ON agents(parent);
         ",
         down: "DROP TABLE agents;",
+    },
+    Migration {
+        // Coordination between agents (REQ-AGENTS-003): evidence is shared by reference and hash,
+        // private context belongs to one agent, shared state changes only through revisioned
+        // proposals applied by the core, and outcomes are recorded by the core once per task.
+        version: 23,
+        up: "
+        CREATE TABLE agent_evidence(
+            id TEXT PRIMARY KEY,
+            agent_id TEXT NOT NULL REFERENCES agents(id),
+            scope TEXT NOT NULL,
+            ref TEXT NOT NULL,
+            sha256 TEXT NOT NULL,
+            created_at INTEGER NOT NULL);
+        CREATE INDEX idx_agent_evidence_scope ON agent_evidence(scope);
+        CREATE TABLE agent_private(
+            agent_id TEXT NOT NULL REFERENCES agents(id),
+            key TEXT NOT NULL,
+            value TEXT NOT NULL,
+            PRIMARY KEY(agent_id, key));
+        CREATE TABLE shared_state(
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL,
+            revision INTEGER NOT NULL);
+        CREATE TABLE agent_proposals(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            agent_id TEXT NOT NULL REFERENCES agents(id),
+            key TEXT NOT NULL,
+            base_revision INTEGER,
+            state TEXT NOT NULL CHECK(state IN ('APPLIED','REJECTED')),
+            reason TEXT,
+            created_at INTEGER NOT NULL);
+        CREATE TABLE agent_outcomes(
+            task TEXT NOT NULL,
+            agent_id TEXT NOT NULL REFERENCES agents(id),
+            passed INTEGER NOT NULL CHECK(passed IN (0, 1)),
+            score INTEGER NOT NULL CHECK(score BETWEEN 0 AND 100),
+            created_at INTEGER NOT NULL,
+            PRIMARY KEY(task, agent_id));
+        ",
+        down: "DROP TABLE agent_outcomes; DROP TABLE agent_proposals; DROP TABLE shared_state; DROP TABLE agent_private; DROP TABLE agent_evidence;",
     },
 ];
 

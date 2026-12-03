@@ -3,7 +3,10 @@
 //! asks for, its profile, the policy and its parent; limits on depth, children, live agents,
 //! lifetime and calls are checked in one transaction so they hold under concurrency.
 
+mod coordination;
 mod profiles;
+
+pub use coordination::{Coordinator, Evidence, Limits, Performance};
 
 pub use profiles::{profiles, Profile};
 
@@ -272,6 +275,10 @@ fn expired(a: &Agent, now: i64) -> bool {
 impl<'a> Agents<'a> {
     pub fn new(store: &'a Store, policy: Policy) -> Self {
         Self { store, policy }
+    }
+
+    pub(crate) fn store(&self) -> &Store {
+        self.store
     }
 
     pub fn create(&self, m: &Manifest, now_ms: i64) -> Result<Agent, JarvisError> {
