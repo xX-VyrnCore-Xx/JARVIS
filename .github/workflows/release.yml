@@ -31,7 +31,7 @@ jobs:
         run: scripts/ci-sign.sh
       - name: the release is one installer
         run: |
-          test "$(ls dist/*.dmg | wc -l)" = "1" || { echo "expected exactly one .dmg in dist/"; ls dist; exit 1; }
+          test "$(ls dist/*.dmg | wc -l | tr -d ' ')" = "1" || { echo "expected exactly one .dmg in dist/"; ls dist; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
           name: jarvis-release
