@@ -12,6 +12,7 @@ members = [
   "crates/jarvis-privacy",
   "crates/jarvis-security",
   "crates/jarvis-store",
+  "crates/jarvis-tools",
   "crates/jarvis-config",
   "crates/jarvis-platform",
   "crates/jarvis-cli",

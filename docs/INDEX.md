@@ -44,5 +44,6 @@
 - [M2 evidence log](08-planning/EVIDENCE_M2.md)
 - [M3 evidence log](08-planning/EVIDENCE_M3.md)
 - [M4 evidence log](08-planning/EVIDENCE_M4.md)
+- [M5 evidence log](08-planning/EVIDENCE_M5.md)
 - [Releases](07-engineering/RELEASES.md)
 - [Build and verify](07-engineering/BUILD.md)

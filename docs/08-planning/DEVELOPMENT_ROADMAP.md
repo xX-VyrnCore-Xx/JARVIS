@@ -17,7 +17,7 @@
 | M2 | Cognitive Foundation | 8 | 1 | 2 | **Accepted 2026-12-02** with 6 requirements carried forward ([ADR-011](../09-decisions/ADR-011.md)); also owns 8 requirements carried from M1 (7 fulfilled: PRIVACY-001, ARCHITECTURE-001, ARCHITECTURE-002, SECURITY-003, SYSTEM-CORE-003, DATA-001, SECURITY-001) |
 | M3 | Core Experience | 7 | 0 | 0 | **Accepted 2026-12-02** with 13 requirements carried (ADR-012); all 8 slices delivered, the model-dependent half waits for D1 and D4 |
 | M4 | Voice & Perception | 5 | 0 | 0 | **Accepted 2026-12-03** with 18 requirements carried to M5 and M6 (ADR-013); all 8 slices delivered ([plan](#m4--voice--perception-slice-plan-planned-2026-12-02-not-started)) |
-| M5 | Operational Intelligence | 12 | 0 | 0 | Not started |
+| M5 | Operational Intelligence | 12 | 0 | 0 | Planned 2026-12-03 (9 slices, [plan](#m5--operational-intelligence-slice-plan-planned-2026-12-03)); S1 delivered, S2 next |
 | M6 | Memory & Knowledge | 6 | 0 | 0 | Not started |
 | M7 | Autonomous Intelligence | 6 | 0 | 0 | Not started |
 | M8 | Complete Experience | 1 | 0 | 0 | Not started |
@@ -196,6 +196,30 @@ Order: permissions and the audio session come first because every later slice de
 - **Four owner decisions block the real engines.** The plan puts them last; if they are missing at S8 a new ADR proposes carrying again instead of claiming them.
 - **Out of scope for M4 (already assigned):** tools and skills and plugin execution (M5), long-term memory (M6).
 
+## M5 — Operational Intelligence: slice plan (planned 2026-12-03)
+
+Dependency: M4 accepted ([ADR-013](../09-decisions/ADR-013.md)). M5 owns 12 requirements (AGENTS-001..003, TOOLS-SKILLS-001..003, WORKFLOW-001..003, INTEGRATIONS-001..003, all `planned`) and receives 18 carried ones (ARCHITECTURE-003 by ADR-010; 17 by ADR-013, most of them waiting on owner decisions D1, D4, D7, D10, D11, D13). `jarvis-check milestone M5` is green only when all are `implemented` or carried again by a new accepted ADR. Same working rules as M4: one slice at a time, tests first, mutation checks, evidence in `EVIDENCE_M5.md`, no live external calls, no downloads, fixtures only.
+
+Order follows dependencies: tools come first because agents, workflows and integrations all act through them; durable tasks before effects; agents after tasks; skills after tools and workflows; integrations last because they need credentials the owner supplies.
+
+| Slice | Delivers | Requirements | Acceptance evidence (tests to write first) | Owner input needed |
+|---|---|---|---|---|
+| **S1 Tool registry and catalog** | New crate `jarvis-tools`: tool manifest (id, version, category, risk, effects, scopes, timeout, input and output schemas, implementation status), a strict schema validator, the catalog of the 20 categories with explicit status, a registry that validates parameters and resolves paths against authorized roots (symlinks and `..` refused) before dispatch, independent authorization through the existing policy engine, output checked against its schema and always returned as untrusted data, one real read-only tool (`fs.list`). | TOOLS-SKILLS-001, TOOLS-SKILLS-002 | all 20 categories have an entry with a status; invalid schema or path is rejected before the executor runs (counted); a symlink out of the root is refused; a denied grant never reaches the executor; a malicious result is returned as untrusted and a result that breaks its schema is rejected | none |
+**S1 status: delivered 2026-12-03** (evidence in [EVIDENCE_M5.md](EVIDENCE_M5.md)). Result: TOOLS-SKILLS-001 `implemented`, TOOLS-SKILLS-002 `partial`. New crate `jarvis-tools` (strict schema subset, manifests, the 20-category catalog, a dispatcher that validates, resolves paths inside authorized roots, authorizes through the policy engine, runs with a deadline and returns untrusted data) and the read-only tool `fs.list`. Not done: MCP, API, plugin and adapter execution, the sandbox around a tool, audit records, wiring into the core's IPC.
+| **S2 Durable tasks and DAG** | Task store (migration 20) with the state machine of the specification, compare-and-swap on revision, DAG with dependencies, conditions, priorities, deadlines, retry policy, cycle rejection, checkpoints, cooperative cancel, suspend and resume. | WORKFLOW-001, WORKFLOW-003 | dependencies run in order and a cycle is rejected; a restart resumes from the last checkpoint; two writers on the same revision: one loses; cancel stops at the next boundary | none |
+| **S3 Effects and reconciliation** | Idempotency keys and intent/result records for every effectful step, retry only for safe operations, a simulated loss after dispatch enters reconciliation, explicit compensation. | WORKFLOW-002 | loss after dispatch ends in RECONCILING and is never blindly retried; the same idempotency key never runs twice | none |
+| **S4 Agent profiles and factory** | The 15 capability profiles with explicit tools and scopes, versioned manifests for permanent and temporary agents, delegation where the child's privileges are the intersection of the parent's and the policy, bounded depth and concurrency, expiry. | AGENTS-001, AGENTS-002 | the registry exposes 15 profiles; a child can never hold more than parent and policy; depth and concurrency limits hold; an expired agent is refused | none |
+| **S5 Coordination** | Shared evidence references, private contexts, revisions on proposed writes (serialized or rejected), deterministic limits, task outcome evaluation. | AGENTS-003 | conflicting writes are serialized or rejected by revision; a private context is never readable by another agent | none |
+| **S6 Skills and tool quarantine** | Versioned skills composed from tools, a quarantine for new tools (reviewed, tested, approved before activation), no automatic activation or privilege change. | TOOLS-SKILLS-003 | a new tool stays quarantined until review, test and approval are all recorded; activation never raises privileges | none |
+| **S7 Integrations catalog and connectors** | The 15 domains with status and capability declaration, connector contract (scoped credentials in the native store, refresh, revoke, health, rate limit, circuit breaker, fallback), against recorded fixtures only. | INTEGRATIONS-001, INTEGRATIONS-002 | 15 domains registered; revocation stops access; a 429 honors the retry policy | owner credentials only for real runs |
+| **S8 Gateways** | Developer gateway (webhook with scoped authentication and replay rejection), external content as untrusted data, inventory and IoT restricted to approved networks (fixtures). | INTEGRATIONS-003 | external content cannot trigger an action; a replayed webhook is rejected | none for fixtures |
+| **S9 Carried requirements and closure** | The carried gaps that do not need owner decisions, plus the ones D1, D4, D7, D10, D11 and D13 allow if answered; full regression, mutation sweep, benchmark rerun, closure review; a new ADR for what still waits. | all | `jarvis-check milestone M5` passes or a new ADR carries the rest | D1, D4, D7, D10, D11, D13 |
+
+### M5 risks and how the plan handles them
+- **Tools are the attack surface.** Every dispatch validates, authorizes independently and checks the result; output is untrusted data; the first real tool is read-only.
+- **Real integrations need owner credentials and cost.** Everything runs on recorded fixtures; real runs are owner steps and anything not run stays `partial`.
+- **Out of scope for M5 (already assigned):** long-term memory and knowledge (M6), learning and autonomy (M7).
+
 ## Later milestones (summary; scope per owning specification)
 
 - **M2 Cognitive Foundation** — slice plan above (8 owned requirements plus 8 carried from M1).
@@ -219,6 +243,7 @@ Order: permissions and the audio session come first because every later slice de
 
 ## Changelog
 
+- 2026-12-03: M5 planned (9 slices); slice S1 (tool registry and catalog, new crate `jarvis-tools`) delivered.
 - 2026-12-03: M4 accepted by the owner via ADR-013 (18 requirements carried to M5, PRIVACY-002 to M6). Version raised to 0.1.0 for the first official release.
 - 2026-12-03: release retention added (`scripts/prune-releases.sh`: the newest two releases are always kept, older ones and their tags deleted) and the release workflow now publishes the single signed installer on a version tag and prunes; official release waits for the owner's signing key (D8).
 - 2026-12-03: M4 slice S8 (hardening) delivered without the real engines and device runs; ADR-013 proposed to carry 18 partial requirements to M5 and M6. Benchmarks rerun, a privacy sweep added, a newer installer built (not published).

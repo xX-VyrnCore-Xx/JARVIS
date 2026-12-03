@@ -28,8 +28,8 @@ REQ-AI-GATEWAY-004,Lifecycle,03-intelligence/AI_GATEWAY.md,M2,partial,TEST-AI-GA
 REQ-AGENTS-001,Domains,03-intelligence/AGENTS.md,M5,planned,TEST-AGENTS-001,Registry exposes all 15 profiles with explicit tools and scopes.,
 REQ-AGENTS-002,Factory,03-intelligence/AGENTS.md,M5,planned,TEST-AGENTS-002,Child cannot inherit privileges beyond intersection of parent and policy.,
 REQ-AGENTS-003,Coordination,03-intelligence/AGENTS.md,M5,planned,TEST-AGENTS-003,Conflicting proposed writes are serialized or rejected using revisions.,
-REQ-TOOLS-SKILLS-001,Catalog,03-intelligence/TOOLS_AND_SKILLS.md,M5,planned,TEST-TOOLS-SKILLS-001,All 20 categories have manifest entries and explicit implementation status.,
-REQ-TOOLS-SKILLS-002,Execution,03-intelligence/TOOLS_AND_SKILLS.md,M5,planned,TEST-TOOLS-SKILLS-002,Invalid path or schema rejected before dispatch; malicious MCP result is untrusted data.,
+REQ-TOOLS-SKILLS-001,Catalog,03-intelligence/TOOLS_AND_SKILLS.md,M5,implemented,TEST-TOOLS-SKILLS-001,All 20 categories have manifest entries and explicit implementation status.,docs/08-planning/EVIDENCE_M5.md
+REQ-TOOLS-SKILLS-002,Execution,03-intelligence/TOOLS_AND_SKILLS.md,M5,partial,TEST-TOOLS-SKILLS-002,Invalid path or schema rejected before dispatch; malicious MCP result is untrusted data.,docs/08-planning/EVIDENCE_M5.md
 REQ-TOOLS-SKILLS-003,Skills,03-intelligence/TOOLS_AND_SKILLS.md,M5,planned,TEST-TOOLS-SKILLS-003,"New tool is quarantined until reviewed, tested and approved.",
 REQ-WORKFLOW-001,Execution,03-intelligence/WORKFLOW_ENGINE.md,M5,planned,TEST-WORKFLOW-001,DAG executes dependencies in order and rejects cyclic graph.,
 REQ-WORKFLOW-002,Effects,03-intelligence/WORKFLOW_ENGINE.md,M5,planned,TEST-WORKFLOW-002,Simulated network loss after dispatch enters reconciliation rather than blind retry.,
