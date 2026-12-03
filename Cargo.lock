@@ -560,6 +560,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "jarvis-workflow"
+version = "0.1.0"
+dependencies = [
+ "jarvis-contracts",
+ "jarvis-store",
+ "rusqlite",
+]
+
+[[package]]
 name = "libc"
 version = "0.2.191"
 source = "registry+https://github.com/rust-lang/crates.io-index"

@@ -183,6 +183,13 @@ fn collect(
     secs: u64,
     mut done: impl FnMut(&VoiceEvent) -> bool,
 ) -> Vec<VoiceEvent> {
+    // Audio is paced in real time, so a loaded shared runner needs a longer wait for the same events;
+    // this bounds how long we wait, it does not change what must arrive.
+    let secs = if std::env::var_os("CI").is_some() {
+        secs * 6
+    } else {
+        secs
+    };
     let t = Instant::now();
     let mut out = vec![];
     while t.elapsed() < Duration::from_secs(secs) {

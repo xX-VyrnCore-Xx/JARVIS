@@ -12,7 +12,7 @@ pub struct Migration {
     pub down: &'static str,
 }
 
-pub const LATEST: u32 = 19;
+pub const LATEST: u32 = 20;
 
 pub static MIGRATIONS: &[Migration] = &[
     Migration {
@@ -487,6 +487,40 @@ pub static MIGRATIONS: &[Migration] = &[
         INSERT INTO screen_settings(id) VALUES (1);
         ",
         down: "DROP TABLE screen_settings; DROP TABLE screen_denied_apps;",
+    },
+    Migration {
+        // Durable workflow runs (REQ-WORKFLOW-001/003): a run, its steps with their results (the
+        // checkpoints) and the dependency edges. `revision` is the compare-and-swap counter.
+        version: 20,
+        up: "
+        CREATE TABLE wf_runs(
+            id TEXT PRIMARY KEY,
+            state TEXT NOT NULL CHECK(state IN ('QUEUED','RUNNING','PAUSED','CANCELLED','SUCCEEDED','FAILED')),
+            revision INTEGER NOT NULL,
+            priority INTEGER NOT NULL,
+            deadline_ms INTEGER NOT NULL,
+            cancel_requested INTEGER NOT NULL DEFAULT 0,
+            checkpoint_schema INTEGER NOT NULL DEFAULT 1,
+            created_at INTEGER NOT NULL);
+        CREATE TABLE wf_steps(
+            run_id TEXT NOT NULL REFERENCES wf_runs(id),
+            name TEXT NOT NULL,
+            state TEXT NOT NULL CHECK(state IN ('PENDING','RUNNING','SUCCEEDED','FAILED','SKIPPED')),
+            priority INTEGER NOT NULL,
+            attempts INTEGER NOT NULL DEFAULT 0,
+            max_attempts INTEGER NOT NULL,
+            next_eligible_ms INTEGER NOT NULL DEFAULT 0,
+            when_dep TEXT,
+            when_result TEXT,
+            result TEXT,
+            PRIMARY KEY(run_id, name));
+        CREATE TABLE wf_edges(
+            run_id TEXT NOT NULL REFERENCES wf_runs(id),
+            step TEXT NOT NULL,
+            depends_on TEXT NOT NULL,
+            PRIMARY KEY(run_id, step, depends_on));
+        ",
+        down: "DROP TABLE wf_edges; DROP TABLE wf_steps; DROP TABLE wf_runs;",
     },
 ];
 
