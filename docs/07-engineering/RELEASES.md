@@ -22,8 +22,9 @@ Built on 2026-12-02 with `JARVIS_PACKAGE_ALL=1 scripts/build.sh` (see the commit
 ### Making an official (signed) release
 Official means signed with the project's own key; it does **not** mean notarized, which needs an Apple Developer ID the project does not have, so macOS still asks the user to allow the app. Steps, all owner actions (the private key never needs to leave the owner's hands):
 
+0. (If you already have a key file) print its public key with `cargo run -q -p jarvis-check -- pubkey ~/jarvis-release.key`.
 1. Create the key on a machine you control: `cargo run -q -p jarvis-check -- keygen ~/jarvis-release.key` (writes a 0600 file outside the repository and prints the public key).
-2. In the repository settings add the secret `JARVIS_SIGNING_KEY` (the file's contents) and the variable `JARVIS_TRUST_PUBLIC_KEY` (the public key). With the GitHub command line: `gh secret set JARVIS_SIGNING_KEY < ~/jarvis-release.key` and `gh variable set JARVIS_TRUST_PUBLIC_KEY --body <public key>`.
+2. In the repository settings add the secret `JARVIS_SIGNING_KEY` (the file's contents) and the variable `JARVIS_TRUST_PUBLIC_KEY` (the public key). **Keep a backup of the key file**: GitHub secrets cannot be read back, and a lost key means a new key and a new trust anchor. With the GitHub command line: `gh secret set JARVIS_SIGNING_KEY < ~/jarvis-release.key` and `gh variable set JARVIS_TRUST_PUBLIC_KEY --body <public key>`.
 3. Push a version tag, for example `git tag v0.1.0 && git push origin v0.1.0`. `release.yml` builds, signs, checks that `dist/` holds exactly one `.dmg`, publishes the GitHub release with the image, `SHA256SUMS` and `SHA256SUMS.sig`, and then prunes old releases.
 
 A manual run of the workflow (without a tag) builds and signs but publishes nothing; the files stay as a workflow artifact.

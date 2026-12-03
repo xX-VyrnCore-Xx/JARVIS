@@ -1,6 +1,6 @@
 [project]
 name = "jarvis-cognition"
-version = "0.0.1"
+version = "0.1.0"
 description = "JARVIS cognition worker (M0 toolchain smoke only)"
 requires-python = ">=3.12"
 dependencies = []

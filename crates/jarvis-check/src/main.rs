@@ -47,6 +47,24 @@ fn keygen(path: &std::path::Path) -> bool {
     }
 }
 
+/// The public key of a key file made by `keygen`. A key file that others can read is refused, as it is
+/// everywhere else the key is used.
+fn pubkey_of(path: &std::path::Path) -> Result<String, String> {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = std::fs::metadata(path)
+        .map_err(|e| format!("{}: {e}", path.display()))?
+        .permissions()
+        .mode();
+    if mode & 0o077 != 0 {
+        return Err(format!(
+            "{} must not be readable by others (chmod 600)",
+            path.display()
+        ));
+    }
+    let seed = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    jarvis_security::provenance::public_of(seed.trim()).map_err(|e| e.message)
+}
+
 fn report(name: &str, problems: Vec<String>) -> bool {
     if problems.is_empty() {
         println!("PASS {name}");
@@ -133,6 +151,17 @@ fn main() -> ExitCode {
             }
             _ => report("advisories", vec!["usage: advisories chunks | queries <chunk> | check <response-files...> [--allow FILE]".into()]),
         },
+        // The public key of a release key file, for the repository variable that names who is trusted.
+        "pubkey" => match arg1 {
+            Some(f) => match pubkey_of(std::path::Path::new(&f)) {
+                Ok(pk) => {
+                    println!("{pk}");
+                    true
+                }
+                Err(e) => report("pubkey", vec![e]),
+            },
+            None => report("pubkey", vec!["usage: pubkey <private-key-file>".into()]),
+        },
         "keygen" => match arg1 {
             Some(f) => keygen(&PathBuf::from(f)),
             None => report("keygen", vec!["usage: keygen <private-key-file>".into()]),
@@ -198,12 +227,41 @@ fn main() -> ExitCode {
         }
         _ => report(
             "usage",
-            vec!["jarvis-check [--root DIR] registry|docs-status [--write]|eval B C|update NEW INSTALL [--trust PK] [--allow-unsigned]|milestone Mn|links|secrets [--history|--dir D]|adr|adr-lock|manifest DIR [--version V] [--key F]|keygen F|advisories ...|sbom|deps|perf REPORT PROFILE|verify DIR [--trust PK]|all".into()],
+            vec!["jarvis-check [--root DIR] registry|docs-status [--write]|eval B C|update NEW INSTALL [--trust PK] [--allow-unsigned]|milestone Mn|links|secrets [--history|--dir D]|adr|adr-lock|manifest DIR [--version V] [--key F]|keygen F|pubkey F|advisories ...|sbom|deps|perf REPORT PROFILE|verify DIR [--trust PK]|all".into()],
         ),
     };
     if ok {
         ExitCode::SUCCESS
     } else {
         ExitCode::from(1)
+    }
+}
+
+#[cfg(test)]
+mod key_tests {
+    use super::pubkey_of;
+    use std::os::unix::fs::PermissionsExt;
+
+    fn file(tag: &str, content: &str, mode: u32) -> std::path::PathBuf {
+        let p = std::env::temp_dir().join(format!("jpub-{}-{tag}", std::process::id()));
+        let _ = std::fs::remove_file(&p);
+        std::fs::write(&p, content).unwrap();
+        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(mode)).unwrap();
+        p
+    }
+
+    #[test]
+    fn the_public_key_of_a_key_file_is_the_one_keygen_printed_and_loose_files_are_refused() {
+        let (sk, pk) = jarvis_security::provenance::generate();
+        assert_eq!(
+            pubkey_of(&file("ok", &format!("{sk}\n"), 0o600)).unwrap(),
+            pk
+        );
+        assert!(pubkey_of(&file("loose", &format!("{sk}\n"), 0o644))
+            .unwrap_err()
+            .contains("readable by others"));
+        assert!(pubkey_of(&file("junk", "not a key\n", 0o600)).is_err());
+        assert!(pubkey_of(&file("empty", "", 0o600)).is_err());
+        assert!(pubkey_of(std::path::Path::new("/nonexistent/key")).is_err());
     }
 }
