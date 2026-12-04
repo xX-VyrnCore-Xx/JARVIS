@@ -1097,7 +1097,7 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
         "get.knowledge" => Ok(core.knowledge_status()?.to_string().into_bytes()),
         // Owner action: index the authorized folders (never runs by itself).
         "knowledge.sync" => Ok(core.knowledge_sync()?.to_string().into_bytes()),
-        "search.knowledge" => {
+        "get.knowledge.search" => {
             let v = json_of(&text()?)?;
             let limit = v.get("limit").and_then(serde_json::Value::as_u64).map_or(10, |n| usize::try_from(n).unwrap_or(usize::MAX));
             Ok(core.knowledge_search(str_of(&v, "query")?, limit)?.to_string().into_bytes())

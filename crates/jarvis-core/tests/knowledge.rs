@@ -24,7 +24,13 @@ fn start(data: &Path) -> Arc<Core> {
 }
 
 fn call(cl: &mut Client, method: &str, payload: &Value) -> (String, Value) {
-    let mut r = jarvis_ipc::request(&jarvis_contracts::new_uuid(), "owner", method, "", 10_000);
+    // `knowledge.sync` writes the index, so it carries an idempotency key; reads ignore it.
+    let key = if method == "knowledge.sync" {
+        jarvis_contracts::new_uuid()
+    } else {
+        String::new()
+    };
+    let mut r = jarvis_ipc::request(&jarvis_contracts::new_uuid(), "owner", method, &key, 10_000);
     r.payload = payload.to_string().into_bytes();
     let resp = cl.call(&r).unwrap();
     let text = String::from_utf8_lossy(&resp.payload).into_owned();
@@ -62,7 +68,12 @@ fn knowledge_is_off_without_folders_and_reads_only_the_authorized_one_when_attac
     assert!(v["reason"].as_str().unwrap().contains("knowledge.roots"));
     assert_ne!(call(&mut cl, "knowledge.sync", &json!({})).0, "OK");
     assert_ne!(
-        call(&mut cl, "search.knowledge", &json!({"query": "quarterly"})).0,
+        call(
+            &mut cl,
+            "get.knowledge.search",
+            &json!({"query": "quarterly"})
+        )
+        .0,
         "OK"
     );
 
@@ -78,7 +89,11 @@ fn knowledge_is_off_without_folders_and_reads_only_the_authorized_one_when_attac
     let (_, v) = call(&mut cl, "get.knowledge", &json!({}));
     assert_eq!(v["enabled"], true);
     assert_eq!(v["chunks"], 0);
-    let (st, v) = call(&mut cl, "search.knowledge", &json!({"query": "quarterly"}));
+    let (st, v) = call(
+        &mut cl,
+        "get.knowledge.search",
+        &json!({"query": "quarterly"}),
+    );
     assert_eq!(st, "OK", "search before sync: {v}");
     assert_eq!(v["passages"].as_array().unwrap().len(), 0);
 
@@ -91,7 +106,7 @@ fn knowledge_is_off_without_folders_and_reads_only_the_authorized_one_when_attac
     // A hit carries its file, its chunk id and the untrusted mark; nothing from the other folder.
     let (st, v) = call(
         &mut cl,
-        "search.knowledge",
+        "get.knowledge.search",
         &json!({"query": "quarterly review led", "limit": 5}),
     );
     assert_eq!(st, "OK");
@@ -104,13 +119,13 @@ fn knowledge_is_off_without_folders_and_reads_only_the_authorized_one_when_attac
 
     // A bad query or limit is refused and a second sync changes nothing.
     assert_ne!(
-        call(&mut cl, "search.knowledge", &json!({"query": ""})).0,
+        call(&mut cl, "get.knowledge.search", &json!({"query": ""})).0,
         "OK"
     );
     assert_ne!(
         call(
             &mut cl,
-            "search.knowledge",
+            "get.knowledge.search",
             &json!({"query": "x1", "limit": 500})
         )
         .0,
