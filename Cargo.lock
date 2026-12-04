@@ -501,6 +501,7 @@ name = "jarvis-devices"
 version = "0.1.0"
 dependencies = [
  "jarvis-contracts",
+ "jarvis-privacy",
  "jarvis-security",
  "jarvis-store",
  "rusqlite",

@@ -12,7 +12,7 @@ pub struct Migration {
     pub down: &'static str,
 }
 
-pub const LATEST: u32 = 34;
+pub const LATEST: u32 = 35;
 
 pub static MIGRATIONS: &[Migration] = &[
     Migration {
@@ -853,6 +853,19 @@ pub static MIGRATIONS: &[Migration] = &[
         CREATE TABLE dev_challenges(nonce TEXT PRIMARY KEY, device_id TEXT NOT NULL, issued_at INTEGER NOT NULL);
         ",
         down: "DROP TABLE dev_challenges; DROP TABLE dev_devices;",
+    },
+    Migration {
+        // Device sync (REQ-DEVICES-002): authoritative items with revisions, a cursor-ordered log and
+        // the cursor each device has acknowledged.
+        version: 35,
+        up: "
+        CREATE TABLE dev_sync(key TEXT PRIMARY KEY, rev INTEGER NOT NULL, value TEXT NOT NULL);
+        CREATE TABLE dev_sync_log(
+            cursor INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT NOT NULL, rev INTEGER NOT NULL,
+            value TEXT NOT NULL, device TEXT NOT NULL, at INTEGER NOT NULL);
+        CREATE TABLE dev_cursors(device_id TEXT PRIMARY KEY, cursor INTEGER NOT NULL);
+        ",
+        down: "DROP TABLE dev_cursors; DROP TABLE dev_sync_log; DROP TABLE dev_sync;",
     },
 ];
 

@@ -3,6 +3,10 @@
 //! or be revoked. To connect, an approved device signs a fresh one-use challenge with its private
 //! key, which never leaves the device. This crate decides who may connect; it opens no port.
 
+mod sync;
+
+pub use sync::{Change, Item, Put, Sync, MAX_VALUE};
+
 use jarvis_contracts::{ErrorCode, JarvisError};
 use jarvis_security::provenance;
 use jarvis_store::Store;
@@ -207,6 +211,11 @@ impl<'a> Devices<'a> {
                 .collect::<rusqlite::Result<Vec<_>>>();
             rows
         })
+    }
+
+    /// The device if it is paired, approved, unexpired and not revoked.
+    pub fn authorize(&self, id: &str, now: i64) -> Result<Device, JarvisError> {
+        self.live(id, now)
     }
 
     fn live(&self, id: &str, now: i64) -> Result<Device, JarvisError> {

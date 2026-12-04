@@ -10,6 +10,7 @@ workspace = true
 
 [dependencies]
 jarvis-contracts = { path = "../jarvis-contracts" }
+jarvis-privacy = { path = "../jarvis-privacy" }
 jarvis-security = { path = "../jarvis-security" }
 jarvis-store = { path = "../jarvis-store" }
 rusqlite = { version = "0.43.0", features = ["backup", "bundled"] }
