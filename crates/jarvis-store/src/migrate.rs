@@ -12,7 +12,7 @@ pub struct Migration {
     pub down: &'static str,
 }
 
-pub const LATEST: u32 = 35;
+pub const LATEST: u32 = 36;
 
 pub static MIGRATIONS: &[Migration] = &[
     Migration {
@@ -866,6 +866,19 @@ pub static MIGRATIONS: &[Migration] = &[
         CREATE TABLE dev_cursors(device_id TEXT PRIMARY KEY, cursor INTEGER NOT NULL);
         ",
         down: "DROP TABLE dev_cursors; DROP TABLE dev_sync_log; DROP TABLE dev_sync;",
+    },
+    Migration {
+        // Device delegation (REQ-DEVICES-003): bounded grants and the signed results they produced.
+        version: 36,
+        up: "
+        CREATE TABLE dev_grants(
+            id TEXT PRIMARY KEY, device_id TEXT NOT NULL, capability TEXT NOT NULL, scope TEXT NOT NULL,
+            issued_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, max_uses INTEGER NOT NULL, uses INTEGER NOT NULL);
+        CREATE TABLE dev_results(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, grant_id TEXT NOT NULL, at INTEGER NOT NULL,
+            output TEXT NOT NULL, signature TEXT NOT NULL);
+        ",
+        down: "DROP TABLE dev_results; DROP TABLE dev_grants;",
     },
 ];
 

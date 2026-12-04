@@ -23,3 +23,14 @@ Actual commands run and results. Mutation checks are not run (owner's request, 2
 
 ### Commands run
 `cargo test -q -p jarvis-devices -p jarvis-store` (2 device tests and 22 store tests pass); `cargo clippy -q -p jarvis-devices --all-targets -- -D warnings` (clean).
+
+## Slice S3 — delegation and offline rules (REQ-DEVICES-003)
+
+`crates/jarvis-devices/src/delegation.rs` (migration 36: `dev_grants`, `dev_results`). The owner hands an approved device a grant for one capability the device offers: a short scope, at most 24 hours, at most 100 uses. The device returns results signed with its own key; each spends a use and is judged by the grant's time when it was produced, so work done offline is reconciled on reconnect, but never for a device revoked in the meantime. `route` decides what a device may do right now: local capabilities run with or without the core; a core-only operation without the core is refused with the reason and is never queued.
+
+| Test ID | Evidence | Gap (why `partial`) |
+|---|---|---|
+| TEST-DEVICES-003 | `test_devices_003_offline_client_cannot_dispatch_core_only_operation_and_says_why`: offline, a local capability routes locally and a core-only operation is refused with `CAPABILITY_UNAVAILABLE` and a message that the host is unreachable and nothing was queued; grants are refused for non-owners, unknown devices, capabilities the device lacks, bad time or use limits, and a secret in the scope; results are accepted only with the device's own signature over the exact output, for its own grant, with no secret, within the grant's time, and until the uses run out (`RESOURCE_EXHAUSTED`); a result made during a grant but delivered after it ended is accepted, one made outside it is not, and a revoked device's late result is refused | No device agent runs anything: results are produced by the test. The offline cache does not exist, nor the reconciliation of core state (only of grant results), nor a real notion of "host unreachable" (the caller passes it in). The grants are not wired to the daemon's IPC or to the task runner. Same missing transport as S1 |
+
+### Commands run
+`cargo test -q -p jarvis-devices -p jarvis-store` (3 device tests and 22 store tests pass); `cargo clippy -q -p jarvis-devices --all-targets -- -D warnings` (clean).

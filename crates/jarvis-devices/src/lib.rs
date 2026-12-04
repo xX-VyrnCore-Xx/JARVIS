@@ -3,8 +3,13 @@
 //! or be revoked. To connect, an approved device signs a fresh one-use challenge with its private
 //! key, which never leaves the device. This crate decides who may connect; it opens no port.
 
+mod delegation;
 mod sync;
 
+pub use delegation::{
+    result_message, route, Delegation, Grant, GrantRequest, Op, Outcome, Route, MAX_GRANT_TTL_MS,
+    MAX_GRANT_USES,
+};
 pub use sync::{Change, Item, Put, Sync, MAX_VALUE};
 
 use jarvis_contracts::{ErrorCode, JarvisError};
@@ -77,7 +82,7 @@ pub fn challenge_message(id: &str, nonce: &str) -> Vec<u8> {
     message(id, nonce)
 }
 
-fn fresh_nonce() -> Result<String, JarvisError> {
+pub(crate) fn fresh_nonce() -> Result<String, JarvisError> {
     let mut b = [0u8; 16];
     std::fs::File::open("/dev/urandom")
         .and_then(|mut f| f.read_exact(&mut b))

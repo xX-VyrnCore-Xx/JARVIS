@@ -70,7 +70,7 @@ REQ-PLATFORMS-001,Adapters,06-platforms/PLATFORMS.md,M9,planned,TEST-PLATFORMS-0
 REQ-PLATFORMS-002,Spatial,06-platforms/PLATFORMS.md,M9,planned,TEST-PLATFORMS-002,Spatial client prototype can consume versioned state without changing core.,
 REQ-DEVICES-001,Pairing,06-platforms/DEVICES.md,M9,partial,TEST-DEVICES-001,Unpaired or revoked device cannot connect.,docs/08-planning/EVIDENCE_M9.md
 REQ-DEVICES-002,Sync,06-platforms/DEVICES.md,M9,partial,TEST-DEVICES-002,Concurrent changes report conflict; reconnect resumes from cursor.,docs/08-planning/EVIDENCE_M9.md
-REQ-DEVICES-003,Delegation,06-platforms/DEVICES.md,M9,planned,TEST-DEVICES-003,Offline client cannot dispatch core-only operation and clearly reports unavailable host.,
+REQ-DEVICES-003,Delegation,06-platforms/DEVICES.md,M9,partial,TEST-DEVICES-003,Offline client cannot dispatch core-only operation and clearly reports unavailable host.,docs/08-planning/EVIDENCE_M9.md
 REQ-INTEGRATIONS-001,Catalog,06-platforms/INTEGRATIONS.md,M5,implemented,TEST-INTEGRATIONS-001,All 15 domains registered with status and capability declarations.,docs/08-planning/EVIDENCE_M5.md
 REQ-INTEGRATIONS-002,Connectors,06-platforms/INTEGRATIONS.md,M5,partial,TEST-INTEGRATIONS-002,Revocation stops access; 429 honors retry policy.,docs/08-planning/EVIDENCE_M5.md
 REQ-INTEGRATIONS-003,Gateways,06-platforms/INTEGRATIONS.md,M5,partial,TEST-INTEGRATIONS-003,External content cannot trigger unauthorized action; webhook replay rejected.,docs/08-planning/EVIDENCE_M5.md
