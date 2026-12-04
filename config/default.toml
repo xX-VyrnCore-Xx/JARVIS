@@ -9,6 +9,9 @@ remote_enabled = false
 proactive_enabled = false
 [ai]
 cloud_enabled = false
+# Owner decision D2: cloud on free credits only. When true, budget.monthly_limit must be exactly 0;
+# providers without a free quota stay blocked by the money budget.
+free_credits_only = false
 max_local_generation_models = 1
 [budget]
 # Zero until explicitly configured; currency EUR.

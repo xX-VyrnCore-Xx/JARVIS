@@ -15,6 +15,7 @@ jarvis-privacy = { path = "../jarvis-privacy" }
 jarvis-store = { path = "../jarvis-store" }
 serde.workspace = true
 serde_json = "1.0.154"
+ureq = { version = "3.5.2", default-features = false, features = ["rustls"] }
 toml.workspace = true
 
 [dev-dependencies]

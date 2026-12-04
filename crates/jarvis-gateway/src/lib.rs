@@ -7,6 +7,7 @@ pub mod budget;
 pub mod codec;
 pub mod credits;
 pub mod gateway;
+pub mod https;
 pub mod identity;
 pub mod local;
 pub mod registry;

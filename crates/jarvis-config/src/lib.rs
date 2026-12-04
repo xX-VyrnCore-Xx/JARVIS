@@ -48,6 +48,9 @@ pub struct Security {
 #[serde(deny_unknown_fields)]
 pub struct Ai {
     pub cloud_enabled: bool,
+    /// Owner decision D2: cloud on free credits only. Requires a money limit of exactly 0.
+    #[serde(default)]
+    pub free_credits_only: bool,
     pub max_local_generation_models: u32,
 }
 
@@ -296,7 +299,11 @@ pub fn validate(c: &Config) -> Result<(), JarvisError> {
     if c.security.proactive_enabled {
         return Err(bad("security.proactive_enabled must be false by default"));
     }
-    if c.ai.cloud_enabled && c.budget.monthly_limit <= 0.0 {
+    if c.ai.free_credits_only {
+        if c.budget.monthly_limit != 0.0 {
+            return Err(bad("free_credits_only requires budget.monthly_limit = 0"));
+        }
+    } else if c.ai.cloud_enabled && c.budget.monthly_limit <= 0.0 {
         return Err(bad(
             "cloud_enabled requires a positive budget.monthly_limit",
         ));
@@ -504,5 +511,28 @@ wal = true
     fn cloud_requires_budget() {
         let t = DEFAULT.replace("cloud_enabled = false", "cloud_enabled = true");
         assert!(load(&t).is_err());
+    }
+
+    #[test]
+    fn free_credits_only_enables_cloud_without_a_money_limit_and_only_at_zero() {
+        // The flag is off by default and the old rule is unchanged without it.
+        assert!(!load(DEFAULT).unwrap().ai.free_credits_only);
+        let on = DEFAULT.replace(
+            "cloud_enabled = false",
+            "cloud_enabled = true\nfree_credits_only = true",
+        );
+        assert!(
+            load(&on).unwrap().ai.cloud_enabled,
+            "zero money limit is the point of the mode"
+        );
+        // A money limit above zero contradicts "free credits only" and is refused.
+        let mixed = on.replace("monthly_limit = 0.0", "monthly_limit = 5.0");
+        assert_ne!(mixed, on, "the fixture must contain the default limit");
+        assert!(load(&mixed).is_err());
+        // Without the flag a positive limit still enables cloud, and zero still does not.
+        let paid = DEFAULT
+            .replace("cloud_enabled = false", "cloud_enabled = true")
+            .replace("monthly_limit = 0.0", "monthly_limit = 5.0");
+        assert!(load(&paid).is_ok());
     }
 }
