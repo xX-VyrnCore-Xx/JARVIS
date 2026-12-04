@@ -65,10 +65,7 @@ fn fx(tag: &str) -> Fx {
         ("tool.touch", "/usr/bin/touch"),
         ("tool.delete", "/bin/rm"),
     ] {
-        tools.insert(
-            n.to_string(),
-            ExecSpec::new(exe.into(), vec![]),
-        );
+        tools.insert(n.to_string(), ExecSpec::new(exe.into(), vec![]));
     }
     let exec = Arc::new(SandboxedExecutor::new(
         Sandbox::system(),

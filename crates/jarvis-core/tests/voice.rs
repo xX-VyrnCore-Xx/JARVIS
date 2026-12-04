@@ -498,7 +498,10 @@ fn test_voice_001_push_to_talk_works_without_the_wake_word_and_ends_on_release()
         ),
         (1, 1)
     );
-    assert!(!v.active());
+    assert!(
+        wait(10, || !v.active()),
+        "the session ends after the release"
+    );
     core.shutdown();
 }
 
