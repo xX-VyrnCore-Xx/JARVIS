@@ -12,7 +12,7 @@ pub struct Migration {
     pub down: &'static str,
 }
 
-pub const LATEST: u32 = 25;
+pub const LATEST: u32 = 26;
 
 pub static MIGRATIONS: &[Migration] = &[
     Migration {
@@ -665,6 +665,35 @@ pub static MIGRATIONS: &[Migration] = &[
             rate_hits INTEGER NOT NULL DEFAULT 0);
         ",
         down: "DROP TABLE connector_health;",
+    },
+    Migration {
+        // Gateways (REQ-INTEGRATIONS-003): signed webhook endpoints with replay protection, and the
+        // networks the owner approved for discovery, with what was found there.
+        version: 26,
+        up: "
+        CREATE TABLE webhook_endpoints(
+            id TEXT PRIMARY KEY,
+            scopes TEXT NOT NULL,
+            state TEXT NOT NULL CHECK(state IN ('ACTIVE','REVOKED')),
+            created_at INTEGER NOT NULL);
+        CREATE TABLE webhook_seen(
+            endpoint TEXT NOT NULL,
+            nonce TEXT NOT NULL,
+            ts INTEGER NOT NULL,
+            PRIMARY KEY(endpoint, nonce));
+        CREATE TABLE gw_networks(
+            cidr TEXT PRIMARY KEY,
+            label TEXT NOT NULL,
+            approved_by TEXT NOT NULL,
+            state TEXT NOT NULL CHECK(state IN ('ACTIVE','REVOKED')),
+            created_at INTEGER NOT NULL);
+        CREATE TABLE gw_devices(
+            ip TEXT PRIMARY KEY,
+            kind TEXT NOT NULL,
+            name TEXT NOT NULL,
+            seen_at INTEGER NOT NULL);
+        ",
+        down: "DROP TABLE gw_devices; DROP TABLE gw_networks; DROP TABLE webhook_seen; DROP TABLE webhook_endpoints;",
     },
 ];
 

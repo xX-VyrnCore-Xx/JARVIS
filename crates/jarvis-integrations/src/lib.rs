@@ -5,7 +5,15 @@
 //! replies), and credentials stay in the key store.
 
 mod catalog;
+mod gateway;
 mod runtime;
 
 pub use catalog::{catalog, Access, Capability, Domain, Status};
+pub use gateway::{
+    hex, hmac_sha256, sign, Delivery, Device, Discovery, Networks, Received, Scanner, Webhooks,
+    MAX_BODY, MAX_TARGETS, WINDOW_MS,
+};
 pub use runtime::{Candidate, Circuit, Health, Policy, Reply, Runtime, Transport};
+
+/// The only identity that may approve or revoke a network.
+pub const OWNER: &str = "owner";
