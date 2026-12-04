@@ -519,6 +519,7 @@ dependencies = [
  "jarvis-governance",
  "jarvis-host",
  "jarvis-ipc",
+ "jarvis-knowledge",
  "jarvis-memory",
  "jarvis-privacy",
  "jarvis-security",

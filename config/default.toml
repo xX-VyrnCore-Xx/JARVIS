@@ -20,6 +20,9 @@ currency = "EUR"
 [privacy]
 retain_raw_audio = false
 screen_capture_enabled = false
+[knowledge]
+# Folders JARVIS may index and search (absolute paths). Empty: off.
+roots = []
 [storage]
 backend = "sqlite"
 wal = true

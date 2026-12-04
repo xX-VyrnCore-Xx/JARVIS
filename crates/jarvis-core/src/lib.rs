@@ -11,6 +11,7 @@ pub mod capture;
 pub mod control;
 pub mod converse;
 pub mod enforce;
+pub mod knowledge;
 pub mod launchd;
 pub mod lifecycle;
 pub mod notice_policy;
@@ -180,6 +181,7 @@ pub struct Core {
     responder: Mutex<Arc<dyn converse::Responder>>,
     speaker: Mutex<Option<Arc<dyn converse::Say>>>,
     cloud: Mutex<Option<Arc<ai::CloudAi>>>,
+    knowledge_roots: Mutex<Option<Vec<std::path::PathBuf>>>,
 }
 
 pub struct IpcService {
@@ -317,6 +319,7 @@ impl Core {
             responder: Mutex::new(Arc::new(converse::NoModel)),
             speaker: Mutex::new(None),
             cloud: Mutex::new(None),
+            knowledge_roots: Mutex::new(None),
         });
         core.close_stale_captures()?;
         core.apply_retention(jarvis_contracts::now_unix_ms())?;
@@ -1090,6 +1093,14 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
             };
             let status = core.ai_set_quota(str_of(&v, "window")?, n("max_requests")?, n("max_tokens")?)?;
             Ok(status.to_string().into_bytes())
+        }
+        "get.knowledge" => Ok(core.knowledge_status()?.to_string().into_bytes()),
+        // Owner action: index the authorized folders (never runs by itself).
+        "knowledge.sync" => Ok(core.knowledge_sync()?.to_string().into_bytes()),
+        "search.knowledge" => {
+            let v = json_of(&text()?)?;
+            let limit = v.get("limit").and_then(serde_json::Value::as_u64).map_or(10, |n| usize::try_from(n).unwrap_or(usize::MAX));
+            Ok(core.knowledge_search(str_of(&v, "query")?, limit)?.to_string().into_bytes())
         }
         "emergency.trip" => Ok(format!("STOPPED {}", core.emergency_trip(&text().unwrap_or_default())?).into_bytes()),
         "emergency.resume" => {

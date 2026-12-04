@@ -15,6 +15,16 @@ pub struct Config {
     pub privacy: Privacy,
     pub storage: Storage,
     pub worker: Worker,
+    #[serde(default)]
+    pub knowledge: Knowledge,
+}
+
+/// Folders the knowledge engine may read (empty: the engine is off). Absolute paths only.
+#[derive(Debug, Default, Deserialize, PartialEq, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Knowledge {
+    #[serde(default)]
+    pub roots: Vec<String>,
 }
 
 /// Cognitive worker process settings (schema v2).
@@ -511,6 +521,20 @@ wal = true
     fn cloud_requires_budget() {
         let t = DEFAULT.replace("cloud_enabled = false", "cloud_enabled = true");
         assert!(load(&t).is_err());
+    }
+
+    #[test]
+    fn knowledge_folders_are_off_by_default_and_unknown_keys_are_refused() {
+        assert!(load(DEFAULT).unwrap().knowledge.roots.is_empty());
+        let with = DEFAULT.replace("roots = []", "roots = [\"/Users/owner/Notes\"]");
+        assert_eq!(load(&with).unwrap().knowledge.roots, ["/Users/owner/Notes"]);
+        let bad = DEFAULT.replace("roots = []", "roots = []\nrecursive_everything = true");
+        assert!(load(&bad).is_err());
+        // A file written before the section existed still loads, with the engine off.
+        let old = DEFAULT
+            .replace("[knowledge]\n", "")
+            .replace("roots = []\n", "");
+        assert!(load(&old).unwrap().knowledge.roots.is_empty());
     }
 
     #[test]

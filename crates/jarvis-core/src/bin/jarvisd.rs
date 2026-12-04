@@ -139,6 +139,14 @@ fn main() {
         };
     let core =
         Core::start_with(cfg, Gate::default(), notifier).unwrap_or_else(|e| die(&e.to_string()));
+    // Knowledge: only the folders the owner lists in `knowledge.roots`; nothing is indexed until asked.
+    if let Some(c) = loaded.as_ref().filter(|c| !c.knowledge.roots.is_empty()) {
+        let roots: Vec<PathBuf> = c.knowledge.roots.iter().map(PathBuf::from).collect();
+        match core.attach_knowledge(&roots) {
+            Ok(()) => println!("knowledge attached ({} folder(s))", roots.len()),
+            Err(e) => eprintln!("knowledge not attached: {e}"),
+        }
+    }
     // NVIDIA NIM on free credits (ADR-019): attached only when the configuration asks for it. The key
     // is read from the Keychain at call time; without it, a model or a quota the owner sees why.
     if let Some(c) = loaded
