@@ -304,10 +304,7 @@ fn start_with_policy(tag: &str, rec: Arc<Rec>, time: &Arc<Time>) -> (Arc<Core>, 
     let mut tools = HashMap::new();
     tools.insert(
         "tool.delete".to_string(),
-        ExecSpec {
-            exe: "/bin/rm".into(),
-            fixed_args: vec![],
-        },
+        ExecSpec::new("/bin/rm".into(), vec![]),
     );
     let exec = Arc::new(SandboxedExecutor::new(
         Sandbox::system(),

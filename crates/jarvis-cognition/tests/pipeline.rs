@@ -67,10 +67,7 @@ fn fx(tag: &str) -> Fx {
     ] {
         tools.insert(
             n.to_string(),
-            ExecSpec {
-                exe: exe.into(),
-                fixed_args: vec![],
-            },
+            ExecSpec::new(exe.into(), vec![]),
         );
     }
     let exec = Arc::new(SandboxedExecutor::new(

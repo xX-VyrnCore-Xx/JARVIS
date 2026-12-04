@@ -3,7 +3,9 @@
 
 use jarvis_contracts::ErrorCode;
 use jarvis_security::approval::Approvals;
-use jarvis_security::plugin::{inspect, signing_message, Candidate, PluginRegistry};
+use jarvis_security::plugin::{
+    discover, inspect, signing_message, Candidate, PluginRegistry, MAX_DISCOVERED,
+};
 use jarvis_security::policy::{Decision, Engine, Grant, Provenance, Request, Risk};
 use jarvis_security::provenance;
 use jarvis_store::Store;
@@ -384,4 +386,163 @@ fn test_security_004_plugin_provenance_is_enforced() {
             "tampered manifest {i} must be rejected"
         );
     }
+}
+
+fn sealed(root: &Path, id: &str, version: &str, caps: &[(&str, &str)]) -> Candidate {
+    inspect(&plugin(root, id, version, caps, 1, "")).unwrap()
+}
+
+fn activate(reg: &mut PluginRegistry, s: &Store, c: &Candidate) {
+    let (id, nonce) = approve(s, c);
+    reg.activate(c, &Approvals(s), &id, &nonce, 2_000).unwrap();
+}
+
+#[test]
+fn test_architecture_003_discovery_scans_a_directory_tree_and_activates_nothing() {
+    let root = tmp("discover");
+    plugin(&root, "dev.echo", "1.0.0", &[("dev.echo.say", "R1")], 1, "");
+    plugin(&root, "dev.zed", "1.0.0", &[("dev.zed.say", "R1")], 1, "");
+    // Bad neighbours: a tampered entry, a plain file, a hidden directory, a directory without a
+    // manifest and a link to a directory elsewhere (never followed).
+    let tampered = plugin(&root, "dev.bad", "1.0.0", &[("dev.bad.say", "R1")], 1, "");
+    std::fs::write(tampered.join("bin/run"), "#!/bin/sh\necho changed\n").unwrap();
+    std::fs::write(root.join("README"), "not a plugin").unwrap();
+    std::fs::create_dir_all(root.join(".hidden")).unwrap();
+    std::fs::create_dir_all(root.join("empty")).unwrap();
+    let elsewhere = tmp("discover-elsewhere");
+    let outside = plugin(
+        &elsewhere,
+        "dev.out",
+        "1.0.0",
+        &[("dev.out.say", "R1")],
+        1,
+        "",
+    );
+    std::os::unix::fs::symlink(&outside, root.join("link")).unwrap();
+    let found = discover(&root).unwrap();
+    let mut ids: Vec<&str> = found
+        .candidates
+        .iter()
+        .map(|c| c.manifest.id.as_str())
+        .collect();
+    ids.sort_unstable();
+    assert_eq!(ids, ["dev.echo", "dev.zed"]);
+    let mut bad: Vec<&str> = found.rejected.iter().map(|r| r.dir.as_str()).collect();
+    bad.sort_unstable();
+    assert_eq!(
+        bad.len(),
+        2,
+        "{bad:?}: the tampered and the empty directory are reported"
+    );
+    assert!(bad.iter().any(|d| d.starts_with("dev.bad")) && bad.contains(&"empty"));
+    assert!(
+        found
+            .rejected
+            .iter()
+            .all(|r| !r.reason.contains(root.to_str().unwrap())),
+        "no paths in reasons"
+    );
+    assert!(
+        !registry().is_active("dev.echo"),
+        "discovery activates nothing"
+    );
+    // A missing root is an error; an absurd number of entries is refused, not scanned.
+    assert_eq!(
+        discover(&root.join("nope")).unwrap_err().code,
+        ErrorCode::InvalidArgument
+    );
+    let many = tmp("discover-many");
+    for i in 0..=MAX_DISCOVERED {
+        std::fs::create_dir_all(many.join(format!("d{i:03}"))).unwrap();
+    }
+    assert_eq!(
+        discover(&many).unwrap_err().code,
+        ErrorCode::ResourceExhausted
+    );
+}
+
+#[test]
+fn test_architecture_003_activation_survives_a_restart_only_if_the_plugin_is_unchanged() {
+    let (root, s) = (tmp("persist"), store("persist-db"));
+    let echo = sealed(&root, "dev.echo", "1.0.0", &[("dev.echo.say", "R1")]);
+    let zed = sealed(&root, "dev.zed", "1.0.0", &[("dev.zed.say", "R1")]);
+    let mut reg = registry();
+    activate(&mut reg, &s, &echo);
+    activate(&mut reg, &s, &zed);
+    // A restart: a new registry restores both, with their versions and capabilities, no approval.
+    let mut after = registry();
+    let r = after.restore(&s).unwrap();
+    assert_eq!((r.restored.len(), r.dropped.len()), (2, 0));
+    assert_eq!(after.version_of("dev.echo"), Some("1.0.0"));
+    assert_eq!(
+        after.capabilities().get("dev.zed.say").map(String::as_str),
+        Some("dev.zed")
+    );
+    assert_eq!(after.tool_specs().len(), 2);
+    // An empty trust set restores nothing (default deny): a stored row never creates trust.
+    assert!(PluginRegistry::default()
+        .restore(&s)
+        .unwrap()
+        .restored
+        .is_empty());
+    // The entry file is changed on disk: that plugin is not restored, the other is.
+    std::fs::write(echo.root.join("bin/run"), "#!/bin/sh\necho evil\n").unwrap();
+    let mut a2 = registry();
+    let r = a2.restore(&s).unwrap();
+    assert_eq!(r.restored, ["dev.zed"]);
+    assert_eq!(r.dropped.len(), 1);
+    assert!(r.dropped[0].0 == "dev.echo" && !r.dropped[0].1.contains(root.to_str().unwrap()));
+    assert!(!a2.is_active("dev.echo") && a2.capabilities().get("dev.echo.say").is_none());
+    // A manifest replaced by another (even a valid, newer one) needs a new approval, so it is not restored.
+    let newer = plugin(&root, "dev.zed", "2.0.0", &[("dev.zed.say", "R1")], 1, "");
+    std::fs::write(
+        zed.root.join("plugin.toml"),
+        std::fs::read_to_string(newer.join("plugin.toml")).unwrap(),
+    )
+    .unwrap();
+    std::fs::write(
+        zed.root.join("bin/run"),
+        std::fs::read(newer.join("bin/run")).unwrap(),
+    )
+    .unwrap();
+    let mut a3 = registry();
+    assert!(a3.restore(&s).unwrap().restored.is_empty());
+    // Upgrading with a fresh approval replaces the record, and the new version is what comes back.
+    let z2 = inspect(&zed.root).unwrap();
+    let mut live = registry();
+    live.restore(&s).unwrap();
+    assert!(!live.is_active("dev.zed"));
+    activate(&mut live, &s, &z2);
+    let mut a4 = registry();
+    a4.restore(&s).unwrap();
+    assert_eq!(a4.version_of("dev.zed"), Some("2.0.0"));
+    // Removing a plugin forgets it for good.
+    assert!(live.deactivate(&s, "dev.zed").unwrap());
+    assert!(!live.deactivate(&s, "dev.zed").unwrap());
+    assert!(!live.is_active("dev.zed") && live.capabilities().is_empty());
+    let mut a5 = registry();
+    assert!(a5.restore(&s).unwrap().restored.is_empty());
+}
+
+#[test]
+fn a_manifest_edit_that_keeps_its_signature_still_needs_a_new_approval() {
+    // The signature covers id, version, entry digest and capabilities, not the display name; the
+    // approval covers the whole manifest text, so an edit anywhere in it is not restored.
+    let (root, s) = (tmp("edit"), store("edit-db"));
+    let c = sealed(&root, "dev.echo", "1.0.0", &[("dev.echo.say", "R1")]);
+    let mut reg = registry();
+    activate(&mut reg, &s, &c);
+    let text = std::fs::read_to_string(c.root.join("plugin.toml")).unwrap();
+    std::fs::write(
+        c.root.join("plugin.toml"),
+        text.replace("name = \"Test plugin\"", "name = \"Renamed\""),
+    )
+    .unwrap();
+    assert!(
+        inspect(&c.root).is_ok(),
+        "the edited manifest is still valid and signed"
+    );
+    let mut after = registry();
+    let r = after.restore(&s).unwrap();
+    assert!(r.restored.is_empty() && r.dropped.len() == 1);
 }

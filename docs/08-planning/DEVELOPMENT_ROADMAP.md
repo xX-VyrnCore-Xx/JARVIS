@@ -17,7 +17,7 @@
 | M2 | Cognitive Foundation | 8 | 1 | 2 | **Accepted 2026-12-02** with 6 requirements carried forward ([ADR-011](../09-decisions/ADR-011.md)); also owns 8 requirements carried from M1 (7 fulfilled: PRIVACY-001, ARCHITECTURE-001, ARCHITECTURE-002, SECURITY-003, SYSTEM-CORE-003, DATA-001, SECURITY-001) |
 | M3 | Core Experience | 7 | 0 | 0 | **Accepted 2026-12-02** with 13 requirements carried (ADR-012); all 8 slices delivered, the model-dependent half waits for D1 and D4 |
 | M4 | Voice & Perception | 5 | 0 | 0 | **Accepted 2026-12-03** with 18 requirements carried to M5 and M6 (ADR-013); all 8 slices delivered ([plan](#m4--voice--perception-slice-plan-planned-2026-12-02-not-started)) |
-| M5 | Operational Intelligence | 12 | 0 | 0 | Planned 2026-12-03 (9 slices, [plan](#m5--operational-intelligence-slice-plan-planned-2026-12-03)); S1 to S8 delivered, S9 next |
+| M5 | Operational Intelligence | 12 | 0 | 0 | Planned 2026-12-03 (9 slices, [plan](#m5--operational-intelligence-slice-plan-planned-2026-12-03)); S1 to S9 delivered; closure waits for the owner's acceptance of [ADR-014](../09-decisions/ADR-014.md) |
 | M6 | Memory & Knowledge | 6 | 0 | 0 | Not started |
 | M7 | Autonomous Intelligence | 6 | 0 | 0 | Not started |
 | M8 | Complete Experience | 1 | 0 | 0 | Not started |
@@ -225,6 +225,8 @@ Order follows dependencies: tools come first because agents, workflows and integ
 **S8 status: delivered 2026-12-04** (evidence in [EVIDENCE_M5.md](EVIDENCE_M5.md)). Result: INTEGRATIONS-003 `partial`. Migration 26; `jarvis-integrations::gateway`: signed webhooks (HMAC-SHA-256 over timestamp, nonce and body, scoped per endpoint, bounded window, a nonce accepted once and remembered across restarts, rotation and revocation), external content returned as untrusted and refused by the real policy engine, and discovery limited to owner-approved private networks with cleaned device names. Not done: an HTTP listener, browser extension, OpenAPI or WebSocket surface, infrastructure inventory with SSH or API access, a real network probe, owner interface.
 | **S9 Carried requirements and closure** | The carried gaps that do not need owner decisions, plus the ones D1, D4, D7, D10, D11 and D13 allow if answered; full regression, mutation sweep, benchmark rerun, closure review; a new ADR for what still waits. | all | `jarvis-check milestone M5` passes or a new ADR carries the rest | D1, D4, D7, D10, D11, D13 |
 
+**S9 status: delivered 2026-12-04** (evidence in [EVIDENCE_M5.md](EVIDENCE_M5.md)). Result: ARCHITECTURE-003 `implemented` (plugin directory discovery, a persisted registry restored only for unchanged plugins, execution in the sandbox). Full regression and the benchmark rerun pass. Everything else open (8 M5 partials and 16 carried ones) is proposed for carry-forward to M6 to M9 in ADR-014, which the owner has not yet accepted, so `jarvis-check milestone M5` still fails.
+
 ### M5 risks and how the plan handles them
 - **Tools are the attack surface.** Every dispatch validates, authorizes independently and checks the result; output is untrusted data; the first real tool is read-only.
 - **Real integrations need owner credentials and cost.** Everything runs on recorded fixtures; real runs are owner steps and anything not run stays `partial`.
@@ -253,7 +255,7 @@ Order follows dependencies: tools come first because agents, workflows and integ
 
 ## Changelog
 
-- 2026-12-03: M5 planned (9 slices); slices S1 (tool registry and catalog, `jarvis-tools`) S2 (durable tasks and DAG, `jarvis-workflow`, migration 20) S3 (effects and reconciliation, migration 21) S4 (agent profiles and factory, `jarvis-agents`, migration 22) S5 (coordination, migration 23) S6 (skills and tool quarantine, `jarvis-skills`, migration 24) and S7 (integrations catalog and connector runtime, `jarvis-integrations`, migration 25) and S8 (gateways, migration 26) delivered.
+- 2026-12-03: M5 planned (9 slices); slices S1 (tool registry and catalog, `jarvis-tools`) S2 (durable tasks and DAG, `jarvis-workflow`, migration 20) S3 (effects and reconciliation, migration 21) S4 (agent profiles and factory, `jarvis-agents`, migration 22) S5 (coordination, migration 23) S6 (skills and tool quarantine, `jarvis-skills`, migration 24) and S7 (integrations catalog and connector runtime, `jarvis-integrations`, migration 25) S8 (gateways, migration 26) and S9 (plugin discovery, persistence and sandboxed execution, migration 27; closure proposed in ADR-014) delivered.
 - 2026-12-03: M4 accepted by the owner via ADR-013 (18 requirements carried to M5, PRIVACY-002 to M6). Version raised to 0.1.0 for the first official release.
 - 2026-12-03: release retention added (`scripts/prune-releases.sh`: the newest two releases are always kept, older ones and their tags deleted) and the release workflow now publishes the single signed installer on a version tag and prunes; official release waits for the owner's signing key (D8).
 - 2026-12-03: M4 slice S8 (hardening) delivered without the real engines and device runs; ADR-013 proposed to carry 18 partial requirements to M5 and M6. Benchmarks rerun, a privacy sweep added, a newer installer built (not published).

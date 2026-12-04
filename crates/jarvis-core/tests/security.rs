@@ -80,17 +80,11 @@ fn executor(f: &Fx, sandbox: Sandbox) -> Arc<SandboxedExecutor> {
     let mut tools = HashMap::new();
     tools.insert(
         "tool.cat".to_string(),
-        ExecSpec {
-            exe: "/bin/cat".into(),
-            fixed_args: vec![],
-        },
+        ExecSpec::new("/bin/cat".into(), vec![]),
     );
     tools.insert(
         "tool.touch".to_string(),
-        ExecSpec {
-            exe: "/usr/bin/touch".into(),
-            fixed_args: vec![],
-        },
+        ExecSpec::new("/usr/bin/touch".into(), vec![]),
     );
     Arc::new(SandboxedExecutor::new(sandbox, tools, f.scratch.clone()))
 }

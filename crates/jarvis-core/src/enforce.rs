@@ -86,6 +86,59 @@ impl Policy for EnginePolicy {
 pub struct ExecSpec {
     pub exe: PathBuf,
     pub fixed_args: Vec<String>,
+    /// Directories the program may read (nothing else is readable but the scratch directory).
+    pub read_only: Vec<PathBuf>,
+    /// Other programs it may start, such as the interpreter of a script.
+    pub extra_exec: Vec<PathBuf>,
+}
+
+impl ExecSpec {
+    pub fn new(exe: PathBuf, fixed_args: Vec<String>) -> Self {
+        Self {
+            exe,
+            fixed_args,
+            read_only: vec![],
+            extra_exec: vec![],
+        }
+    }
+}
+
+/// One sandboxed tool for every capability of every active plugin. The plugin's directory is the
+/// only extra thing it may read. A binary entry is run directly; a script (`#!` line) is run by its
+/// interpreter, which must be a program the sandbox can start on its own (on macOS `/bin/sh` is a
+/// selector that needs more access than the sandbox grants, so a script plugin names `/bin/bash`
+/// or another real interpreter; one that cannot start fails closed). The capability name is the
+/// entry's first argument and the proposal's argument its second.
+pub fn plugin_tools(reg: &jarvis_security::plugin::PluginRegistry) -> HashMap<String, ExecSpec> {
+    let mut out = HashMap::new();
+    for c in reg.active() {
+        let entry = c.entry_path();
+        let interpreter = std::fs::read_to_string(&entry)
+            .ok()
+            .and_then(|t| t.strip_prefix("#!").map(str::to_string))
+            .and_then(|t| {
+                t.lines()
+                    .next()
+                    .and_then(|l| l.split_whitespace().next().map(PathBuf::from))
+            });
+        for k in &c.manifest.capabilities {
+            let (exe, mut fixed_args) = match &interpreter {
+                Some(i) => (i.clone(), vec![entry.to_string_lossy().into_owned()]),
+                None => (entry.clone(), vec![]),
+            };
+            fixed_args.push(k.name.clone());
+            out.insert(
+                k.name.clone(),
+                ExecSpec {
+                    exe,
+                    fixed_args,
+                    read_only: vec![c.root.clone()],
+                    extra_exec: vec![],
+                },
+            );
+        }
+    }
+    out
 }
 
 pub struct SandboxedExecutor {
@@ -125,8 +178,8 @@ impl Executor for SandboxedExecutor {
                 exe: spec.exe.clone(),
                 args,
                 scratch: self.scratch.clone(),
-                read_only: vec![],
-                extra_exec: vec![],
+                read_only: spec.read_only.clone(),
+                extra_exec: spec.extra_exec.clone(),
                 timeout: Duration::from_secs(5),
             })
             .map_err(|e| e.message)?;

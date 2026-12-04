@@ -7,7 +7,7 @@ REQ-SCOPE-001,Delivery,01-product/SCOPE.md,M0,implemented,TEST-SCOPE-001,Platfor
 REQ-SCOPE-002,Limits,01-product/SCOPE.md,M0,implemented,TEST-SCOPE-002,Unsupported action returns CAPABILITY_UNAVAILABLE with explanation.,docs/08-planning/EVIDENCE.md
 REQ-ARCHITECTURE-001,Topology,02-architecture/ARCHITECTURE.md,M1,implemented,TEST-ARCHITECTURE-001,Terminate UI; a permitted background task completes; terminate worker; core remains available.,docs/08-planning/EVIDENCE_M2.md
 REQ-ARCHITECTURE-002,Boundaries,02-architecture/ARCHITECTURE.md,M1,implemented,TEST-ARCHITECTURE-002,Worker cannot execute a privileged tool by bypassing the core authorization interface.,docs/08-planning/EVIDENCE_M2.md
-REQ-ARCHITECTURE-003,Extension,02-architecture/ARCHITECTURE.md,M1,partial,TEST-ARCHITECTURE-003,Reject incompatible plugin manifest and preserve existing runtime.,docs/08-planning/EVIDENCE_M1.md
+REQ-ARCHITECTURE-003,Extension,02-architecture/ARCHITECTURE.md,M1,implemented,TEST-ARCHITECTURE-003,Reject incompatible plugin manifest and preserve existing runtime.,docs/08-planning/EVIDENCE_M1.md
 REQ-SYSTEM-CORE-001,Runtime,02-architecture/SYSTEM_CORE.md,M1,partial,TEST-SYSTEM-CORE-001,Kill a worker; restart with bounded backoff; verify health and no duplicate side effects.,docs/08-planning/EVIDENCE_M3.md
 REQ-SYSTEM-CORE-002,State,02-architecture/SYSTEM_CORE.md,M1,implemented,TEST-SYSTEM-CORE-002,Crash after effect dispatch; recover without blindly repeating action.,docs/08-planning/EVIDENCE_M1.md
 REQ-SYSTEM-CORE-003,Resources,02-architecture/SYSTEM_CORE.md,M1,implemented,TEST-SYSTEM-CORE-003,Saturate queue and verify RESOURCE_EXHAUSTED without process crash.,docs/08-planning/EVIDENCE_M2.md

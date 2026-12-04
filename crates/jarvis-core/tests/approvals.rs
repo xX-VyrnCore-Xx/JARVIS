@@ -87,13 +87,7 @@ fn fx(tag: &str, active: usize) -> Fx {
         ("tool.delete", "/bin/rm"),
         ("tool.wipe", "/bin/rm"),
     ] {
-        tools.insert(
-            n.to_string(),
-            ExecSpec {
-                exe: exe.into(),
-                fixed_args: vec![],
-            },
-        );
+        tools.insert(n.to_string(), ExecSpec::new(exe.into(), vec![]));
     }
     let exec = Arc::new(SandboxedExecutor::new(
         Sandbox::system(),

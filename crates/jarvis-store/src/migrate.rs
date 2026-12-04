@@ -12,7 +12,7 @@ pub struct Migration {
     pub down: &'static str,
 }
 
-pub const LATEST: u32 = 26;
+pub const LATEST: u32 = 27;
 
 pub static MIGRATIONS: &[Migration] = &[
     Migration {
@@ -694,6 +694,20 @@ pub static MIGRATIONS: &[Migration] = &[
             seen_at INTEGER NOT NULL);
         ",
         down: "DROP TABLE gw_devices; DROP TABLE gw_networks; DROP TABLE webhook_seen; DROP TABLE webhook_endpoints;",
+    },
+    Migration {
+        // Activated plugins survive a restart (REQ-ARCHITECTURE-003). A row is only a claim: the
+        // directory is inspected again and must still match the recorded manifest digest.
+        version: 27,
+        up: "
+        CREATE TABLE plugins(
+            id TEXT PRIMARY KEY,
+            version TEXT NOT NULL,
+            manifest_sha256 TEXT NOT NULL,
+            dir TEXT NOT NULL,
+            activated_at INTEGER NOT NULL);
+        ",
+        down: "DROP TABLE plugins;",
     },
 ];
 
