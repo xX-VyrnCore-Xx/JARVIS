@@ -5,6 +5,7 @@ pub mod adapter;
 pub mod breaker;
 pub mod budget;
 pub mod codec;
+pub mod credits;
 pub mod gateway;
 pub mod identity;
 pub mod local;

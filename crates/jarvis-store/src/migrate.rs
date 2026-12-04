@@ -12,7 +12,7 @@ pub struct Migration {
     pub down: &'static str,
 }
 
-pub const LATEST: u32 = 36;
+pub const LATEST: u32 = 37;
 
 pub static MIGRATIONS: &[Migration] = &[
     Migration {
@@ -879,6 +879,24 @@ pub static MIGRATIONS: &[Migration] = &[
             output TEXT NOT NULL, signature TEXT NOT NULL);
         ",
         down: "DROP TABLE dev_results; DROP TABLE dev_grants;",
+    },
+    Migration {
+        // Free-credit quotas (owner decision D2): ceilings in requests and tokens per window for a
+        // provider used on free credits only, and a ledger of counts (never text).
+        version: 37,
+        up: "
+        CREATE TABLE gw_free_quota(
+            provider TEXT NOT NULL, window TEXT NOT NULL CHECK(window IN ('day','month')),
+            max_requests INTEGER NOT NULL CHECK(max_requests >= 0), max_tokens INTEGER NOT NULL CHECK(max_tokens >= 0),
+            PRIMARY KEY(provider, window));
+        CREATE TABLE gw_free_ledger(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, provider TEXT NOT NULL, model TEXT NOT NULL, agent TEXT NOT NULL,
+            task_id TEXT NOT NULL, at INTEGER NOT NULL, est_tokens INTEGER NOT NULL,
+            input_tokens INTEGER NOT NULL, output_tokens INTEGER NOT NULL,
+            state TEXT NOT NULL CHECK(state IN ('RESERVED','RECONCILED','RELEASED')), expires_at INTEGER NOT NULL);
+        CREATE INDEX idx_gw_free_ledger ON gw_free_ledger(provider, at);
+        ",
+        down: "DROP TABLE gw_free_ledger; DROP TABLE gw_free_quota;",
     },
 ];
 

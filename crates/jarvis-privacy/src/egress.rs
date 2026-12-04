@@ -41,6 +41,8 @@ pub const WITHHELD: &str = "[withheld: restricted content]";
 
 pub struct Egress {
     classifier: Classifier,
+    /// Whether earlier turns may go to a cloud provider (redacted). Local destinations always keep them.
+    cloud_history: bool,
 }
 
 fn denied(msg: &str) -> JarvisError {
@@ -49,7 +51,17 @@ fn denied(msg: &str) -> JarvisError {
 
 impl Egress {
     pub fn new(classifier: Classifier) -> Self {
-        Self { classifier }
+        Self {
+            classifier,
+            cloud_history: true,
+        }
+    }
+
+    /// Owner decision D2 (2026-12-04): to a cloud provider send only the system prompt and the
+    /// current message, never earlier turns (which is where memory and knowledge enter a request).
+    pub fn prompt_only_cloud(mut self) -> Self {
+        self.cloud_history = false;
+        self
     }
 
     pub fn classifier(&self) -> &Classifier {
@@ -110,6 +122,9 @@ impl Egress {
                     }
                 })
                 .collect();
+            if !self.cloud_history {
+                prepared.history.clear();
+            }
             prepared.record.redactions = n.get();
             // Defense in depth: nothing sensitive may remain in what we are about to send.
             let rest = std::iter::once(prepared.system.as_str())
