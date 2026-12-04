@@ -38,3 +38,26 @@ Owner decision: the only cloud provider is NVIDIA NIM, on free credits only (no 
 
 ### Commands run
 `cargo test -q -p jarvis-gateway -p jarvis-config -p jarvis-check` (all pass after `adr-lock` recorded ADR-019); `cargo clippy -q -p jarvis-gateway -p jarvis-config --all-targets -- -D warnings` (clean).
+
+## NVIDIA NIM wired to the daemon (owner: "collega NIM", 2026-12-04)
+
+- `crates/jarvis-core/src/ai.rs`: `Core::attach_cloud_ai` builds the gateway (NIM only, `FreeCredits` over a money budget fixed at 0, `Egress::prompt_only_cloud`, the core's own classifier with its canaries, a transfer record stored before any call) and installs it as the conversation `Responder`. It refuses unless configuration has `ai.cloud_enabled` and `ai.free_credits_only`, `nvidia-nim` is enabled with a model and the official host. `get.ai` reports whether it is ready and exactly what is missing; `set.ai.quota` is the owner's action. `jarvisd` attaches it at start only when the configuration asks, with the Keychain (service `dev.jarvis.keys`) and `HttpsTransport` limited to `integrate.api.nvidia.com`; otherwise nothing changes.
+- Desktop: a "Cloud AI" section in the Control Center (state, what is missing, credits used, a quota form). The shell's allowed methods gain `get.ai` and `set.ai.quota`: a change to the shell's security surface, covered by ADR-019's owner approval of the feature, to be noted at the next release. Owner guide: [CLOUD_AI.md](../07-engineering/CLOUD_AI.md).
+
+| Test | Evidence |
+|---|---|
+| core `the_cloud_answer_path_fails_closed_then_answers_with_only_the_current_message_inside_the_free_quota` (real socket, recorded network fixture) | off by default with the reason, and the default answer is still the honest no-model one; every missing precondition (flags, enabled, model, host, provider id) refuses to attach and sends nothing; attached without key and quota it is not ready, reports both blockers, carries no key, and sends nothing; the owner stores a key and a quota (a bad window and a non-number are refused); two turns of one conversation each leave with the current message alone (the second request holds neither the first question nor the first answer); the quota counts 2 requests and the provider's real 38 tokens; the third turn is refused and nothing more is sent |
+| UI (2 new tests, fake bridge) | the off state shows why and offers no quota form; a configured state shows the blockers and the prompt-only note; a non-whole-number quota is refused in the screen without calling the core; a saved quota is shown as used and left and the section turns "Ready"; the existing accessibility and no-markup test still passes |
+
+### Commands run
+`cargo test -q -p jarvis-core --test cloud_ai` (passes); `cd apps/desktop && npx tsc --noEmit` (clean) and `npx vitest run` (10 files, 132 tests pass); `cargo clippy -q -p jarvis-core --all-targets -- -D warnings` and in `apps/desktop/src-tauri` `cargo test --locked -q` (3 pass) and `cargo clippy -q --locked --all-targets -- -D warnings` (clean).
+
+### Gaps
+- Never run against NVIDIA: no key exists and no call has been made; the model name, the key's Keychain access prompt and the real response shape (including errors) are unverified.
+- Turns are answered whole (no streaming) and with no system prompt: the persona waits for the owner's review of `identity.toml` (D4).
+- The window and the CLI do not yet show the answer's origin on screen, and the Control Center lists no per-turn history of cloud use beyond the counts.
+
+## Control Center overview and release 0.2.0
+- New `screens/Overview.tsx` at the top of the Control Center: eight cards (core, work, decisions, problems, autonomy, memory, this Mac, cloud AI) and a free-credits meter. Every state is written in words, not by colour alone. `overview.test.tsx` (3 tests, one with the axe check) passes; interface tests 135/135, `tsc` clean.
+- A flaky wait fixed in `approvals.rs` (`propose_delete` now waits for the result after DONE; 3/3 and 6/6 runs pass).
+- Honest gap: the full `scripts/check.sh` was stopped by the owner before it finished (it had passed up to the gateway tests in that run); the targeted checks listed in RELEASES.md were run instead. CI on the pushed commit runs the complete gate.

@@ -165,6 +165,8 @@ fn propose_delete(f: &Fx, file: &str) -> String {
         )
         .unwrap();
     assert!(wait(10, || f.core.task_state(&id).unwrap() == "DONE"));
+    // The state is DONE a moment before the result is readable: wait for it, then assert on it.
+    assert!(wait(10, || f.core.done_result(&id).is_some()));
     id
 }
 

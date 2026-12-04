@@ -1,4 +1,4 @@
-import { CursorRefused, type ArtifactContent, type CaptionList, type CoreBridge, type Frame, type Host, type ProjectSummary, type ProjectView, type MemoryItem, type PolicyView, type Snapshot } from "./types";
+import { CursorRefused, type AiStatus, type ArtifactContent, type CaptionList, type CoreBridge, type Frame, type Host, type ProjectSummary, type ProjectView, type MemoryItem, type PolicyView, type Snapshot } from "./types";
 
 /** The only way the UI reaches the core: Tauri commands of the desktop shell, which talk to the local
  *  socket. The webview itself has no network access (see the content security policy). */
@@ -33,6 +33,8 @@ export function tauriBridge(): CoreBridge {
     async setPolicy(layer, subject, level) { return JSON.parse(await call("set.policy", JSON.stringify({ layer, subject, level }), crypto.randomUUID())) as PolicyView; },
     async emergencyStop(reason) { await call("emergency.trip", reason, crypto.randomUUID()); },
     async resume() { await call("emergency.resume", "", crypto.randomUUID()); },
+    async ai() { return JSON.parse(await call("get.ai")) as AiStatus; },
+    async setAiQuota(window, maxRequests, maxTokens) { return JSON.parse(await call("set.ai.quota", JSON.stringify({ window, max_requests: maxRequests, max_tokens: maxTokens }), crypto.randomUUID())) as AiStatus; },
     async captions(after) { return JSON.parse(await call("get.captions", String(after))) as CaptionList; },
     async subscribe(cursor, onFrame, signal) {
       const stream = (await invoke("core_stream_open", { cursor })) as string;

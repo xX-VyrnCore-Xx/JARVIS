@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import { LEVELS, type CoreBridge, type MemoryItem, type PolicyView } from "../core/types";
+import { LEVELS, type AiStatus, type CoreBridge, type Host, type MemoryItem, type PolicyView } from "../core/types";
 import type { View } from "../core/state";
 import { Button } from "../ui/Button";
 import { Live } from "../ui/Live";
 import { DecisionDialog } from "../ui/Dialog";
 import { STATE_WORDS } from "./format";
+import { Overview } from "./Overview";
 
 const LEVEL_HELP: Record<string, string> = {
   L0: "observe only", L1: "advise only", L2: "ask before every action", L3: "act alone on low risk",
@@ -21,10 +22,15 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
   const [error, setError] = useState("");
   const [confirmStop, setConfirmStop] = useState(false);
   const [note, setNote] = useState("");
+  const [ai, setAi] = useState<AiStatus | null>(null);
+  const [host, setHost] = useState<Host | null>(null);
+  const [qWindow, setQWindow] = useState<"day" | "month">("day");
+  const [qReq, setQReq] = useState("");
+  const [qTok, setQTok] = useState("");
   const level = policy.ceilings.find((c) => c.layer === "global" && c.subject === "*")?.level ?? "L0";
 
   const load = useCallback(async (q: string) => {
-    try { setPolicy(await bridge.policy()); setItems(await bridge.memory(q)); setError(""); }
+    try { setPolicy(await bridge.policy()); setItems(await bridge.memory(q)); setAi(await bridge.ai()); setHost(await bridge.host()); setError(""); }
     catch { setError("The Control Center could not read from the core."); }
   }, [bridge]);
   useEffect(() => { void load(""); }, [load]);
@@ -49,6 +55,8 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
           <Button tone="primary" onClick={() => void run("Safe mode is off", () => bridge.resume())}>Leave safe mode</Button>
         </section>
       )}
+
+      <Overview view={props.view} policy={policy} ai={ai} memories={items.length} host={host} />
 
       <section aria-label="Autonomy">
         <h2>How much JARVIS may do by itself</h2>
@@ -95,6 +103,41 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
             </li>
           ))}
         </ul>
+      </section>
+
+      <section aria-label="Cloud AI">
+        <h2>Cloud AI (NVIDIA NIM, free credits only)</h2>
+        {ai && (
+          <>
+            <p>{ai.ready ? "Ready: JARVIS can answer with the cloud model." : ai.configured ? "Not ready yet." : "Off."}{ai.model ? ` Model: ${ai.model}.` : ""}</p>
+            <p className="note">Only your current message is sent: never memory, files or earlier messages. No money is ever spent.</p>
+            {ai.blockers.length > 0 && <ul aria-label="What is missing">{ai.blockers.map((b) => <li key={b}>{b}</li>)}</ul>}
+            {ai.credits.length > 0 && (
+              <ul aria-label="Free credits used">
+                {ai.credits.map((c) => (
+                  <li key={c.window}>{c.window === "day" ? "Per day" : "Per month"}: {c.requests} of {c.max_requests} requests, {c.tokens} of {c.max_tokens} tokens</li>
+                ))}
+              </ul>
+            )}
+            {ai.configured && (
+              <form className="row" onSubmit={(e) => {
+                e.preventDefault();
+                const r = Number(qReq), t = Number(qTok);
+                if (!Number.isInteger(r) || !Number.isInteger(t) || r < 1 || t < 1) { setError("A quota is a whole number of requests and of tokens, at least 1."); return; }
+                void run("Quota saved", () => bridge.setAiQuota(qWindow, r, t));
+              }}>
+                <label>Window{" "}
+                  <select value={qWindow} onChange={(e) => setQWindow(e.target.value as "day" | "month")}>
+                    <option value="day">Per day</option><option value="month">Per month</option>
+                  </select>
+                </label>
+                <label>Requests <input inputMode="numeric" value={qReq} onChange={(e) => setQReq(e.target.value)} maxLength={9} /></label>
+                <label>Tokens <input inputMode="numeric" value={qTok} onChange={(e) => setQTok(e.target.value)} maxLength={12} /></label>
+                <Button type="submit">Save quota</Button>
+              </form>
+            )}
+          </>
+        )}
       </section>
 
       <section aria-label="Emergency">

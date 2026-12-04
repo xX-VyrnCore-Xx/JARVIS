@@ -69,6 +69,35 @@ describe("TEST-UX-900 the owner can configure policy, inspect memory and cancel 
     void dlg;
   });
 
+  it("shows why cloud AI is off, then its free credits, and saves a quota only when it is a whole number", async () => {
+    const first = setup(new FakeCore());
+    expect(await screen.findByText(/^Off\./)).toBeTruthy();
+    expect(screen.getByText(/cloud AI is off/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Save quota" })).toBeNull();
+    first.unmount();
+    setup(Object.assign(new FakeCore(), { aiNow: { configured: true, ready: false, provider: "nvidia-nim", model: "test/model", key_present: true, prompt_only: true, blockers: ["no free quota: set requests and tokens per day or month"], credits: [] } }));
+    const forms = await screen.findAllByRole("button", { name: "Save quota" });
+    expect(forms.length).toBe(1);
+    expect(screen.getByText(/Only your current message is sent/)).toBeTruthy();
+    const save = forms[0];
+    await userEvent.type(screen.getByLabelText("Requests"), "2.5");
+    await userEvent.type(screen.getByLabelText("Tokens"), "1000");
+    await userEvent.click(save);
+    expect((await screen.findByRole("alert")).textContent).toMatch(/whole number/);
+  });
+
+  it("saves a quota and then shows the credits left", async () => {
+    const core = Object.assign(new FakeCore(), { aiNow: { configured: true, ready: false, provider: "nvidia-nim", model: "test/model", key_present: true, prompt_only: true, blockers: ["no free quota: set requests and tokens per day or month"], credits: [] } });
+    setup(core);
+    await userEvent.type(await screen.findByLabelText("Requests"), "20");
+    await userEvent.type(screen.getByLabelText("Tokens"), "10000");
+    await userEvent.selectOptions(screen.getByLabelText("Window"), "month");
+    await userEvent.click(screen.getByRole("button", { name: "Save quota" }));
+    await waitFor(() => expect(core.quotaCalls).toEqual([["month", 20, 10000]]));
+    expect(await screen.findByText(/Per month: 0 of 20 requests, 0 of 10000 tokens/)).toBeTruthy();
+    expect(await screen.findByText(/Ready: JARVIS can answer/)).toBeTruthy();
+  });
+
   it("is free of accessibility violations and does not inject markup from the core", async () => {
     const core = new FakeCore();
     core.memories = [{ id: "m1", text: "<img src=x onerror=window.__pwned=1>", type: "semantic", scope: "owner", state: "current", sources: ["user:chat"] }];

@@ -4,6 +4,10 @@
 
 Every build so far is an **unsigned, not notarized preview**. The project's own release gate marks such a build "Do not distribute as a release" (`UNSIGNED.txt`), so a preview is published only as a GitHub **pre-release**, never as a finished release. A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/SECURITY.md)): see [BUILD.md](BUILD.md).
 
+## Release 0.2.0 (macOS, Apple silicon): cloud answer path and overview
+
+Built by `release.yml` from tag `v0.2.0`. What is new: the cloud answer path to NVIDIA NIM on free credits only (see [CLOUD_AI.md](CLOUD_AI.md); no call has been made against the real service and no key is shipped), the Control Center overview (core state, work, decisions, problems, autonomy, memory, this Mac, cloud AI and free credits used), and the devices, delegation and free-credit engines as libraries. `SHA256SUMS` now lists only files that are uploaded (`RELEASE` and `sbom.json` are uploaded too). Still signed with the project key, not notarized. Checks run before tagging: format, clippy and the targeted tests of the changed crates, `jarvis-check all`, the interface tests (135) and the shell tests; the full `scripts/check.sh` was started twice and not allowed to finish (see EVIDENCE_M10).
+
 ## Release 0.1.0 (macOS, Apple silicon): the first official release
 
 Published 2026-12-04 by `release.yml` from tag `v0.1.0` (commit `c88848f`, CI green on the same commit), after two earlier attempts that built and signed but failed the one-installer count and a macOS `wc -l` padding bug (fixed in `8e3b02a`). Checked from the published page, not from the build log:

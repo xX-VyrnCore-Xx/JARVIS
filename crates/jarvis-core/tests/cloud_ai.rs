@@ -1,0 +1,207 @@
+//! The NVIDIA NIM answer path on free credits (owner decision D2, ADR-019): fails closed until it is
+//! configured, then answers a conversation turn through the gateway with only the current message,
+//! counted against the owner's free quota. The network is a recorded fixture; no host is contacted.
+
+use jarvis_core::policy::Gate;
+use jarvis_core::{Core, CoreConfig};
+use jarvis_gateway::transport::{FixtureTransport, Step};
+use jarvis_ipc::Client;
+use jarvis_privacy::keystore::{KeyStore, MemoryKeyStore};
+use serde_json::{json, Value};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+const REPLY: &str = include_str!("../../jarvis-gateway/tests/fixtures/openai.json");
+const PROVIDERS: &str = r#"
+[[provider]]
+id = "nvidia-nim"
+kind = "cloud"
+api = "openai"
+base_url = "https://integrate.api.nvidia.com/v1"
+model = "test/model"
+enabled = true
+modalities = ["text"]
+tools = false
+context_tokens = 8192
+eval_score = 0.5
+latency_ms = 100
+"#;
+
+fn tmp(tag: &str) -> PathBuf {
+    let d = std::env::temp_dir().join(format!("jai-{}-{tag}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
+fn start(data: &Path) -> Arc<Core> {
+    let mut c = CoreConfig::new(data, Path::new(env!("CARGO_BIN_EXE_jarvis-worker")));
+    c.hb_interval_ms = 100;
+    c.hb_timeout_ms = 1_500;
+    c.ready_timeout_ms = 3_000;
+    Core::start(c, Gate::default()).unwrap()
+}
+
+fn ai(cloud: bool, free: bool) -> jarvis_config::Ai {
+    jarvis_config::Ai {
+        cloud_enabled: cloud,
+        free_credits_only: free,
+        max_local_generation_models: 1,
+    }
+}
+
+fn call(cl: &mut Client, method: &str, payload: &Value) -> (String, String) {
+    let key = jarvis_contracts::new_uuid();
+    let mut r = jarvis_ipc::request(&jarvis_contracts::new_uuid(), "owner", method, &key, 10_000);
+    r.payload = payload.to_string().into_bytes();
+    let resp = cl.call(&r).unwrap();
+    (
+        resp.status,
+        String::from_utf8_lossy(&resp.payload).into_owned(),
+    )
+}
+
+#[test]
+fn the_cloud_answer_path_fails_closed_then_answers_with_only_the_current_message_inside_the_free_quota(
+) {
+    let dir = tmp("ai");
+    let core = start(&dir.join("d"));
+    let p = core.create_project("Talk").unwrap();
+    let net = Arc::new(FixtureTransport::default());
+    net.always(
+        "integrate.api.nvidia.com",
+        Step::Respond {
+            status: 200,
+            body: REPLY.into(),
+        },
+    );
+    let keys = Arc::new(MemoryKeyStore::default());
+    let svc = core.serve_ipc(&dir.join("ipc"), "owner").unwrap();
+    let mut cl = Client::connect(svc.dir(), "owner").unwrap();
+
+    // Off by default: the status says why, and the default answer is the honest no-model one.
+    let (st, body) = call(&mut cl, "get.ai", &json!(""));
+    let v: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(
+        (st.as_str(), v["configured"].clone(), v["ready"].clone()),
+        ("OK", json!(false), json!(false))
+    );
+    assert!(v["blockers"][0]
+        .as_str()
+        .unwrap()
+        .contains("cloud AI is off"));
+    assert!(core.converse(&p, None, "hello", false).unwrap()["reply"]
+        .as_str()
+        .unwrap()
+        .contains("No language model"));
+
+    // Configuration must ask for it, and the provider must be enabled with a model on the official host.
+    for (c, f) in [(false, false), (true, false), (false, true)] {
+        assert!(core
+            .attach_cloud_ai(&ai(c, f), PROVIDERS, net.clone(), keys.clone())
+            .is_err());
+    }
+    for bad in [
+        PROVIDERS.replace("enabled = true", "enabled = false"),
+        PROVIDERS.replace("model = \"test/model\"\n", ""),
+        PROVIDERS.replace("integrate.api.nvidia.com", "evil.example"),
+        PROVIDERS.replace("nvidia-nim", "other"),
+    ] {
+        assert!(
+            core.attach_cloud_ai(&ai(true, true), &bad, net.clone(), keys.clone())
+                .is_err(),
+            "{bad}"
+        );
+    }
+    assert_eq!(net.total_calls(), 0);
+
+    // Attached, but with no key and no quota it is not ready and sends nothing.
+    core.attach_cloud_ai(&ai(true, true), PROVIDERS, net.clone(), keys.clone())
+        .unwrap();
+    let v: Value = serde_json::from_str(&call(&mut cl, "get.ai", &json!("")).1).unwrap();
+    assert_eq!(
+        (
+            v["configured"].clone(),
+            v["ready"].clone(),
+            v["key_present"].clone()
+        ),
+        (json!(true), json!(false), json!(false))
+    );
+    assert_eq!(v["blockers"].as_array().unwrap().len(), 2);
+    assert!(
+        !v.to_string().contains("test-key"),
+        "the status never carries a key"
+    );
+    assert!(core.converse(&p, None, "first question", false).is_err());
+    assert_eq!(net.total_calls(), 0);
+
+    // The owner stores a key and a quota of two requests; bad quotas are refused.
+    keys.put("provider:nvidia-nim", b"test-key").unwrap();
+    assert_ne!(
+        call(
+            &mut cl,
+            "set.ai.quota",
+            &json!({"window": "year", "max_requests": 2, "max_tokens": 1000})
+        )
+        .0,
+        "OK"
+    );
+    assert_ne!(
+        call(
+            &mut cl,
+            "set.ai.quota",
+            &json!({"window": "day", "max_requests": "x", "max_tokens": 1000})
+        )
+        .0,
+        "OK"
+    );
+    let (st, body) = call(
+        &mut cl,
+        "set.ai.quota",
+        &json!({"window": "day", "max_requests": 2, "max_tokens": 1000}),
+    );
+    assert_eq!(st, "OK", "{body}");
+    let v: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(
+        (v["ready"].clone(), v["model"].clone()),
+        (json!(true), json!("test/model"))
+    );
+
+    // Two turns of one conversation: each leaves with the current message alone.
+    let r1 = core.converse(&p, None, "first question", false).unwrap();
+    assert_eq!(r1["reply"], "Hello from the synthetic fixture.");
+    let conv = r1["conversation"].as_str().unwrap().to_string();
+    core.converse(&p, Some(&conv), "second question", false)
+        .unwrap();
+    let sent = net.requests("integrate.api.nvidia.com");
+    assert_eq!(sent.len(), 2);
+    assert!(sent[0].url.starts_with("https://integrate.api.nvidia.com/"));
+    let (b0, b1) = (&sent[0].body, &sent[1].body);
+    assert!(b0.contains("first question") && b0.contains("test/model"));
+    assert!(
+        b1.contains("second question")
+            && !b1.contains("first question")
+            && !b1.contains("Hello from"),
+        "earlier turns never leave: {b1}"
+    );
+
+    // The quota counts them (real usage from the provider: 19 tokens each) and the third is refused.
+    let v: Value = serde_json::from_str(&call(&mut cl, "get.ai", &json!("")).1).unwrap();
+    assert_eq!(
+        (
+            v["credits"][0]["requests"].clone(),
+            v["credits"][0]["tokens"].clone()
+        ),
+        (json!(2), json!(38))
+    );
+    assert!(core
+        .converse(&p, Some(&conv), "third question", false)
+        .is_err());
+    assert_eq!(net.total_calls(), 2, "an exhausted quota sends nothing");
+    // The owner's words are kept even when no answer came.
+    assert!(core
+        .add_message(&p, Some(&conv), "user", "text", "kept")
+        .is_ok());
+    svc.stop("owner");
+    core.shutdown();
+}

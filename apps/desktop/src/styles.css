@@ -54,3 +54,12 @@ body { margin: 0; background: var(--c-bg); color: var(--c-text); font-family: va
 .captions { max-width: 36rem; margin: var(--space-3) auto 0; text-align: center; }
 .caption { margin: 0.125rem 0; color: var(--c-muted); font-size: 1rem; }
 .caption.latest { color: var(--c-text); font-size: 1.125rem; }
+
+.cards { list-style: none; margin: 0 0 var(--space-3); padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: var(--space-3); }
+.card { display: grid; gap: .125rem; background: var(--c-surface); border: 1px solid var(--c-border); border-left-width: .25rem; border-radius: var(--radius); padding: var(--space-3); }
+.card-title { color: var(--c-muted); font-size: .875rem; }
+.card-value { font-size: 1.125rem; }
+.card-ok { border-left-color: var(--c-accent); }
+.card-warn { border-left-style: dashed; border-left-color: var(--c-focus); }
+.card-bad { border-left-color: var(--c-danger); }
+.overview progress { width: 12rem; accent-color: var(--c-accent); }

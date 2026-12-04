@@ -3,6 +3,7 @@
 //! `jarvis-store`; transport from `jarvis-ipc`.
 
 mod actor;
+pub mod ai;
 pub mod api;
 pub mod approvals;
 pub mod audio;
@@ -178,6 +179,7 @@ pub struct Core {
     thinking: std::sync::atomic::AtomicUsize,
     responder: Mutex<Arc<dyn converse::Responder>>,
     speaker: Mutex<Option<Arc<dyn converse::Say>>>,
+    cloud: Mutex<Option<Arc<ai::CloudAi>>>,
 }
 
 pub struct IpcService {
@@ -314,6 +316,7 @@ impl Core {
             thinking: std::sync::atomic::AtomicUsize::new(0),
             responder: Mutex::new(Arc::new(converse::NoModel)),
             speaker: Mutex::new(None),
+            cloud: Mutex::new(None),
         });
         core.close_stale_captures()?;
         core.apply_retention(jarvis_contracts::now_unix_ms())?;
@@ -1076,6 +1079,17 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
             let v = json_of(&text()?)?;
             core.policy_set(str_of(&v, "layer")?, str_of(&v, "subject")?, str_of(&v, "level")?)?;
             Ok(core.policy_view()?.to_string().into_bytes())
+        }
+        "get.ai" => Ok(core.ai_status()?.to_string().into_bytes()),
+        "set.ai.quota" => {
+            let v = json_of(&text()?)?;
+            let n = |k: &str| {
+                v.get(k)
+                    .and_then(serde_json::Value::as_u64)
+                    .ok_or_else(|| JarvisError::new(ErrorCode::InvalidArgument, "numbers are required"))
+            };
+            let status = core.ai_set_quota(str_of(&v, "window")?, n("max_requests")?, n("max_tokens")?)?;
+            Ok(status.to_string().into_bytes())
         }
         "emergency.trip" => Ok(format!("STOPPED {}", core.emergency_trip(&text().unwrap_or_default())?).into_bytes()),
         "emergency.resume" => {

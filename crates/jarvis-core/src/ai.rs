@@ -1,0 +1,189 @@
+//! The cloud answer path (owner decision D2 and ADR-019): a conversation turn can be answered by
+//! NVIDIA NIM on free credits only. Nothing here is on by default. It is attached only when the
+//! configuration says `ai.cloud_enabled` and `ai.free_credits_only`, the provider is enabled with a
+//! model in the providers file, and the owner has stored a key in the Keychain; a free quota set by
+//! the owner then caps requests and tokens, money is never spent, and only the current message
+//! leaves the Mac (no earlier turns, so no memory or knowledge).
+
+use crate::converse::Responder;
+use crate::Core;
+use jarvis_contracts::{ErrorCode, JarvisError};
+use jarvis_gateway::breaker::BreakerCfg;
+use jarvis_gateway::budget::SqlBudget;
+use jarvis_gateway::credits::FreeCredits;
+use jarvis_gateway::gateway::{Gateway, Options, StoreSink, SystemClock, ThreadSleeper};
+use jarvis_gateway::registry::{build_registry, load_config};
+use jarvis_gateway::router::{BudgetView, Weights};
+use jarvis_gateway::transport::Transport;
+use jarvis_gateway::types::GenRequest;
+use jarvis_privacy::classify::Classifier;
+use jarvis_privacy::egress::Egress;
+use jarvis_privacy::keystore::KeyStore;
+use serde_json::{json, Value};
+use std::sync::Arc;
+
+pub const PROVIDER: &str = "nvidia-nim";
+/// The only host the HTTPS transport may be given for this provider.
+pub const HOST: &str = "integrate.api.nvidia.com";
+/// Keychain service and account under which the owner stores the key.
+pub const KEY_SERVICE: &str = "dev.jarvis.keys";
+const MAX_ANSWER_TOKENS: u32 = 512;
+const DEADLINE_MS: u64 = 60_000;
+
+fn bad(m: &str) -> JarvisError {
+    JarvisError::new(ErrorCode::InvalidArgument, m)
+}
+fn unavailable(m: &str) -> JarvisError {
+    JarvisError::new(ErrorCode::CapabilityUnavailable, m)
+}
+
+pub(crate) struct CloudAi {
+    gateway: Gateway,
+    credits: Arc<FreeCredits>,
+    keys: Arc<dyn KeyStore>,
+    model: String,
+}
+
+struct CloudResponder(Arc<CloudAi>);
+
+impl Responder for CloudResponder {
+    fn respond(&self, text: &str) -> Result<String, JarvisError> {
+        let mut req = GenRequest::text(text);
+        req.max_output_tokens = MAX_ANSWER_TOKENS;
+        let now = jarvis_contracts::now_unix_ms();
+        let opts = Options {
+            agent: "conversation".into(),
+            task_id: "turn".into(),
+            override_provider: Some(PROVIDER.into()),
+            deadline_ms: Some(u64::try_from(now).unwrap_or(0) + DEADLINE_MS),
+            ..Options::default()
+        };
+        let out = self.0.gateway.generate(&req, &opts, &mut |_| {})?;
+        Ok(out.text)
+    }
+}
+
+impl Core {
+    /// Attach the NIM answer path. Fails closed with the reason when any precondition is missing.
+    pub fn attach_cloud_ai(
+        &self,
+        ai: &jarvis_config::Ai,
+        providers_toml: &str,
+        transport: Arc<dyn Transport>,
+        keys: Arc<dyn KeyStore>,
+    ) -> Result<(), JarvisError> {
+        if !(ai.cloud_enabled && ai.free_credits_only) {
+            return Err(unavailable(
+                "cloud AI needs ai.cloud_enabled and ai.free_credits_only in the configuration",
+            ));
+        }
+        let cfg = load_config(providers_toml)?;
+        let p = cfg
+            .provider
+            .iter()
+            .find(|p| p.id == PROVIDER)
+            .ok_or_else(|| unavailable("the providers file does not declare nvidia-nim"))?;
+        let model = p.model.clone().unwrap_or_default();
+        let host_ok = p
+            .base_url
+            .as_deref()
+            .and_then(|u| u.strip_prefix("https://"))
+            .is_some_and(|r| r.split('/').next() == Some(HOST));
+        if !p.enabled || model.is_empty() || !host_ok {
+            return Err(unavailable(
+                "nvidia-nim must be enabled with a model and the official https host",
+            ));
+        }
+        let registry = build_registry(&cfg, transport, keys.clone(), BreakerCfg::default());
+        let clock = Arc::new(SystemClock);
+        let money = SqlBudget::new(self.store.clone(), clock.clone());
+        money.apply_monthly_limit(0.0, "EUR")?; // money stays at zero: this path never spends
+        let credits = Arc::new(FreeCredits::new(
+            self.store.clone(),
+            clock.clone(),
+            Arc::new(money) as Arc<dyn BudgetView>,
+        ));
+        let classifier: Classifier = self.classifier().clone();
+        let cloud = Arc::new(CloudAi {
+            gateway: Gateway {
+                registry,
+                egress: Egress::new(classifier).prompt_only_cloud(),
+                budget: credits.clone(),
+                transfers: Arc::new(StoreSink(self.store.clone())),
+                log: Some(self.log.clone()),
+                clock,
+                sleeper: Arc::new(ThreadSleeper),
+                weights: Weights::default(),
+                retry: jarvis_gateway::gateway::RetryCfg::default(),
+                cloud_enabled: true,
+            },
+            credits,
+            keys,
+            model,
+        });
+        self.set_responder(Arc::new(CloudResponder(cloud.clone())));
+        *self
+            .cloud
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(cloud);
+        Ok(())
+    }
+
+    fn cloud(&self) -> Option<Arc<CloudAi>> {
+        self.cloud
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    /// What the owner sees: whether the path is ready and, if not, exactly what is missing.
+    pub fn ai_status(&self) -> Result<Value, JarvisError> {
+        let Some(c) = self.cloud() else {
+            return Ok(json!({
+                "configured": false, "ready": false, "provider": PROVIDER, "prompt_only": true,
+                "blockers": ["cloud AI is off: set ai.cloud_enabled and ai.free_credits_only, enable nvidia-nim with a model"],
+                "credits": [],
+            }));
+        };
+        let key_present = c.keys.get(&format!("provider:{PROVIDER}")).is_ok();
+        let credits = c.credits.view()?;
+        let mut blockers = Vec::new();
+        if !key_present {
+            blockers.push(format!(
+                "no key: store it with `security add-generic-password -s {KEY_SERVICE} -a provider:{PROVIDER} -w` and type it at the prompt"
+            ));
+        }
+        if !credits
+            .iter()
+            .any(|v| v.provider == PROVIDER && v.max_requests > 0 && v.max_tokens > 0)
+        {
+            blockers.push("no free quota: set requests and tokens per day or month".into());
+        }
+        Ok(json!({
+            "configured": true, "ready": blockers.is_empty(), "provider": PROVIDER,
+            "model": c.model, "key_present": key_present, "prompt_only": true, "blockers": blockers,
+            "credits": credits.iter().filter(|v| v.provider == PROVIDER).map(|v| json!({
+                "window": v.window, "requests": v.requests, "max_requests": v.max_requests,
+                "tokens": v.tokens, "max_tokens": v.max_tokens,
+            })).collect::<Vec<_>>(),
+        }))
+    }
+
+    /// Owner action: the free-credit ceilings for a window.
+    pub fn ai_set_quota(
+        &self,
+        window: &str,
+        max_requests: u64,
+        max_tokens: u64,
+    ) -> Result<Value, JarvisError> {
+        let c = self
+            .cloud()
+            .ok_or_else(|| unavailable("cloud AI is not attached"))?;
+        if max_requests > 1_000_000 || max_tokens > 1_000_000_000 {
+            return Err(bad("quota is out of range"));
+        }
+        c.credits
+            .set_quota(PROVIDER, window, max_requests, max_tokens)?;
+        self.ai_status()
+    }
+}

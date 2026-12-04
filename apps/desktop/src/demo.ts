@@ -40,6 +40,8 @@ export function demoBridge(): CoreBridge {
     setPolicy: async () => ({ ceilings: [], safe_mode: false }),
     emergencyStop: async () => {},
     resume: async () => {},
+    ai: async () => ({ configured: false, ready: false, provider: "nvidia-nim", prompt_only: true, blockers: ["demo"], credits: [] }),
+    setAiQuota: async () => ({ configured: false, ready: false, provider: "nvidia-nim", prompt_only: true, blockers: ["demo"], credits: [] }),
     subscribe: (_c, onFrame, signal) => new Promise<void>((res) => {
       listeners.add(onFrame);
       signal.addEventListener("abort", () => { listeners.delete(onFrame); res(); });

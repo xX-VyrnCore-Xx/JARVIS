@@ -46,4 +46,5 @@
 - [M4 evidence log](08-planning/EVIDENCE_M4.md)
 - [M5 evidence log](08-planning/EVIDENCE_M5.md)
 - [Releases](07-engineering/RELEASES.md)
+- [Cloud AI on free credits](07-engineering/CLOUD_AI.md)
 - [Build and verify](07-engineering/BUILD.md)

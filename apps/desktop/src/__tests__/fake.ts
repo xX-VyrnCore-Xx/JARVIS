@@ -1,4 +1,4 @@
-import { CursorRefused, type ArtifactContent, type CoreBridge, type EventRow, type Frame, type Host, type MemoryItem, type PolicyView, type Message, type ProjectSummary, type ProjectView, type Snapshot } from "../core/types";
+import { CursorRefused, type AiStatus, type ArtifactContent, type CoreBridge, type EventRow, type Frame, type Host, type MemoryItem, type PolicyView, type Message, type ProjectSummary, type ProjectView, type Snapshot } from "../core/types";
 
 export const task = (id: string, state: string, origin = "owner") => ({ id, state, priority: "interactive", origin, deadline: 0 });
 export const snapshot = (over: Partial<Snapshot> = {}): Snapshot => ({
@@ -77,6 +77,16 @@ export class FakeCore implements CoreBridge {
   }
   async emergencyStop(reason: string) { this.stops.push(reason); this.policyNow.safe_mode = true; }
   async resume() { this.resumed2++; this.policyNow.safe_mode = false; }
+  aiNow: AiStatus = { configured: false, ready: false, provider: "nvidia-nim", prompt_only: true, blockers: ["cloud AI is off: set ai.cloud_enabled and ai.free_credits_only, enable nvidia-nim with a model"], credits: [] };
+  quotaCalls: [string, number, number][] = [];
+  async ai() { return structuredClone(this.aiNow); }
+  async setAiQuota(window: "day" | "month", maxRequests: number, maxTokens: number) {
+    this.quotaCalls.push([window, maxRequests, maxTokens]);
+    this.aiNow.credits = [...this.aiNow.credits.filter((c) => c.window !== window), { window, requests: 0, max_requests: maxRequests, tokens: 0, max_tokens: maxTokens }];
+    this.aiNow.blockers = this.aiNow.blockers.filter((b) => !b.startsWith("no free quota"));
+    this.aiNow.ready = this.aiNow.blockers.length === 0;
+    return structuredClone(this.aiNow);
+  }
   captionList: { seq: number; text: string }[] = [];
   captionCalls: number[] = [];
   async captions(after: number) {

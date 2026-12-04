@@ -1,4 +1,4 @@
-//! JARVIS core daemon: `jarvisd --data DIR --worker PATH --ipc DIR [--config FILE] [--http-port N] [--no-notify] [--exit-with-parent] [--thermal-helper PATH]`.
+//! JARVIS core daemon: `jarvisd --data DIR --worker PATH --ipc DIR [--config FILE] [--providers FILE] [--http-port N] [--no-notify] [--exit-with-parent] [--thermal-helper PATH]`.
 //! Runs until SIGTERM/SIGINT, then shuts down gracefully (exit 0). Not installed or loaded by this repo.
 
 use jarvis_core::{policy::Gate, Core, CoreConfig};
@@ -108,7 +108,10 @@ fn main() {
     let mut limits = None;
     let thermal_helper = arg("--thermal-helper");
     let mut cfg = CoreConfig::new(&PathBuf::from(data), &PathBuf::from(worker));
+    let mut loaded: Option<jarvis_config::Config> = None;
+    let mut config_path: Option<PathBuf> = None;
     if let Some(p) = arg("--config") {
+        config_path = Some(PathBuf::from(&p));
         let text = std::fs::read_to_string(&p).unwrap_or_else(|_| die("cannot read config"));
         let c = jarvis_config::load(&text).unwrap_or_else(|e| die(&e.to_string()));
         cfg = cfg.with_limits(&c);
@@ -121,6 +124,7 @@ fn main() {
                 share_percent: 50,
             });
         }
+        loaded = Some(c);
     }
     if let Some(h) = thermal_helper {
         // The precise thermal state from the Swift helper instead of the `pmset` approximation.
@@ -135,6 +139,40 @@ fn main() {
         };
     let core =
         Core::start_with(cfg, Gate::default(), notifier).unwrap_or_else(|e| die(&e.to_string()));
+    // NVIDIA NIM on free credits (ADR-019): attached only when the configuration asks for it. The key
+    // is read from the Keychain at call time; without it, a model or a quota the owner sees why.
+    if let Some(c) = loaded
+        .as_ref()
+        .filter(|c| c.ai.cloud_enabled && c.ai.free_credits_only)
+    {
+        let providers = arg("--providers").map(PathBuf::from).or_else(|| {
+            config_path
+                .as_ref()
+                .map(|p| p.with_file_name("providers.toml"))
+        });
+        let attached = providers
+            .and_then(|p| std::fs::read_to_string(p).ok())
+            .ok_or_else(|| "the providers file cannot be read".to_string())
+            .and_then(|text| {
+                let keys = jarvis_privacy::keystore::KeychainStore::default_keychain(
+                    jarvis_core::ai::KEY_SERVICE,
+                )
+                .map_err(|e| e.to_string())?;
+                let transport =
+                    jarvis_gateway::https::HttpsTransport::new(&[jarvis_core::ai::HOST]);
+                core.attach_cloud_ai(
+                    &c.ai,
+                    &text,
+                    std::sync::Arc::new(transport),
+                    std::sync::Arc::new(keys),
+                )
+                .map_err(|e| e.to_string())
+            });
+        match attached {
+            Ok(()) => println!("AI nvidia-nim attached (free credits only)"),
+            Err(e) => eprintln!("AI not attached: {e}"),
+        }
+    }
     // The loopback HTTP API exists only when asked for: `--http-port N` (127.0.0.1 only).
     let http_port = arg("--http-port").map(|p| {
         p.parse::<u16>()
