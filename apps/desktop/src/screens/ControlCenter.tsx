@@ -6,6 +6,13 @@ import { Live } from "../ui/Live";
 import { DecisionDialog } from "../ui/Dialog";
 import { STATE_WORDS } from "./format";
 import { Overview } from "./Overview";
+import { Logo } from "../ui/Brand";
+import { Icon } from "../ui/Icon";
+
+const NAV: [string, string, string][] = [
+  ["overview", "Overview", "core"], ["autonomy", "Autonomy", "autonomy"], ["work", "Running work", "work"],
+  ["memory", "Memory", "memory"], ["cloud", "Cloud AI", "cloud"], ["emergency", "Emergency", "stop"],
+];
 
 const LEVEL_HELP: Record<string, string> = {
   L0: "observe only", L1: "advise only", L2: "ask before every action", L3: "act alone on low risk",
@@ -42,10 +49,27 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
   const running = props.view.tasks.filter((t) => ["RUNNING", "QUEUED"].includes(t.state));
 
   return (
+    <div className="cc">
+    <aside className="cc-side">
+      <div className="brand"><Logo size={36} /><span className="brand-word">JARVIS</span></div>
+      <nav aria-label="Sections">
+        <ul>
+          {NAV.map(([id, label, icon]) => (
+            <li key={id}><a href={`#sec-${id}`}><Icon name={icon} size={18} /><span>{label}</span></a></li>
+          ))}
+        </ul>
+      </nav>
+      <p className={`cc-state ${policy.safe_mode ? "cc-state-bad" : ""}`}>
+        <span className="dot" aria-hidden="true" />{policy.safe_mode ? "Safe mode" : "Running normally"}
+      </p>
+    </aside>
     <main className="control" aria-label="Control Center">
-      <header className="row">
+      <header className="cc-head">
+        <div>
+          <h1>Control Center</h1>
+          <p className="note">What JARVIS is doing, what it remembers and how much it may do by itself.</p>
+        </div>
         <Button onClick={props.onBack}>Back to JARVIS</Button>
-        <h1>Control Center</h1>
       </header>
       <Live text={note} />
       {error && <p role="alert" className="problem">{error}</p>}
@@ -56,9 +80,9 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
         </section>
       )}
 
-      <Overview view={props.view} policy={policy} ai={ai} memories={items.length} host={host} />
+      <div id="sec-overview" className="panel"><Overview view={props.view} policy={policy} ai={ai} memories={items.length} host={host} /></div>
 
-      <section aria-label="Autonomy">
+      <section id="sec-autonomy" className="panel" aria-label="Autonomy">
         <h2>How much JARVIS may do by itself</h2>
         <label>Overall limit{" "}
           <select value={level} onChange={(e) => void run(`Limit set to ${e.target.value}`, () => bridge.setPolicy("global", "*", e.target.value))}>
@@ -74,7 +98,7 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
         )}
       </section>
 
-      <section aria-label="Running work">
+      <section id="sec-work" className="panel" aria-label="Running work">
         <h2>Running work</h2>
         {running.length === 0 && <p>Nothing is running.</p>}
         <ul>
@@ -87,7 +111,7 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
         </ul>
       </section>
 
-      <section aria-label="Memory">
+      <section id="sec-memory" className="panel" aria-label="Memory">
         <h2>What JARVIS remembers</h2>
         <form className="row" onSubmit={(e) => { e.preventDefault(); void load(query); }}>
           <label>Search memory <input value={query} onChange={(e) => setQuery(e.target.value)} maxLength={200} /></label>
@@ -105,7 +129,7 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
         </ul>
       </section>
 
-      <section aria-label="Cloud AI">
+      <section id="sec-cloud" className="panel" aria-label="Cloud AI">
         <h2>Cloud AI (NVIDIA NIM, free credits only)</h2>
         {ai && (
           <>
@@ -140,7 +164,7 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
         )}
       </section>
 
-      <section aria-label="Emergency">
+      <section id="sec-emergency" className="panel panel-danger" aria-label="Emergency">
         <h2>Emergency</h2>
         <Button tone="danger" disabled={policy.safe_mode} onClick={() => setConfirmStop(true)}>Stop everything</Button>
       </section>
@@ -154,5 +178,6 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
         </DecisionDialog>
       )}
     </main>
+    </div>
   );
 }

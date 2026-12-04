@@ -1,0 +1,25 @@
+const PATHS: Record<string, string> = {
+  core: "M12 3a9 9 0 1 0 9 9M12 7v5l3 2",
+  work: "M4 6h16M4 12h10M4 18h6M17 14l2 2 3-4",
+  decisions: "M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9",
+  problems: "M12 8v5M12 16.5h.01M10.3 3.9L2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z",
+  autonomy: "M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M8 14v6",
+  memory: "M5 6c0-1.7 3.1-3 7-3s7 1.3 7 3-3.1 3-7 3-7-1.3-7-3zM5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6",
+  mac: "M4 5h16v10H4zM8 19h8M12 15v4",
+  cloud: "M7 18a4 4 0 0 1-.6-8A6 6 0 0 1 18 9.5 4 4 0 0 1 17 18z",
+  stop: "M8 3h8l5 5v8l-5 5H8l-5-5V8zM9 9l6 6M15 9l-6 6",
+  home: "M3 11l9-8 9 8M5 10v10h14V10",
+  back: "M15 5l-7 7 7 7",
+  chat: "M4 5h16v11H9l-5 4z",
+  shield: "M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6z",
+};
+
+/** A line icon. Always decorative: every place that uses one also writes the meaning in words. */
+export function Icon({ name, size = 20 }: { name: keyof typeof PATHS | string; size?: number }) {
+  return (
+    <svg className="icon" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      <path d={PATHS[name] ?? PATHS.core} />
+    </svg>
+  );
+}

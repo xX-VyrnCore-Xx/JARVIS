@@ -20,7 +20,7 @@ if [ "${JARVIS_PACKAGE_ALL:-0}" = "1" ]; then
   # One call per product: with several --product flags the CI runner's SwiftPM built only the last one.
   (cd native/JarvisNative && for p in jarvis-thermal jarvis-swift-worker jarvis-screen; do swift build -c release --product "$p"; done)
   (cd apps/desktop && pnpm install --frozen-lockfile \
-    && pnpm tauri build --ci --config '{"bundle":{"active":true,"targets":["app"],"icon":["icons/icon.png"]}}')
+    && pnpm tauri build --ci --config '{"bundle":{"active":true,"targets":["app"],"icon":["icons/32x32.png","icons/128x128.png","icons/128x128@2x.png","icons/icon.icns","icons/icon.png"]}}')
   VERSION=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
   APP=apps/desktop/src-tauri/target/release/bundle/macos/JARVIS.app
   for b in jarvisd jarvis-worker; do cp target/release/$b "$APP/Contents/MacOS/$b"; done
@@ -46,7 +46,7 @@ JARVIS $VERSION preview (macOS, Apple silicon). UNSIGNED and NOT notarized.
 This is a preview: no language model, speech recognizer or wake word is included yet.
 TXT
   rm -f dist/*.dmg
-  hdiutil create -quiet -volname "JARVIS $VERSION" -srcfolder "$STAGE" -ov -format UDZO "dist/JARVIS-$VERSION-macos-arm64.dmg"
+  scripts/make-dmg.sh "$STAGE" "dist/JARVIS-$VERSION-macos-arm64.dmg" "JARVIS $VERSION"
   rm -rf "$STAGE"
 fi
 VERSION=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)

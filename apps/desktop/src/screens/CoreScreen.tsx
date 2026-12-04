@@ -9,6 +9,8 @@ import { Button } from "../ui/Button";
 import { DecisionDialog } from "../ui/Dialog";
 import { Captions } from "../ui/Captions";
 import { Live } from "../ui/Live";
+import { Logo } from "../ui/Brand";
+import { Icon } from "../ui/Icon";
 import { riskWords, STATE_WORDS, timeLeft } from "./format";
 import type { View } from "../core/state";
 
@@ -32,6 +34,10 @@ export function CoreScreen(props: {
   return (
     <main className="core" aria-label="JARVIS">
       <Live text={status} />
+      <header className="core-top">
+        <span className="brand"><Logo size={30} /><span className="brand-word">JARVIS</span></span>
+        <span className={`chip chip-${mood}`} aria-hidden="true"><span className="dot" />{status}</span>
+      </header>
       <div className="stage">
         <Avatar facts={props.facts} host={props.host} reducedMotion={props.reducedMotion} />
         <p className="status" aria-hidden="true">{status}</p>
@@ -44,8 +50,8 @@ export function CoreScreen(props: {
         <Button aria-expanded={tray} aria-controls="activity" onClick={() => setTray(!tray)}>
           Activity{active.length > 0 ? ` (${active.length})` : ""}
         </Button>
-        {props.onWorkspace && <Button onClick={props.onWorkspace}>Workspace</Button>}
-        {props.onControl && <Button onClick={props.onControl}>Control Center</Button>}
+        {props.onWorkspace && <Button onClick={props.onWorkspace}><Icon name="chat" size={16} /> Workspace</Button>}
+        {props.onControl && <Button onClick={props.onControl}><Icon name="shield" size={16} /> Control Center</Button>}
       </div>
       {tray && (
         <section id="activity" className="tray" aria-label="Activity">

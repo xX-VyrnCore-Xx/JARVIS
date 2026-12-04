@@ -81,3 +81,24 @@ This container cannot build the workspace (`security_framework` is macOS-only), 
 - No CLI or desktop screen yet; the shell cannot call these methods (a change to its allowed surface needs the owner's approval and is not made here).
 - Only `.md` and `.txt` files up to 1 MiB are indexed (the library's limits); no automatic or scheduled sync; the answer with citations and contradictions (`answer`) and the fact graph are not exposed yet.
 - The conversation does not use knowledge: injecting retrieved passages into a local answer is a separate slice, and for the cloud path would need the owner's approval because only the current prompt may leave the Mac.
+
+## Identity, dashboard and disk image (owner request, 2026-12-04)
+
+The owner found the dashboard "basic and meaningless" and asked for a better disk image and an icon with its own identity. The previous icon was a blank dark square (`icon.png`, 2.2 KB).
+
+- **Icon.** `assets/make_brand.py` (Pillow) draws it from code: a navy squircle, a cyan reactor ring of three arcs with an opening at the top, and a geometric J. It writes `icon.png` (1024), `32/128/256/512` sizes, `icon.icns`, the disk-image background (1x and 2x) and the volume icon. `tauri.conf.json` and `scripts/build.sh` now list every size and the `.icns`.
+- **Disk image.** `scripts/make-dmg.sh` builds a window with the background, the app and the Applications link placed with an arrow between them, the READ ME below, and the volume icon. If the Finder cannot be scripted (headless runner) or any step fails, it falls back to the previous plain image and says so, so a release is never lost. `scripts/build.sh` calls it.
+- **Dashboard.** The Control Center is now a sidebar (brand, six section links, a live state line) and a column of panels; the Overview tiles carry an icon, a status pill written in words (OK, Check, Problem) and a coloured top edge, and the free-credit use is shown as a ring gauge as well as the bar. The main screen gets a brand header, a state chip, a soft glow and rounded action buttons; the avatar's fallback ring now echoes the icon. Everything uses the theme tokens, so the four themes (including high contrast) apply; a narrow window turns the sidebar into a top strip.
+
+| Test | Evidence |
+|---|---|
+| `brand.test.tsx` (2 new) | the navigation lists the six sections in order and every link points at an element that exists; the page passes the axe check; `icon.png` is a real 1024x1024 RGBA PNG well over the old 2 KB, `icon.icns` has its header, every file named in `tauri.conf.json` exists, and the three disk-image assets exist |
+| existing suite | all 11 files pass with the redesign (137 tests), including the stylesheet test that forbids literal colours and pixel sizes (two violations were fixed) |
+
+### Commands run
+`cd apps/desktop && pnpm exec tsc --noEmit` (clean), `pnpm exec vitest run` (11 files, 135 tests before the new file; 137 with it), `pnpm run build` (ok); `python3 assets/make_brand.py`; `bash -n scripts/make-dmg.sh scripts/build.sh` (syntax ok). Screenshots of the main screen and the Control Center were taken with Chromium against the development demo core and looked at.
+
+### Gaps
+- `scripts/make-dmg.sh` has not run: this container has no `hdiutil`, `osascript` or Finder. The first run is the next release build; if the styled path fails there, the plain image is produced and the log says "styled build not possible". Icon positions (170, 210), (490, 210), (330, 340) match the 660x400 background; a hands-on look on a Mac is still needed.
+- The icon is a first identity drawn from code, not a designer's work; the owner may want to change the mark or colours (edit the constants in `assets/make_brand.py`).
+- Workspace and the activity tray were not redesigned; the Control Center and the main screen were.
