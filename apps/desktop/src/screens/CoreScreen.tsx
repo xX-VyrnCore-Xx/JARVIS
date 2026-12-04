@@ -21,7 +21,7 @@ const MOOD_TEXT: Record<Mood, string> = {
 export function CoreScreen(props: {
   view: View; link: Link; now: number; facts: Facts; host: HostState | null; reducedMotion: boolean;
   captions?: string[];
-  onDecide: (id: string, grant: boolean) => void; onCancel: (id: string) => void; onWorkspace?: () => void;
+  onDecide: (id: string, grant: boolean) => void; onCancel: (id: string) => void; onWorkspace?: () => void; onControl?: () => void;
 }) {
   const { view, link } = props;
   const mood = moodOf(view);
@@ -45,6 +45,7 @@ export function CoreScreen(props: {
           Activity{active.length > 0 ? ` (${active.length})` : ""}
         </Button>
         {props.onWorkspace && <Button onClick={props.onWorkspace}>Workspace</Button>}
+        {props.onControl && <Button onClick={props.onControl}>Control Center</Button>}
       </div>
       {tray && (
         <section id="activity" className="tray" aria-label="Activity">

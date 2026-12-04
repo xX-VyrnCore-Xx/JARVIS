@@ -88,5 +88,5 @@ REQ-BUILD-RELEASE-003,Public hygiene,07-engineering/BUILD_AND_RELEASE.md,M0,impl
 REQ-ROADMAP-001,Delivery,08-planning/ROADMAP.md,M0,implemented,TEST-ROADMAP-001,Milestone cannot close without evidence for applicable requirements and safety gates.,docs/08-planning/EVIDENCE.md
 REQ-ACCEPTANCE-CRITERIA-001,Evidence,08-planning/ACCEPTANCE_CRITERIA.md,M0,implemented,TEST-ACCEPTANCE-CRITERIA-001,Registry coverage check verifies unique IDs and acceptance evidence references.,docs/08-planning/EVIDENCE.md
 REQ-DECISIONS-001,Governance,08-planning/DECISIONS.md,M0,implemented,TEST-DECISIONS-001,Proposed change cannot silently supersede accepted ADR.,docs/08-planning/EVIDENCE.md
-REQ-UX-900,Complete experience,04-experience/UX_ARCHITECTURE.md,M8,planned,TEST-UX-900,"End-to-end owner can configure policy, inspect memory and cancel a running task from UI.",
+REQ-UX-900,Complete experience,04-experience/UX_ARCHITECTURE.md,M8,partial,TEST-UX-900,"End-to-end owner can configure policy, inspect memory and cancel a running task from UI.",docs/08-planning/EVIDENCE_M8.md
 REQ-SPATIAL-900,Spatial and evolution,06-platforms/PLATFORMS.md,M10,planned,TEST-SPATIAL-900,Document capability spike and demonstrate mock spatial client consuming core events.,

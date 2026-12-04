@@ -1,4 +1,4 @@
-import { CursorRefused, type ArtifactContent, type CoreBridge, type EventRow, type Frame, type Host, type Message, type ProjectSummary, type ProjectView, type Snapshot } from "../core/types";
+import { CursorRefused, type ArtifactContent, type CoreBridge, type EventRow, type Frame, type Host, type MemoryItem, type PolicyView, type Message, type ProjectSummary, type ProjectView, type Snapshot } from "../core/types";
 
 export const task = (id: string, state: string, origin = "owner") => ({ id, state, priority: "interactive", origin, deadline: 0 });
 export const snapshot = (over: Partial<Snapshot> = {}): Snapshot => ({
@@ -63,6 +63,20 @@ export class FakeCore implements CoreBridge {
   }
   async decideApproval(id: string, grant: boolean) { this.decided.push([id, grant]); }
   async cancelTask(id: string) { this.cancelled.push(id); }
+  memories: MemoryItem[] = [];
+  forgotten: string[] = [];
+  policyNow: PolicyView = { ceilings: [], safe_mode: false };
+  stops: string[] = [];
+  resumed2 = 0;
+  async memory(query?: string) { const q = (query ?? "").toLowerCase(); return this.memories.filter((m) => !q || m.text.toLowerCase().includes(q)); }
+  async forgetMemory(id: string) { this.forgotten.push(id); this.memories = this.memories.filter((m) => m.id !== id); }
+  async policy() { return structuredClone(this.policyNow); }
+  async setPolicy(layer: string, subject: string, level: string) {
+    this.policyNow.ceilings = [...this.policyNow.ceilings.filter((c) => !(c.layer === layer && c.subject === subject)), { layer, subject, level }];
+    return structuredClone(this.policyNow);
+  }
+  async emergencyStop(reason: string) { this.stops.push(reason); this.policyNow.safe_mode = true; }
+  async resume() { this.resumed2++; this.policyNow.safe_mode = false; }
   captionList: { seq: number; text: string }[] = [];
   captionCalls: number[] = [];
   async captions(after: number) {

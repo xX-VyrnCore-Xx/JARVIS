@@ -1,6 +1,6 @@
 # User experience
 
-**Status:** Approved design baseline; delivery: 0/4 requirements implemented, 3 partial ([roadmap](../08-planning/DEVELOPMENT_ROADMAP.md)). **Primary milestone:** M3.
+**Status:** Approved design baseline; delivery: 0/4 requirements implemented, 4 partial ([roadmap](../08-planning/DEVELOPMENT_ROADMAP.md)). **Primary milestone:** M3.
 
 ## Responsibilities and boundaries
 

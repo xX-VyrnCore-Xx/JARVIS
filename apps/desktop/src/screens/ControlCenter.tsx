@@ -1,0 +1,115 @@
+import { useCallback, useEffect, useState } from "react";
+import { LEVELS, type CoreBridge, type MemoryItem, type PolicyView } from "../core/types";
+import type { View } from "../core/state";
+import { Button } from "../ui/Button";
+import { Live } from "../ui/Live";
+import { DecisionDialog } from "../ui/Dialog";
+import { STATE_WORDS } from "./format";
+
+const LEVEL_HELP: Record<string, string> = {
+  L0: "observe only", L1: "advise only", L2: "ask before every action", L3: "act alone on low risk",
+  L4: "act alone up to moderate risk", L5: "proactive, supervised",
+};
+
+/** The Control Center: what JARVIS remembers, how much it may do by itself, what is running, and
+ *  the stop button. Everything here is the owner's; nothing is shown as markup from the core. */
+export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: () => void; onCancel: (id: string) => void }) {
+  const { bridge } = props;
+  const [policy, setPolicy] = useState<PolicyView>({ ceilings: [], safe_mode: false });
+  const [items, setItems] = useState<MemoryItem[]>([]);
+  const [query, setQuery] = useState("");
+  const [error, setError] = useState("");
+  const [confirmStop, setConfirmStop] = useState(false);
+  const [note, setNote] = useState("");
+  const level = policy.ceilings.find((c) => c.layer === "global" && c.subject === "*")?.level ?? "L0";
+
+  const load = useCallback(async (q: string) => {
+    try { setPolicy(await bridge.policy()); setItems(await bridge.memory(q)); setError(""); }
+    catch { setError("The Control Center could not read from the core."); }
+  }, [bridge]);
+  useEffect(() => { void load(""); }, [load]);
+
+  const run = async (label: string, f: () => Promise<unknown>) => {
+    try { await f(); setNote(label); } catch { setError("The core refused that."); }
+    await load(query);
+  };
+  const running = props.view.tasks.filter((t) => ["RUNNING", "QUEUED"].includes(t.state));
+
+  return (
+    <main className="control" aria-label="Control Center">
+      <header className="row">
+        <Button onClick={props.onBack}>Back to JARVIS</Button>
+        <h1>Control Center</h1>
+      </header>
+      <Live text={note} />
+      {error && <p role="alert" className="problem">{error}</p>}
+      {policy.safe_mode && (
+        <section role="alert" aria-label="Safe mode" className="problem">
+          <p><strong>Safe mode is on.</strong> No new work is accepted.</p>
+          <Button tone="primary" onClick={() => void run("Safe mode is off", () => bridge.resume())}>Leave safe mode</Button>
+        </section>
+      )}
+
+      <section aria-label="Autonomy">
+        <h2>How much JARVIS may do by itself</h2>
+        <label>Overall limit{" "}
+          <select value={level} onChange={(e) => void run(`Limit set to ${e.target.value}`, () => bridge.setPolicy("global", "*", e.target.value))}>
+            {LEVELS.map((l) => <option key={l} value={l}>{`${l}: ${LEVEL_HELP[l]}`}</option>)}
+          </select>
+        </label>
+        <p className="note">The lowest of the overall, agent, tool and context limits applies. Anything not set counts as L0.</p>
+        {policy.ceilings.length > 0 && (
+          <table aria-label="All limits">
+            <thead><tr><th scope="col">Layer</th><th scope="col">Subject</th><th scope="col">Level</th></tr></thead>
+            <tbody>{policy.ceilings.map((c) => <tr key={`${c.layer}/${c.subject}`}><td>{c.layer}</td><td>{c.subject}</td><td>{c.level}</td></tr>)}</tbody>
+          </table>
+        )}
+      </section>
+
+      <section aria-label="Running work">
+        <h2>Running work</h2>
+        {running.length === 0 && <p>Nothing is running.</p>}
+        <ul>
+          {running.map((t) => (
+            <li key={t.id} className="row">
+              <span>{t.id.slice(0, 8)} {STATE_WORDS[t.state] ?? t.state.toLowerCase()}</span>
+              <Button tone="danger" onClick={() => props.onCancel(t.id)} aria-label={`Cancel task ${t.id.slice(0, 8)}`}>Cancel</Button>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section aria-label="Memory">
+        <h2>What JARVIS remembers</h2>
+        <form className="row" onSubmit={(e) => { e.preventDefault(); void load(query); }}>
+          <label>Search memory <input value={query} onChange={(e) => setQuery(e.target.value)} maxLength={200} /></label>
+          <Button type="submit">Search</Button>
+        </form>
+        {items.length === 0 && <p>Nothing is stored{query ? " for that search" : ""}.</p>}
+        <ul>
+          {items.map((m) => (
+            <li key={m.id}>
+              <p>{m.text}</p>
+              <p className="note">{m.type} · {m.state} · from {m.sources.join(", ") || "unknown"}</p>
+              <Button tone="danger" onClick={() => void run("Memory deleted", () => bridge.forgetMemory(m.id))} aria-label={`Delete memory: ${m.text.slice(0, 40)}`}>Delete</Button>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section aria-label="Emergency">
+        <h2>Emergency</h2>
+        <Button tone="danger" disabled={policy.safe_mode} onClick={() => setConfirmStop(true)}>Stop everything</Button>
+      </section>
+      {confirmStop && (
+        <DecisionDialog title="Stop everything?" onDismiss={() => setConfirmStop(false)} describedBy="stop-why">
+          <p id="stop-why">Running and queued work is cancelled and nothing new is accepted until you leave safe mode.</p>
+          <div className="row">
+            <Button data-initial-focus onClick={() => setConfirmStop(false)}>Keep working</Button>
+            <Button tone="danger" onClick={() => { setConfirmStop(false); void run("Everything was stopped", () => bridge.emergencyStop("stopped from the Control Center")); }}>Stop everything</Button>
+          </div>
+        </DecisionDialog>
+      )}
+    </main>
+  );
+}

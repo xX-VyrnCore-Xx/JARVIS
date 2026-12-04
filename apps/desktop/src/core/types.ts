@@ -21,7 +21,7 @@ export interface Frame { cursor: number; events: EventRow[] }
 export interface Host { level: string; pressure: string; thermal: string; swap_used_mib: number }
 
 /** Everything the UI may ask of the core. The desktop shell implements it over the local socket. */
-export interface CoreBridge extends WorkspaceBridge {
+export interface CoreBridge extends WorkspaceBridge, ControlBridge {
   snapshot(): Promise<Snapshot>;
   host(): Promise<Host>;
   /** Start a stream after `cursor`; resolves when it ends. Calling `signal.abort()` cancels it. */
@@ -57,3 +57,18 @@ export interface WorkspaceBridge {
 
 /** The core refused the cursor (it is ahead of the log): the view must be rebuilt from a snapshot. */
 export class CursorRefused extends Error {}
+
+export interface MemoryItem { id: string; text: string; type: string; scope: string; state: string; sources: string[] }
+export interface PolicyView { ceilings: { layer: string; subject: string; level: string }[]; safe_mode: boolean }
+export const LEVELS = ["L0", "L1", "L2", "L3", "L4", "L5"] as const;
+
+/** The owner's control surface: what is remembered, how much may be done alone, and the stop button. */
+export interface ControlBridge {
+  memory(query?: string): Promise<MemoryItem[]>;
+  forgetMemory(id: string): Promise<void>;
+  policy(): Promise<PolicyView>;
+  setPolicy(layer: string, subject: string, level: string): Promise<PolicyView>;
+  /** Stop everything: no new work is admitted and queued or running tasks are cancelled. */
+  emergencyStop(reason: string): Promise<void>;
+  resume(): Promise<void>;
+}

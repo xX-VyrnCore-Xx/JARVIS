@@ -7,6 +7,7 @@ pub mod api;
 pub mod approvals;
 pub mod audio;
 pub mod capture;
+pub mod control;
 pub mod converse;
 pub mod enforce;
 pub mod launchd;
@@ -521,6 +522,7 @@ impl Core {
         priority: Priority,
         origin: &str,
     ) -> Result<String, JarvisError> {
+        self.admit()?;
         if payload.len() > 4096 || payload.chars().any(char::is_control) {
             return Err(JarvisError::new(
                 ErrorCode::InvalidArgument,
@@ -1059,6 +1061,26 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
             };
             core.set_proactive(on)?;
             Ok(core.proactive_enabled().to_string().into_bytes())
+        }
+        "get.memory" => {
+            let v = if r.payload.is_empty() { serde_json::json!({}) } else { json_of(&text()?)? };
+            let limit = v.get("limit").and_then(|x| x.as_u64()).map_or(50, |n| n as usize);
+            Ok(core.memory_view(v.get("query").and_then(|x| x.as_str()), limit)?.to_string().into_bytes())
+        }
+        "memory.forget" => {
+            core.memory_forget(&text()?)?;
+            Ok(b"FORGOTTEN".to_vec())
+        }
+        "get.policy" => Ok(core.policy_view()?.to_string().into_bytes()),
+        "set.policy" => {
+            let v = json_of(&text()?)?;
+            core.policy_set(str_of(&v, "layer")?, str_of(&v, "subject")?, str_of(&v, "level")?)?;
+            Ok(core.policy_view()?.to_string().into_bytes())
+        }
+        "emergency.trip" => Ok(format!("STOPPED {}", core.emergency_trip(&text().unwrap_or_default())?).into_bytes()),
+        "emergency.resume" => {
+            core.emergency_resume()?;
+            Ok(b"RESUMED".to_vec())
         }
         _ => Err(JarvisError::new(
             ErrorCode::InvalidArgument,

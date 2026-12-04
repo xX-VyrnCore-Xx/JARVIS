@@ -1,0 +1,81 @@
+import { describe, expect, it, vi } from "vitest";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import axe from "axe-core";
+import { ControlCenter } from "../screens/ControlCenter";
+import { fromSnapshot } from "../core/state";
+import { FakeCore, snapshot, task } from "./fake";
+
+function setup(core = new FakeCore(), tasks = [task("t-run-1234", "RUNNING")]) {
+  const onBack = vi.fn(), onCancel = vi.fn();
+  const ui = render(<ControlCenter bridge={core} view={fromSnapshot(snapshot({ tasks }))} onBack={onBack} onCancel={onCancel} />);
+  return { core, onBack, onCancel, ...ui };
+}
+
+describe("TEST-UX-900 the owner can configure policy, inspect memory and cancel a running task", () => {
+  it("shows what is remembered with where it came from, searches it and deletes one item", async () => {
+    const core = new FakeCore();
+    core.memories = [
+      { id: "m1", text: "The printer is on the second floor", type: "semantic", scope: "owner", state: "current", sources: ["user:chat"] },
+      { id: "m2", text: "Badger lives in the garden", type: "semantic", scope: "owner", state: "current", sources: ["conversation:c2"] },
+    ];
+    setup(core);
+    expect(await screen.findByText("The printer is on the second floor")).toBeTruthy();
+    expect(screen.getByText(/from conversation:c2/)).toBeTruthy();
+    await userEvent.type(screen.getByLabelText("Search memory"), "badger");
+    await userEvent.click(screen.getByRole("button", { name: "Search" }));
+    await waitFor(() => expect(screen.queryByText("The printer is on the second floor")).toBeNull());
+    await userEvent.click(screen.getByRole("button", { name: /Delete memory: Badger/ }));
+    await waitFor(() => expect(core.forgotten).toEqual(["m2"]));
+    expect(await screen.findByText(/Nothing is stored/)).toBeTruthy();
+  });
+
+  it("changes the overall autonomy limit and shows the strictest level when none is set", async () => {
+    const { core } = setup();
+    const sel = (await screen.findByLabelText(/Overall limit/)) as HTMLSelectElement;
+    expect(sel.value).toBe("L0");
+    await userEvent.selectOptions(sel, "L3");
+    await waitFor(() => expect(core.policyNow.ceilings).toEqual([{ layer: "global", subject: "*", level: "L3" }]));
+    await waitFor(() => expect((screen.getByLabelText(/Overall limit/) as HTMLSelectElement).value).toBe("L3"));
+    expect(within(screen.getByRole("table", { name: "All limits" })).getByText("global")).toBeTruthy();
+  });
+
+  it("cancels a running task from the keyboard", async () => {
+    const { onCancel } = setup();
+    const b = await screen.findByRole("button", { name: /Cancel task t-run-12/ });
+    b.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(onCancel).toHaveBeenCalledWith("t-run-1234");
+    setup(new FakeCore(), []);
+    expect((await screen.findAllByText("Nothing is running.")).length).toBeGreaterThan(0);
+  });
+
+  it("stops everything only after a confirmation, and can leave safe mode", async () => {
+    const { core } = setup();
+    await userEvent.click(await screen.findByRole("button", { name: "Stop everything" }));
+    const dlg = await screen.findByRole("alertdialog", { name: "Stop everything?" });
+    // The safe answer is focused first and Escape means no.
+    expect(document.activeElement?.textContent).toBe("Keep working");
+    await userEvent.keyboard("{Escape}");
+    expect(core.stops).toEqual([]);
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    await userEvent.click(screen.getByRole("button", { name: "Stop everything" }));
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Stop everything" }));
+    await waitFor(() => expect(core.stops.length).toBe(1));
+    expect(await screen.findByText(/Safe mode is on/)).toBeTruthy();
+    expect((screen.getAllByRole("button", { name: "Stop everything" })[0] as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.click(screen.getByRole("button", { name: "Leave safe mode" }));
+    await waitFor(() => expect(core.resumed2).toBe(1));
+    void dlg;
+  });
+
+  it("is free of accessibility violations and does not inject markup from the core", async () => {
+    const core = new FakeCore();
+    core.memories = [{ id: "m1", text: "<img src=x onerror=window.__pwned=1>", type: "semantic", scope: "owner", state: "current", sources: ["user:chat"] }];
+    const { container } = setup(core);
+    await screen.findByText(/<img src=x/);
+    expect(container.querySelector("img")).toBeNull();
+    const r = await axe.run(container);
+    expect(r.violations.map((v) => v.id)).toEqual([]);
+  });
+});
