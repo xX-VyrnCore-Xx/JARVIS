@@ -61,3 +61,23 @@ Owner decision: the only cloud provider is NVIDIA NIM, on free credits only (no 
 - New `screens/Overview.tsx` at the top of the Control Center: eight cards (core, work, decisions, problems, autonomy, memory, this Mac, cloud AI) and a free-credits meter. Every state is written in words, not by colour alone. `overview.test.tsx` (3 tests, one with the axe check) passes; interface tests 135/135, `tsc` clean.
 - A flaky wait fixed in `approvals.rs` (`propose_delete` now waits for the result after DONE; 3/3 and 6/6 runs pass).
 - Honest gap: the full `scripts/check.sh` was stopped by the owner before it finished (it had passed up to the gateway tests in that run); the targeted checks listed in RELEASES.md were run instead. CI on the pushed commit runs the complete gate.
+
+## Knowledge engine connected to the daemon (first of "connect the engines", owner choice 2026-12-04)
+
+- `jarvis-config`: optional `[knowledge] roots = []` (absolute paths; absent or empty means off, so existing files still load; unknown keys are refused). `config/default.toml` ships it empty.
+- `crates/jarvis-core/src/knowledge.rs`: `Core::attach_knowledge` accepts only existing absolute directories (canonicalised) and refuses an empty list; with nothing attached the engine reads nothing. Methods over the authenticated socket: `get.knowledge` (enabled, folders, chunk count, or the reason it is off), `knowledge.sync` (owner action that indexes the authorized folders; it never runs by itself, and as a write it needs an idempotency key) and `get.knowledge.search` (ranked passages with file, chunk id, score and `untrusted: true`). The search is a read, so it is named `get.*`: the IPC contract demands an idempotency key from any method that does not start with `get` (found by the first CI run).
+- `jarvisd` attaches the folders listed in `knowledge.roots` at start and prints the result. Nothing is exposed to the desktop shell (its allowed methods are unchanged) and nothing reaches the cloud path, which still sends only the current prompt.
+- REQ-KNOWLEDGE-001 and -002 stay `implemented` as before (M6, library tests); this slice adds the daemon connection, not a new status.
+
+| Test | Evidence |
+|---|---|
+| `knowledge_is_off_without_folders_and_reads_only_the_authorized_one_when_attached` (real core, socket and database; synthetic files) | off by default with the reason, and sync and search are refused; an empty list, a relative path and a missing folder are refused; once attached nothing is indexed and a search finds nothing; the owner's sync adds the file (2 chunks); a search returns the passage with its path and the untrusted mark and nothing from a second folder that was not authorized; an empty query and a limit of 500 are refused; a second sync changes nothing |
+| config `knowledge_folders_are_off_by_default_and_unknown_keys_are_refused` | default empty; a listed folder is read; an unknown key is refused; a file without the section still loads |
+
+### Commands run
+This container cannot build the workspace (`security_framework` is macOS-only), so locally only `cargo test -q -p jarvis-config` (11 pass) and `cargo fmt --all -- --check` (clean) ran, and `jarvis-check secrets --history` could not run (same cause): I scanned the diff by hand for key patterns (none) and the CI result below stands for the rest. CI on macOS, workflow `ci`: first run failed on clippy (`clone` for a slice in the new test), the second on the idempotency rule above, and the third (commit after "Knowledge search is a read") passed the complete `scripts/check.sh`.
+
+### Gaps
+- No CLI or desktop screen yet; the shell cannot call these methods (a change to its allowed surface needs the owner's approval and is not made here).
+- Only `.md` and `.txt` files up to 1 MiB are indexed (the library's limits); no automatic or scheduled sync; the answer with citations and contradictions (`answer`) and the fact graph are not exposed yet.
+- The conversation does not use knowledge: injecting retrieved passages into a local answer is a separate slice, and for the cloud path would need the owner's approval because only the current prompt may leave the Mac.
