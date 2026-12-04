@@ -34,3 +34,14 @@ Actual commands run and results. Mutation checks are not run (owner's request, 2
 
 ### Commands run
 `cargo test -q -p jarvis-devices -p jarvis-store` (3 device tests and 22 store tests pass); `cargo clippy -q -p jarvis-devices --all-targets -- -D warnings` (clean).
+
+## Slice S4 — capability negotiation (REQ-PLATFORMS-001)
+
+`crates/jarvis-devices/src/platform.rs`. Six operations that need a native adapter (screen capture, accessibility, background run, keychain, notifications, microphone) are judged on two tests: the platform supports it by design (macOS fully; Windows later; no promise of background execution or screen control on iOS and Android, as the specification says) and the adapter is present in the build. An operation failing either is left out of `offered()` and refused by `check()` with `CAPABILITY_UNAVAILABLE` and a reason naming the platform or the missing adapter; an unknown operation is `INVALID_ARGUMENT`.
+
+| Test ID | Evidence | Gap (why `partial`) |
+|---|---|---|
+| TEST-PLATFORMS-001 | `test_platforms_001_capability_negotiation_hides_unsupported_operation_and_reports_reason`: macOS with all adapters offers all six; removing one adapter hides exactly that operation and names it; iOS and Android hide screen, accessibility and background even with every adapter, with the platform and "no promise" in the reason; Windows with no adapters offers nothing and says the adapters are not installed; an exhaustive check over every platform and every one of the 64 adapter sets confirms that what is offered is exactly what checks out and every hidden operation has a reason naming it | The table is code, not read from the real adapters: no adapter is detected at run time, and the daemon and the interface do not call the negotiation yet. Only macOS has any adapter at all, and none of these were measured on a Windows, iOS or Android device |
+
+### Commands run
+`cargo test -q -p jarvis-devices` (4 tests pass); `cargo clippy -q -p jarvis-devices --all-targets -- -D warnings` (clean).

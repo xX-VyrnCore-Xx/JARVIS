@@ -4,12 +4,14 @@
 //! key, which never leaves the device. This crate decides who may connect; it opens no port.
 
 mod delegation;
+mod platform;
 mod sync;
 
 pub use delegation::{
     result_message, route, Delegation, Grant, GrantRequest, Op, Outcome, Route, MAX_GRANT_TTL_MS,
     MAX_GRANT_USES,
 };
+pub use platform::{all_adapters, Negotiation, Platform};
 pub use sync::{Change, Item, Put, Sync, MAX_VALUE};
 
 use jarvis_contracts::{ErrorCode, JarvisError};
