@@ -142,6 +142,28 @@ impl<'a> Sync<'a> {
         })
     }
 
+    /// Every item and the cursor it is current as of, read together.
+    pub fn snapshot(&self) -> Result<(Vec<Item>, i64), JarvisError> {
+        self.store.read(|c| {
+            let cursor: i64 = c.query_row(
+                "SELECT COALESCE(MAX(cursor), 0) FROM dev_sync_log",
+                [],
+                |r| r.get(0),
+            )?;
+            let mut st = c.prepare("SELECT key, rev, value FROM dev_sync ORDER BY key")?;
+            let items = st
+                .query_map([], |r| {
+                    Ok(Item {
+                        key: r.get(0)?,
+                        rev: r.get(1)?,
+                        value: r.get(2)?,
+                    })
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            Ok((items, cursor))
+        })
+    }
+
     /// Changes after `cursor`, oldest first, at most `limit` (1 to 500).
     pub fn changes_since(
         &self,

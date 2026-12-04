@@ -45,3 +45,14 @@ Actual commands run and results. Mutation checks are not run (owner's request, 2
 
 ### Commands run
 `cargo test -q -p jarvis-devices` (4 tests pass); `cargo clippy -q -p jarvis-devices --all-targets -- -D warnings` (clean).
+
+## Slice S5 — versioned state for a spatial client (REQ-PLATFORMS-002)
+
+`crates/jarvis-devices/src/spatial.rs`. The core publishes the synced items as one document with a schema version (1, and 2 which only adds `kind` and `generated_at`), readable by an approved device that offers `spatial.view`. `MockClient` is the prototype: it takes only documents and change records (it has no access to the store), builds a scene of anchors, ignores fields it does not know, refuses a schema it does not know and keeps the scene it had when a document is refused, and follows the change feed without letting an old revision replace a newer one.
+
+| Test ID | Evidence | Gap (why `partial`) |
+|---|---|---|
+| TEST-PLATFORMS-002 | `test_platforms_002_a_spatial_client_consumes_versioned_state_without_changing_the_core`: every device-related table is fingerprinted before and after exporting both versions and is identical; the client builds the same scene from version 1 and version 2; schema 3, a missing schema, garbage and an item without a revision are refused and the earlier scene survives; after two more writes the client, fed only the change feed (also delivered twice and with an old record), ends with the same scene and cursor as a fresh read; the core refuses an unpublished schema, an unknown or revoked device and one that does not offer `spatial.view` | The client is a mock inside the test crate: there is no RealityKit or OpenXR client, no real rendering, and no transport. The state covers only the synced items (sessions, tasks and preferences written through the sync store), not live core events. REQ-SPATIAL-900 (the spike and its document) belongs to M10 |
+
+### Commands run
+`cargo test -q -p jarvis-devices` (5 tests pass); `cargo clippy -q -p jarvis-devices --all-targets -- -D warnings` (clean).

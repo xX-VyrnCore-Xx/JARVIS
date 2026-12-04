@@ -14,4 +14,5 @@ jarvis-privacy = { path = "../jarvis-privacy" }
 jarvis-security = { path = "../jarvis-security" }
 jarvis-store = { path = "../jarvis-store" }
 rusqlite = { version = "0.43.0", features = ["backup", "bundled"] }
+serde_json = "1.0.154"
 sha2.workspace = true

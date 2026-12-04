@@ -5,6 +5,7 @@
 
 mod delegation;
 mod platform;
+mod spatial;
 mod sync;
 
 pub use delegation::{
@@ -12,6 +13,7 @@ pub use delegation::{
     MAX_GRANT_USES,
 };
 pub use platform::{all_adapters, Negotiation, Platform};
+pub use spatial::{export_state, Anchor, MockClient, CAPABILITY as SPATIAL_CAPABILITY, SCHEMAS};
 pub use sync::{Change, Item, Put, Sync, MAX_VALUE};
 
 use jarvis_contracts::{ErrorCode, JarvisError};
