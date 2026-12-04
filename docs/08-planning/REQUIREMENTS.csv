@@ -16,7 +16,7 @@ REQ-COMMUNICATION-002,Events,02-architecture/COMMUNICATION.md,M1,implemented,TES
 REQ-COMMUNICATION-003,Contract,02-architecture/COMMUNICATION.md,M1,implemented,TEST-COMMUNICATION-003,Contract tests reject unknown major versions and expired deadlines.,docs/08-planning/EVIDENCE_M3.md
 REQ-DATA-001,Persistence,02-architecture/DATA_ARCHITECTURE.md,M1,implemented,TEST-DATA-001,Concurrent read/write and crash recovery preserve committed records.,docs/08-planning/EVIDENCE_M2.md
 REQ-DATA-002,Schema,02-architecture/DATA_ARCHITECTURE.md,M1,implemented,TEST-DATA-002,Migration on copied fixture preserves references; rollback or restore path tested.,docs/08-planning/EVIDENCE_M1.md
-REQ-DATA-003,Indexes,02-architecture/DATA_ARCHITECTURE.md,M1,partial,TEST-DATA-003,Delete source and ensure derived indexes are purged; rebuild index deterministically.,docs/08-planning/EVIDENCE_M1.md
+REQ-DATA-003,Indexes,02-architecture/DATA_ARCHITECTURE.md,M1,implemented,TEST-DATA-003,Delete source and ensure derived indexes are purged; rebuild index deterministically.,docs/08-planning/EVIDENCE_M6.md
 REQ-COGNITIVE-001,Pipeline,03-intelligence/COGNITIVE_ENGINE.md,M2,partial,TEST-COGNITIVE-001,Ambiguous high-impact intent asks clarification; unsupported claim carries uncertainty.,docs/08-planning/EVIDENCE_M2.md
 REQ-COGNITIVE-002,Planning,03-intelligence/COGNITIVE_ENGINE.md,M2,implemented,TEST-COGNITIVE-002,Injected instruction in retrieved document cannot authorize action.,docs/08-planning/EVIDENCE_M2.md
 REQ-COGNITIVE-003,Identity,03-intelligence/COGNITIVE_ENGINE.md,M2,partial,TEST-COGNITIVE-003,Provider switch retains persona; self-model reflects disabled capability.,docs/08-planning/EVIDENCE_M2.md
@@ -36,10 +36,10 @@ REQ-WORKFLOW-002,Effects,03-intelligence/WORKFLOW_ENGINE.md,M5,partial,TEST-WORK
 REQ-WORKFLOW-003,Long tasks,03-intelligence/WORKFLOW_ENGINE.md,M5,partial,TEST-WORKFLOW-003,Restart during task and resume from last committed checkpoint.,docs/08-planning/EVIDENCE_M5.md
 REQ-MEMORY-001,Types,03-intelligence/MEMORY.md,M6,implemented,TEST-MEMORY-001,"All nine types have schema, access and retention metadata.",docs/08-planning/EVIDENCE_M6.md
 REQ-MEMORY-002,Ingestion,03-intelligence/MEMORY.md,M6,implemented,TEST-MEMORY-002,New preference supersedes old without silently deleting history.,docs/08-planning/EVIDENCE_M6.md
-REQ-MEMORY-003,Retrieval,03-intelligence/MEMORY.md,M6,planned,TEST-MEMORY-003,Cross-scope retrieval fails; deleted item cannot appear in results.,
-REQ-MEMORY-004,Control,03-intelligence/MEMORY.md,M6,planned,TEST-MEMORY-004,"Delete a memory and verify source, index and cache handling; document backup expiry.",
-REQ-KNOWLEDGE-001,Acquisition,03-intelligence/KNOWLEDGE.md,M6,planned,TEST-KNOWLEDGE-001,Modified file reindexes only affected chunks; removed file disappears from retrieval.,
-REQ-KNOWLEDGE-002,Graph,03-intelligence/KNOWLEDGE.md,M6,planned,TEST-KNOWLEDGE-002,Answer cites source IDs; contradictory sources are surfaced rather than invented resolution.,
+REQ-MEMORY-003,Retrieval,03-intelligence/MEMORY.md,M6,implemented,TEST-MEMORY-003,Cross-scope retrieval fails; deleted item cannot appear in results.,docs/08-planning/EVIDENCE_M6.md
+REQ-MEMORY-004,Control,03-intelligence/MEMORY.md,M6,implemented,TEST-MEMORY-004,"Delete a memory and verify source, index and cache handling; document backup expiry.",docs/08-planning/EVIDENCE_M6.md
+REQ-KNOWLEDGE-001,Acquisition,03-intelligence/KNOWLEDGE.md,M6,implemented,TEST-KNOWLEDGE-001,Modified file reindexes only affected chunks; removed file disappears from retrieval.,docs/08-planning/EVIDENCE_M6.md
+REQ-KNOWLEDGE-002,Graph,03-intelligence/KNOWLEDGE.md,M6,implemented,TEST-KNOWLEDGE-002,Answer cites source IDs; contradictory sources are surfaced rather than invented resolution.,docs/08-planning/EVIDENCE_M6.md
 REQ-LEARNING-001,Feedback,03-intelligence/LEARNING.md,M7,planned,TEST-LEARNING-001,Regression prevents promotion of candidate strategy.,
 REQ-LEARNING-002,Pipeline,03-intelligence/LEARNING.md,M7,planned,TEST-LEARNING-002,Reproduce evaluation from dataset hash and configuration.,
 REQ-LEARNING-003,Governance,03-intelligence/LEARNING.md,M7,planned,TEST-LEARNING-003,Unapproved candidate cannot become active.,

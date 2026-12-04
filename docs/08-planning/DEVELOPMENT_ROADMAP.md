@@ -18,7 +18,7 @@
 | M3 | Core Experience | 7 | 0 | 0 | **Accepted 2026-12-02** with 13 requirements carried (ADR-012); all 8 slices delivered, the model-dependent half waits for D1 and D4 |
 | M4 | Voice & Perception | 5 | 0 | 0 | **Accepted 2026-12-03** with 18 requirements carried to M5 and M6 (ADR-013); all 8 slices delivered ([plan](#m4--voice--perception-slice-plan-planned-2026-12-02-not-started)) |
 | M5 | Operational Intelligence | 12 | 0 | 0 | **Accepted 2026-12-04** with 24 requirements carried to M6 to M9 (ADR-014); all 9 slices delivered ([plan](#m5--operational-intelligence-slice-plan-planned-2026-12-03)) |
-| M6 | Memory & Knowledge | 6 | 0 | 0 | Planned 2026-12-04 (6 slices, [plan](#m6--memory--knowledge-slice-plan-planned-2026-12-04)); not started |
+| M6 | Memory & Knowledge | 6 | 0 | 0 | Planned 2026-12-04 (6 slices, [plan](#m6--memory--knowledge-slice-plan-planned-2026-12-04)); **Accepted 2026-12-04** with 7 requirements carried to M7 (ADR-015); all 6 slices delivered |
 | M7 | Autonomous Intelligence | 6 | 0 | 0 | Not started |
 | M8 | Complete Experience | 1 | 0 | 0 | Not started |
 | M9 | Connected Ecosystem | 5 | 0 | 0 | Not started |
@@ -243,6 +243,8 @@ Dependency: M5 accepted ([ADR-014](../09-decisions/ADR-014.md)). M6 owns 6 requi
 **S1 status: delivered 2026-12-04** (evidence in [EVIDENCE_M6.md](EVIDENCE_M6.md)). Result: MEMORY-001 `implemented`, MEMORY-002 `partial`. Migration 28; new crate `jarvis-memory` (nine types with schema, access, retention and sensitivity floor; scopes; secrets and unauthorized sources refused without echo; deduplication that adds source links). Not done: retrieval, deletion cascade, knowledge.
 
 **S2 status: delivered 2026-12-04** (evidence in [EVIDENCE_M6.md](EVIDENCE_M6.md)). Result: MEMORY-002 `implemented`. Migration 29; subjects with `Replace` and `Observe`, temporal validity (`current`, `history`, `as_of`), contradictions kept as alternatives and an owner-only `resolve`. Not done: relevance scoring and candidate extraction (need a real model).
+
+**S3 to S6 status: delivered 2026-12-04** (evidence in [EVIDENCE_M6.md](EVIDENCE_M6.md)). Result: MEMORY-003, MEMORY-004, KNOWLEDGE-001, KNOWLEDGE-002 and DATA-003 `implemented`. Migrations 30 and 31; hybrid retrieval with scopes, sharing, graph links, time ranking and a budget; export, correction, expiry, rebuild and backup expiry; new crate `jarvis-knowledge` (incremental indexing, versioned ontology, cited answers, conflicts surfaced). Mutation checks were not run for S3 to S6 at the owner's request to cut test time. Seven carried requirements wait on a real model or owner actions and are proposed for M7 in ADR-015.
 
 
 ### M5 risks and how the plan handles them

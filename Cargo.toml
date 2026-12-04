@@ -10,6 +10,7 @@ members = [
   "crates/jarvis-gateway",
   "crates/jarvis-host",
   "crates/jarvis-ipc",
+  "crates/jarvis-knowledge",
   "crates/jarvis-memory",
   "crates/jarvis-privacy",
   "crates/jarvis-security",

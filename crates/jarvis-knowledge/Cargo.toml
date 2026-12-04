@@ -1,0 +1,16 @@
+[package]
+name = "jarvis-knowledge"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+jarvis-contracts = { path = "../jarvis-contracts" }
+jarvis-privacy = { path = "../jarvis-privacy" }
+jarvis-store = { path = "../jarvis-store" }
+rusqlite = { version = "0.43.0", features = ["backup", "bundled"] }
+sha2.workspace = true

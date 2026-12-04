@@ -12,7 +12,7 @@ pub struct Migration {
     pub down: &'static str,
 }
 
-pub const LATEST: u32 = 29;
+pub const LATEST: u32 = 31;
 
 pub static MIGRATIONS: &[Migration] = &[
     Migration {
@@ -751,6 +751,61 @@ pub static MIGRATIONS: &[Migration] = &[
         ALTER TABLE mem_items DROP COLUMN supersedes;
         ALTER TABLE mem_items DROP COLUMN subject;
         ",
+    },
+    Migration {
+        // Retrieval (REQ-MEMORY-003). `mem_terms` and `mem_vec` are derived indexes: they can be
+        // dropped and rebuilt from `mem_items`, and a deleted item leaves nothing in them.
+        version: 30,
+        up: "
+        CREATE TABLE mem_terms(
+            term TEXT NOT NULL,
+            item_id TEXT NOT NULL REFERENCES mem_items(id) ON DELETE CASCADE,
+            PRIMARY KEY(term, item_id));
+        CREATE INDEX idx_mem_terms_item ON mem_terms(item_id);
+        CREATE TABLE mem_vec(
+            item_id TEXT PRIMARY KEY REFERENCES mem_items(id) ON DELETE CASCADE,
+            vec BLOB NOT NULL);
+        CREATE TABLE mem_links(
+            src TEXT NOT NULL REFERENCES mem_items(id) ON DELETE CASCADE,
+            dst TEXT NOT NULL REFERENCES mem_items(id) ON DELETE CASCADE,
+            relation TEXT NOT NULL,
+            at INTEGER NOT NULL,
+            PRIMARY KEY(src, dst, relation));
+        CREATE INDEX idx_mem_links_dst ON mem_links(dst);
+        CREATE TABLE mem_shares(
+            name TEXT NOT NULL,
+            agent TEXT NOT NULL,
+            PRIMARY KEY(name, agent));
+        ",
+        down: "DROP TABLE mem_shares; DROP TABLE mem_links; DROP TABLE mem_vec; DROP TABLE mem_terms;",
+    },
+    Migration {
+        // Knowledge (REQ-KNOWLEDGE-001/002): indexed files and their chunks, a term index, a
+        // versioned ontology and facts that always point at the chunk they came from.
+        version: 31,
+        up: "
+        CREATE TABLE kn_sources(
+            path TEXT PRIMARY KEY, sha256 TEXT NOT NULL, size INTEGER NOT NULL, indexed_at INTEGER NOT NULL);
+        CREATE TABLE kn_chunks(
+            id TEXT PRIMARY KEY,
+            path TEXT NOT NULL REFERENCES kn_sources(path) ON DELETE CASCADE,
+            ord INTEGER NOT NULL, text TEXT NOT NULL);
+        CREATE INDEX idx_kn_chunks_path ON kn_chunks(path);
+        CREATE TABLE kn_terms(
+            term TEXT NOT NULL,
+            chunk_id TEXT NOT NULL REFERENCES kn_chunks(id) ON DELETE CASCADE,
+            PRIMARY KEY(term, chunk_id));
+        CREATE TABLE kn_ontology(version INTEGER NOT NULL, predicate TEXT NOT NULL, PRIMARY KEY(version, predicate));
+        CREATE TABLE kn_facts(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            subject TEXT NOT NULL, predicate TEXT NOT NULL, object TEXT NOT NULL,
+            valid_from INTEGER NOT NULL, valid_to INTEGER,
+            confidence INTEGER NOT NULL CHECK(confidence BETWEEN 0 AND 100),
+            source_chunk TEXT NOT NULL REFERENCES kn_chunks(id) ON DELETE CASCADE,
+            ontology_version INTEGER NOT NULL);
+        CREATE INDEX idx_kn_facts_subject ON kn_facts(subject, predicate);
+        ",
+        down: "DROP TABLE kn_facts; DROP TABLE kn_ontology; DROP TABLE kn_terms; DROP TABLE kn_chunks; DROP TABLE kn_sources;",
     },
 ];
 

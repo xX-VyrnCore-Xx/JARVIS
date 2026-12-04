@@ -4,7 +4,11 @@
 //! once: the same text again only adds a source link. Rejections never echo the offending value
 //! and leave nothing behind.
 
+mod index;
+mod search;
 mod types;
+
+pub use search::{expire_backups, Hit, Query, Via};
 
 pub use types::{MemType, Meta, Sensitivity, Writers};
 
@@ -96,30 +100,30 @@ pub struct Memory<'a> {
     trusted: Vec<String>,
 }
 
-fn invalid(m: &str) -> JarvisError {
+pub(crate) fn invalid(m: &str) -> JarvisError {
     JarvisError::new(ErrorCode::InvalidArgument, m)
 }
-fn denied(m: &str) -> JarvisError {
+pub(crate) fn denied(m: &str) -> JarvisError {
     JarvisError::new(ErrorCode::PermissionDenied, m)
 }
 
-fn ident_ok(s: &str) -> bool {
+pub(crate) fn ident_ok(s: &str) -> bool {
     !s.is_empty() && s.len() <= MAX_ID && !s.chars().any(char::is_control)
 }
 
 /// `owner`, `agent:<id>` or `shared:<name>`.
-fn scope_ok(s: &str) -> bool {
+pub(crate) fn scope_ok(s: &str) -> bool {
     s == OWNER
         || s.strip_prefix("agent:").is_some_and(ident_ok)
         || s.strip_prefix("shared:").is_some_and(ident_ok)
 }
 
-fn actor_ok(s: &str) -> bool {
+pub(crate) fn actor_ok(s: &str) -> bool {
     s == OWNER || s.strip_prefix("agent:").is_some_and(ident_ok)
 }
 
 /// Whitespace-normalized text, so spacing alone never makes a second memory.
-fn normalize(s: &str) -> String {
+pub(crate) fn normalize(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
@@ -293,6 +297,7 @@ impl<'a> Memory<'a> {
                      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7, ?8, ?9, ?10, ?11)",
                     params![id, c.kind.name(), c.scope, body, i64::from(c.confidence), sens, now, retain, subject, supersedes, state],
                 )?;
+                index::add(tx, &id, &body)?;
                 (id, true)
             };
             tx.execute(
@@ -392,7 +397,7 @@ impl<'a> Memory<'a> {
     }
 }
 
-fn load(conn: &rusqlite::Connection, id: &str) -> rusqlite::Result<Option<Item>> {
+pub(crate) fn load(conn: &rusqlite::Connection, id: &str) -> rusqlite::Result<Option<Item>> {
     let row = conn
         .query_row(
             "SELECT kind, scope, body, confidence, sensitivity, created_at, valid_from, valid_to, retain_until, subject, state, supersedes
