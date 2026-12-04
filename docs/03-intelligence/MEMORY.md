@@ -1,6 +1,6 @@
 # Memory engine
 
-**Status:** Approved design baseline; delivery: 1/4 requirements implemented, 1 partial ([roadmap](../08-planning/DEVELOPMENT_ROADMAP.md)). **Primary milestone:** M6.
+**Status:** Approved design baseline; delivery: 2/4 requirements implemented ([roadmap](../08-planning/DEVELOPMENT_ROADMAP.md)). **Primary milestone:** M6.
 
 ## Responsibilities and boundaries
 

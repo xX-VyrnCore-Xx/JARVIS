@@ -35,7 +35,7 @@ REQ-WORKFLOW-001,Execution,03-intelligence/WORKFLOW_ENGINE.md,M5,implemented,TES
 REQ-WORKFLOW-002,Effects,03-intelligence/WORKFLOW_ENGINE.md,M5,partial,TEST-WORKFLOW-002,Simulated network loss after dispatch enters reconciliation rather than blind retry.,docs/08-planning/EVIDENCE_M5.md
 REQ-WORKFLOW-003,Long tasks,03-intelligence/WORKFLOW_ENGINE.md,M5,partial,TEST-WORKFLOW-003,Restart during task and resume from last committed checkpoint.,docs/08-planning/EVIDENCE_M5.md
 REQ-MEMORY-001,Types,03-intelligence/MEMORY.md,M6,implemented,TEST-MEMORY-001,"All nine types have schema, access and retention metadata.",docs/08-planning/EVIDENCE_M6.md
-REQ-MEMORY-002,Ingestion,03-intelligence/MEMORY.md,M6,partial,TEST-MEMORY-002,New preference supersedes old without silently deleting history.,docs/08-planning/EVIDENCE_M6.md
+REQ-MEMORY-002,Ingestion,03-intelligence/MEMORY.md,M6,implemented,TEST-MEMORY-002,New preference supersedes old without silently deleting history.,docs/08-planning/EVIDENCE_M6.md
 REQ-MEMORY-003,Retrieval,03-intelligence/MEMORY.md,M6,planned,TEST-MEMORY-003,Cross-scope retrieval fails; deleted item cannot appear in results.,
 REQ-MEMORY-004,Control,03-intelligence/MEMORY.md,M6,planned,TEST-MEMORY-004,"Delete a memory and verify source, index and cache handling; document backup expiry.",
 REQ-KNOWLEDGE-001,Acquisition,03-intelligence/KNOWLEDGE.md,M6,planned,TEST-KNOWLEDGE-001,Modified file reindexes only affected chunks; removed file disappears from retrieval.,

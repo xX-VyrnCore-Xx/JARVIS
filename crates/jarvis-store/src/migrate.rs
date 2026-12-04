@@ -12,7 +12,7 @@ pub struct Migration {
     pub down: &'static str,
 }
 
-pub const LATEST: u32 = 28;
+pub const LATEST: u32 = 29;
 
 pub static MIGRATIONS: &[Migration] = &[
     Migration {
@@ -735,6 +735,22 @@ pub static MIGRATIONS: &[Migration] = &[
             PRIMARY KEY(item_id, source));
         ",
         down: "DROP TABLE mem_sources; DROP TABLE mem_items;",
+    },
+    Migration {
+        // Facts about one subject (REQ-MEMORY-002): a key groups the versions of a statement, a
+        // newer one points at what it replaced, and a state says whether it is current, one of
+        // several unresolved alternatives, or history.
+        version: 29,
+        up: "
+        ALTER TABLE mem_items ADD COLUMN subject TEXT;
+        ALTER TABLE mem_items ADD COLUMN supersedes TEXT;
+        CREATE INDEX idx_mem_items_subject ON mem_items(scope, subject);
+        ",
+        down: "
+        DROP INDEX idx_mem_items_subject;
+        ALTER TABLE mem_items DROP COLUMN supersedes;
+        ALTER TABLE mem_items DROP COLUMN subject;
+        ",
     },
 ];
 

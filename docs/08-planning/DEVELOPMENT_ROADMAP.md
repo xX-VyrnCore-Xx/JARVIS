@@ -240,7 +240,9 @@ Dependency: M5 accepted ([ADR-014](../09-decisions/ADR-014.md)). M6 owns 6 requi
 | **S5 Knowledge acquisition** | New crate `jarvis-knowledge`: authorized folders, hash, parse, chunk, index, provenance and timestamps; incremental reindex; content treated as untrusted. | KNOWLEDGE-001 | a modified file reindexes only its changed chunks (counted); a removed file disappears from retrieval; a file outside the authorized folders is refused; injected instructions in content stay data | none |
 | **S6 Knowledge graph, RAG and closure** | Typed entities, predicates, temporal validity, confidence and source IDs, ontology versioning, conflict review; answers return cited chunks within a bound; closure ADR carrying what needs a real model. | KNOWLEDGE-002 | an answer cites source IDs; contradictory sources are surfaced, not resolved; ontology change is versioned; ADR-015 proposed | acceptance of ADR-015 |
 
-**S1 status: delivered 2026-12-04** (evidence in [EVIDENCE_M6.md](EVIDENCE_M6.md)). Result: MEMORY-001 `implemented`, MEMORY-002 `partial`. Migration 28; new crate `jarvis-memory` (nine types with schema, access, retention and sensitivity floor; scopes; secrets and unauthorized sources refused without echo; deduplication that adds source links). Not done: supersession and contradictions (S2), retrieval, deletion cascade, knowledge.
+**S1 status: delivered 2026-12-04** (evidence in [EVIDENCE_M6.md](EVIDENCE_M6.md)). Result: MEMORY-001 `implemented`, MEMORY-002 `partial`. Migration 28; new crate `jarvis-memory` (nine types with schema, access, retention and sensitivity floor; scopes; secrets and unauthorized sources refused without echo; deduplication that adds source links). Not done: retrieval, deletion cascade, knowledge.
+
+**S2 status: delivered 2026-12-04** (evidence in [EVIDENCE_M6.md](EVIDENCE_M6.md)). Result: MEMORY-002 `implemented`. Migration 29; subjects with `Replace` and `Observe`, temporal validity (`current`, `history`, `as_of`), contradictions kept as alternatives and an owner-only `resolve`. Not done: relevance scoring and candidate extraction (need a real model).
 
 
 ### M5 risks and how the plan handles them
