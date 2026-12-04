@@ -517,10 +517,10 @@ wal = true
     fn free_credits_only_enables_cloud_without_a_money_limit_and_only_at_zero() {
         // The flag is off by default and the old rule is unchanged without it.
         assert!(!load(DEFAULT).unwrap().ai.free_credits_only);
-        let on = DEFAULT.replace(
-            "cloud_enabled = false",
-            "cloud_enabled = true\nfree_credits_only = true",
-        );
+        let on = DEFAULT
+            .replace("cloud_enabled = false", "cloud_enabled = true")
+            .replace("free_credits_only = false", "free_credits_only = true");
+        assert_ne!(on, DEFAULT);
         assert!(
             load(&on).unwrap().ai.cloud_enabled,
             "zero money limit is the point of the mode"

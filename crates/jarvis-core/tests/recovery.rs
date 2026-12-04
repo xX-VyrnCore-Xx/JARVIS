@@ -303,6 +303,16 @@ fn test_recovery_001_repeated_failures_quarantine_suspend_notify_and_can_resume(
         wait(10, || core.health().quarantined),
         "repeated failures must quarantine"
     );
+    // The flag is published first, on purpose: it closes admission at once. Suspending the pending
+    // work and recording the incident follow within milliseconds, so wait for them before judging.
+    assert!(
+        wait(10, || {
+            core.incidents().len() == 1
+                && state(&core, &work) == "SUSPENDED"
+                && state(&core, &queued) == "SUSPENDED"
+        }),
+        "quarantine must finish: pending work suspended and the incident recorded"
+    );
     // Quarantine: worker isolated, work suspended, owner notified, safe mode, evidence kept and redacted.
     assert_eq!(
         (core.state(), core.health().worker_pid),
