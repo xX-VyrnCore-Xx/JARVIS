@@ -78,7 +78,8 @@ fn knowledge_is_off_without_folders_and_reads_only_the_authorized_one_when_attac
     let (_, v) = call(&mut cl, "get.knowledge", &json!({}));
     assert_eq!(v["enabled"], true);
     assert_eq!(v["chunks"], 0);
-    let (_, v) = call(&mut cl, "search.knowledge", &json!({"query": "quarterly"}));
+    let (st, v) = call(&mut cl, "search.knowledge", &json!({"query": "quarterly"}));
+    assert_eq!(st, "OK", "search before sync: {v}");
     assert_eq!(v["passages"].as_array().unwrap().len(), 0);
 
     let (st, v) = call(&mut cl, "knowledge.sync", &json!({}));
