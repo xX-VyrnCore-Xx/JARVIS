@@ -56,3 +56,7 @@ Actual commands run and results. Mutation checks are not run (owner's request, 2
 
 ### Commands run
 `cargo test -q -p jarvis-devices` (5 tests pass); `cargo clippy -q -p jarvis-devices --all-targets -- -D warnings` (clean).
+
+## Closure
+
+Full regression: `scripts/check.sh` ran once after S5 and ended with exit 0 (all Rust, TypeScript and documentation checks). The five M9 requirements stay `partial`; [ADR-018](../09-decisions/ADR-018.md) (Proposed, waiting for the owner) carries them and the thirty-one earlier ones to M10. A hands-on checklist for what needs a real device is in [CHECKLIST_REAL_DEVICE.md](CHECKLIST_REAL_DEVICE.md).
