@@ -17,7 +17,7 @@
 | M2 | Cognitive Foundation | 8 | 1 | 2 | **Accepted 2026-12-02** with 6 requirements carried forward ([ADR-011](../09-decisions/ADR-011.md)); also owns 8 requirements carried from M1 (7 fulfilled: PRIVACY-001, ARCHITECTURE-001, ARCHITECTURE-002, SECURITY-003, SYSTEM-CORE-003, DATA-001, SECURITY-001) |
 | M3 | Core Experience | 7 | 0 | 0 | **Accepted 2026-12-02** with 13 requirements carried (ADR-012); all 8 slices delivered, the model-dependent half waits for D1 and D4 |
 | M4 | Voice & Perception | 5 | 0 | 0 | **Accepted 2026-12-03** with 18 requirements carried to M5 and M6 (ADR-013); all 8 slices delivered ([plan](#m4--voice--perception-slice-plan-planned-2026-12-02-not-started)) |
-| M5 | Operational Intelligence | 12 | 0 | 0 | Planned 2026-12-03 (9 slices, [plan](#m5--operational-intelligence-slice-plan-planned-2026-12-03)); S1 to S9 delivered; closure waits for the owner's acceptance of [ADR-014](../09-decisions/ADR-014.md) |
+| M5 | Operational Intelligence | 12 | 0 | 0 | **Accepted 2026-12-04** with 24 requirements carried to M6 to M9 (ADR-014); all 9 slices delivered ([plan](#m5--operational-intelligence-slice-plan-planned-2026-12-03)) |
 | M6 | Memory & Knowledge | 6 | 0 | 0 | Not started |
 | M7 | Autonomous Intelligence | 6 | 0 | 0 | Not started |
 | M8 | Complete Experience | 1 | 0 | 0 | Not started |
