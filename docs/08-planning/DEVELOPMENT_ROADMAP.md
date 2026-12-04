@@ -18,7 +18,7 @@
 | M3 | Core Experience | 7 | 0 | 0 | **Accepted 2026-12-02** with 13 requirements carried (ADR-012); all 8 slices delivered, the model-dependent half waits for D1 and D4 |
 | M4 | Voice & Perception | 5 | 0 | 0 | **Accepted 2026-12-03** with 18 requirements carried to M5 and M6 (ADR-013); all 8 slices delivered ([plan](#m4--voice--perception-slice-plan-planned-2026-12-02-not-started)) |
 | M5 | Operational Intelligence | 12 | 0 | 0 | **Accepted 2026-12-04** with 24 requirements carried to M6 to M9 (ADR-014); all 9 slices delivered ([plan](#m5--operational-intelligence-slice-plan-planned-2026-12-03)) |
-| M6 | Memory & Knowledge | 6 | 0 | 0 | Not started |
+| M6 | Memory & Knowledge | 6 | 0 | 0 | Planned 2026-12-04 (6 slices, [plan](#m6--memory--knowledge-slice-plan-planned-2026-12-04)); not started |
 | M7 | Autonomous Intelligence | 6 | 0 | 0 | Not started |
 | M8 | Complete Experience | 1 | 0 | 0 | Not started |
 | M9 | Connected Ecosystem | 5 | 0 | 0 | Not started |
@@ -226,6 +226,22 @@ Order follows dependencies: tools come first because agents, workflows and integ
 | **S9 Carried requirements and closure** | The carried gaps that do not need owner decisions, plus the ones D1, D4, D7, D10, D11 and D13 allow if answered; full regression, mutation sweep, benchmark rerun, closure review; a new ADR for what still waits. | all | `jarvis-check milestone M5` passes or a new ADR carries the rest | D1, D4, D7, D10, D11, D13 |
 
 **S9 status: delivered 2026-12-04** (evidence in [EVIDENCE_M5.md](EVIDENCE_M5.md)). Result: ARCHITECTURE-003 `implemented` (plugin directory discovery, a persisted registry restored only for unchanged plugins, execution in the sandbox). Full regression and the benchmark rerun pass. Everything else open (8 M5 partials and 16 carried ones) is proposed for carry-forward to M6 to M9 in ADR-014, which the owner has not yet accepted, so `jarvis-check milestone M5` still fails.
+
+## M6 — Memory & Knowledge: slice plan (planned 2026-12-04)
+
+Dependency: M5 accepted ([ADR-014](../09-decisions/ADR-014.md)). M6 owns 6 requirements (MEMORY-001..004, KNOWLEDGE-001..002, all `planned`) and receives 7 carried ones (DATA-003 from M1, plus SYSTEM-CORE-001, SECURITY-004, AI-GATEWAY-004, PERFORMANCE-002, COGNITIVE-001 and COGNITIVE-003 by ADR-014, which wait on a real model, D1, and the owner's release actions). `jarvis-check milestone M6` is green only when all are `implemented` or carried again by a new accepted ADR. Same working rules as M5: one slice at a time, tests first, mutation checks, evidence in `EVIDENCE_M6.md`, no live external calls, no downloads, no model weights, synthetic fixtures only. Vector search uses a deterministic local hashed-feature embedding behind a trait, so a real embedding model (owner decision D1) can replace it later without changing callers; no quality claim is made for it.
+
+| Slice | Delivers | Requirements | Acceptance evidence (tests to write first) | Owner input needed |
+|---|---|---|---|---|
+| **S1 Memory model and store** | New crate `jarvis-memory` and a migration: the nine memory types, each with schema, access and retention metadata; scope (owner, agent, shared by policy), provenance, confidence, sensitivity; secrets and unauthorized sources rejected; exact deduplication. | MEMORY-001, MEMORY-002 (part) | every one of the nine types has a schema, access rule and retention; a secret-looking value is refused without echoing it; an unauthorized source is refused; a duplicate adds a source link, not a second row | none |
+| **S2 Consolidation and supersession** | A new preference supersedes the old one with temporal validity and a link; history stays readable; contradictory entries are kept as alternatives until the owner resolves them. | MEMORY-002 | the old preference is still readable as of its time and no longer current; contradictions are listed as alternatives; resolving keeps the loser as history | none |
+| **S3 Retrieval** | Hybrid text and vector search, graph relations, temporal ranking and a context budget; isolated agent scopes with policy-scoped sharing. | MEMORY-003 | a query from another scope returns nothing; a deleted item never appears; the budget caps the result; ranking is deterministic | none |
+| **S4 Control and cascade deletion** | Search, correction, export, deletion and retention policies; deletion cascades to indexes and caches; backup expiry documented and tested; index rebuild is deterministic. | MEMORY-004, DATA-003 | after delete the source, the index entries and the cache are gone and a rebuilt index equals the original minus the item; export contains provenance; retention expires items | none |
+| **S5 Knowledge acquisition** | New crate `jarvis-knowledge`: authorized folders, hash, parse, chunk, index, provenance and timestamps; incremental reindex; content treated as untrusted. | KNOWLEDGE-001 | a modified file reindexes only its changed chunks (counted); a removed file disappears from retrieval; a file outside the authorized folders is refused; injected instructions in content stay data | none |
+| **S6 Knowledge graph, RAG and closure** | Typed entities, predicates, temporal validity, confidence and source IDs, ontology versioning, conflict review; answers return cited chunks within a bound; closure ADR carrying what needs a real model. | KNOWLEDGE-002 | an answer cites source IDs; contradictory sources are surfaced, not resolved; ontology change is versioned; ADR-015 proposed | acceptance of ADR-015 |
+
+**S1 status: delivered 2026-12-04** (evidence in [EVIDENCE_M6.md](EVIDENCE_M6.md)). Result: MEMORY-001 `implemented`, MEMORY-002 `partial`. Migration 28; new crate `jarvis-memory` (nine types with schema, access, retention and sensitivity floor; scopes; secrets and unauthorized sources refused without echo; deduplication that adds source links). Not done: supersession and contradictions (S2), retrieval, deletion cascade, knowledge.
+
 
 ### M5 risks and how the plan handles them
 - **Tools are the attack surface.** Every dispatch validates, authorizes independently and checks the result; output is untrusted data; the first real tool is read-only.

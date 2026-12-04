@@ -4,6 +4,16 @@
 
 Every build so far is an **unsigned, not notarized preview**. The project's own release gate marks such a build "Do not distribute as a release" (`UNSIGNED.txt`), so a preview is published only as a GitHub **pre-release**, never as a finished release. A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/SECURITY.md)): see [BUILD.md](BUILD.md).
 
+## Release 0.1.0 (macOS, Apple silicon): the first official release
+
+Published 2026-12-04 by `release.yml` from tag `v0.1.0` (commit `c88848f`, CI green on the same commit), after two earlier attempts that built and signed but failed the one-installer count and a macOS `wc -l` padding bug (fixed in `8e3b02a`). Checked from the published page, not from the build log:
+- **One installer.** The release holds exactly one image, `JARVIS-0.1.0-macos-arm64.dmg` (6.2 MB), plus `SHA256SUMS` and `SHA256SUMS.sig`. It is a normal release, not a pre-release.
+- **Hash.** `shasum -a 256` of the downloaded image equals the line in `SHA256SUMS` (`4848e155…d70c`).
+- **Signed, not notarized.** `SHA256SUMS.sig` is made with the project key (public key in the repository variable `JARVIS_TRUST_PUBLIC_KEY`, the same one printed from `~/jarvis-release.key`). macOS still asks the user to allow the app because there is no Apple Developer ID.
+- **Retention.** After the run the page lists `v0.1.0` and `preview-0.0.2` (two releases); `preview-0.0.1` and its tag were deleted by `prune-releases.sh`.
+- **Defect found, fixed for the next release.** `SHA256SUMS` also lists `RELEASE` and `sbom.json`, which were not uploaded, so `jarvis-check verify` on the downloaded files reports them missing (the image hash and the signature are fine). `release.yml` now uploads both; the 0.1.0 page is unchanged, because replacing signed assets was not asked for. Until a next release, check the image against `SHA256SUMS` by hand.
+- **Still an owner action:** back up `~/jarvis-release.key` (GitHub secrets cannot be read back). Windows: no installer until M9.
+
 ## Preview 0.0.2 (macOS, Apple silicon): the single installer
 
 Built on 2026-12-02 with `JARVIS_PACKAGE_ALL=1 scripts/build.sh` (see the commit named on the release page). The checks the script ran: dependency gate, CycloneDX SBOM (also inside the app), secret scan of the release directory, manifest, verification and the evaluation gate against the committed baseline; the full local gate `scripts/check.sh` passed on the same tree.

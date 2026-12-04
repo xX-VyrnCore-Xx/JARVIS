@@ -12,7 +12,7 @@ pub struct Migration {
     pub down: &'static str,
 }
 
-pub const LATEST: u32 = 27;
+pub const LATEST: u32 = 28;
 
 pub static MIGRATIONS: &[Migration] = &[
     Migration {
@@ -708,6 +708,33 @@ pub static MIGRATIONS: &[Migration] = &[
             activated_at INTEGER NOT NULL);
         ",
         down: "DROP TABLE plugins;",
+    },
+    Migration {
+        // Memory engine (M6, REQ-MEMORY-001/002). An item is unique per scope, type and normalized
+        // text; every way it was learned is a source link. History is never overwritten: validity
+        // is a pair of timestamps and a state.
+        version: 28,
+        up: "
+        CREATE TABLE mem_items(
+            id TEXT PRIMARY KEY,
+            kind TEXT NOT NULL,
+            scope TEXT NOT NULL,
+            body TEXT NOT NULL,
+            confidence INTEGER NOT NULL CHECK(confidence BETWEEN 0 AND 100),
+            sensitivity INTEGER NOT NULL,
+            created_at INTEGER NOT NULL,
+            valid_from INTEGER NOT NULL,
+            valid_to INTEGER,
+            retain_until INTEGER,
+            state TEXT NOT NULL DEFAULT 'current');
+        CREATE INDEX idx_mem_items_scope ON mem_items(scope, kind);
+        CREATE TABLE mem_sources(
+            item_id TEXT NOT NULL REFERENCES mem_items(id) ON DELETE CASCADE,
+            source TEXT NOT NULL,
+            at INTEGER NOT NULL,
+            PRIMARY KEY(item_id, source));
+        ",
+        down: "DROP TABLE mem_sources; DROP TABLE mem_items;",
     },
 ];
 

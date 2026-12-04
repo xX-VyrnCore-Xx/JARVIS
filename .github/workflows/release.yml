@@ -56,7 +56,7 @@ jobs:
 
           Signed with the project's release key (public key $TRUST). Verify with \`jarvis-check verify\` or compare the image with SHA256SUMS. **Not notarized by Apple**: macOS will still ask you to allow the app (see READ ME FIRST inside the image). No Windows installer exists yet.
           TXT
-          gh release create "$TAG" --verify-tag --title "JARVIS $TAG" --notes-file notes.md dist/*.dmg dist/SHA256SUMS dist/SHA256SUMS.sig
+          gh release create "$TAG" --verify-tag --title "JARVIS $TAG" --notes-file notes.md dist/*.dmg dist/SHA256SUMS dist/SHA256SUMS.sig dist/RELEASE dist/sbom.json
       # At least two releases are always kept; older ones and their tags are deleted to free space.
       - name: keep the newest two releases
         if: startsWith(github.ref, 'refs/tags/v')
