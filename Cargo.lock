@@ -497,6 +497,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "jarvis-devices"
+version = "0.1.0"
+dependencies = [
+ "jarvis-contracts",
+ "jarvis-security",
+ "jarvis-store",
+ "rusqlite",
+ "sha2 0.10.9",
+]
+
+[[package]]
 name = "jarvis-gateway"
 version = "0.1.0"
 dependencies = [

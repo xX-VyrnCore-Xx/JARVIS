@@ -21,7 +21,7 @@
 | M6 | Memory & Knowledge | 6 | 0 | 0 | Planned 2026-12-04 (6 slices, [plan](#m6--memory--knowledge-slice-plan-planned-2026-12-04)); **Accepted 2026-12-04** with 7 requirements carried to M7 (ADR-015); all 6 slices delivered |
 | M7 | Autonomous Intelligence | 6 | 0 | 0 | Delivered 2026-12-04 as two libraries, `jarvis-governance` and `jarvis-learning` (evidence in [EVIDENCE_M7.md](EVIDENCE_M7.md)); **Accepted 2026-12-04** with 15 requirements carried to M8 (ADR-016) |
 | M8 | Complete Experience | 1 | 0 | 0 | Control Center delivered (core and dashboard, evidence in [EVIDENCE_M8.md](EVIDENCE_M8.md)); closed by [ADR-017](../09-decisions/ADR-017.md) (accepted; 29 requirements carried to M9) |
-| M9 | Connected Ecosystem | 5 | 0 | 0 | Not started |
+| M9 | Connected Ecosystem | 5 | 0 | 0 | In progress: S1 device registry and pairing delivered, no transport yet ([EVIDENCE_M9.md](EVIDENCE_M9.md)) |
 | M10 | Evolution & Spatial | 1 | 0 | 0 | Not started |
 
 ## M0 — Foundation: complete

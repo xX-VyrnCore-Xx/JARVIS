@@ -12,7 +12,7 @@ pub struct Migration {
     pub down: &'static str,
 }
 
-pub const LATEST: u32 = 33;
+pub const LATEST: u32 = 34;
 
 pub static MIGRATIONS: &[Migration] = &[
     Migration {
@@ -841,6 +841,18 @@ pub static MIGRATIONS: &[Migration] = &[
         CREATE TABLE learn_active(name TEXT PRIMARY KEY, version INTEGER NOT NULL);
         ",
         down: "DROP TABLE learn_active; DROP TABLE learn_strategies; DROP TABLE learn_evals; DROP TABLE learn_datasets; DROP TABLE learn_consent;",
+    },
+    Migration {
+        // Connected devices (REQ-DEVICES-001): the registry and the one-use connection challenges.
+        version: 34,
+        up: "
+        CREATE TABLE dev_devices(
+            id TEXT PRIMARY KEY, name TEXT NOT NULL, public_key TEXT NOT NULL, capabilities TEXT NOT NULL,
+            state TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL,
+            approved_at INTEGER, revoked_at INTEGER);
+        CREATE TABLE dev_challenges(nonce TEXT PRIMARY KEY, device_id TEXT NOT NULL, issued_at INTEGER NOT NULL);
+        ",
+        down: "DROP TABLE dev_challenges; DROP TABLE dev_devices;",
     },
 ];
 
