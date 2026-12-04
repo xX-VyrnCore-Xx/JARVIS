@@ -74,7 +74,7 @@ fn knowledge_is_off_without_folders_and_reads_only_the_authorized_one_when_attac
     assert!(core.attach_knowledge(&[docs.join("nope")]).is_err());
 
     // Attached: nothing is indexed until the owner syncs.
-    core.attach_knowledge(&[docs.clone()]).unwrap();
+    core.attach_knowledge(std::slice::from_ref(&docs)).unwrap();
     let (_, v) = call(&mut cl, "get.knowledge", &json!({}));
     assert_eq!(v["enabled"], true);
     assert_eq!(v["chunks"], 0);
