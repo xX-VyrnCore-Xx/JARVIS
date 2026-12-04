@@ -40,9 +40,9 @@ REQ-MEMORY-003,Retrieval,03-intelligence/MEMORY.md,M6,implemented,TEST-MEMORY-00
 REQ-MEMORY-004,Control,03-intelligence/MEMORY.md,M6,implemented,TEST-MEMORY-004,"Delete a memory and verify source, index and cache handling; document backup expiry.",docs/08-planning/EVIDENCE_M6.md
 REQ-KNOWLEDGE-001,Acquisition,03-intelligence/KNOWLEDGE.md,M6,implemented,TEST-KNOWLEDGE-001,Modified file reindexes only affected chunks; removed file disappears from retrieval.,docs/08-planning/EVIDENCE_M6.md
 REQ-KNOWLEDGE-002,Graph,03-intelligence/KNOWLEDGE.md,M6,implemented,TEST-KNOWLEDGE-002,Answer cites source IDs; contradictory sources are surfaced rather than invented resolution.,docs/08-planning/EVIDENCE_M6.md
-REQ-LEARNING-001,Feedback,03-intelligence/LEARNING.md,M7,planned,TEST-LEARNING-001,Regression prevents promotion of candidate strategy.,
-REQ-LEARNING-002,Pipeline,03-intelligence/LEARNING.md,M7,planned,TEST-LEARNING-002,Reproduce evaluation from dataset hash and configuration.,
-REQ-LEARNING-003,Governance,03-intelligence/LEARNING.md,M7,planned,TEST-LEARNING-003,Unapproved candidate cannot become active.,
+REQ-LEARNING-001,Feedback,03-intelligence/LEARNING.md,M7,implemented,TEST-LEARNING-001,Regression prevents promotion of candidate strategy.,docs/08-planning/EVIDENCE_M7.md
+REQ-LEARNING-002,Pipeline,03-intelligence/LEARNING.md,M7,implemented,TEST-LEARNING-002,Reproduce evaluation from dataset hash and configuration.,docs/08-planning/EVIDENCE_M7.md
+REQ-LEARNING-003,Governance,03-intelligence/LEARNING.md,M7,implemented,TEST-LEARNING-003,Unapproved candidate cannot become active.,docs/08-planning/EVIDENCE_M7.md
 REQ-UX-001,Surfaces,04-experience/UX_ARCHITECTURE.md,M3,partial,TEST-UX-001,Close UI while task runs; reopen and recover status.,docs/08-planning/EVIDENCE_M3.md
 REQ-UX-002,Workspace,04-experience/UX_ARCHITECTURE.md,M3,partial,TEST-UX-002,Resume project after restart; untrusted HTML cannot execute.,docs/08-planning/EVIDENCE_M3.md
 REQ-UX-003,Interaction,04-experience/UX_ARCHITECTURE.md,M3,partial,TEST-UX-003,Keyboard-only user can approve or deny action and cancel task.,docs/08-planning/EVIDENCE_M3.md
@@ -59,9 +59,9 @@ REQ-SECURITY-001,Threat model,05-security/SECURITY.md,M1,implemented,TEST-SECURI
 REQ-SECURITY-002,Permissions,05-security/SECURITY.md,M1,implemented,TEST-SECURITY-002,Replay or modified parameters invalidate approval.,docs/08-planning/EVIDENCE_M1.md
 REQ-SECURITY-003,Isolation,05-security/SECURITY.md,M1,implemented,TEST-SECURITY-003,Sandbox escape test cannot access unrelated files or secrets.,docs/08-planning/EVIDENCE_M2.md
 REQ-SECURITY-004,Supply chain,05-security/SECURITY.md,M1,partial,TEST-SECURITY-004,Tampered update rejected; secrets absent from logs and Git.,docs/08-planning/EVIDENCE_M3.md
-REQ-AUTONOMY-001,Levels,05-security/AUTONOMY.md,M7,planned,TEST-AUTONOMY-001,L5 agent cannot override L2 tool restriction.,
-REQ-AUTONOMY-002,Risk,05-security/AUTONOMY.md,M7,planned,TEST-AUTONOMY-002,Unapproved external send or destructive action never dispatches.,
-REQ-AUTONOMY-003,Emergency,05-security/AUTONOMY.md,M7,planned,TEST-AUTONOMY-003,Kill switch works with cognitive worker hung; outstanding credentials revoked where possible.,
+REQ-AUTONOMY-001,Levels,05-security/AUTONOMY.md,M7,implemented,TEST-AUTONOMY-001,L5 agent cannot override L2 tool restriction.,docs/08-planning/EVIDENCE_M7.md
+REQ-AUTONOMY-002,Risk,05-security/AUTONOMY.md,M7,implemented,TEST-AUTONOMY-002,Unapproved external send or destructive action never dispatches.,docs/08-planning/EVIDENCE_M7.md
+REQ-AUTONOMY-003,Emergency,05-security/AUTONOMY.md,M7,implemented,TEST-AUTONOMY-003,Kill switch works with cognitive worker hung; outstanding credentials revoked where possible.,docs/08-planning/EVIDENCE_M7.md
 REQ-PRIVACY-001,Classification,05-security/PRIVACY.md,M1,implemented,TEST-PRIVACY-001,Secret canary never appears in cloud request or logs.,docs/08-planning/EVIDENCE_M2.md
 REQ-PRIVACY-002,User control,05-security/PRIVACY.md,M1,partial,TEST-PRIVACY-002,Revoked connector cannot fetch; encrypted backup restores only with authorized key.,docs/08-planning/EVIDENCE_M4.md
 REQ-RECOVERY-001,Incident,05-security/RECOVERY.md,M1,partial,TEST-RECOVERY-001,Injected repeated failures trigger quarantine and notification.,docs/08-planning/EVIDENCE_M3.md

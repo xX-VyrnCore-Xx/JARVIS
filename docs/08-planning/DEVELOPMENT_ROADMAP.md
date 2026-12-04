@@ -19,7 +19,7 @@
 | M4 | Voice & Perception | 5 | 0 | 0 | **Accepted 2026-12-03** with 18 requirements carried to M5 and M6 (ADR-013); all 8 slices delivered ([plan](#m4--voice--perception-slice-plan-planned-2026-12-02-not-started)) |
 | M5 | Operational Intelligence | 12 | 0 | 0 | **Accepted 2026-12-04** with 24 requirements carried to M6 to M9 (ADR-014); all 9 slices delivered ([plan](#m5--operational-intelligence-slice-plan-planned-2026-12-03)) |
 | M6 | Memory & Knowledge | 6 | 0 | 0 | Planned 2026-12-04 (6 slices, [plan](#m6--memory--knowledge-slice-plan-planned-2026-12-04)); **Accepted 2026-12-04** with 7 requirements carried to M7 (ADR-015); all 6 slices delivered |
-| M7 | Autonomous Intelligence | 6 | 0 | 0 | Not started |
+| M7 | Autonomous Intelligence | 6 | 0 | 0 | Delivered 2026-12-04 as two libraries, `jarvis-governance` and `jarvis-learning` (evidence in [EVIDENCE_M7.md](EVIDENCE_M7.md)); **Accepted 2026-12-04** with 15 requirements carried to M8 (ADR-016) |
 | M8 | Complete Experience | 1 | 0 | 0 | Not started |
 | M9 | Connected Ecosystem | 5 | 0 | 0 | Not started |
 | M10 | Evolution & Spatial | 1 | 0 | 0 | Not started |

@@ -12,7 +12,7 @@ pub struct Migration {
     pub down: &'static str,
 }
 
-pub const LATEST: u32 = 31;
+pub const LATEST: u32 = 33;
 
 pub static MIGRATIONS: &[Migration] = &[
     Migration {
@@ -806,6 +806,41 @@ pub static MIGRATIONS: &[Migration] = &[
         CREATE INDEX idx_kn_facts_subject ON kn_facts(subject, predicate);
         ",
         down: "DROP TABLE kn_facts; DROP TABLE kn_ontology; DROP TABLE kn_terms; DROP TABLE kn_chunks; DROP TABLE kn_sources;",
+    },
+    Migration {
+        // Governance (REQ-AUTONOMY-001/003): the four autonomy ceilings, the emergency state, and a
+        // hash-chained audit log that can be verified end to end.
+        version: 32,
+        up: "
+        CREATE TABLE gov_policy(layer TEXT NOT NULL, subject TEXT NOT NULL, level INTEGER NOT NULL, PRIMARY KEY(layer, subject));
+        CREATE TABLE gov_state(id INTEGER PRIMARY KEY CHECK(id = 1), safe_mode INTEGER NOT NULL, reason TEXT, since INTEGER);
+        INSERT INTO gov_state(id, safe_mode) VALUES (1, 0);
+        CREATE TABLE gov_audit(
+            seq INTEGER PRIMARY KEY, at INTEGER NOT NULL, actor TEXT NOT NULL,
+            event TEXT NOT NULL, detail TEXT NOT NULL, prev_hash TEXT NOT NULL, hash TEXT NOT NULL);
+        ",
+        down: "DROP TABLE gov_audit; DROP TABLE gov_state; DROP TABLE gov_policy;",
+    },
+    Migration {
+        // Learning (REQ-LEARNING-001/002/003): consent, versioned datasets with a content hash,
+        // recorded evaluations, and strategy versions that are candidates until approved.
+        version: 33,
+        up: "
+        CREATE TABLE learn_consent(scope TEXT PRIMARY KEY, granted INTEGER NOT NULL, at INTEGER NOT NULL);
+        CREATE TABLE learn_datasets(
+            id TEXT PRIMARY KEY, name TEXT NOT NULL, version INTEGER NOT NULL, sha256 TEXT NOT NULL,
+            cases TEXT NOT NULL, created_at INTEGER NOT NULL, UNIQUE(name, version));
+        CREATE TABLE learn_evals(
+            id TEXT PRIMARY KEY, strategy TEXT NOT NULL, version INTEGER NOT NULL, dataset_sha TEXT NOT NULL,
+            split TEXT NOT NULL, config TEXT NOT NULL, config_sha TEXT NOT NULL, passed INTEGER NOT NULL, total INTEGER NOT NULL,
+            regressions INTEGER NOT NULL, baseline INTEGER, at INTEGER NOT NULL);
+        CREATE TABLE learn_strategies(
+            name TEXT NOT NULL, version INTEGER NOT NULL, kind TEXT NOT NULL, config TEXT NOT NULL,
+            proposer TEXT NOT NULL, state TEXT NOT NULL, tested_eval TEXT, approved_by TEXT, activated_at INTEGER,
+            PRIMARY KEY(name, version));
+        CREATE TABLE learn_active(name TEXT PRIMARY KEY, version INTEGER NOT NULL);
+        ",
+        down: "DROP TABLE learn_active; DROP TABLE learn_strategies; DROP TABLE learn_evals; DROP TABLE learn_datasets; DROP TABLE learn_consent;",
     },
 ];
 

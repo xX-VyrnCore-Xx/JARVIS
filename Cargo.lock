@@ -509,6 +509,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "jarvis-governance"
+version = "0.1.0"
+dependencies = [
+ "jarvis-contracts",
+ "jarvis-privacy",
+ "jarvis-store",
+ "rusqlite",
+ "sha2 0.10.9",
+]
+
+[[package]]
 name = "jarvis-host"
 version = "0.1.0"
 
@@ -538,6 +549,17 @@ dependencies = [
 
 [[package]]
 name = "jarvis-knowledge"
+version = "0.1.0"
+dependencies = [
+ "jarvis-contracts",
+ "jarvis-privacy",
+ "jarvis-store",
+ "rusqlite",
+ "sha2 0.10.9",
+]
+
+[[package]]
+name = "jarvis-learning"
 version = "0.1.0"
 dependencies = [
  "jarvis-contracts",
