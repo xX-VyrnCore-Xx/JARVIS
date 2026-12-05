@@ -4,6 +4,20 @@
 
 Every build so far is an **unsigned, not notarized preview** (macOS only; there is no Windows build yet). The project's own release gate marks such a build "Do not distribute as a release" (`UNSIGNED.txt`), so a preview is published only as a GitHub **pre-release**, never as a finished release. A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/SECURITY.md)): see [BUILD.md](BUILD.md).
 
+## Release 0.2.2 (macOS, Apple silicon): reconciliations, a clearer Control Center, Windows groundwork
+
+Built by `release.yml` from tag `v0.2.2` (created by the owner in GitHub; tag pushes are blocked from the development session). Same format, signing and limits as 0.2.1.
+
+What is new for the macOS app:
+- **Reconciliations.** A task whose outcome is unclear can be resolved from the Control Center (`reconciliation.resolve`); the core refuses an unknown or already closed one.
+- **Workflows.** A finished workflow sends a notice with fixed words only, and a resumed run is checked again before it continues.
+- **Tools.** A path that changes while a tool runs (a link swapped after the check) now discards the result instead of using it.
+- **Control Center.** A "Needs your attention" list at the top of the overview (pending decisions, open problems, Cloud AI not ready, no autonomy limit set), each with a link to the section that fixes it; the earlier layout polish; a rewritten README.
+
+Not visible in the app but part of this release: the Windows groundwork described in [WINDOWS.md](../06-platforms/WINDOWS.md) (portable crates, a named-pipe channel, a Credential Manager key store, drive paths in the policy, a parent-process watch; ADR-020 to ADR-022). **There is no Windows installer**, and the core has not been started on a real Windows machine.
+
+What has not been tried: the same list as 0.2.1 (Keychain, a real GitHub token, a real Google account, the browser sign-in, a real display with a GPU), and nothing of the Windows work on a real Windows machine.
+
 ## Release 0.2.1 (macOS, Apple silicon): connections, approvals and a livelier core
 
 Published 2026-12-05 by `release.yml` from tag `v0.2.1` (merge commit `10aa278`, CI green on the same commit). The first run built and signed but could not publish because a release had been created by hand; after that release was deleted and the workflow was run again on the tag, the release holds `JARVIS-0.2.1-macos-arm64.dmg`, `SHA256SUMS`, `SHA256SUMS.sig`, `RELEASE` and `sbom.json`. Signed, not notarized.

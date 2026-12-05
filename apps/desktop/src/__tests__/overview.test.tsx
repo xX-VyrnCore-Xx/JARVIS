@@ -43,4 +43,19 @@ describe("TEST-UX-901 the overview says in words what JARVIS is doing and what i
     expect(creditUse(ai({ credits: [{ window: "day", requests: 1, max_requests: 10, tokens: 500, max_tokens: 1000 }] }))).toBe(50);
     expect(creditUse(ai({ credits: [{ window: "day", requests: 12, max_requests: 10, tokens: 0, max_tokens: 1000 }] }))).toBe(100);
   });
+
+  it("lists what needs attention, with a link to the section that fixes it, or says all is clear", () => {
+    const busy = fromSnapshot(snapshot({ approvals: [approval()], incidents: [{ id: "i", kind: "k", detail: "d", at: 0 }] }));
+    const { unmount } = render(<Overview view={busy} policy={{ ceilings: [], safe_mode: false }} ai={ai({ ready: false, blockers: ["no key"] })} memories={0} host={null} />);
+    const list = within(screen.getByRole("list", { name: "Needs your attention" }));
+    expect(list.getByText(/1 decision is waiting for you/)).toBeTruthy();
+    expect(list.getByText(/1 problem is open/)).toBeTruthy();
+    expect(list.getByRole("link", { name: /Cloud AI is not ready/ }).getAttribute("href")).toBe("#sec-cloud");
+    expect(list.getByRole("link", { name: /No autonomy limit is set/ }).getAttribute("href")).toBe("#sec-autonomy");
+    unmount();
+    const calm = fromSnapshot(snapshot());
+    render(<Overview view={calm} policy={{ ceilings: [{ layer: "global", subject: "*", level: "L1" }], safe_mode: false }} ai={ai()} memories={0} host={null} />);
+    expect(screen.queryByRole("list", { name: "Needs your attention" })).toBeNull();
+    expect(screen.getByText("Nothing needs your attention.")).toBeTruthy();
+  });
 });

@@ -43,9 +43,24 @@ export function Overview(props: { view: View; policy: PolicyView; ai: AiStatus |
   const level = policy.ceilings.find((c) => c.layer === "global" && c.subject === "*")?.level ?? "L0";
   const used = creditUse(ai);
   const state = policy.safe_mode ? "Safe mode" : (STATE_TEXT[view.coreState] ?? view.coreState);
+  // What needs the owner, in words, each with the place that fixes it. Derived only; changes nothing.
+  const attention: { key: string; text: string; href?: string }[] = [];
+  if (view.approvals.length > 0) attention.push({ key: "decisions", text: `${view.approvals.length} ${view.approvals.length === 1 ? "decision is" : "decisions are"} waiting for you (answer in the main window)` });
+  if (view.incidents.length > 0) attention.push({ key: "problems", text: `${view.incidents.length} ${view.incidents.length === 1 ? "problem is" : "problems are"} open` });
+  if (ai && ai.configured && !ai.ready) attention.push({ key: "cloud", text: "Cloud AI is not ready", href: "#sec-cloud" });
+  if (policy.ceilings.length === 0) attention.push({ key: "autonomy", text: "No autonomy limit is set: the strictest level applies", href: "#sec-autonomy" });
   return (
     <section aria-label="Overview" className="overview">
       <h2 className="sr-only">Overview</h2>
+      {attention.length > 0 ? (
+        <ul className="attention" aria-label="Needs your attention">
+          {attention.map((a) => (
+            <li key={a.key}>{a.href ? <a href={a.href}>{a.text}</a> : <span>{a.text}</span>}</li>
+          ))}
+        </ul>
+      ) : (
+        <p className="attention-clear note">Nothing needs your attention.</p>
+      )}
       <ul className="cards">
         <Card icon="core" title="Core" value={state} tone={policy.safe_mode ? "bad" : view.coreState === "READY" ? "ok" : "warn"}
           detail={policy.safe_mode ? "No new work is accepted" : undefined} />
