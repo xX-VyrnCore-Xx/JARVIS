@@ -96,7 +96,7 @@ export class FakeCore implements CoreBridge {
     { id: "connector:slack", label: "Slack", group: "apps", saved: false, used_by: null, note: "A bot token" } ] };
   keyCalls: [string, string][] = [];
   workflowsNow: import("../core/types").WorkflowsView = { enabled: false, runs: [] };
-  agentsNow: import("../core/types").AgentsView = { creation: "off", reason: "creating agents needs an owner approval channel that is not connected yet", profiles: [] };
+  agentsNow: import("../core/types").AgentsView = { creation: "approval", reason: "an agent is created only after you approve it in Approvals", profiles: [], live: [] };
   learningNow: import("../core/types").LearningView = { scopes: [{ scope: "outcomes", label: "Learn from the outcome of tasks", granted: false }, { scope: "demonstration:general", label: "Learn from watching you", granted: false }], collecting: false, reason: "nothing is collected", consents: [], datasets: [], strategies: [], evals: [] };
   async credentials() { return structuredClone(this.credentialsNow); }
   async saveCredential(id: string, value: string) { this.keyCalls.push([id, value]); this.credentialsNow.slots = this.credentialsNow.slots.map((s) => s.id === id ? { ...s, saved: true } : s); }
@@ -107,7 +107,12 @@ export class FakeCore implements CoreBridge {
   async githubCheck() { this.githubCalls.push("check"); if (this.githubFails) throw new Error("PERMISSION_DENIED"); return { connected: true, login: "octo" }; }
   async githubRepos() { this.githubCalls.push("repos"); if (this.githubFails) throw new Error("PERMISSION_DENIED"); return structuredClone(this.githubReposNow); }
   async workflows() { return structuredClone(this.workflowsNow); }
-  devicesNow: import("../core/types").DevicesView = { pairing: "off", reason: "pairing a new device needs an approval channel that is not connected yet", devices: [] };
+  devicesNow: import("../core/types").DevicesView = { pairing: "approval", reason: "a new device is added only after you approve it in Approvals", devices: [] };
+  requests: string[] = [];
+  async requestDevice(name: string, key: string, caps: string[], days: number) { this.requests.push(`device:${name}:${key}:${caps.join("+")}:${days}`); }
+  async requestAgent(profile: string, hours: number) { this.requests.push(`agent:${profile}:${hours}`); }
+  async revokeDevice(id: string) { this.requests.push(`revoke:${id}`); }
+  async retireAgent(id: string) { this.requests.push(`retire:${id}`); }
   async devices() { return structuredClone(this.devicesNow); }
   async agents() { return structuredClone(this.agentsNow); }
   consentCalls: [string, boolean][] = [];

@@ -327,3 +327,12 @@ Locally: `pnpm exec tsc --noEmit` (clean), `pnpm exec vitest run` (15 files, 155
 
 ### Gaps
 No pairing, approval, revocation, sync or delegation from the window or the daemon; each needs the approval channel and is a separate slice.
+
+## Approval channel for devices and agents (2026-12-05)
+
+Owner-approved design: adding a paired device and creating an agent each go through the existing approval mechanism (single use, 15-minute expiry, bound to the action hash). Revoking a device and retiring an agent reduce access and need no approval.
+
+- Core: `core_actions.rs` (`device_request`, `agent_request`, `device_revoke`, `agent_retire`); `approvals.rs` runs `core.*` actions after grant+consume and refuses `core.*` tools from the ordinary request path, so only the core can ask. The action is rebuilt and re-validated at approval time (profile from the 15 fixed ones, caps from the fixed list notify/sync, device ≤30 days, agent ≤24 h, at most 16 live agents).
+- A created agent holds permissions only and runs nothing; a paired device receives nothing (sync is not connected).
+- Control Center: forms "Add device" / "Create agent" only create a pending request; Revoke / Retire buttons. The window's allow-list gained `device.request`, `agent.request`, `device.revoke`, `agent.retire`; `device.approve`, `agent.create`, `agent.approve`, `device.pair` stay closed (shell unit test).
+- Tests: `crates/jarvis-core/tests/core_actions.rs` (deny creates nothing, used/expired approval refused, changed action refused, off-list profile/caps refused, live-agent limit holds at 16, safe mode stops requests); `keys.test.tsx` (request-only forms, revoke). Frontend run locally: `pnpm exec tsc --noEmit` clean, `pnpm exec vitest run` 155 passed. Rust tests run only on the macOS CI (jarvis-core cannot build on Linux); result recorded after the run.

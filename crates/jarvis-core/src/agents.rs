@@ -1,6 +1,5 @@
-//! A read-only view of the fifteen agent profiles (M10, "connect the engines", fourth engine).
-//! Nothing here creates an agent: creation needs an owner approval channel that is not wired, so
-//! the view says so instead of offering it. Each tool of a profile is shown with its catalog status
+//! The fifteen agent profiles and the live agents (M10, "connect the engines", fourth engine).
+//! This is a view: creating an agent is a separate request that the owner must approve. Each tool of a profile is shown with its catalog status
 //! (implemented or planned) so the owner can see what a profile could really do today.
 
 use crate::Core;
@@ -27,10 +26,24 @@ impl Core {
                 json!({"name": p.name, "tools": tools, "scopes": p.scopes})
             })
             .collect();
+        let now = jarvis_contracts::now_unix_ms();
+        let live: Vec<Value> = self.store.read(|c| {
+            c.prepare(
+                "SELECT id, profile, expires_at, budget_total, budget_used FROM agents
+                 WHERE state = 'ACTIVE' AND (expires_at IS NULL OR expires_at > ?1) ORDER BY created_at, id",
+            )?
+            .query_map([now], |r| {
+                Ok(json!({"id": r.get::<_, String>(0)?, "profile": r.get::<_, String>(1)?,
+                    "expires_at": r.get::<_, Option<i64>>(2)?, "budget_total": r.get::<_, i64>(3)?,
+                    "budget_used": r.get::<_, i64>(4)?}))
+            })?
+            .collect::<Result<Vec<_>, _>>()
+        })?;
         Ok(json!({
-            "creation": "off",
-            "reason": "creating agents needs an owner approval channel that is not connected yet",
+            "creation": "approval",
+            "reason": "an agent is created only after you approve it, and a created agent holds permissions but runs nothing yet",
             "profiles": profiles,
+            "live": live,
         }))
     }
 }

@@ -11,6 +11,7 @@ pub mod audio;
 pub mod capture;
 pub mod control;
 pub mod converse;
+pub mod core_actions;
 pub mod credentials;
 pub mod devices;
 pub mod enforce;
@@ -1149,6 +1150,28 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
             Ok(core.learning_set_consent(str_of(&v, "scope")?, granted)?.to_string().into_bytes())
         }
         "get.devices" => Ok(core.devices_view()?.to_string().into_bytes()),
+        // Effectful by contract. These only put an action in front of the owner (an approval); nothing is
+        // created or approved until the owner decides.
+        "device.request" => {
+            let v = json_of(&text()?)?;
+            let caps: Vec<String> = v.get("capabilities").and_then(|c| c.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default();
+            let days = v.get("days").and_then(serde_json::Value::as_i64).unwrap_or(0);
+            Ok(core.device_request(str_of(&v, "name")?, str_of(&v, "public_key")?, &caps, days)?.to_string().into_bytes())
+        }
+        "agent.request" => {
+            let v = json_of(&text()?)?;
+            let hours = v.get("hours").and_then(serde_json::Value::as_i64).unwrap_or(0);
+            Ok(core.agent_request(str_of(&v, "profile")?, hours)?.to_string().into_bytes())
+        }
+        // Reduce access, so they need no approval.
+        "device.revoke" => {
+            let v = json_of(&text()?)?;
+            Ok(core.device_revoke(str_of(&v, "id")?)?.to_string().into_bytes())
+        }
+        "agent.retire" => {
+            let v = json_of(&text()?)?;
+            Ok(core.agent_retire(str_of(&v, "id")?)?.to_string().into_bytes())
+        }
         "get.agents" => Ok(core.agents_view()?.to_string().into_bytes()),
         // Effectful by contract (idempotency key required); only implemented, read-only tools run.
         "tool.run" => {

@@ -67,11 +67,30 @@ export function WorkflowsPanel({ wf }: { wf: WorkflowsView | null }) {
   );
 }
 
-export function AgentsPanel({ ag }: { ag: AgentsView | null }) {
+export function AgentsPanel({ ag, onRequest, onRetire }: { ag: AgentsView | null; onRequest: (profile: string, hours: number) => void; onRetire: (id: string) => void }) {
+  const [profile, setProfile] = useState("");
+  const [hours, setHours] = useState("2");
   if (!ag) return null;
+  const chosen = profile || ag.profiles[0]?.name || "";
   return (
     <>
-      <p>{ag.profiles.length} agent profiles are defined. Creating an agent is off: <span className="note">{ag.reason}.</span></p>
+      <p>{ag.profiles.length} agent profiles are defined. <span className="note">{ag.reason}.</span> An agent holds permissions only and runs nothing yet.</p>
+      <form className="row" aria-label="Create an agent" onSubmit={(e) => { e.preventDefault(); const h = Number(hours); if (chosen && Number.isInteger(h) && h >= 1 && h <= 24) onRequest(chosen, h); }}>
+        <label>Profile <select value={chosen} onChange={(e) => setProfile(e.target.value)}>{ag.profiles.map((p) => <option key={p.name} value={p.name}>{p.name}</option>)}</select></label>
+        <label>Hours (1 to 24) <input type="number" min={1} max={24} value={hours} onChange={(e) => setHours(e.target.value)} /></label>
+        <Button type="submit">Create agent</Button>
+      </form>
+      <p className="note">This only sends a request to Approvals. Nothing is created until you approve it there.</p>
+      {ag.live.length > 0 && (
+        <table aria-label="Live agents">
+          <thead><tr><th scope="col">Agent</th><th scope="col">Profile</th><th scope="col">Ends</th><th scope="col">Action</th></tr></thead>
+          <tbody>{ag.live.map((a) => (
+            <tr key={a.id}>
+              <td className="mono">{a.id}</td><td>{a.profile}</td><td>{new Date(a.expires_at).toLocaleString()}</td>
+              <td><Button onClick={() => onRetire(a.id)} aria-label={`Retire ${a.id}`}>Retire</Button></td>
+            </tr>))}</tbody>
+        </table>
+      )}
       <ul className="profiles" aria-label="Agent profiles">
         {ag.profiles.map((p) => (
           <li key={p.name}>
@@ -145,21 +164,45 @@ export function GithubPanel(props: { saved: boolean; onCheck: () => Promise<{ lo
 
 const DEVICE_WORDS: Record<string, string> = { pending: "waiting for your approval", approved: "approved", expired: "approval ended", revoked: "revoked" };
 
-/** Paired devices as a list: nothing here pairs, approves or revokes. */
-export function DevicesPanel({ dv }: { dv: DevicesView | null }) {
+const DEVICE_CAPS = ["notify", "sync"];
+
+/** Paired devices. A new device is only requested here; it is added after the owner approves it in Approvals. */
+export function DevicesPanel({ dv, onRequest, onRevoke }: { dv: DevicesView | null; onRequest: (name: string, key: string, caps: string[], days: number) => void; onRevoke: (id: string) => void }) {
+  const [name, setName] = useState("");
+  const [key, setKey] = useState("");
+  const [caps, setCaps] = useState<string[]>([]);
+  const [days, setDays] = useState("30");
   if (!dv) return null;
+  const d = Number(days);
+  const ok = name.trim() !== "" && /^[0-9a-fA-F]{64}$/.test(key.trim()) && Number.isInteger(d) && d >= 1 && d <= 30;
   return (
     <>
-      <p>{dv.devices.length === 0 ? "No device is paired." : `${dv.devices.length} ${dv.devices.length === 1 ? "device is" : "devices are"} known.`} Pairing a new device is off: <span className="note">{dv.reason}.</span></p>
+      <p>{dv.devices.length === 0 ? "No device is paired." : `${dv.devices.length} ${dv.devices.length === 1 ? "device is" : "devices are"} known.`} <span className="note">{dv.reason}.</span> A paired device receives nothing yet.</p>
+      <form className="slot" aria-label="Add a device" onSubmit={(e) => { e.preventDefault(); if (ok) { onRequest(name.trim(), key.trim(), caps, d); setName(""); setKey(""); setCaps([]); } }}>
+        <div className="row">
+          <label>Name <input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} /></label>
+          <label>Public key (64 hex characters) <input value={key} spellCheck={false} autoComplete="off" onChange={(e) => setKey(e.target.value)} /></label>
+          <label>Days (1 to 30) <input type="number" min={1} max={30} value={days} onChange={(e) => setDays(e.target.value)} /></label>
+        </div>
+        <fieldset className="choices">
+          <legend>What it may do</legend>
+          {DEVICE_CAPS.map((c) => (
+            <label key={c} className="check"><input type="checkbox" checked={caps.includes(c)} onChange={(e) => setCaps(e.target.checked ? [...caps, c] : caps.filter((x) => x !== c))} /> {c}</label>
+          ))}
+        </fieldset>
+        <Button type="submit" disabled={!ok}>Add device</Button>
+        <p className="note">This only sends a request to Approvals. Nothing is paired until you approve it there.</p>
+      </form>
       {dv.devices.length > 0 && (
         <table aria-label="Paired devices">
-          <thead><tr><th scope="col">Device</th><th scope="col">State</th><th scope="col">May</th></tr></thead>
+          <thead><tr><th scope="col">Device</th><th scope="col">State</th><th scope="col">May</th><th scope="col">Action</th></tr></thead>
           <tbody>
-            {dv.devices.map((d) => (
-              <tr key={d.id}>
-                <td><span className="plain">{d.name}</span> <span className="note mono">{d.id.slice(0, 12)}</span></td>
-                <td>{DEVICE_WORDS[d.state] ?? d.state}</td>
-                <td className="mono">{d.capabilities.join(", ") || "nothing"}</td>
+            {dv.devices.map((x) => (
+              <tr key={x.id}>
+                <td><span className="plain">{x.name}</span> <span className="note mono">{x.id.slice(0, 12)}</span></td>
+                <td>{DEVICE_WORDS[x.state] ?? x.state}</td>
+                <td className="mono">{x.capabilities.join(", ") || "nothing"}</td>
+                <td>{x.state !== "revoked" && <Button onClick={() => onRevoke(x.id)} aria-label={`Revoke ${x.name}`}>Revoke</Button>}</td>
               </tr>
             ))}
           </tbody>

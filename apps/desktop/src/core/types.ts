@@ -80,7 +80,8 @@ export interface WorkflowStep { name: string; tool: string; state: string; attem
 export interface WorkflowRun { id: string; state: string; revision: number; created_at: number; steps: WorkflowStep[] }
 export interface WorkflowsView { enabled: boolean; runs: WorkflowRun[] }
 export interface AgentProfile { name: string; tools: { id: string; status: string }[]; scopes: string[] }
-export interface AgentsView { creation: string; reason: string; profiles: AgentProfile[] }
+export interface LiveAgent { id: string; profile: string; expires_at: number }
+export interface AgentsView { creation: string; reason: string; profiles: AgentProfile[]; live: LiveAgent[] }
 export interface LearningView {
   /** The fixed list of things the owner can allow. All are refused until chosen. */
   scopes: { scope: string; label: string; granted: boolean }[];
@@ -118,6 +119,12 @@ export interface ControlBridge {
   workflows(): Promise<WorkflowsView>;
   agents(): Promise<AgentsView>;
   devices(): Promise<DevicesView>;
+  /** These only create a pending request: nothing happens until the owner approves it in Approvals. */
+  requestDevice(name: string, publicKey: string, capabilities: string[], days: number): Promise<void>;
+  requestAgent(profile: string, hours: number): Promise<void>;
+  /** Taking access away needs no approval. */
+  revokeDevice(id: string): Promise<void>;
+  retireAgent(id: string): Promise<void>;
   learning(): Promise<LearningView>;
   /** Record the owner's permission for one fixed scope. It only records the choice; nothing is collected yet. */
   setLearningConsent(scope: string, granted: boolean): Promise<LearningView>;

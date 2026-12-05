@@ -39,7 +39,7 @@ fn call(cl: &mut Client, method: &str, payload: &Value) -> (String, Value) {
 }
 
 #[test]
-fn the_fifteen_profiles_are_visible_with_honest_tool_status_and_creation_stays_off() {
+fn the_fifteen_profiles_are_visible_with_honest_tool_status_and_creation_needs_approval() {
     let data = tmp("data");
     let core = start(&data);
     let ipc = tmp("ipc");
@@ -48,8 +48,9 @@ fn the_fifteen_profiles_are_visible_with_honest_tool_status_and_creation_stays_o
 
     let (st, v) = call(&mut cl, "get.agents", &json!({}));
     assert_eq!(st, "OK");
-    assert_eq!(v["creation"], "off");
-    assert!(v["reason"].as_str().unwrap().contains("approval"));
+    assert_eq!(v["creation"], "approval");
+    assert!(v["reason"].as_str().unwrap().contains("approve"));
+    assert!(v["live"].as_array().unwrap().is_empty());
     let profiles = v["profiles"].as_array().unwrap();
     assert_eq!(profiles.len(), 15);
     assert!(profiles.iter().all(|p| {

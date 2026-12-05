@@ -202,7 +202,7 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
 
       <section id="sec-agents" className="panel" aria-label="Agents">
         <h2>Agents</h2>
-        <AgentsPanel ag={ag} />
+        <AgentsPanel ag={ag} onRequest={(profile, hours) => void run("Request sent to Approvals", () => bridge.requestAgent(profile, hours))} onRetire={(id) => void run("Agent retired", () => bridge.retireAgent(id))} />
       </section>
 
       <section id="sec-learning" className="panel" aria-label="Learning">
@@ -212,7 +212,7 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
 
       <section id="sec-devices" className="panel" aria-label="Devices">
         <h2>Devices</h2>
-        <DevicesPanel dv={dv} />
+        <DevicesPanel dv={dv} onRequest={(n, k, c, d) => void run("Request sent to Approvals", () => bridge.requestDevice(n, k, c, d))} onRevoke={(id) => void run("Device revoked", () => bridge.revokeDevice(id))} />
       </section>
 
       <section id="sec-cloud" className="panel" aria-label="Cloud AI">

@@ -53,7 +53,7 @@ describe("TEST-UX-904 the owner enters API keys and app connections in the Contr
     expect((k.getByLabelText("Enter key for NVIDIA NIM") as HTMLInputElement).disabled).toBe(true);
   });
 
-  it("shows workflows, agents and learning as views only", async () => {
+  it("shows workflows, agents and learning, and creating an agent only sends a request", async () => {
     const core = new FakeCore();
     core.workflowsNow = { enabled: true, runs: [{ id: "abcdef12-0", state: "SUCCEEDED", revision: 1, created_at: 0, steps: [{ name: "list", tool: "fs.list", state: "DONE", attempts: 1, result: "x" }] }] };
     core.agentsNow.profiles = [{ name: "generalist", tools: [{ id: "fs.list", status: "implemented" }, { id: "web.research", status: "planned" }], scopes: [] }];
@@ -62,8 +62,10 @@ describe("TEST-UX-904 the owner enters API keys and app connections in the Contr
     expect(await w.findByText("abcdef12")).toBeTruthy();
     const a = within(screen.getByRole("region", { name: "Agents" }));
     expect(await a.findByText(/1 of 2 tools can run today/)).toBeTruthy();
-    expect(a.getByText(/Creating an agent is off/)).toBeTruthy();
-    expect(a.queryByRole("button")).toBeNull();
+    expect(a.getByText(/only after you approve it in Approvals/)).toBeTruthy();
+    expect(a.getAllByRole("button").map((b) => b.textContent)).toEqual(["Create agent"]);
+    await userEvent.click(a.getByRole("button", { name: "Create agent" }));
+    expect(core.requests).toEqual(["agent:generalist:2"]);
     const l = within(screen.getByRole("region", { name: "Learning" }));
     expect(await l.findByText(/Nothing is being collected/)).toBeTruthy();
     expect(l.queryByRole("button")).toBeNull();
@@ -117,7 +119,7 @@ describe("TEST-UX-904 the owner enters API keys and app connections in the Contr
     expect((await axe.run(container)).violations).toEqual([]);
   });
 
-  it("devices are a list with their state in words and no way to pair, approve or revoke", async () => {
+  it("devices are a list in words; adding one only sends a request and revoking needs none", async () => {
     const core = new FakeCore();
     core.devicesNow.devices = [
       { id: "dev-0123456789abcdef", name: "<b>Phone</b>", state: "pending", capabilities: ["notify"], expires_at: 0 },
@@ -130,8 +132,17 @@ describe("TEST-UX-904 the owner enters API keys and app connections in the Contr
     expect(container.querySelector("b")).toBeNull();
     expect(d.getByText("waiting for your approval")).toBeTruthy();
     expect(d.getByText("approval ended")).toBeTruthy();
-    expect(d.getByText(/Pairing a new device is off/)).toBeTruthy();
-    expect(d.queryByRole("button")).toBeNull();
+    expect(d.getByText(/only after you approve it in Approvals/)).toBeTruthy();
+    // The form cannot send a request until the name and a 64-hex key are valid.
+    const add = d.getByRole("button", { name: "Add device" }) as HTMLButtonElement;
+    expect(add.disabled).toBe(true);
+    await userEvent.type(d.getByLabelText(/^Name/), "Laptop");
+    await userEvent.type(d.getByLabelText(/Public key/), "ab".repeat(32));
+    await userEvent.click(d.getByRole("checkbox", { name: "notify" }));
+    await userEvent.click(add);
+    expect(core.requests).toEqual([`device:Laptop:${"ab".repeat(32)}:notify:30`]);
+    await userEvent.click(d.getByRole("button", { name: "Revoke Tablet" }));
+    expect(core.requests[1]).toBe("revoke:dev-fedcba9876543210");
     expect((await axe.run(container)).violations).toEqual([]);
   });
 });

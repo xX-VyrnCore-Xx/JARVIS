@@ -1,6 +1,6 @@
 //! A read-only view of paired devices (M10, "connect the engines", sixth engine). It lists what is
 //! paired with this Mac and in which state; it never shows a device's public key and cannot pair,
-//! approve or revoke anything: pairing a new device needs an approval channel that is not wired.
+//! approve anything: adding a device is a separate request that the owner must approve.
 
 use crate::Core;
 use jarvis_contracts::JarvisError;
@@ -31,8 +31,8 @@ impl Core {
             })
             .collect();
         Ok(json!({
-            "pairing": "off",
-            "reason": "pairing a new device needs an approval channel that is not connected yet",
+            "pairing": "approval",
+            "reason": "a device is added only after you approve it, and a paired device receives nothing yet because sync is not connected",
             "devices": devices,
         }))
     }

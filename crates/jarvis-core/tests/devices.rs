@@ -53,8 +53,8 @@ fn paired_devices_are_listed_with_their_state_and_never_their_key_and_nothing_ca
     // Empty at first, and it says pairing is off and why.
     let (st, v) = call(&mut cl, "get.devices", &json!({}));
     assert_eq!(st, "OK");
-    assert_eq!(v["pairing"], "off");
-    assert!(v["reason"].as_str().unwrap().contains("approval"));
+    assert_eq!(v["pairing"], "approval");
+    assert!(v["reason"].as_str().unwrap().contains("approve"));
     assert!(v["devices"].as_array().unwrap().is_empty());
 
     // Synthetic devices made by the devices engine itself: pending, approved, expired and revoked.

@@ -42,6 +42,35 @@ pub fn request(
     restricted: &dyn Fn(&str) -> bool,
     a: &Ask<'_>,
 ) -> Result<String, JarvisError> {
+    // Names starting with `core.` are actions the core itself performs (pairing a device, creating an
+    // agent). Only the core's own code may ask for them, never a worker or a caller of this function.
+    if a.tool.starts_with(CORE_PREFIX) {
+        return Err(bad("that action can only be requested by the core itself"));
+    }
+    request_inner(store, notifier, restricted, a)
+}
+
+/// The tool-name prefix of actions the core performs itself after the owner approves.
+pub(crate) const CORE_PREFIX: &str = "core.";
+
+pub(crate) fn request_core(
+    store: &Store,
+    notifier: &dyn Notifier,
+    restricted: &dyn Fn(&str) -> bool,
+    a: &Ask<'_>,
+) -> Result<String, JarvisError> {
+    if !a.tool.starts_with(CORE_PREFIX) {
+        return Err(bad("not a core action"));
+    }
+    request_inner(store, notifier, restricted, a)
+}
+
+fn request_inner(
+    store: &Store,
+    notifier: &dyn Notifier,
+    restricted: &dyn Fn(&str) -> bool,
+    a: &Ask<'_>,
+) -> Result<String, JarvisError> {
     if !short_ok(a.tool, 128)
         || !short_ok(a.target, 1024)
         || !short_ok(a.summary, 300)
@@ -152,6 +181,13 @@ impl Core {
             return Ok(Decided::Denied);
         }
         let action = Approvals::action_of(&p)?;
+        if p.tool.starts_with(CORE_PREFIX) {
+            // An action the core performs itself: the same single use, expiry and hash binding, then
+            // the core re-checks every limit before it acts. The tool gate does not apply to it.
+            let nonce = ap.grant(id, now)?;
+            ap.consume(id, &nonce, &action, now)?;
+            return self.run_core_action(&p, now);
+        }
         // Policy first: an approval never covers what the policy forbids, and a refused action must
         // not spend the approval.
         self.gate.check_approved(&p.actor, &p.tool, &p.target)?;
