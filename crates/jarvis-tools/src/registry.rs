@@ -5,7 +5,9 @@
 use crate::manifest::{Manifest, Status};
 use crate::schema::validate;
 use jarvis_contracts::{ErrorCode, JarvisError};
-use jarvis_security::policy::{normalize, Decision, Engine, Provenance, Request, ToolSpec};
+use jarvis_security::policy::{
+    normalize, os_path, Decision, Engine, Provenance, Request, ToolSpec,
+};
 use serde_json::{Map, Value};
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
@@ -121,7 +123,7 @@ impl Registry {
             let bad = || err(ErrorCode::InvalidArgument, "path is not allowed");
             let n = normalize(raw).ok_or_else(bad)?;
             // Canonicalizing resolves every symlink, so a link out of a root is caught here.
-            let real = std::fs::canonicalize(&n).map_err(|_| bad())?;
+            let real = std::fs::canonicalize(os_path(&n)).map_err(|_| bad())?;
             if !self.roots.iter().any(|r| real.starts_with(r)) {
                 return Err(bad());
             }

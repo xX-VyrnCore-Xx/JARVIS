@@ -67,8 +67,51 @@ pub enum Decision {
     Deny(&'static str),
 }
 
+/// The policy's own form of an absolute path: `/a/b`. On Windows a drive path becomes `/C:/a/b`
+/// (the `\\?\` prefix that `canonicalize` adds is dropped, a drive letter is upper-cased, `\` becomes
+/// `/`). `None` for anything else that is not a plain local drive path: a network share, a device
+/// path, a relative path, or a name with a second `:` (an NTFS alternate data stream). Pure string
+/// work, so it is tested on every platform; it is applied only on Windows.
+pub fn windows_path_to_resource(path: &str) -> Option<String> {
+    let rest = path.strip_prefix("\\\\?\\").unwrap_or(path);
+    let b = rest.as_bytes();
+    if b.len() < 2 || !b[0].is_ascii_alphabetic() || b[1] != b':' {
+        return None;
+    }
+    let tail = &rest[2..];
+    if !(tail.is_empty() || tail.starts_with('\\') || tail.starts_with('/')) || tail.contains(':') {
+        return None;
+    }
+    let drive = char::from(b[0]).to_ascii_uppercase();
+    let tail = tail.replace('\\', "/");
+    Some(format!(
+        "/{drive}:{}",
+        if tail.is_empty() { "/" } else { &tail }
+    ))
+}
+
+/// The operating-system path for a policy path (the reverse of the above on Windows; the same
+/// string elsewhere).
+pub fn os_path(resource: &str) -> std::path::PathBuf {
+    #[cfg(windows)]
+    {
+        let b = resource.as_bytes();
+        if b.len() >= 3 && b[0] == b'/' && b[1].is_ascii_alphabetic() && b[2] == b':' {
+            return std::path::PathBuf::from(resource[1..].replace('/', "\\"));
+        }
+    }
+    std::path::PathBuf::from(resource)
+}
+
 /// Normalize an absolute path without touching the filesystem; `None` if it is not acceptable.
 pub fn normalize(resource: &str) -> Option<String> {
+    let converted;
+    let resource = if cfg!(windows) && !resource.starts_with('/') {
+        converted = windows_path_to_resource(resource)?;
+        converted.as_str()
+    } else {
+        resource
+    };
     if resource.len() > 4096 || !resource.starts_with('/') || resource.chars().any(char::is_control)
     {
         return None;
@@ -152,6 +195,44 @@ impl Engine {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn windows_paths_become_policy_paths_and_nothing_else_does() {
+        for (raw, want) in [
+            ("C:\\Users\\a\\f.txt", Some("/C:/Users/a/f.txt")),
+            ("\\\\?\\c:\\Users\\a", Some("/C:/Users/a")),
+            ("D:/x/y", Some("/D:/x/y")),
+            ("C:", Some("/C:/")),
+            ("C:\\", Some("/C:/")),
+        ] {
+            assert_eq!(windows_path_to_resource(raw).as_deref(), want, "{raw}");
+        }
+        for raw in [
+            "\\\\server\\share\\f",      // network share
+            "\\\\?\\UNC\\server\\share", // verbatim network share
+            "\\\\.\\pipe\\x",            // device path
+            "C:rel\\path",               // drive-relative
+            "rel\\path",
+            "C:\\a\\f.txt:stream", // alternate data stream
+            "",
+        ] {
+            assert_eq!(windows_path_to_resource(raw), None, "{raw}");
+        }
+        // The dot segments are still refused after the conversion.
+        let n = windows_path_to_resource("C:\\a\\..\\b").unwrap();
+        assert_eq!(normalize(&n), None);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn on_windows_a_drive_path_normalizes_and_a_grant_covers_it() {
+        assert_eq!(normalize("C:\\a\\b").as_deref(), Some("/C:/a/b"));
+        assert_eq!(normalize("\\\\?\\C:\\a\\b").as_deref(), Some("/C:/a/b"));
+        assert!(within("/C:/a", "/C:/a/b"));
+        assert!(!within("/C:/a", "/C:/ab"));
+        assert!(!within("/C:/a", "/D:/a/b"));
+        assert_eq!(os_path("/C:/a/b"), std::path::PathBuf::from("C:\\a\\b"));
+    }
+
     use super::*;
 
     const NOW: i64 = 1_000;
