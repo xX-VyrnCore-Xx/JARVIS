@@ -3,7 +3,6 @@
 
 use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
 use jarvis_contracts::{ErrorCode, JarvisError};
-use std::io::Read;
 
 fn bad(msg: &str) -> JarvisError {
     JarvisError::new(ErrorCode::InvalidArgument, msg)
@@ -26,9 +25,7 @@ pub fn unhex(s: &str) -> Option<Vec<u8>> {
 /// A new signing key as (private seed hex, public key hex).
 pub fn generate() -> (String, String) {
     let mut seed = [0u8; 32];
-    std::fs::File::open("/dev/urandom")
-        .and_then(|mut f| f.read_exact(&mut seed))
-        .expect("OS entropy source unavailable");
+    jarvis_contracts::os_random(&mut seed).expect("OS entropy source unavailable");
     let sk = SigningKey::from_bytes(&seed);
     (hex(&seed), hex(sk.verifying_key().as_bytes()))
 }

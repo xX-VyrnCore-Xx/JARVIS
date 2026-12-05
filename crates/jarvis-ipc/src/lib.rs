@@ -9,6 +9,55 @@ pub mod http;
 mod transport;
 
 pub use transport::peer_uid;
+
+/// Files and folders only the owner can read. On Unix that is mode 0700 / 0600; on Windows the item
+/// keeps the access list it inherits from its parent, which under the user profile names the user
+/// (a stricter list is a later step, see docs/06-platforms/WINDOWS.md).
+pub mod private_fs {
+    use std::io::Write;
+    use std::path::Path;
+
+    /// Creates `dir` and any missing parents, owner only (an existing `dir` is tightened too).
+    pub fn create_dir_all(dir: &Path) -> std::io::Result<()> {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+            std::fs::DirBuilder::new()
+                .recursive(true)
+                .mode(0o700)
+                .create(dir)?;
+            std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))
+        }
+        #[cfg(not(unix))]
+        {
+            std::fs::create_dir_all(dir)
+        }
+    }
+
+    /// Creates one new `dir` (its parent must exist), owner only; it is an error if it exists.
+    pub fn create_dir(dir: &Path) -> std::io::Result<()> {
+        #[cfg_attr(not(unix), allow(unused_mut))]
+        let mut b = std::fs::DirBuilder::new();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            b.mode(0o700);
+        }
+        b.create(dir)
+    }
+
+    /// Writes a new file, owner only. It is an error if the file already exists.
+    pub fn write_new(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+        let mut o = std::fs::OpenOptions::new();
+        o.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            o.mode(0o600);
+        }
+        o.open(path)?.write_all(bytes)
+    }
+}
 use transport::{Listener, Stream};
 
 use jarvis_contracts::{new_trace_id, ErrorCode, JarvisError};

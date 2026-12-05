@@ -508,6 +508,9 @@ dependencies = [
 [[package]]
 name = "jarvis-contracts"
 version = "0.2.1"
+dependencies = [
+ "jarvis-winpipe",
+]
 
 [[package]]
 name = "jarvis-core"
@@ -650,6 +653,7 @@ dependencies = [
  "chacha20poly1305",
  "jarvis-contracts",
  "jarvis-store",
+ "jarvis-winpipe",
  "security-framework",
  "sha2 0.10.9",
 ]

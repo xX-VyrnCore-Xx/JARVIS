@@ -7,6 +7,7 @@ use jarvis_ipc::Client;
 use serde_json::Value;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
+#[cfg(unix)]
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -43,6 +44,7 @@ fn rig(tag: &str, http: bool) -> Rig {
     Rig { core, svc, ipc }
 }
 
+#[cfg_attr(not(unix), allow(dead_code))]
 fn ping(ipc: &Path) -> bool {
     Client::connect(ipc, "owner")
         .and_then(|mut c| c.call(&jarvis_ipc::request("p", "owner", "ping", "", 5_000)))
@@ -100,6 +102,7 @@ fn token(r: &Rig) -> String {
 
 // ---- who may connect and what a bad peer can do ---------------------------------------------
 
+#[cfg(unix)]
 #[test]
 fn garbage_truncated_and_oversized_frames_only_cost_the_sender_its_connection() {
     let r = rig("fuzz", false);
@@ -158,6 +161,7 @@ fn garbage_truncated_and_oversized_frames_only_cost_the_sender_its_connection() 
     r.core.shutdown();
 }
 
+#[cfg(unix)]
 #[test]
 fn a_flood_of_idle_connections_cannot_exhaust_the_server() {
     let r = rig("flood", false);
@@ -195,6 +199,7 @@ fn a_flood_of_idle_connections_cannot_exhaust_the_server() {
     r.core.shutdown();
 }
 
+#[cfg_attr(not(unix), allow(dead_code))]
 fn wait(timeout_s: u64, mut f: impl FnMut() -> bool) -> bool {
     let t = Instant::now();
     while t.elapsed() < Duration::from_secs(timeout_s) {
@@ -221,12 +226,15 @@ fn the_http_api_is_off_unless_asked_for_and_only_ever_listens_on_loopback() {
         a.ip().is_loopback() && a.ip().to_string() == "127.0.0.1",
         "{a}"
     );
-    let mode = std::os::unix::fs::PermissionsExt::mode(
-        &std::fs::metadata(r.ipc.join("http-token"))
-            .unwrap()
-            .permissions(),
-    );
-    assert_eq!(mode & 0o777, 0o600, "the token file is private");
+    #[cfg(unix)]
+    {
+        let mode = std::os::unix::fs::PermissionsExt::mode(
+            &std::fs::metadata(r.ipc.join("http-token"))
+                .unwrap()
+                .permissions(),
+        );
+        assert_eq!(mode & 0o777, 0o600, "the token file is private");
+    }
     r.svc.stop("owner");
     r.core.shutdown();
 }

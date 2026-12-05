@@ -140,8 +140,8 @@ fn main() {
     let core =
         Core::start_with(cfg, Gate::default(), notifier).unwrap_or_else(|e| die(&e.to_string()));
     // API keys entered in the Control Center are kept in the login Keychain (never in a file).
-    match jarvis_privacy::keystore::KeychainStore::default_keychain(jarvis_core::ai::KEY_SERVICE) {
-        Ok(k) => core.attach_credentials(std::sync::Arc::new(k)),
+    match jarvis_privacy::keystore::default_store(jarvis_core::ai::KEY_SERVICE) {
+        Ok(k) => core.attach_credentials(k),
         Err(e) => eprintln!("keys cannot be stored: {e}"),
     }
     // GitHub (read only): the transport may contact api.github.com and nothing else; it is used only
@@ -196,19 +196,12 @@ fn main() {
             .and_then(|p| std::fs::read_to_string(p).ok())
             .ok_or_else(|| "the providers file cannot be read".to_string())
             .and_then(|text| {
-                let keys = jarvis_privacy::keystore::KeychainStore::default_keychain(
-                    jarvis_core::ai::KEY_SERVICE,
-                )
-                .map_err(|e| e.to_string())?;
+                let keys = jarvis_privacy::keystore::default_store(jarvis_core::ai::KEY_SERVICE)
+                    .map_err(|e| e.to_string())?;
                 let transport =
                     jarvis_gateway::https::HttpsTransport::new(&[jarvis_core::ai::HOST]);
-                core.attach_cloud_ai(
-                    &c.ai,
-                    &text,
-                    std::sync::Arc::new(transport),
-                    std::sync::Arc::new(keys),
-                )
-                .map_err(|e| e.to_string())
+                core.attach_cloud_ai(&c.ai, &text, std::sync::Arc::new(transport), keys)
+                    .map_err(|e| e.to_string())
             });
         match attached {
             Ok(()) => println!("AI nvidia-nim attached (free credits only)"),
@@ -243,28 +236,58 @@ fn main() {
         .unwrap_or_else(|_| die("runtime"));
     // `--exit-with-parent`: a core started by the desktop app must not outlive it, however the app ends
     // (a crash, a kill): when the parent process is gone the core is adopted by launchd and stops.
-    let parent = std::os::unix::process::parent_id();
-    let watch_parent = std::env::args().any(|a| a == "--exit-with-parent");
+    // On Windows there is no parent-process check yet, so the flag is ignored there.
+    let parent = parent_pid();
+    let watch_parent = std::env::args().any(|a| a == "--exit-with-parent") && parent.is_some();
     rt.block_on(async {
-        let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
-            .unwrap_or_else(|_| die("signal"));
+        let term = terminate_signal();
         let orphaned = async {
             if !watch_parent {
                 return std::future::pending::<()>().await;
             }
             loop {
                 tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-                if std::os::unix::process::parent_id() != parent {
+                if parent_pid() != parent {
                     return;
                 }
             }
         };
         tokio::select! {
-            _ = term.recv() => {}
+            () = term => {}
             _ = tokio::signal::ctrl_c() => {}
             () = orphaned => {}
         }
     });
     core.shutdown();
     svc.stop("owner");
+}
+
+/// The parent process id, where the platform tells it (Unix); `None` elsewhere.
+fn parent_pid() -> Option<u32> {
+    #[cfg(unix)]
+    {
+        Some(std::os::unix::process::parent_id())
+    }
+    #[cfg(not(unix))]
+    {
+        None
+    }
+}
+
+/// Completes when the process is asked to terminate (SIGTERM on Unix); never on Windows, where only
+/// Ctrl+C is handled.
+async fn terminate_signal() {
+    #[cfg(unix)]
+    {
+        let Ok(mut term) =
+            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+        else {
+            die("signal")
+        };
+        term.recv().await;
+    }
+    #[cfg(not(unix))]
+    {
+        std::future::pending::<()>().await;
+    }
 }

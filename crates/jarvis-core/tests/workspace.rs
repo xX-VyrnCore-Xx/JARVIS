@@ -547,6 +547,7 @@ fn test_ux_003_tasks_can_be_paused_resumed_and_cancelled() {
     core.shutdown();
 }
 
+#[cfg(unix)]
 #[test]
 fn a_worker_that_cannot_pause_does_not_leave_the_task_stuck() {
     let dir = tmp("nopause");
