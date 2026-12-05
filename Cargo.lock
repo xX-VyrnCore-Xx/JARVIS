@@ -513,6 +513,7 @@ version = "0.2.0"
 name = "jarvis-core"
 version = "0.2.0"
 dependencies = [
+ "jarvis-agents",
  "jarvis-config",
  "jarvis-contracts",
  "jarvis-gateway",

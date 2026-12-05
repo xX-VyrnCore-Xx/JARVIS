@@ -187,3 +187,17 @@ Locally: `cargo fmt --all -- --check` (clean). The knowledge and core crates can
 
 ### Gaps
 - The match threshold is a first rule, not tuned on real data. Answers are quotations, not summaries.
+
+## Agent profiles (read-only view)
+
+Scope: `get.agents` returns the fifteen profiles of `jarvis-agents` with each tool's catalog status (`implemented`, `planned`, `unavailable`), and says that agent creation is off because no owner approval channel is connected. This is a view only: no agent is created, nothing runs, nothing reaches the cloud path, and the desktop shell list is unchanged (adding `get.agents` there is an owner decision).
+
+| Test | Evidence |
+|---|---|
+| `the_fifteen_profiles_are_visible_with_honest_tool_status_and_creation_stays_off` (real core and socket) | 15 profiles, every tool has a known status, `fs.list` is shown implemented and `web.research` is not, `creation` is `off` with a reason naming approval, and `agent.create` (sent with an idempotency key) is refused |
+
+### Commands run
+Locally: `cargo check -q -p jarvis-agents -p jarvis-tools` and `cargo fmt --all -- --check` (clean). `jarvis-core` cannot be compiled in this Linux container, so the test is verified only by the macOS CI.
+
+### Gaps
+Creating, listing live and retiring agents, and linking agents to the task runner need an approval channel for agent creation (security change, owner approval).

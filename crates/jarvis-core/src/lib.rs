@@ -3,6 +3,7 @@
 //! `jarvis-store`; transport from `jarvis-ipc`.
 
 mod actor;
+pub mod agents;
 pub mod ai;
 pub mod api;
 pub mod approvals;
@@ -1107,6 +1108,7 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
             Ok(core.knowledge_search(str_of(&v, "query")?, limit)?.to_string().into_bytes())
         }
         "get.tools" => Ok(core.tools_status()?.to_string().into_bytes()),
+        "get.agents" => Ok(core.agents_view()?.to_string().into_bytes()),
         // Effectful by contract (idempotency key required); only implemented, read-only tools run.
         "tool.run" => {
             let v = json_of(&text()?)?;
