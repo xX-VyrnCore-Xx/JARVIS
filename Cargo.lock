@@ -521,6 +521,7 @@ dependencies = [
  "jarvis-host",
  "jarvis-ipc",
  "jarvis-knowledge",
+ "jarvis-learning",
  "jarvis-memory",
  "jarvis-privacy",
  "jarvis-security",

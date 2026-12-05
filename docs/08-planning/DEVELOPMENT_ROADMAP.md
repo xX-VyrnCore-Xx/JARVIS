@@ -329,3 +329,4 @@ Dependency: M5 accepted ([ADR-014](../09-decisions/ADR-014.md)). M6 owns 6 requi
 - 2026-12-01: S4 runtime delivered (`jarvis-core`).
 - 2026-12-01: S3 events delivered (migration 3).
 - 2026-12-01: S2 persistence delivered (`jarvis-store`); local commits pushed.
+- 2026-12-05: M10 engines connected so far: knowledge (search, sync, local answers from files), tools (`fs.list`, audited), workflows (durable read-only steps), plus read-only views of the 15 agent profiles and of learning. Agent creation, learning consent and collection, devices and integrations remain unconnected. CI now runs once per change (pull request, or push to main). Evidence: [EVIDENCE_M10.md](EVIDENCE_M10.md).

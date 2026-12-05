@@ -14,6 +14,7 @@ pub mod converse;
 pub mod enforce;
 pub mod knowledge;
 pub mod launchd;
+pub mod learning;
 pub mod lifecycle;
 pub mod notice_policy;
 pub mod notify;
@@ -1108,6 +1109,7 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
             Ok(core.knowledge_search(str_of(&v, "query")?, limit)?.to_string().into_bytes())
         }
         "get.tools" => Ok(core.tools_status()?.to_string().into_bytes()),
+        "get.learning" => Ok(core.learning_view()?.to_string().into_bytes()),
         "get.agents" => Ok(core.agents_view()?.to_string().into_bytes()),
         // Effectful by contract (idempotency key required); only implemented, read-only tools run.
         "tool.run" => {

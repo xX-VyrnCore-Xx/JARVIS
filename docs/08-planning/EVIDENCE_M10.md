@@ -207,3 +207,17 @@ The run on `9eb82fe` failed in `tampering_and_swapping_ciphertext_is_detected` (
 
 ### CI note: one run per change (owner's choice, 2026-12-05)
 Between `b2bb9b1` and `cb087a6` the same commit passed in the `push` run and failed in the `pull_request` run, with different wall-clock tests each time (`reduced_level_keeps_a_slot_for_interactive_work` at 484 and 516 ms against a 450 ms limit, `test_performance_001_the_core_stays_responsive_while_stressed`, `test_communication_003_a_client_that_keeps_disconnecting_sees_every_event_once_in_order`). The two runs shared the runner pool. No test was changed to hide this. `ci.yml` now runs on pull requests and on pushes to `main` only, and cancels an older run of the same pull request. A branch without an open pull request is no longer checked automatically.
+
+## Learning (read-only view)
+
+Scope: `get.learning` lists the owner's consents, the datasets (name, version, short hash, number of cases), the strategies (name, version, kind, state, proposer, approver, whether in force) and the last 20 evaluations. It never returns a dataset's cases or a strategy's configuration, sets no consent and collects nothing: no part of the daemon records outcomes or demonstrations yet, and the view says so (`collecting: false`). Not added to the desktop shell list (owner's decision). `jarvis-learning` is a dev-dependency of `jarvis-core`, used only by the test to create synthetic rows.
+
+| Test | Evidence |
+|---|---|
+| `learning_is_visible_without_its_cases_or_settings_and_nothing_is_collected` (real core and socket) | empty at first with the reason; after synthetic consents, one dataset (2 cases) and one candidate strategy the view shows names, counts, consent values, state `candidate`, not active, no approver; the text of the cases and of the strategy setting appears nowhere in the reply; `learning.consent` over the socket is refused |
+
+### Commands run
+Locally: `cargo update -w --offline` (lock file gained only the dev-dependency) and `cargo fmt --all -- --check` (clean). `jarvis-core` cannot be compiled in this Linux container; the test is verified only by the macOS CI.
+
+### Gaps
+No consent control, no collector of outcomes, no approval or activation from the Control Center, and no use of an active strategy by the daemon. Each of those changes behaviour and is a separate slice.
