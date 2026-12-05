@@ -388,3 +388,11 @@ The 3D reactor (`avatar/Holographic.tsx`) gained a ring that spreads from the co
 - Revalidation on recovery: every step already goes through `tool_run`, which resolves the path and asks the policy again at the moment it runs, so a resumed run is judged by what is allowed now, not by what was allowed when it was stored. This was true before; it is now tested.
 - Test: `test_workflow_003_a_resumed_run_is_checked_again_against_what_is_allowed_now_and_the_owner_is_told` in `crates/jarvis-core/tests/workflows.rs` stores a run, restarts the core with a different tool folder, and checks that the run fails without listing the old folder and that exactly one notice `workflow|A workflow failed` arrives. It runs only on macOS CI.
 - Not done: a notice for runs that stay paused for a long time, and showing the decision for a reconciling run in the interface (WORKFLOW-002 covers tasks). WORKFLOW-003 stays `partial`.
+
+## Dashboard polish, README, cleanup and the start of the Windows build (owner request 2026-12-05)
+
+- Control Center: sticky header, panel headings with an accent mark, calmer table and card styling, and the side menu marks the section on screen (`aria-current="location"`, skipped where the browser cannot observe sections). Styling uses only the design tokens; the token tests pass. Checked by screenshot in the SwiftShader browser at 1280 wide; not seen on a real display.
+- README rewritten as a short table of what works today, the release, and where to read more; the 0.2.1 section of RELEASES.md now says it is published and signed.
+- Removed `PROMPT_CLAUDE_CODE.md` (the old bootstrap prompt, referenced nowhere; `CLAUDE.md` holds the rules). No evidence, specification or ADR file was removed.
+- Windows: `docs/06-platforms/WINDOWS.md` lists the blockers found in the code and the order of work, and `ci.yml` has a `windows` job (informational, `continue-on-error`) that runs the interface checks and `cargo check` on the portable crates. Nothing is claimed to work on Windows until that job shows it.
+- Commands run locally: `pnpm exec tsc --noEmit` (clean), `pnpm exec vitest run` (162 pass).

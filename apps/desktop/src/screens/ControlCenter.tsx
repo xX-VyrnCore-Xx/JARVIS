@@ -57,6 +57,19 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
     catch { setError("The Control Center could not read from the core."); }
   }, [bridge]);
   useEffect(() => { void load(""); }, [load]);
+  // The side menu marks the section on screen (skipped where the browser cannot observe, such as the test runner).
+  const [here, setHere] = useState("overview");
+  useEffect(() => {
+    if (typeof IntersectionObserver === "undefined") return;
+    const seen = new Map<string, number>();
+    const io = new IntersectionObserver((entries) => {
+      for (const e of entries) seen.set(e.target.id.replace("sec-", ""), e.isIntersecting ? e.intersectionRatio : 0);
+      const best = [...seen.entries()].sort((a, b) => b[1] - a[1])[0];
+      if (best && best[1] > 0) setHere(best[0]);
+    }, { threshold: [0.1, 0.3, 0.6] });
+    document.querySelectorAll("[id^='sec-']").forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, []);
 
   const run = async (label: string, f: () => Promise<unknown>) => {
     try { await f(); setNote(label); } catch { setError("The core refused that."); }
@@ -71,7 +84,7 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
       <nav aria-label="Sections">
         <ul>
           {NAV.map(([id, label, icon]) => (
-            <li key={id}><a href={`#sec-${id}`}><Icon name={icon} size={18} /><span>{label}</span></a></li>
+            <li key={id}><a href={`#sec-${id}`} aria-current={here === id ? "location" : undefined}><Icon name={icon} size={18} /><span>{label}</span></a></li>
           ))}
         </ul>
       </nav>
