@@ -101,13 +101,8 @@ fn paired_devices_are_listed_with_their_state_and_never_their_key_and_nothing_ca
         assert!(!body.contains(&key(c)), "a public key is in the reply");
     }
 
-    // There is no way to pair, approve or revoke over the socket.
-    for m in [
-        "device.pair",
-        "device.approve",
-        "device.revoke",
-        "devices.approve",
-    ] {
+    // There is no way to pair or approve over the socket except through an approval; revoking is tested in core_actions.
+    for m in ["device.pair", "device.approve", "devices.approve"] {
         let (st, _) = call(&mut cl, m, &json!({"id": pending}));
         assert_ne!(st, "OK", "{m}");
     }
