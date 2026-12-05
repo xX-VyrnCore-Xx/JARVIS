@@ -1,0 +1,35 @@
+name: auto-tag
+# Publishing a release needs no manual tag. When `ci` has passed on main and the workspace version
+# (Cargo.toml, [workspace.package]) has no tag yet, this creates the tag `v<version>` on that exact
+# commit and starts `release.yml` on it. To release: raise the version in a pull request and merge it.
+# A tag made with the workflow token does not start other workflows by itself, hence the explicit run.
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: write
+  actions: write
+jobs:
+  tag:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - name: create the tag if the version is new, then run the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          VERSION=$(gh api "repos/${GH_REPO}/contents/Cargo.toml?ref=${SHA}" --jq .content | base64 -d \
+            | awk '/^\[workspace\.package\]/{p=1;next} /^\[/{p=0} p && /^version *=/{gsub(/[" ]/,"",$0); sub(/^version=/,"",$0); print; exit}')
+          echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "no plain x.y.z version found: '$VERSION'"; exit 1; }
+          TAG="v${VERSION}"
+          if gh api "repos/${GH_REPO}/git/ref/tags/${TAG}" >/dev/null 2>&1; then
+            echo "${TAG} already exists: nothing to do"; exit 0
+          fi
+          gh api "repos/${GH_REPO}/git/refs" -f ref="refs/tags/${TAG}" -f sha="${SHA}" >/dev/null
+          echo "created ${TAG} on ${SHA}"
+          gh workflow run release.yml --ref "${TAG}"
