@@ -133,8 +133,8 @@ fn learning_is_visible_without_its_cases_or_settings_and_nothing_is_collected() 
 
 #[test]
 fn the_owner_can_allow_and_refuse_only_the_fixed_learning_scopes_and_nothing_is_collected() {
-    let core = start(&tmp("data"));
-    let ipc = tmp("ipc");
+    let core = start(&tmp("consent-data"));
+    let ipc = tmp("consent-ipc");
     let svc = core.serve_ipc(&ipc, "owner").unwrap();
     let mut cl = Client::connect(&ipc, "owner").unwrap();
     let granted = |v: &Value, scope: &str| {
