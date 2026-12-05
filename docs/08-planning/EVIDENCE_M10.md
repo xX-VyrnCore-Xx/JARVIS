@@ -358,7 +358,7 @@ Owner-approved design: when the owner allows the `outcomes` scope, JARVIS keeps 
 ## Spatial spike and mock client (REQ-SPATIAL-900, 2026-12-05)
 
 - Spike document: [SPATIAL_SPIKE.md](../06-platforms/SPATIAL_SPIKE.md) (what a spatial client needs, protocol compatibility, RealityKit and OpenXR to verify, extension lifecycle, what is not done). No device was used.
-- Mock client: `jarvis_devices::EventClient` (frames in, an orb per task out, never reads a payload; a frame is applied whole or not at all; repeated frames and old events change nothing). Unit tests in `spatial.rs` and the integration test `crates/jarvis-core/tests/spatial_events.rs` (`test_spatial_900_...`) against a real core, socket and worker. The result is recorded below after the macOS CI run.
+- Mock client: `jarvis_devices::EventClient` (frames in, an orb per task out, never reads a payload; a frame is applied whole or not at all; repeated frames and old events change nothing). Unit tests in `spatial.rs` and the integration test `crates/jarvis-core/tests/spatial_events.rs` (`test_spatial_900_...`) against a real core, socket and worker. macOS CI run 47506341847 on `e6d6dc7`: passed, including the secrets-history check. The acceptance (a spike document, and a mock spatial client consuming core events) is met, so REQ-SPATIAL-900 is `implemented`; a real RealityKit or OpenXR client, a transport and any device test remain outside it (see the spike document).
 
 ## Avatar: state marks, activity ring and lean (2026-12-05)
 

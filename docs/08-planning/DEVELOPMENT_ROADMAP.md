@@ -22,7 +22,7 @@
 | M7 | Autonomous Intelligence | 6 | 0 | 0 | Delivered 2026-12-04 as two libraries, `jarvis-governance` and `jarvis-learning` (evidence in [EVIDENCE_M7.md](EVIDENCE_M7.md)); **Accepted 2026-12-04** with 15 requirements carried to M8 (ADR-016) |
 | M8 | Complete Experience | 1 | 0 | 0 | Control Center delivered (core and dashboard, evidence in [EVIDENCE_M8.md](EVIDENCE_M8.md)); closed by [ADR-017](../09-decisions/ADR-017.md) (accepted; 29 requirements carried to M9) |
 | M9 | Connected Ecosystem | 5 | 0 | 0 | **Accepted 2026-12-04.** S1 device registry and pairing, S2 sync with conflicts and cursors, S3 delegation and offline rules, S4 capability negotiation, S5 versioned state for a spatial client delivered, no transport yet; full gate passed; closed by [ADR-018](../09-decisions/ADR-018.md) (accepted; 36 requirements carried to M10) ([EVIDENCE_M9.md](EVIDENCE_M9.md)) |
-| M10 | Evolution & Spatial | 1 | 0 | 0 | Not started |
+| M10 | Evolution & Spatial | 1 | 0 | 0 | In progress: engines connected to the daemon (see the changelog); REQ-SPATIAL-900 `implemented` 2026-12-05 (spike document and a mock spatial client on the live event stream, [EVIDENCE_M10.md](EVIDENCE_M10.md)); not yet accepted by the owner |
 
 ## M0 — Foundation: complete
 All 18 requirements are `implemented` at M0 scale (mock providers, local updater, golden error-code contract); caveats are in [ADR-009](../09-decisions/ADR-009.md) and [EVIDENCE.md](EVIDENCE.md). Exit gate: `jarvis-check milestone M0` passes locally. Remote CI: GitHub Actions run 46616581664 on the M0 commit passed every step (SHA-256 checkout, `scripts/check.sh`, history secret scan, `scripts/build.sh`) on `macos-latest`. The M1 S1 commit has not been pushed, so it has no remote run yet.
