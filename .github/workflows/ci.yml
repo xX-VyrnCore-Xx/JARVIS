@@ -60,4 +60,4 @@ jobs:
       - name: jarvis-core compiles (library, daemon, tests)
         run: cargo check --locked -p jarvis-core --all-targets
       - name: Windows pipe and IPC tests
-        run: cargo test --locked -p jarvis-winpipe -p jarvis-ipc
+        run: cargo test --locked -p jarvis-winpipe -p jarvis-ipc -p jarvis-privacy

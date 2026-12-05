@@ -8,6 +8,8 @@
 //! another process cannot take the name. The session token in `jarvis-ipc` is a second check.
 #![cfg(windows)]
 
+pub mod cred;
+
 use std::fs;
 use std::io::{Read, Write};
 use std::path::Path;

@@ -132,18 +132,56 @@ pub fn default_store(service: &str) -> Result<std::sync::Arc<dyn KeyStore>, Jarv
     )?))
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 pub fn default_store(_service: &str) -> Result<std::sync::Arc<dyn KeyStore>, JarvisError> {
     Ok(std::sync::Arc::new(UnavailableKeyStore))
 }
 
-/// The store on a platform with no native secure storage yet (Windows is next). It refuses every
+/// The Windows Credential Manager, one generic credential per key named `<service>/<id>`.
+#[cfg(windows)]
+pub struct CredentialStore {
+    service: String,
+}
+
+#[cfg(windows)]
+impl CredentialStore {
+    pub fn new(service: &str) -> Self {
+        Self {
+            service: service.into(),
+        }
+    }
+    fn target(&self, id: &str) -> String {
+        format!("{}/{id}", self.service)
+    }
+}
+
+#[cfg(windows)]
+impl KeyStore for CredentialStore {
+    fn put(&self, id: &str, secret: &[u8]) -> Result<(), JarvisError> {
+        jarvis_winpipe::cred::write(&self.target(id), secret)
+            .map_err(|_| unavailable("credential write failed"))
+    }
+    fn get(&self, id: &str) -> Result<Vec<u8>, JarvisError> {
+        jarvis_winpipe::cred::read(&self.target(id)).map_err(|_| unavailable("key not available"))
+    }
+    fn delete(&self, id: &str) -> Result<(), JarvisError> {
+        jarvis_winpipe::cred::delete(&self.target(id))
+            .map_err(|_| unavailable("credential delete failed"))
+    }
+}
+
+#[cfg(windows)]
+pub fn default_store(service: &str) -> Result<std::sync::Arc<dyn KeyStore>, JarvisError> {
+    Ok(std::sync::Arc::new(CredentialStore::new(service)))
+}
+
+/// The store on a platform with no native secure storage yet. It refuses every
 /// call, so a key is never kept anywhere less safe by accident; nothing falls back to a file.
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 #[derive(Default)]
 pub struct UnavailableKeyStore;
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 impl KeyStore for UnavailableKeyStore {
     fn put(&self, _: &str, _: &[u8]) -> Result<(), JarvisError> {
         Err(unavailable("no secure key store on this platform yet"))
@@ -193,7 +231,7 @@ mod tests {
         assert!(!path.exists(), "throwaway keychain must be removed");
     }
 
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", windows)))]
     #[test]
     fn without_a_native_store_every_call_is_refused_and_nothing_is_kept() {
         let k = UnavailableKeyStore;
@@ -203,5 +241,16 @@ mod tests {
         );
         assert!(k.get("a").is_err());
         assert!(k.delete("a").is_err());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_windows_store_keeps_a_key_in_the_credential_manager() {
+        let k = CredentialStore::new(&format!("jarvis-test-{}", std::process::id()));
+        assert!(k.get("a").is_err());
+        k.put("a", b"s3cret").unwrap();
+        assert_eq!(k.get("a").unwrap(), b"s3cret");
+        k.delete("a").unwrap();
+        assert!(k.get("a").is_err());
     }
 }
