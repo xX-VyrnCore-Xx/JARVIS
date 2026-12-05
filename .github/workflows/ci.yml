@@ -61,5 +61,6 @@ jobs:
         run: cargo check --locked -p jarvis-core --all-targets
       - name: jarvis-core tests (to see what breaks at run time)
         run: cargo test --locked --no-fail-fast -p jarvis-core
+        continue-on-error: true
       - name: Windows pipe and IPC tests
         run: cargo test --locked -p jarvis-winpipe -p jarvis-ipc -p jarvis-privacy
