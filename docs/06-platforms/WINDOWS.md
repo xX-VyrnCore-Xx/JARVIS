@@ -26,7 +26,7 @@ The library, the `jarvisd` daemon and every test of `jarvis-core` now compile fo
 |---|---|---|
 | Unix sockets for the owner channel | `jarvis-ipc` and `jarvis-core` (done; named pipe tested on Windows CI, core only compiled) | Named pipe with the same envelope, still local-only and authenticated |
 | Seatbelt sandbox for the worker | `jarvis-security/src/sandbox.rs` | Windows job object plus restricted token (a separate design and approval: security) |
-| macOS Keychain for keys (Windows: Credential Manager, ADR-021, awaiting CI) | `jarvis-privacy/src/keystore.rs` | Windows Credential Manager behind the same `KeyStore` trait |
+| macOS Keychain for keys (Windows: Credential Manager, ADR-021, tested on Windows CI) | `jarvis-privacy/src/keystore.rs` | Windows Credential Manager behind the same `KeyStore` trait |
 | launchd service | `jarvis-core/src/launchd.rs`, `jarvisd service` | Per-user scheduled task or service |
 | `/usr/bin/open`, `say`, thermal helper | `google.rs`, `speech.rs`, `jarvis-host` | `start` for the browser (still restricted to accounts.google.com), SAPI for speech, a Windows power query |
 | File modes and `std::os::unix` | `jarvis-privacy/src/log.rs`, `jarvis-check` | Windows ACLs for the owner-only files |
