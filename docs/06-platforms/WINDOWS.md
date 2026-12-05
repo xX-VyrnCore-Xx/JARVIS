@@ -21,6 +21,11 @@ The library, the `jarvisd` daemon and every test of `jarvis-core` now compile fo
 ## Also done: Windows key store ([ADR-021](../09-decisions/ADR-021.md))
 `CredentialStore` keeps each key as a generic credential of the current user in the Windows Credential Manager (target `<service>/<id>`, 2560 bytes at most), behind the existing `KeyStore` trait. The three Win32 calls live in `jarvis_winpipe::cred`, the crate already allowed `unsafe`. Type-checked and linted from Linux; its round-trip tests run only in the Windows CI job.
 
+## Known gaps found by running the core tests on Windows (CI, informational)
+- **`jarvisd --exit-with-parent` does nothing on Windows:** the check compares the parent process id, which Windows does not offer through the standard library. A core started by the app would outlive a crashed app. Needs a Windows implementation (a job object that kills the child with the app, or a Win32 parent check) before the app is bundled.
+- **No graceful stop signal:** the daemon handles Ctrl+C only; `SIGTERM` does not exist. The desktop shell (`apps/desktop/src-tauri/src/main.rs`) still calls `/bin/kill`, so it needs a Windows stop path (for example a stop request over the owner channel).
+- The tests that need these (`parent.rs`, the SIGTERM test in `runtime.rs`) are Unix only; the other signal-based tests use `taskkill` on Windows.
+
 ## Blockers, from the code (not yet measured on Windows)
 | Blocker | Where | Replacement |
 |---|---|---|

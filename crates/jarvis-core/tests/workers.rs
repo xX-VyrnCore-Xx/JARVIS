@@ -29,9 +29,32 @@ fn wait(timeout_s: u64, mut f: impl FnMut() -> bool) -> bool {
     false
 }
 
+#[cfg(unix)]
 fn signal(pid: u32, sig: &str) -> bool {
     Command::new("kill")
         .args([sig, &pid.to_string()])
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
+/// Windows has no signals: `-0` asks whether the process exists, anything else ends it hard (there is
+/// no graceful terminate for a console process, so the SIGTERM test is Unix only).
+#[cfg(windows)]
+fn signal(pid: u32, sig: &str) -> bool {
+    if sig == "-0" {
+        return Command::new("tasklist")
+            .args(["/FI", &format!("PID eq {pid}"), "/NH"])
+            .output()
+            .is_ok_and(|o| {
+                String::from_utf8_lossy(&o.stdout)
+                    .split_whitespace()
+                    .any(|w| w == pid.to_string())
+            });
+    }
+    Command::new("taskkill")
+        .args(["/PID", &pid.to_string(), "/F"])
+        .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status()
         .is_ok_and(|s| s.success())
