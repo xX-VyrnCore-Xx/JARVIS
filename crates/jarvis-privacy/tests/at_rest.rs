@@ -178,7 +178,7 @@ fn tampering_and_swapping_ciphertext_is_detected() {
     store
         .write(|tx| {
             tx.execute(
-                "UPDATE objects SET content = CAST(substr(content,1,20) || x'00' || substr(content,22) AS BLOB) WHERE id=?1",
+                "UPDATE objects SET content = CAST(substr(content,1,20) || CASE WHEN substr(content,21,1)=x'00' THEN x'01' ELSE x'00' END || substr(content,22) AS BLOB) WHERE id=?1",
                 [&ids[1]],
             )
         })

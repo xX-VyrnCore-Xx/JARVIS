@@ -201,3 +201,6 @@ Locally: `cargo check -q -p jarvis-agents -p jarvis-tools` and `cargo fmt --all 
 
 ### Gaps
 Creating, listing live and retiring agents, and linking agents to the task runner need an approval channel for agent creation (security change, owner approval).
+
+### CI note: a test that failed by chance
+The run on `9eb82fe` failed in `tampering_and_swapping_ciphertext_is_detected` (`jarvis-privacy`, `at_rest.rs`), which this work does not touch. The test overwrote one ciphertext byte with `0x00`; ciphertext is random, so about one run in 256 the byte was already `0x00`, nothing changed and nothing was detected. The test now writes a byte that is guaranteed to differ. The check is not weaker: it still requires the tampered object to be reported and refused.
