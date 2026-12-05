@@ -7,6 +7,7 @@ export function demoBridge(): CoreBridge {
   const host: Host = { level: "NORMAL", pressure: "Normal", thermal: "Nominal", swap_used_mib: 0 };
   let tasks: Snapshot["tasks"] = [];
   let cursor = 1;
+  const projects: import("./core/types").ProjectView[] = [];
   const listeners = new Set<(f: Frame) => void>();
   const snap = (): Snapshot => ({
     cursor, state: "READY", proactive_enabled: false, host,
@@ -24,10 +25,19 @@ export function demoBridge(): CoreBridge {
   return {
     snapshot: async () => snap(),
     host: async () => ({ ...host }),
-    listProjects: async () => [],
-    openProject: async () => { throw new Error("no projects in the demo"); },
-    createProject: async () => "p",
-    addMessage: async () => {},
+    listProjects: async () => projects.map((p) => ({ id: p.id, name: p.name, updated_at: 0, tasks: p.tasks.length, artifacts: p.artifacts.length })),
+    openProject: async (id) => { const p = projects.find((x) => x.id === id); if (!p) throw new Error("no such project"); return structuredClone(p); },
+    createProject: async (name) => {
+      const id = `p${projects.length + 1}`;
+      projects.push({ id, name, conversations: [{ id: `c${id}`, title: name, messages: [] }], artifacts: [{ id: "a1", name: "plan.md", media_type: "text/markdown", size: 412, at: 0 }],
+        tasks: [{ task_id: "t1", title: "Index the notes folder", state: "RUNNING", percent: 60, progress: [{ percent: 60, note: "12 of 20 files read", at: 0 }] }] });
+      return id;
+    },
+    addMessage: async (project, _c, role, format, body) => {
+      const p = projects.find((x) => x.id === project); const c = p?.conversations[0]; if (!c) return;
+      c.messages.push({ id: `m${c.messages.length}`, role, format, body, at: 0 });
+      if (role === "user") c.messages.push({ id: `m${c.messages.length}`, role: "assistant", format: "markdown", body: "Here is a **short plan**: start with the notes folder, then review what is left.", at: 0 });
+    },
     getArtifact: async () => ({ name: "x", media_type: "text/plain", text: "" }),
     pauseTask: async () => {},
     resumeTask: async () => {},

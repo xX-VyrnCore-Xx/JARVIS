@@ -139,3 +139,31 @@ body { background: radial-gradient(1200px 600px at 70% -10%, color-mix(in srgb, 
   .cc-side nav ul { grid-auto-flow: column; overflow-x: auto; }
   .cc-state { margin: 0 0 0 auto; }
 }
+
+/* Workspace */
+.ws { min-height: 100vh; display: grid; grid-template-columns: 17rem minmax(0, 1fr); }
+.ws-side { gap: var(--space-4); }
+.ws-projects, .ws-projects form { display: grid; gap: var(--space-3); }
+.ws-projects label { display: grid; gap: .25rem; color: var(--c-muted); }
+.ws-projects select, .ws-projects input { font: inherit; color: var(--c-text); background: var(--c-raised); border: 1px solid var(--line); border-radius: var(--radius); padding: .45rem .6rem; min-height: 2.5rem; width: 100%; }
+.ws .workspace { max-width: 60rem; margin: 0; width: 100%; padding: var(--space-6); align-content: start; }
+.chat > h2 { margin: 0 0 var(--space-4); font-size: 1.1rem; }
+.chat .msg { max-width: 85%; border-radius: calc(var(--radius) * 1.6); border: 1px solid var(--line); background: var(--c-raised); padding: var(--space-3) var(--space-4); margin: 0 0 var(--space-3); }
+.chat .msg-user { margin-left: auto; border-left-width: 1px; background: color-mix(in srgb, var(--c-accent) 16%, var(--c-raised)); border-color: color-mix(in srgb, var(--c-accent) 45%, var(--line)); border-bottom-right-radius: .25rem; }
+.chat .msg-assistant { margin-right: auto; border-bottom-left-radius: .25rem; box-shadow: 0 0 1.2rem var(--glow); }
+.chat .msg-system { margin-inline: auto; color: var(--c-muted); font-size: .9rem; }
+.composer { margin-top: var(--space-4); padding: var(--space-3); background: var(--c-raised); border: 1px solid var(--line); border-radius: calc(var(--radius) * 1.6); display: grid; gap: var(--space-2); }
+.composer label { color: var(--c-muted); }
+.composer textarea { background: transparent; border: 0; resize: vertical; min-height: 4rem; }
+.composer textarea:focus-visible { outline-offset: .25rem; }
+.composer .btn { justify-self: end; }
+.workspace .timeline li { background: var(--c-raised); border: 1px solid var(--line); border-radius: calc(var(--radius) * 1.4); padding: var(--space-3) var(--space-4); }
+.workspace .timeline progress { height: .6rem; max-width: none; }
+.workspace .preview { margin-top: var(--space-4); padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius); background: var(--c-raised); }
+.workspace ul { padding-left: 1.1rem; }
+@media (max-width: 48em) {
+  .ws { grid-template-columns: 1fr; }
+  .ws-side { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); }
+}
+.chat .msg > :first-child { margin-top: 0; }
+.chat .msg > :last-child { margin-bottom: 0; }

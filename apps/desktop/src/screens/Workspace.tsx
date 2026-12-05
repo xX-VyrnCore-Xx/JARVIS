@@ -6,6 +6,8 @@ import { Live } from "../ui/Live";
 import { ArtifactBody, Rendered } from "../render/Safe";
 import { ApprovalDialog } from "./CoreScreen";
 import { STATE_WORDS } from "./format";
+import { Logo } from "../ui/Brand";
+import { Icon } from "../ui/Icon";
 
 const LAST = "jarvis.lastProject";
 const remember = (id: string) => { try { localStorage.setItem(LAST, id); } catch { /* private mode: resume is best effort */ } };
@@ -71,28 +73,35 @@ export function Workspace(props: {
   };
   const approval = props.view.approvals[0];
   return (
-    <main className="workspace" aria-label="Workspace">
-      <header className="row">
-        <Button onClick={props.onBack}>Back to JARVIS</Button>
-        <h1>Workspace</h1>
-      </header>
-      <Live text={open ? `Project ${open.name} open` : "No project open"} />
-      {error && <p role="alert" className="problem">{error}</p>}
-      <section aria-label="Projects" className="row">
+    <div className="ws">
+    <aside className="cc-side ws-side">
+      <div className="brand"><Logo size={36} /><span className="brand-word">JARVIS</span></div>
+      <Button onClick={props.onBack}><Icon name="back" size={16} /> Back to JARVIS</Button>
+      <section aria-label="Projects" className="ws-projects">
         <label>Project{" "}
           <select value={id ?? ""} onChange={(e) => choose(e.target.value)} disabled={list.length === 0}>
             {list.length === 0 && <option value="">No projects yet</option>}
             {list.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </label>
-        <form className="row" onSubmit={(e) => { e.preventDefault(); const n = name.trim(); if (!n) return; setName(""); void act(async () => { choose(await bridge.createProject(n)); }); }}>
+        <form onSubmit={(e) => { e.preventDefault(); const n = name.trim(); if (!n) return; setName(""); void act(async () => { choose(await bridge.createProject(n)); }); }}>
           <label>New project <input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} /></label>
           <Button type="submit">Create</Button>
         </form>
       </section>
+    </aside>
+    <main className="workspace" aria-label="Workspace">
+      <header className="cc-head">
+        <div>
+          <h1>Workspace</h1>
+          <p className="note">{open ? open.name : "Create a project to start."}</p>
+        </div>
+      </header>
+      <Live text={open ? `Project ${open.name} open` : "No project open"} />
+      {error && <p role="alert" className="problem">{error}</p>}
       {open && (
         <>
-          <section aria-label="Conversation">
+          <section aria-label="Conversation" className="panel chat">
             <h2>{open.name}</h2>
             {open.conversations.flatMap((c) => c.messages).length === 0 && <p>No messages yet.</p>}
             {open.conversations.flatMap((c) => c.messages).map((m) => (
@@ -100,7 +109,7 @@ export function Workspace(props: {
                 <Rendered format={m.format} body={m.body} />
               </article>
             ))}
-            <form onSubmit={(e) => { e.preventDefault(); void send(); }}>
+            <form className="composer" onSubmit={(e) => { e.preventDefault(); void send(); }}>
               <label>Message
                 <textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={3} maxLength={60000}
                   onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(); } }} />
@@ -108,7 +117,7 @@ export function Workspace(props: {
               <Button type="submit" tone="primary">Send</Button>
             </form>
           </section>
-          <section aria-label="Files">
+          <section aria-label="Files" className="panel">
             <h2>Files</h2>
             {open.artifacts.length === 0 ? <p>No files yet.</p> : (
               <ul>
@@ -126,7 +135,7 @@ export function Workspace(props: {
               </div>
             )}
           </section>
-          <section aria-label="Activity">
+          <section aria-label="Activity" className="panel">
             <h2>Activity</h2>
             {open.tasks.length === 0 ? <p>No tasks in this project.</p> : (
               <ol className="timeline">
@@ -143,5 +152,6 @@ export function Workspace(props: {
       )}
       {approval && <ApprovalDialog key={approval.id} a={approval} now={props.now} onDecide={props.onDecide} />}
     </main>
+    </div>
   );
 }

@@ -101,4 +101,7 @@ The owner found the dashboard "basic and meaningless" and asked for a better dis
 ### Gaps
 - `scripts/make-dmg.sh` has not run: this container has no `hdiutil`, `osascript` or Finder. The first run is the next release build; if the styled path fails there, the plain image is produced and the log says "styled build not possible". Icon positions (170, 210), (490, 210), (330, 340) match the 660x400 background; a hands-on look on a Mac is still needed.
 - The icon is a first identity drawn from code, not a designer's work; the owner may want to change the mark or colours (edit the constants in `assets/make_brand.py`).
-- Workspace and the activity tray were not redesigned; the Control Center and the main screen were.
+- The Activity tray on the main screen was not redesigned; the Control Center, the main screen and the Workspace were.
+
+### Workspace redesign (owner choice, 2026-12-05)
+Same shell as the Control Center: a sidebar with the brand, "Back to JARVIS", the project picker and the new-project form; the conversation as bubbles (yours on the right tinted with the accent, JARVIS on the left with a soft glow, system notes centred), a composer panel with a visible Send, and Files and Activity as panels (tasks as cards with a progress bar). Labels, roles and texts are unchanged, so the existing workspace tests pass untouched (12 files, 137 tests, `tsc` clean, `pnpm run build` ok). The development demo core (`#demo`, not in the release build) now keeps projects in memory so the screen can be looked at; a Chromium screenshot with a project, a message and a reply was checked by eye.
