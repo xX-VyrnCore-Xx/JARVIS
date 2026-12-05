@@ -174,3 +174,11 @@ body { background: radial-gradient(1200px 600px at 70% -10%, color-mix(in srgb, 
 .tray .task { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); background: var(--c-raised); border: 1px solid var(--line); border-radius: var(--radius); }
 .tray .task .btn { margin-left: auto; min-height: 2.25rem; padding-block: .2rem; }
 .pill-idle { color: var(--c-muted); }
+
+/* API keys, connections and engine views */
+.slots, .profiles { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
+.control .slots, .control .profiles { padding: 0; }
+.profiles { grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
+.slot, .profiles > li { background: var(--c-raised); border: 1px solid var(--line); border-radius: var(--radius); padding: var(--space-4); display: grid; gap: var(--space-2); }
+.slot-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.slot input[type="password"] { min-width: 16rem; }

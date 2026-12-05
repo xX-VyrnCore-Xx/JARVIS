@@ -70,6 +70,21 @@ export interface SyncReport { added: number; changed: number; removed: number; u
 export interface ToolInfo { id: string; version: string; risk: string; effects: string; status: string }
 export interface ToolsStatus { enabled: boolean; reason?: string; folders: string[]; tools: ToolInfo[] }
 export interface ToolAuditRow { at: number; actor: string; tool: string; target: string; outcome: string; code: string }
+export interface CredentialSlot { id: string; label: string; group: "ai" | "apps"; saved: boolean; used_by: string | null; note: string }
+/** Which key slots hold a key. A key itself is never returned by the core, so it cannot be shown. */
+export interface CredentialsView { keychain: boolean; reason: string | null; slots: CredentialSlot[] }
+export interface WorkflowStep { name: string; tool: string; state: string; attempts: number; result: string | null }
+export interface WorkflowRun { id: string; state: string; revision: number; created_at: number; steps: WorkflowStep[] }
+export interface WorkflowsView { enabled: boolean; runs: WorkflowRun[] }
+export interface AgentProfile { name: string; tools: { id: string; status: string }[]; scopes: string[] }
+export interface AgentsView { creation: string; reason: string; profiles: AgentProfile[] }
+export interface LearningView {
+  collecting: boolean; reason: string;
+  consents: { scope: string; granted: boolean; at: number }[];
+  datasets: { name: string; version: number; sha256: string; cases: number }[];
+  strategies: { name: string; version: number; kind: string; state: string; proposer: string; approved_by: string | null; active: boolean }[];
+  evals: { strategy: string; version: number; split: string; passed: number; total: number; regressions: number; at: number }[];
+}
 export const LEVELS = ["L0", "L1", "L2", "L3", "L4", "L5"] as const;
 
 /** The owner's control surface: what is remembered, how much may be done alone, and the stop button. */
@@ -88,4 +103,11 @@ export interface ControlBridge {
   syncKnowledge(): Promise<SyncReport>;
   tools(): Promise<ToolsStatus>;
   toolAudit(): Promise<ToolAuditRow[]>;
+  credentials(): Promise<CredentialsView>;
+  /** Store a key in the Keychain. The window keeps no copy and the core never sends it back. */
+  saveCredential(id: string, value: string): Promise<void>;
+  clearCredential(id: string): Promise<void>;
+  workflows(): Promise<WorkflowsView>;
+  agents(): Promise<AgentsView>;
+  learning(): Promise<LearningView>;
 }

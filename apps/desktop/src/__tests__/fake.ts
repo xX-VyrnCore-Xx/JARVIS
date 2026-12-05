@@ -90,6 +90,19 @@ export class FakeCore implements CoreBridge {
   async syncKnowledge() { this.syncs += 1; this.knowledgeNow.chunks = 2; return { added: 1, changed: 0, removed: 0, unchanged: 0, skipped: 0 }; }
   async tools() { return structuredClone(this.toolsNow); }
   async toolAudit() { return structuredClone(this.audit); }
+  credentialsNow: import("../core/types").CredentialsView = { keychain: true, reason: null, slots: [
+    { id: "provider:nvidia-nim", label: "NVIDIA NIM", group: "ai", saved: false, used_by: "Cloud answers on free credits", note: "Free credits only" },
+    { id: "connector:github", label: "GitHub", group: "apps", saved: false, used_by: null, note: "A personal access token" } ] };
+  keyCalls: [string, string][] = [];
+  workflowsNow: import("../core/types").WorkflowsView = { enabled: false, runs: [] };
+  agentsNow: import("../core/types").AgentsView = { creation: "off", reason: "creating agents needs an owner approval channel that is not connected yet", profiles: [] };
+  learningNow: import("../core/types").LearningView = { collecting: false, reason: "nothing is collected", consents: [], datasets: [], strategies: [], evals: [] };
+  async credentials() { return structuredClone(this.credentialsNow); }
+  async saveCredential(id: string, value: string) { this.keyCalls.push([id, value]); this.credentialsNow.slots = this.credentialsNow.slots.map((s) => s.id === id ? { ...s, saved: true } : s); }
+  async clearCredential(id: string) { this.keyCalls.push([id, ""]); this.credentialsNow.slots = this.credentialsNow.slots.map((s) => s.id === id ? { ...s, saved: false } : s); }
+  async workflows() { return structuredClone(this.workflowsNow); }
+  async agents() { return structuredClone(this.agentsNow); }
+  async learning() { return structuredClone(this.learningNow); }
   async ai() { return structuredClone(this.aiNow); }
   async setAiQuota(window: "day" | "month", maxRequests: number, maxTokens: number) {
     this.quotaCalls.push([window, maxRequests, maxTokens]);

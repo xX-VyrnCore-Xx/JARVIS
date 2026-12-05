@@ -1,0 +1,72 @@
+import { describe, expect, it } from "vitest";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import axe from "axe-core";
+import { ControlCenter } from "../screens/ControlCenter";
+import { fromSnapshot } from "../core/state";
+import { FakeCore, snapshot } from "./fake";
+
+function setup(core: FakeCore) {
+  return render(<ControlCenter bridge={core} view={fromSnapshot(snapshot())} onBack={() => {}} onCancel={() => {}} />);
+}
+
+describe("TEST-UX-904 the owner enters API keys and app connections in the Control Center", () => {
+  it("saves a key through a password field, empties the field at once and never shows the key again", async () => {
+    const core = new FakeCore();
+    const { container } = setup(core);
+    const k = within(await screen.findByRole("region", { name: "API keys" }));
+    const field = (await k.findByLabelText("Enter key for NVIDIA NIM")) as HTMLInputElement;
+    expect(field.type).toBe("password");
+    expect(field.autocomplete).toBe("off");
+    expect((k.getByRole("button", { name: "Save key" }) as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.type(field, "synthetic-key-123456");
+    await userEvent.click(k.getByRole("button", { name: "Save key" }));
+    expect(core.keyCalls).toEqual([["provider:nvidia-nim", "synthetic-key-123456"]]);
+    expect(await k.findByText("Key saved")).toBeTruthy();
+    expect((await k.findByLabelText("Replace key for NVIDIA NIM") as HTMLInputElement).value).toBe("");
+    expect(container.textContent).not.toContain("synthetic-key-123456");
+    expect(container.innerHTML).not.toContain("synthetic-key-123456");
+    expect((await axe.run(container)).violations).toEqual([]);
+  });
+
+  it("removes a saved key on request", async () => {
+    const core = new FakeCore();
+    core.credentialsNow.slots[0].saved = true;
+    setup(core);
+    const k = within(await screen.findByRole("region", { name: "API keys" }));
+    await userEvent.click(await k.findByRole("button", { name: "Remove the key for NVIDIA NIM" }));
+    expect(core.keyCalls).toEqual([["provider:nvidia-nim", ""]]);
+    expect(await k.findByText("No key")).toBeTruthy();
+  });
+
+  it("app connections say a saved key does not connect the app, and offer no key field without the Keychain", async () => {
+    const core = new FakeCore();
+    setup(core);
+    const a = within(await screen.findByRole("region", { name: "Connections" }));
+    expect(await a.findByText(/does not connect the app/)).toBeTruthy();
+    expect(a.getByText(/No connector uses this key yet/)).toBeTruthy();
+    const off = new FakeCore();
+    off.credentialsNow = { keychain: false, reason: "the Keychain is not available, so no key can be stored", slots: off.credentialsNow.slots };
+    setup(off);
+    const k = within((await screen.findAllByRole("region", { name: "API keys" }))[1]);
+    expect(await k.findByText(/Keychain is not available/)).toBeTruthy();
+    expect((k.getByLabelText("Enter key for NVIDIA NIM") as HTMLInputElement).disabled).toBe(true);
+  });
+
+  it("shows workflows, agents and learning as views only", async () => {
+    const core = new FakeCore();
+    core.workflowsNow = { enabled: true, runs: [{ id: "abcdef12-0", state: "SUCCEEDED", revision: 1, created_at: 0, steps: [{ name: "list", tool: "fs.list", state: "DONE", attempts: 1, result: "x" }] }] };
+    core.agentsNow.profiles = [{ name: "generalist", tools: [{ id: "fs.list", status: "implemented" }, { id: "web.research", status: "planned" }], scopes: [] }];
+    const { container } = setup(core);
+    const w = within(await screen.findByRole("region", { name: "Workflows" }));
+    expect(await w.findByText("abcdef12")).toBeTruthy();
+    const a = within(screen.getByRole("region", { name: "Agents" }));
+    expect(await a.findByText(/1 of 2 tools can run today/)).toBeTruthy();
+    expect(a.getByText(/Creating an agent is off/)).toBeTruthy();
+    expect(a.queryByRole("button")).toBeNull();
+    const l = within(screen.getByRole("region", { name: "Learning" }));
+    expect(await l.findByText(/Nothing is being collected/)).toBeTruthy();
+    expect(l.queryByRole("button")).toBeNull();
+    expect((await axe.run(container)).violations).toEqual([]);
+  });
+});

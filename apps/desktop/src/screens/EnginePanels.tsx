@@ -1,0 +1,108 @@
+import { useState } from "react";
+import type { AgentsView, CredentialSlot, CredentialsView, LearningView, WorkflowsView } from "../core/types";
+import { Button } from "../ui/Button";
+
+/** One row per slot: the state in words, a password field to replace the key, and a way to remove it.
+ *  The window never holds a saved key: the field is emptied the moment it is sent. */
+function SlotRow(props: { slot: CredentialSlot; keychain: boolean; onSave: (id: string, v: string) => Promise<void>; onClear: (id: string) => Promise<void> }) {
+  const { slot } = props;
+  const [value, setValue] = useState("");
+  return (
+    <li className="slot">
+      <div className="slot-head">
+        <strong>{slot.label}</strong>
+        <span className={`pill ${slot.saved ? "pill-ok" : ""}`}>{slot.saved ? "Key saved" : "No key"}</span>
+      </div>
+      <p className="note">{slot.note}. {slot.used_by ? `Used for: ${slot.used_by}.` : "No connector uses this key yet: it is only kept safe."}</p>
+      <form className="row" onSubmit={(e) => {
+        e.preventDefault();
+        const v = value.trim();
+        if (!v) return;
+        setValue("");
+        void props.onSave(slot.id, v);
+      }}>
+        <label>{`${slot.saved ? "Replace" : "Enter"} key for ${slot.label}`}
+          <input type="password" autoComplete="off" spellCheck={false} value={value} maxLength={400} disabled={!props.keychain} onChange={(e) => setValue(e.target.value)} />
+        </label>
+        <Button type="submit" disabled={!props.keychain || !value.trim()}>Save key</Button>
+        {slot.saved && <Button tone="danger" onClick={() => void props.onClear(slot.id)} aria-label={`Remove the key for ${slot.label}`}>Remove</Button>}
+      </form>
+    </li>
+  );
+}
+
+export function KeysPanel(props: { creds: CredentialsView | null; group: "ai" | "apps"; onSave: (id: string, v: string) => Promise<void>; onClear: (id: string) => Promise<void> }) {
+  const { creds, group } = props;
+  const slots = creds?.slots.filter((s) => s.group === group) ?? [];
+  return (
+    <>
+      {creds && !creds.keychain && <p>Not available. <span className="note">{creds.reason}</span></p>}
+      {creds?.keychain && (
+        <p className="note">
+          {group === "ai"
+            ? "Keys are kept in the macOS Keychain. They are never shown again, never written to a file and never sent anywhere except to the service they belong to."
+            : "A key saved here is kept in the macOS Keychain and nothing else. Saving a key does not connect the app: where it says no connector uses it, JARVIS cannot act on that app yet."}
+        </p>
+      )}
+      <ul className="slots" aria-label={group === "ai" ? "AI keys" : "App keys"}>
+        {slots.map((s) => <SlotRow key={s.id} slot={s} keychain={!!creds?.keychain} onSave={props.onSave} onClear={props.onClear} />)}
+      </ul>
+    </>
+  );
+}
+
+export function WorkflowsPanel({ wf }: { wf: WorkflowsView | null }) {
+  if (!wf) return null;
+  if (!wf.enabled) return <p>Not connected. <span className="note">Workflows run read-only tool steps, so they need tools: set tools.roots.</span></p>;
+  if (wf.runs.length === 0) return <p>No workflow has run yet.</p>;
+  return (
+    <ul aria-label="Workflow runs">
+      {wf.runs.map((r) => (
+        <li key={r.id}>
+          <p><span className="mono">{r.id.slice(0, 8)}</span> <span className="pill">{r.state.toLowerCase()}</span></p>
+          <ol>{r.steps.map((s) => <li key={s.name}><span className="mono">{s.name}</span> uses <span className="mono">{s.tool}</span>: {s.state.toLowerCase()}{s.attempts > 1 ? `, ${s.attempts} attempts` : ""}</li>)}</ol>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function AgentsPanel({ ag }: { ag: AgentsView | null }) {
+  if (!ag) return null;
+  return (
+    <>
+      <p>{ag.profiles.length} agent profiles are defined. Creating an agent is off: <span className="note">{ag.reason}.</span></p>
+      <ul className="profiles" aria-label="Agent profiles">
+        {ag.profiles.map((p) => (
+          <li key={p.name}>
+            <strong>{p.name}</strong>
+            <p className="note">{p.tools.filter((t) => t.status === "implemented").length} of {p.tools.length} tools can run today</p>
+            <p className="mono">{p.tools.map((t) => `${t.id}${t.status === "implemented" ? "" : " (not yet)"}`).join(", ")}</p>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+export function LearningPanel({ ln }: { ln: LearningView | null }) {
+  if (!ln) return null;
+  return (
+    <>
+      <p>{ln.collecting ? "JARVIS is collecting data for learning." : "Nothing is being collected."} <span className="note">{ln.collecting ? "" : ln.reason}.</span></p>
+      <p className="note">{ln.datasets.length} datasets, {ln.strategies.length} strategies, {ln.strategies.filter((s) => s.active).length} in force. What the datasets and strategies contain is never shown here.</p>
+      {ln.consents.length > 0 && (
+        <table aria-label="Learning consents">
+          <thead><tr><th scope="col">Scope</th><th scope="col">Permission</th></tr></thead>
+          <tbody>{ln.consents.map((c) => <tr key={c.scope}><td className="mono">{c.scope}</td><td>{c.granted ? "allowed" : "not allowed"}</td></tr>)}</tbody>
+        </table>
+      )}
+      {ln.strategies.length > 0 && (
+        <table aria-label="Strategies">
+          <thead><tr><th scope="col">Strategy</th><th scope="col">Version</th><th scope="col">State</th></tr></thead>
+          <tbody>{ln.strategies.map((s) => <tr key={`${s.name}/${s.version}`}><td className="mono">{s.name}</td><td>{s.version}</td><td>{s.active ? "in force" : s.state}</td></tr>)}</tbody>
+        </table>
+      )}
+    </>
+  );
+}

@@ -139,6 +139,11 @@ fn main() {
         };
     let core =
         Core::start_with(cfg, Gate::default(), notifier).unwrap_or_else(|e| die(&e.to_string()));
+    // API keys entered in the Control Center are kept in the login Keychain (never in a file).
+    match jarvis_privacy::keystore::KeychainStore::default_keychain(jarvis_core::ai::KEY_SERVICE) {
+        Ok(k) => core.attach_credentials(std::sync::Arc::new(k)),
+        Err(e) => eprintln!("keys cannot be stored: {e}"),
+    }
     // Knowledge: only the folders the owner lists in `knowledge.roots`; nothing is indexed until asked.
     if let Some(c) = loaded.as_ref().filter(|c| !c.knowledge.roots.is_empty()) {
         let roots: Vec<PathBuf> = c.knowledge.roots.iter().map(PathBuf::from).collect();

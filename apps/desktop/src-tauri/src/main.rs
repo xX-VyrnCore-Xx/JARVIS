@@ -16,7 +16,7 @@ use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt as _, Modifiers, Shor
 
 const ACTOR: &str = "owner";
 /// What the UI may ask the core to do. Everything else (including turning proactivity on) is refused here.
-const ALLOWED: &[&str] = &["ping", "get.snapshot", "get.host", "get.approvals", "get.health", "approval.decide", "task.cancel", "task.pause", "task.resume", "get.projects", "get.project", "get.artifact", "workspace.project.create", "workspace.message.add", "get.permissions", "capture.stop", "voice.press", "voice.release", "get.captions", "conversation.say", "get.memory", "memory.forget", "get.policy", "set.policy", "emergency.trip", "emergency.resume", "get.ai", "set.ai.quota", "get.knowledge", "get.knowledge.search", "knowledge.sync", "get.tools", "get.tools.audit"];
+const ALLOWED: &[&str] = &["ping", "get.snapshot", "get.host", "get.approvals", "get.health", "approval.decide", "task.cancel", "task.pause", "task.resume", "get.projects", "get.project", "get.artifact", "workspace.project.create", "workspace.message.add", "get.permissions", "capture.stop", "voice.press", "voice.release", "get.captions", "conversation.say", "get.memory", "memory.forget", "get.policy", "set.policy", "emergency.trip", "emergency.resume", "get.ai", "set.ai.quota", "get.knowledge", "get.knowledge.search", "knowledge.sync", "get.tools", "get.tools.audit", "get.workflows", "get.agents", "get.learning", "get.credentials", "credential.set", "credential.clear"];
 
 struct Shell {
     dir: PathBuf,
@@ -312,6 +312,18 @@ mod tests {
             assert!(ALLOWED.contains(&m), "{m} must be callable");
         }
         for m in ["tool.run", "task.submit", "set.proactive", "tools.attach", "knowledge.attach"] {
+            assert!(!ALLOWED.contains(&m), "{m} must stay closed");
+        }
+    }
+
+    #[test]
+    fn the_window_may_view_engines_and_manage_keys_but_never_read_a_key_or_start_work() {
+        // Owner request of 2026-12-05: views of workflows, agents and learning, and an API keys section.
+        // Keys can be saved and removed from the window; there is no method that returns one.
+        for m in ["get.workflows", "get.agents", "get.learning", "get.credentials", "credential.set", "credential.clear"] {
+            assert!(ALLOWED.contains(&m), "{m} must be callable");
+        }
+        for m in ["workflow.start", "agent.create", "learning.consent", "credential.get", "credential.read", "get.credential"] {
             assert!(!ALLOWED.contains(&m), "{m} must stay closed");
         }
     }

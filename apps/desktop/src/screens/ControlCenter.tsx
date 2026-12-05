@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { LEVELS, type KnowledgePassage, type KnowledgeStatus, type ToolAuditRow, type ToolsStatus, type AiStatus, type CoreBridge, type Host, type MemoryItem, type PolicyView } from "../core/types";
+import { LEVELS, type AgentsView, type CredentialsView, type LearningView, type WorkflowsView, type KnowledgePassage, type KnowledgeStatus, type ToolAuditRow, type ToolsStatus, type AiStatus, type CoreBridge, type Host, type MemoryItem, type PolicyView } from "../core/types";
 import type { View } from "../core/state";
 import { Button } from "../ui/Button";
 import { Live } from "../ui/Live";
@@ -8,11 +8,13 @@ import { STATE_WORDS } from "./format";
 import { Overview } from "./Overview";
 import { Logo } from "../ui/Brand";
 import { Icon } from "../ui/Icon";
+import { AgentsPanel, KeysPanel, LearningPanel, WorkflowsPanel } from "./EnginePanels";
 
 const NAV: [string, string, string][] = [
   ["overview", "Overview", "core"], ["autonomy", "Autonomy", "autonomy"], ["work", "Running work", "work"],
   ["memory", "Memory", "memory"], ["knowledge", "Knowledge", "book"], ["tools", "Tools", "tool"],
-  ["cloud", "Cloud AI", "cloud"], ["emergency", "Emergency", "stop"],
+  ["workflows", "Workflows", "flow"], ["agents", "Agents", "agent"], ["learning", "Learning", "spark"],
+  ["cloud", "Cloud AI", "cloud"], ["keys", "API keys", "key"], ["apps", "Connections", "plug"], ["emergency", "Emergency", "stop"],
 ];
 
 const LEVEL_HELP: Record<string, string> = {
@@ -37,6 +39,10 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
   const [hits, setHits] = useState<KnowledgePassage[] | null>(null);
   const [tl, setTl] = useState<ToolsStatus | null>(null);
   const [audit, setAudit] = useState<ToolAuditRow[]>([]);
+  const [creds, setCreds] = useState<CredentialsView | null>(null);
+  const [wf, setWf] = useState<WorkflowsView | null>(null);
+  const [ag, setAg] = useState<AgentsView | null>(null);
+  const [ln, setLn] = useState<LearningView | null>(null);
   const [qWindow, setQWindow] = useState<"day" | "month">("day");
   const [qReq, setQReq] = useState("");
   const [qTok, setQTok] = useState("");
@@ -44,7 +50,8 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
 
   const load = useCallback(async (q: string) => {
     try { setPolicy(await bridge.policy()); setItems(await bridge.memory(q)); setAi(await bridge.ai()); setHost(await bridge.host());
-      setKn(await bridge.knowledge()); const t = await bridge.tools(); setTl(t); setAudit(t.enabled ? await bridge.toolAudit() : []); setError(""); }
+      setKn(await bridge.knowledge()); const t = await bridge.tools(); setTl(t); setAudit(t.enabled ? await bridge.toolAudit() : []);
+      setCreds(await bridge.credentials()); setWf(await bridge.workflows()); setAg(await bridge.agents()); setLn(await bridge.learning()); setError(""); }
     catch { setError("The Control Center could not read from the core."); }
   }, [bridge]);
   useEffect(() => { void load(""); }, [load]);
@@ -187,6 +194,21 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
         )}
       </section>
 
+      <section id="sec-workflows" className="panel" aria-label="Workflows">
+        <h2>Workflows</h2>
+        <WorkflowsPanel wf={wf} />
+      </section>
+
+      <section id="sec-agents" className="panel" aria-label="Agents">
+        <h2>Agents</h2>
+        <AgentsPanel ag={ag} />
+      </section>
+
+      <section id="sec-learning" className="panel" aria-label="Learning">
+        <h2>Learning</h2>
+        <LearningPanel ln={ln} />
+      </section>
+
       <section id="sec-cloud" className="panel" aria-label="Cloud AI">
         <h2>Cloud AI (NVIDIA NIM, free credits only)</h2>
         {ai && (
@@ -220,6 +242,16 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
             )}
           </>
         )}
+      </section>
+
+      <section id="sec-keys" className="panel" aria-label="API keys">
+        <h2>API keys</h2>
+        <KeysPanel creds={creds} group="ai" onSave={(id, v) => run("Key saved", () => bridge.saveCredential(id, v))} onClear={(id) => run("Key removed", () => bridge.clearCredential(id))} />
+      </section>
+
+      <section id="sec-apps" className="panel" aria-label="Connections">
+        <h2>Connections to apps</h2>
+        <KeysPanel creds={creds} group="apps" onSave={(id, v) => run("Key saved", () => bridge.saveCredential(id, v))} onClear={(id) => run("Key removed", () => bridge.clearCredential(id))} />
       </section>
 
       <section id="sec-emergency" className="panel panel-danger" aria-label="Emergency">

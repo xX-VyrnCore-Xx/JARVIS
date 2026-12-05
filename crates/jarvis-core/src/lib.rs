@@ -11,6 +11,7 @@ pub mod audio;
 pub mod capture;
 pub mod control;
 pub mod converse;
+pub mod credentials;
 pub mod enforce;
 pub mod knowledge;
 pub mod launchd;
@@ -187,6 +188,7 @@ pub struct Core {
     cloud: Mutex<Option<Arc<ai::CloudAi>>>,
     knowledge_roots: Mutex<Option<Vec<std::path::PathBuf>>>,
     tools: Mutex<Option<Arc<tools::Tools>>>,
+    credentials: Mutex<Option<Arc<dyn jarvis_privacy::keystore::KeyStore>>>,
 }
 
 pub struct IpcService {
@@ -326,6 +328,7 @@ impl Core {
             cloud: Mutex::new(None),
             knowledge_roots: Mutex::new(None),
             tools: Mutex::new(None),
+            credentials: Mutex::new(None),
         });
         core.close_stale_captures()?;
         core.apply_retention(jarvis_contracts::now_unix_ms())?;
@@ -716,7 +719,19 @@ impl Core {
         let (core, core_streams) = (self.clone(), self.clone());
         let handler: Arc<jarvis_ipc::Handler> = Arc::new(move |r: &jarvis_ipc::Request| {
             let effectful = !(r.method.starts_with("get") || r.method == "ping");
-            if effectful {
+            if r.method == "credential.set" {
+                // The idempotency record keeps a hash of the request: hash the slot, never the key.
+                let mut safe = r.clone();
+                safe.payload = serde_json::from_slice::<serde_json::Value>(&r.payload)
+                    .ok()
+                    .and_then(|v| {
+                        v.get("id")
+                            .and_then(|i| i.as_str())
+                            .map(|i| serde_json::json!({"id": i}).to_string().into_bytes())
+                    })
+                    .unwrap_or_default();
+                api::once(&core, &safe, || dispatch(&core, r))
+            } else if effectful {
                 // Repeats of the same request (a UI retrying after a lost answer or a restart)
                 // return the first answer instead of running again.
                 api::once(&core, r, || dispatch(&core, r))
@@ -1110,6 +1125,16 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
         }
         "get.tools" => Ok(core.tools_status()?.to_string().into_bytes()),
         "get.learning" => Ok(core.learning_view()?.to_string().into_bytes()),
+        "get.credentials" => Ok(core.credentials_view()?.to_string().into_bytes()),
+        // Effectful by contract. The reply never holds the key; the key is stored in the Keychain only.
+        "credential.set" => {
+            let v = json_of(&text()?)?;
+            Ok(core.credential_set(str_of(&v, "id")?, str_of(&v, "value")?)?.to_string().into_bytes())
+        }
+        "credential.clear" => {
+            let v = json_of(&text()?)?;
+            Ok(core.credential_clear(str_of(&v, "id")?)?.to_string().into_bytes())
+        }
         "get.agents" => Ok(core.agents_view()?.to_string().into_bytes()),
         // Effectful by contract (idempotency key required); only implemented, read-only tools run.
         "tool.run" => {

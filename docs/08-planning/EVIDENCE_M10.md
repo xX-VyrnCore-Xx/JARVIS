@@ -221,3 +221,31 @@ Locally: `cargo update -w --offline` (lock file gained only the dev-dependency) 
 
 ### Gaps
 No consent control, no collector of outcomes, no approval or activation from the Control Center, and no use of an active strategy by the daemon. Each of those changes behaviour and is a separate slice.
+
+## API keys, app connections and engine views in the Control Center (owner request of 2026-12-05)
+
+Owner request: connect the engines and memory, enter API keys from the Control Center, add a section for connections to apps (GitHub, Gmail, Calendar and others).
+
+Design (security, approved by the request):
+- Keys go to the macOS Keychain (service `dev.jarvis.keys`) through the existing `KeyStore`. The slot for NVIDIA NIM is `provider:nvidia-nim`, the same item the cloud answer path already reads, so a key saved in the window is the key it uses. App slots are `connector:<app>`.
+- Only fixed slots exist (NVIDIA NIM, GitHub, Gmail, Google Calendar, Google Drive, Slack, Notion, Linear). A key is 8 to 400 characters without spaces or control characters.
+- `credential.set` and `credential.clear` are effectful (idempotency key). `get.credentials` says only whether a slot holds a key; **no method returns a key**. The idempotency record hashes the slot name, not the key. The shell has no log of payloads and returns only a status code on failure.
+- The window field is a password field with autocomplete off; it is emptied the moment the key is sent and the window keeps no copy.
+- **A slot is not a connector.** No connector for GitHub, Gmail, Calendar, Drive, Slack, Notion or Linear exists, so saving a key does not connect anything, and the screen says so ("No connector uses this key yet"). Gmail, Calendar and Drive normally need a sign-in flow that does not exist either; the screen says that too. Making an app work is a separate slice per app and needs its own host allow-list and approval.
+- The shell allow-list gains `get.workflows`, `get.agents`, `get.learning`, `get.credentials`, `credential.set`, `credential.clear`. It still refuses `workflow.start`, `agent.create`, `learning.consent`, `credential.get`, `credential.read` and `get.credential`.
+- The "no key" message of the cloud AI status now points to the Control Center instead of a terminal command.
+
+| Test | Evidence |
+|---|---|
+| `keys_go_to_the_key_store_only_and_are_never_shown_or_written_anywhere_else` (real core, socket, database; in-memory key store, synthetic keys) | without a key store: view says why, save refused; with one: eight slots all empty, the NIM slot id equals the one the cloud path reads, app slots say nothing uses them; short, spaced and unknown-slot input refused and the refusal never repeats the key; a good key lands in the key store, is absent from the reply and the view, and **appears in no file under the data or socket folders** (database, write-ahead log and idempotency record included); clearing removes it |
+| `TEST-UX-904` in `keys.test.tsx` (Vitest, axe) | password field, autocomplete off, Save disabled while empty; after saving the field is empty, the state reads "Key saved" and the key text is in no part of the page; Remove works; with no Keychain the fields are disabled and the reason is shown; app panel states a saved key does not connect the app; Workflows, Agents and Learning panels show data and have no buttons; no axe violations |
+| shell test `the_window_may_view_engines_and_manage_keys_but_never_read_a_key_or_start_work` | the six methods are allowed; the six listed methods stay closed |
+| `brand.test.tsx` (existing) | navigation list updated to the eleven sections |
+
+### Commands run
+Locally: `pnpm exec tsc --noEmit` (clean), `pnpm exec vitest run` (14 files, 144 tests pass), `cargo fmt --all -- --check` (clean). `jarvis-core` and the Tauri shell cannot be compiled in this Linux container, so the two Rust tests are verified only by the macOS CI. The Keychain itself is not exercised by any test (the login keychain is never touched in tests); it is the existing `KeychainStore`.
+
+### Gaps
+- No connector exists for any app, and nothing verifies a key against its service (that would be a network call to a third party).
+- `get.credentials` reads each slot from the Keychain to know whether it holds a key; macOS may ask once whether `jarvisd` may use an item it did not create (the NVIDIA key added earlier with the `security` command).
+- Memory: the Memory panel and the memory engine were already connected (`get.memory`, `memory.forget`); memory is deliberately not used in cloud answers.

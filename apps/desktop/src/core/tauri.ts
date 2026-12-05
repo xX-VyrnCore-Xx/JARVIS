@@ -1,4 +1,4 @@
-import { CursorRefused, type KnowledgePassage, type KnowledgeStatus, type SyncReport, type ToolAuditRow, type ToolsStatus, type AiStatus, type ArtifactContent, type CaptionList, type CoreBridge, type Frame, type Host, type ProjectSummary, type ProjectView, type MemoryItem, type PolicyView, type Snapshot } from "./types";
+import { CursorRefused, type AgentsView, type CredentialsView, type LearningView, type WorkflowsView, type KnowledgePassage, type KnowledgeStatus, type SyncReport, type ToolAuditRow, type ToolsStatus, type AiStatus, type ArtifactContent, type CaptionList, type CoreBridge, type Frame, type Host, type ProjectSummary, type ProjectView, type MemoryItem, type PolicyView, type Snapshot } from "./types";
 
 /** The only way the UI reaches the core: Tauri commands of the desktop shell, which talk to the local
  *  socket. The webview itself has no network access (see the content security policy). */
@@ -40,6 +40,12 @@ export function tauriBridge(): CoreBridge {
     async syncKnowledge() { return JSON.parse(await call("knowledge.sync", "{}", crypto.randomUUID())) as SyncReport; },
     async tools() { return JSON.parse(await call("get.tools")) as ToolsStatus; },
     async toolAudit() { return (JSON.parse(await call("get.tools.audit", JSON.stringify({ limit: 20 }))) as { records: ToolAuditRow[] }).records; },
+    async credentials() { return JSON.parse(await call("get.credentials")) as CredentialsView; },
+    async saveCredential(id, value) { await call("credential.set", JSON.stringify({ id, value }), crypto.randomUUID()); },
+    async clearCredential(id) { await call("credential.clear", JSON.stringify({ id }), crypto.randomUUID()); },
+    async workflows() { return JSON.parse(await call("get.workflows")) as WorkflowsView; },
+    async agents() { return JSON.parse(await call("get.agents")) as AgentsView; },
+    async learning() { return JSON.parse(await call("get.learning")) as LearningView; },
     async captions(after) { return JSON.parse(await call("get.captions", String(after))) as CaptionList; },
     async subscribe(cursor, onFrame, signal) {
       const stream = (await invoke("core_stream_open", { cursor })) as string;

@@ -12,7 +12,7 @@ What it does and does not do:
 
 1. In your configuration file set, in `[ai]`: `cloud_enabled = true` and `free_credits_only = true`, and keep `[budget] monthly_limit = 0.0`. A positive limit is refused when `free_credits_only` is on.
 2. In `providers.toml` (next to the configuration file, or give `--providers FILE` to `jarvisd`), in the `nvidia-nim` block set `enabled = true` and `model = "<the model id you chose from the NVIDIA catalogue>"`. Leave `base_url` as it is: another host is refused.
-3. Store your NVIDIA API key in the macOS Keychain without it appearing on a command line. This prompts for the key; type or paste it there:
+3. Store your NVIDIA API key. Easiest: open the Control Center, section "API keys", paste it into the NVIDIA NIM slot and save; it goes to the macOS Keychain and is never shown again. Or, without the app, this prompts for the key so it never appears on a command line:
 
 ```bash
 security add-generic-password -s dev.jarvis.keys -a provider:nvidia-nim -w
