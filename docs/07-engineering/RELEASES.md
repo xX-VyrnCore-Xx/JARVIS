@@ -6,6 +6,14 @@ Every build so far is an **unsigned, not notarized preview** (macOS only; there 
 
 A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/SECURITY.md)): see [BUILD.md](BUILD.md).
 
+## Release 0.2.3 (macOS, Apple silicon): Control Center pages, typed chat
+
+Tag `v0.2.3` is created by `auto-tag.yml` after CI passes on main (first real use of that path). Same format, signing and limits as 0.2.2.
+- **Control Center**: one page per section with an icon, instead of one long page.
+- **Chat**: a typed message now gets an answer from the core (`conversation.say`); before it was only stored. The app passes `config/default.toml` and `config/providers.toml` from its support folder to the core and gives a conversation turn up to 65 s. A real answer still needs the Cloud AI setup in [CLOUD_AI.md](CLOUD_AI.md); without it the core says that no language model is installed.
+- **Not in this release**: wake word (no engine exists yet), in-app updates ([ADR-023](../09-decisions/ADR-023.md), proposed).
+- Untested on a real Mac until you try it.
+
 ## Release 0.2.2 (macOS, Apple silicon): reconciliations, a clearer Control Center, Windows groundwork
 
 Built by `release.yml` from tag `v0.2.2` (created by the owner in GitHub; tag pushes are blocked from the development session). Same format, signing and limits as 0.2.1.
