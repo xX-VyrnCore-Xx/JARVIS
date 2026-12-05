@@ -275,7 +275,7 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
           {ai && (
             <>
               <p>{ai.ready ? "Ready: JARVIS can answer with the cloud model." : ai.configured ? "Not ready yet." : "Off."}{ai.model ? ` Model: ${ai.model}.` : ""}</p>
-              <p className="note">Only your current message is sent: never memory, files or earlier messages. No limit is needed: set a ceiling below only if you want one. NVIDIA limits or bills your key; JARVIS cannot see it.</p>
+              <p className="note">Your message and up to 10 earlier turns of this conversation are sent (restricted text is held back): never memory, knowledge or files. No limit is needed: set a ceiling below only if you want one. NVIDIA limits or bills your key; JARVIS cannot see it.</p>
               {ai.blockers.length > 0 && <ul aria-label="What is missing">{ai.blockers.map((b) => <li key={b}>{b}</li>)}</ul>}
               {ai.credits.length > 0 && (
                 <ul aria-label="Usage this period">

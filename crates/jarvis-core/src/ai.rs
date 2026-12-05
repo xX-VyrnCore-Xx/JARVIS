@@ -3,8 +3,9 @@
 //! enabled with a model in the providers file, and the owner has stored a key in the Keychain (without
 //! the key nothing is sent). No quota has to be set: without one a very high ceiling applies, and a
 //! quota the owner sets still holds. The core spends no money itself (NVIDIA bills or limits the key).
-//! What leaves the Mac is a short instruction and the current message (decision D2: no earlier turns,
-//! so no memory or knowledge; sending recent turns is a separate owner decision, see ADR-024).
+//! What leaves the Mac is a short instruction, the current message and up to 10 earlier turns of the same
+//! conversation (owner decision of 2026-12-05, ADR-024, replacing the prompt-only rule of D2); restricted
+//! text is withheld by the privacy filter, and never memory, knowledge or files.
 
 use crate::converse::Responder;
 use crate::Core;
@@ -136,7 +137,7 @@ impl Core {
         let cloud = Arc::new(CloudAi {
             gateway: Gateway {
                 registry,
-                egress: Egress::new(classifier).prompt_only_cloud(),
+                egress: Egress::new(classifier),
                 budget: credits.clone(),
                 transfers: Arc::new(StoreSink(self.store.clone())),
                 log: Some(self.log.clone()),

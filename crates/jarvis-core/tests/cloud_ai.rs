@@ -1,6 +1,6 @@
 //! The NVIDIA NIM answer path (owner decision D2, ADR-019, ADR-024): fails closed until it is
-//! configured, then answers a conversation turn through the gateway with the system prompt and the current
-//! message only, counted against the quota (a very high default, or the owner's own). The network is a recorded fixture; no host is contacted.
+//! configured, then answers a conversation turn through the gateway with the system prompt, the current
+//! message and the earlier turns of that conversation, counted against the quota (a very high default, or the owner's own). The network is a recorded fixture; no host is contacted.
 
 use jarvis_core::policy::Gate;
 use jarvis_core::{Core, CoreConfig};
@@ -171,7 +171,7 @@ fn the_cloud_answer_path_fails_closed_then_answers_with_only_the_current_message
         (json!(true), json!("test/model"))
     );
 
-    // Two turns of one conversation: the egress filter (decision D2) still lets only the system prompt and the current message leave.
+    // Two turns of one conversation: the second carries the first as history (owner decision, ADR-024), and nothing else.
     let r1 = core.converse(&p, None, "first question", false).unwrap();
     assert_eq!(r1["reply"], "Hello from the synthetic fixture.");
     let conv = r1["conversation"].as_str().unwrap().to_string();
@@ -184,11 +184,11 @@ fn the_cloud_answer_path_fails_closed_then_answers_with_only_the_current_message
     assert!(b0.contains("first question") && b0.contains("test/model"));
     assert!(
         b1.contains("second question")
-            && !b1.contains("first question")
-            && !b1.contains("Hello from")
+            && b1.contains("first question")
+            && b1.contains("Hello from")
             && b1.contains("You are JARVIS")
             && !b1.contains("test-key"),
-        "earlier turns never leave: {b1}"
+        "the second turn carries the conversation and no key: {b1}"
     );
 
     // The quota counts them (real usage from the provider: 19 tokens each) and the third is refused.

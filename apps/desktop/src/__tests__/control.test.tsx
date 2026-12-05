@@ -86,7 +86,7 @@ describe("TEST-UX-900 the owner can configure policy, inspect memory and cancel 
     setup(Object.assign(new FakeCore(), { aiNow: { configured: true, ready: false, provider: "nvidia-nim", model: "test/model", key_present: true, prompt_only: true, blockers: ["no free quota: set requests and tokens per day or month"], credits: [] } }));
     const forms = await screen.findAllByRole("button", { name: "Save quota" });
     expect(forms.length).toBe(1);
-    expect(screen.getByText(/Only your current message is sent/)).toBeTruthy();
+    expect(screen.getByText(/up to 10 earlier turns/)).toBeTruthy();
     const save = forms[0];
     await userEvent.type(screen.getByLabelText("Requests"), "2.5");
     await userEvent.type(screen.getByLabelText("Tokens"), "1000");

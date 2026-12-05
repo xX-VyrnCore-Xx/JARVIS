@@ -100,7 +100,7 @@ export class FakeCore implements CoreBridge {
   async tools() { return structuredClone(this.toolsNow); }
   async toolAudit() { return structuredClone(this.audit); }
   credentialsNow: import("../core/types").CredentialsView = { keychain: true, reason: null, slots: [
-    { id: "provider:nvidia-nim", label: "NVIDIA NIM", group: "ai", saved: false, used_by: "Cloud answers", note: "Only the current message is sent" },
+    { id: "provider:nvidia-nim", label: "NVIDIA NIM", group: "ai", saved: false, used_by: "Cloud answers", note: "The conversation, never memory or files, is sent" },
     { id: "connector:github", label: "GitHub", group: "apps", saved: false, used_by: "Reading your repositories", note: "A personal access token" },
     { id: "connector:slack", label: "Slack", group: "apps", saved: false, used_by: null, note: "A bot token" } ] };
   keyCalls: [string, string][] = [];

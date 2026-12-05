@@ -63,7 +63,7 @@ export function demoBridge(): CoreBridge {
       { id: "shell.run", version: "1.0.0", risk: "R3", effects: "write", status: "planned" } ] }),
     toolAudit: async () => [{ at: 0, actor: "owner", tool: "fs.list", target: "/Users/you/Work", outcome: "allowed", code: "OK" }],
     credentials: async () => ({ keychain: true, reason: null, slots: [
-      { id: "provider:nvidia-nim", label: "NVIDIA NIM", group: "ai", saved: false, used_by: "Cloud answers", note: "Only the current message is sent" },
+      { id: "provider:nvidia-nim", label: "NVIDIA NIM", group: "ai", saved: false, used_by: "Cloud answers", note: "The conversation, never memory or files, is sent" },
       { id: "connector:github", label: "GitHub", group: "apps", saved: true, used_by: "Reading your repositories (nothing can be changed)", note: "A personal access token with the narrowest scope you need" } ] }),
     saveCredential: async () => {},
     clearCredential: async () => {},

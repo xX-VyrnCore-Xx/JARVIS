@@ -28,7 +28,7 @@ static SLOTS: [Slot; 10] = [
         label: "NVIDIA NIM",
         group: "ai",
         used_by: Some("Cloud answers"),
-        note: "Only the current message is sent",
+        note: "The conversation, never memory or files, is sent",
     },
     Slot {
         id: "connector:github",
