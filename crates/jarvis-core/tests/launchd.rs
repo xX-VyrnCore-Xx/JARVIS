@@ -1,6 +1,7 @@
 //! The launchd agent (REQ-SYSTEM-CORE-001): a valid definition with the right restart policy, an
 //! installer that does exactly what it says and nothing else, and no test that loads anything into the
 //! user's session (that is the owner's `scripts/launchd-smoke.sh`).
+#![cfg(unix)]
 
 use jarvis_core::launchd::{
     agent_path, install, parse_status, status, uninstall, Launchctl, Service, Status,

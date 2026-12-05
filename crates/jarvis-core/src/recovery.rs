@@ -370,12 +370,7 @@ fn restore_bytes(bytes: &[u8], version: u32, profile: &Path) -> Result<RestoreRe
     if version > jarvis_store::migrate::LATEST {
         return Err(bad("backup is from a newer schema than this build"));
     }
-    use std::os::unix::fs::DirBuilderExt;
-    std::fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(profile)
-        .map_err(|_| bad("cannot create profile"))?;
+    jarvis_ipc::private_fs::create_dir_all(profile).map_err(|_| bad("cannot create profile"))?;
     let target = profile.join(DB_FILE);
     std::fs::write(&target, bytes).map_err(|_| bad("cannot write profile database"))?;
     let result = (|| {
@@ -431,12 +426,8 @@ pub fn backup_encrypted(
     let key = keys.get(key_id)?;
     std::fs::create_dir_all(dir).map_err(|_| bad("cannot create backup dir"))?;
     // The plaintext snapshot exists only briefly, in a private temporary directory.
-    use std::os::unix::fs::DirBuilderExt;
     let tmp = std::env::temp_dir().join(format!("jarvis-bk-{}", jarvis_contracts::new_uuid()));
-    std::fs::DirBuilder::new()
-        .mode(0o700)
-        .create(&tmp)
-        .map_err(|_| bad("cannot create private temp dir"))?;
+    jarvis_ipc::private_fs::create_dir(&tmp).map_err(|_| bad("cannot create private temp dir"))?;
     let result = (|| {
         let plain = tmp.join(DB_FILE);
         store.backup_to(&plain)?;

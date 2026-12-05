@@ -1,5 +1,6 @@
 //! REQ-ARCHITECTURE-003: an activated plugin runs only inside the sandbox, with its own directory as
 //! the only extra thing it can read.
+#![cfg(unix)]
 
 use jarvis_core::enforce::{plugin_tools, SandboxedExecutor};
 use jarvis_core::policy::Executor;

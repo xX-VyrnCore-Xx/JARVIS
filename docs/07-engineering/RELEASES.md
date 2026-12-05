@@ -2,7 +2,7 @@
 
 **One installation file per release.** A release is a single disk image, `JARVIS-<version>-macos-arm64.dmg`, plus `SHA256SUMS` (and `SHA256SUMS.sig` once builds are signed). Everything the app needs, including the core, its workers, the thermal helper and the dependency list, is inside the app, so there is nothing else to download or install. Releases that were published as many loose files (preview 0.0.1) are superseded.
 
-Every build so far is an **unsigned, not notarized preview**. The project's own release gate marks such a build "Do not distribute as a release" (`UNSIGNED.txt`), so a preview is published only as a GitHub **pre-release**, never as a finished release. A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/SECURITY.md)): see [BUILD.md](BUILD.md).
+Every build so far is an **unsigned, not notarized preview** (macOS only; there is no Windows build yet). The project's own release gate marks such a build "Do not distribute as a release" (`UNSIGNED.txt`), so a preview is published only as a GitHub **pre-release**, never as a finished release. A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/SECURITY.md)): see [BUILD.md](BUILD.md).
 
 ## Release 0.2.1 (macOS, Apple silicon): connections, approvals and a livelier core
 

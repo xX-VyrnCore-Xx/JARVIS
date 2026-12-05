@@ -103,15 +103,18 @@ fn test_privacy_001_secrets_never_enter_tasks_events_database_or_logs() {
         log.contains("submit rejected: payload contains restricted data")
             && log.contains("task queued id=")
     );
-    use std::os::unix::fs::PermissionsExt;
-    assert_eq!(
-        std::fs::metadata(data.join("core.log"))
-            .unwrap()
-            .permissions()
-            .mode()
-            & 0o777,
-        0o600
-    );
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            std::fs::metadata(data.join("core.log"))
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777,
+            0o600
+        );
+    }
 }
 
 fn populated_backup(root: &Path, keys: &dyn KeyStore, key_id: &str) -> PathBuf {

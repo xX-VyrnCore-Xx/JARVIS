@@ -123,15 +123,8 @@ pub fn install(
         .map_err(|_| bad("cannot create the LaunchAgents directory"))?;
     std::fs::create_dir_all(&svc.log_dir).map_err(|_| bad("cannot create the log directory"))?;
     {
-        use std::io::Write as _;
-        use std::os::unix::fs::OpenOptionsExt as _;
         let _ = std::fs::remove_file(&path);
-        std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(&path)
-            .and_then(|mut f| f.write_all(svc.plist().as_bytes()))
+        jarvis_ipc::private_fs::write_new(&path, svc.plist().as_bytes())
             .map_err(|_| bad("cannot write the agent definition"))?;
     }
     ctl.run(&["bootstrap", &domain, &path.to_string_lossy()])

@@ -484,8 +484,6 @@ impl Core {
     /// projects with their full conversations and artifacts, permissions, capture history, retention
     /// and connector names and scopes. Credentials and the keys are never in it.
     pub fn export_to(&self, dir: &std::path::Path) -> Result<std::path::PathBuf, JarvisError> {
-        use std::io::Write as _;
-        use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt as _};
         let io = |e: std::io::Error| {
             JarvisError::new(
                 ErrorCode::CapabilityUnavailable,
@@ -567,24 +565,18 @@ impl Core {
             "retention": self.retention()?,
             "connectors": connectors,
         });
-        std::fs::create_dir_all(dir).map_err(io)?;
-        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700)).map_err(io)?;
+        jarvis_ipc::private_fs::create_dir_all(dir).map_err(io)?;
         let path = dir.join(format!(
             "jarvis-export-{}.json",
             jarvis_contracts::now_unix_ms()
         ));
-        std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(&path)
-            .map_err(io)?
-            .write_all(
-                serde_json::to_string_pretty(&doc)
-                    .unwrap_or_default()
-                    .as_bytes(),
-            )
-            .map_err(io)?;
+        jarvis_ipc::private_fs::write_new(
+            &path,
+            serde_json::to_string_pretty(&doc)
+                .unwrap_or_default()
+                .as_bytes(),
+        )
+        .map_err(io)?;
         Ok(path)
     }
 

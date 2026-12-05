@@ -123,6 +123,20 @@ impl KeyStore for KeychainStore {
     }
 }
 
+/// The owner's default secure store on this platform: the login Keychain on macOS. Elsewhere there is
+/// none yet, so every call on the returned store refuses (nothing is kept in a file instead).
+#[cfg(target_os = "macos")]
+pub fn default_store(service: &str) -> Result<std::sync::Arc<dyn KeyStore>, JarvisError> {
+    Ok(std::sync::Arc::new(KeychainStore::default_keychain(
+        service,
+    )?))
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn default_store(_service: &str) -> Result<std::sync::Arc<dyn KeyStore>, JarvisError> {
+    Ok(std::sync::Arc::new(UnavailableKeyStore))
+}
+
 /// The store on a platform with no native secure storage yet (Windows is next). It refuses every
 /// call, so a key is never kept anywhere less safe by accident; nothing falls back to a file.
 #[cfg(not(target_os = "macos"))]

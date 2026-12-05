@@ -245,11 +245,7 @@ impl Core {
                 "configuration requires a sandboxed worker but no sandbox profile was supplied",
             ));
         }
-        use std::os::unix::fs::DirBuilderExt;
-        std::fs::DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(&cfg.data_dir)
+        jarvis_ipc::private_fs::create_dir_all(&cfg.data_dir)
             .map_err(|_| JarvisError::new(ErrorCode::InvalidArgument, "cannot create data dir"))?;
         let mut classifier = Classifier::default();
         for s in &cfg.registered_secrets {
@@ -753,15 +749,11 @@ impl Core {
         let http = match http_port {
             Some(port) => {
                 // Scripts need the token as text: a second 0600 file next to the binary one.
-                use std::io::Write as _;
-                use std::os::unix::fs::OpenOptionsExt as _;
                 let _ = std::fs::remove_file(dir.join("http-token"));
-                std::fs::OpenOptions::new()
-                    .write(true)
-                    .create_new(true)
-                    .mode(0o600)
-                    .open(dir.join("http-token"))?
-                    .write_all(jarvis_ipc::http::hex(server.token()).as_bytes())?;
+                jarvis_ipc::private_fs::write_new(
+                    &dir.join("http-token"),
+                    jarvis_ipc::http::hex(server.token()).as_bytes(),
+                )?;
                 Some(jarvis_ipc::http::serve(
                     jarvis_ipc::http::HttpConfig {
                         port,
