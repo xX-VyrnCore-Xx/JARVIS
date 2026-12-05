@@ -74,6 +74,9 @@ export interface CredentialSlot { id: string; label: string; group: "ai" | "apps
 /** Which key slots hold a key. A key itself is never returned by the core, so it cannot be shown. */
 export interface CredentialsView { keychain: boolean; reason: string | null; slots: CredentialSlot[] }
 export interface GithubRepo { name: string; private: boolean; updated_at: string; open_issues: number }
+export interface GoogleView { attached: boolean; client: boolean; services: { service: "gmail" | "calendar"; connected: boolean; state: string | null }[] }
+export interface MailItem { from: string; subject: string }
+export interface CalendarItem { title: string; start: string }
 export interface DeviceInfo { id: string; name: string; state: "pending" | "approved" | "expired" | "revoked"; capabilities: string[]; expires_at: number }
 export interface DevicesView { pairing: string; reason: string; devices: DeviceInfo[] }
 export interface WorkflowStep { name: string; tool: string; state: string; attempts: number; result: string | null }
@@ -116,6 +119,12 @@ export interface ControlBridge {
   /** Read only: whose key is it, and the owner's recent repositories. Nothing can be written to GitHub. */
   githubCheck(): Promise<{ connected: boolean; login: string }>;
   githubRepos(): Promise<GithubRepo[]>;
+  /** Gmail and Calendar, read only. Signing in opens the owner's browser from the core; no token or address reaches the window. */
+  google(): Promise<GoogleView>;
+  googleBegin(service: "gmail" | "calendar"): Promise<void>;
+  googleDisconnect(service: "gmail" | "calendar"): Promise<void>;
+  googleGmail(): Promise<{ unread: number; messages: MailItem[] }>;
+  googleCalendar(): Promise<{ events: CalendarItem[] }>;
   workflows(): Promise<WorkflowsView>;
   agents(): Promise<AgentsView>;
   devices(): Promise<DevicesView>;

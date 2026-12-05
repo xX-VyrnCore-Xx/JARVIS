@@ -1,4 +1,4 @@
-import { CursorRefused, type DevicesView, type GithubRepo, type AgentsView, type CredentialsView, type LearningView, type WorkflowsView, type KnowledgePassage, type KnowledgeStatus, type SyncReport, type ToolAuditRow, type ToolsStatus, type AiStatus, type ArtifactContent, type CaptionList, type CoreBridge, type Frame, type Host, type ProjectSummary, type ProjectView, type MemoryItem, type PolicyView, type Snapshot } from "./types";
+import { CursorRefused, type DevicesView, type GoogleView, type MailItem, type CalendarItem, type GithubRepo, type AgentsView, type CredentialsView, type LearningView, type WorkflowsView, type KnowledgePassage, type KnowledgeStatus, type SyncReport, type ToolAuditRow, type ToolsStatus, type AiStatus, type ArtifactContent, type CaptionList, type CoreBridge, type Frame, type Host, type ProjectSummary, type ProjectView, type MemoryItem, type PolicyView, type Snapshot } from "./types";
 
 /** The only way the UI reaches the core: Tauri commands of the desktop shell, which talk to the local
  *  socket. The webview itself has no network access (see the content security policy). */
@@ -45,6 +45,11 @@ export function tauriBridge(): CoreBridge {
     async clearCredential(id) { await call("credential.clear", JSON.stringify({ id }), crypto.randomUUID()); },
     async githubCheck() { return JSON.parse(await call("github.check", "{}", crypto.randomUUID())) as { connected: boolean; login: string }; },
     async githubRepos() { return (JSON.parse(await call("github.repos", "{}", crypto.randomUUID())) as { repos: GithubRepo[] }).repos; },
+    async google() { return JSON.parse(await call("get.google")) as GoogleView; },
+    async googleBegin(service) { await call("google.begin", JSON.stringify({ service }), crypto.randomUUID()); },
+    async googleDisconnect(service) { await call("google.disconnect", JSON.stringify({ service }), crypto.randomUUID()); },
+    async googleGmail() { return JSON.parse(await call("google.gmail", "{}", crypto.randomUUID())) as { unread: number; messages: MailItem[] }; },
+    async googleCalendar() { return JSON.parse(await call("google.calendar", "{}", crypto.randomUUID())) as { events: CalendarItem[] }; },
     async workflows() { return JSON.parse(await call("get.workflows")) as WorkflowsView; },
     async devices() { return JSON.parse(await call("get.devices")) as DevicesView; },
     async requestDevice(name, publicKey, capabilities, days) { await call("device.request", JSON.stringify({ name, public_key: publicKey, capabilities, days }), crypto.randomUUID()); },

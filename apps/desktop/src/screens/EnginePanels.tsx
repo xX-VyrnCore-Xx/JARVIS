@@ -1,5 +1,5 @@
-import { useState } from "react";
-import type { DevicesView, GithubRepo, AgentsView, CredentialSlot, CredentialsView, LearningView, WorkflowsView } from "../core/types";
+import { useEffect, useRef, useState } from "react";
+import type { CalendarItem, DevicesView, GoogleView, MailItem, GithubRepo, AgentsView, CredentialSlot, CredentialsView, LearningView, WorkflowsView } from "../core/types";
 import { Button } from "../ui/Button";
 
 /** One row per slot: the state in words, a password field to replace the key, and a way to remove it.
@@ -158,6 +158,69 @@ export function GithubPanel(props: { saved: boolean; onCheck: () => Promise<{ lo
           {repos.map((r) => <li key={r.name}><span className="plain mono">{r.name}</span> <span className="note">{r.private ? "private" : "public"} · {r.open_issues} open issues</span></li>)}
         </ul>
       )}
+    </section>
+  );
+}
+
+const GOOGLE_NAMES = { gmail: "Gmail", calendar: "Google Calendar" } as const;
+
+/** Gmail and Calendar, read only. Signing in happens in the browser the core opens; this window never
+ *  sees an address or a token, and what Google returns is shown as plain text. */
+export function GooglePanel(props: {
+  view: GoogleView | null;
+  onBegin: (s: "gmail" | "calendar") => void;
+  onDisconnect: (s: "gmail" | "calendar") => void;
+  onPoll: () => void;
+  onGmail: () => Promise<{ unread: number; messages: MailItem[] }>;
+  onCalendar: () => Promise<{ events: CalendarItem[] }>;
+}) {
+  const [mail, setMail] = useState<{ unread: number; messages: MailItem[] } | null>(null);
+  const [events, setEvents] = useState<CalendarItem[] | null>(null);
+  const [problem, setProblem] = useState("");
+  const waiting = props.view?.services.some((s) => s.state === "waiting") ?? false;
+  const poll = useRef(props.onPoll);
+  poll.current = props.onPoll;
+  useEffect(() => {
+    if (!waiting) return;
+    const t = setInterval(() => poll.current(), 2000);
+    return () => clearInterval(t);
+  }, [waiting]);
+  const v = props.view;
+  if (!v || !v.attached) return null;
+  const fail = () => setProblem("Google could not be reached, or it did not accept the request. Wait a few seconds, or sign in again.");
+  return (
+    <section className="slot" aria-label="Google connection">
+      <div className="slot-head"><strong>Gmail and Google Calendar</strong><span className="pill pill-ok">Read only</span></div>
+      <p className="note">
+        Save the client id and secret of your own Google OAuth client (type desktop app) above, then sign in. JARVIS asks only for read access,
+        reads sender and subject (never the text of a message) and the title and time of events, and cannot send, change or delete anything.
+      </p>
+      {!v.client && <p className="note">Save both Google client keys first.</p>}
+      <ul className="profiles" aria-label="Google services">
+        {v.services.map((s) => (
+          <li key={s.service}>
+            <strong>{GOOGLE_NAMES[s.service]}</strong>{" "}
+            <span className="pill">{s.connected ? "Signed in" : s.state === "waiting" ? "Waiting for you in the browser" : "Not signed in"}</span>
+            {s.state && s.state !== "waiting" && s.state !== "connected" && <p role="alert" className="problem">{s.state}.</p>}
+            <div className="row">
+              <Button disabled={!v.client || waiting} onClick={() => { setProblem(""); props.onBegin(s.service); }}>{s.connected ? "Sign in again" : "Sign in"}</Button>
+              {s.connected && <Button onClick={() => props.onDisconnect(s.service)}>Disconnect</Button>}
+              {s.connected && s.service === "gmail" && <Button onClick={() => { setProblem(""); void props.onGmail().then(setMail, fail); }}>Show unread mail</Button>}
+              {s.connected && s.service === "calendar" && <Button onClick={() => { setProblem(""); void props.onCalendar().then((r) => setEvents(r.events), fail); }}>Show next events</Button>}
+            </div>
+          </li>
+        ))}
+      </ul>
+      {problem && <p role="alert" className="problem">{problem}</p>}
+      {mail && (
+        <>
+          <p>{mail.unread} unread in the inbox.</p>
+          <ul aria-label="Newest messages">{mail.messages.map((m, i) => <li key={i}><span className="plain">{m.subject || "(no subject)"}</span> <span className="note">{m.from}</span></li>)}</ul>
+        </>
+      )}
+      {events && (events.length === 0 ? <p>No upcoming events.</p> : (
+        <ul aria-label="Next events">{events.map((e, i) => <li key={i}><span className="plain">{e.title || "(no title)"}</span> <span className="note mono">{e.start}</span></li>)}</ul>
+      ))}
     </section>
   );
 }

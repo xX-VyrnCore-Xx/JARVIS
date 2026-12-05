@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { LEVELS, type AgentsView, type DevicesView, type CredentialsView, type LearningView, type WorkflowsView, type KnowledgePassage, type KnowledgeStatus, type ToolAuditRow, type ToolsStatus, type AiStatus, type CoreBridge, type Host, type MemoryItem, type PolicyView } from "../core/types";
+import { LEVELS, type AgentsView, type DevicesView, type GoogleView, type CredentialsView, type LearningView, type WorkflowsView, type KnowledgePassage, type KnowledgeStatus, type ToolAuditRow, type ToolsStatus, type AiStatus, type CoreBridge, type Host, type MemoryItem, type PolicyView } from "../core/types";
 import type { View } from "../core/state";
 import { Button } from "../ui/Button";
 import { Live } from "../ui/Live";
@@ -8,7 +8,7 @@ import { STATE_WORDS } from "./format";
 import { Overview } from "./Overview";
 import { Logo } from "../ui/Brand";
 import { Icon } from "../ui/Icon";
-import { AgentsPanel, DevicesPanel, GithubPanel, KeysPanel, LearningPanel, WorkflowsPanel } from "./EnginePanels";
+import { AgentsPanel, DevicesPanel, GithubPanel, GooglePanel, KeysPanel, LearningPanel, WorkflowsPanel } from "./EnginePanels";
 
 const NAV: [string, string, string][] = [
   ["overview", "Overview", "core"], ["autonomy", "Autonomy", "autonomy"], ["work", "Running work", "work"],
@@ -44,6 +44,7 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
   const [ag, setAg] = useState<AgentsView | null>(null);
   const [ln, setLn] = useState<LearningView | null>(null);
   const [dv, setDv] = useState<DevicesView | null>(null);
+  const [gg, setGg] = useState<GoogleView | null>(null);
   const [qWindow, setQWindow] = useState<"day" | "month">("day");
   const [qReq, setQReq] = useState("");
   const [qTok, setQTok] = useState("");
@@ -52,7 +53,7 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
   const load = useCallback(async (q: string) => {
     try { setPolicy(await bridge.policy()); setItems(await bridge.memory(q)); setAi(await bridge.ai()); setHost(await bridge.host());
       setKn(await bridge.knowledge()); const t = await bridge.tools(); setTl(t); setAudit(t.enabled ? await bridge.toolAudit() : []);
-      setCreds(await bridge.credentials()); setWf(await bridge.workflows()); setAg(await bridge.agents()); setLn(await bridge.learning()); setDv(await bridge.devices()); setError(""); }
+      setCreds(await bridge.credentials()); setWf(await bridge.workflows()); setAg(await bridge.agents()); setLn(await bridge.learning()); setDv(await bridge.devices()); setGg(await bridge.google()); setError(""); }
     catch { setError("The Control Center could not read from the core."); }
   }, [bridge]);
   useEffect(() => { void load(""); }, [load]);
@@ -258,6 +259,7 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
       <section id="sec-apps" className="panel" aria-label="Connections">
         <h2>Connections to apps</h2>
         <KeysPanel creds={creds} group="apps" onSave={(id, v) => run("Key saved", () => bridge.saveCredential(id, v))} onClear={(id) => run("Key removed", () => bridge.clearCredential(id))} />
+        <GooglePanel view={gg} onBegin={(s) => void run("Finish signing in in your browser", () => bridge.googleBegin(s))} onDisconnect={(s) => void run("Disconnected", () => bridge.googleDisconnect(s))} onPoll={() => void load(query)} onGmail={() => bridge.googleGmail()} onCalendar={() => bridge.googleCalendar()} />
         <GithubPanel saved={!!creds?.slots.find((s) => s.id === "connector:github")?.saved} onCheck={() => bridge.githubCheck()} onRepos={() => bridge.githubRepos()} />
       </section>
 

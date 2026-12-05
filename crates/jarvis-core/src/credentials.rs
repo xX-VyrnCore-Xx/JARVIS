@@ -22,7 +22,7 @@ struct Slot {
     note: &'static str,
 }
 
-static SLOTS: [Slot; 8] = [
+static SLOTS: [Slot; 10] = [
     Slot {
         id: "provider:nvidia-nim",
         label: "NVIDIA NIM",
@@ -41,15 +41,31 @@ static SLOTS: [Slot; 8] = [
         id: "connector:gmail",
         label: "Gmail",
         group: "apps",
-        used_by: None,
-        note: "Gmail normally needs a sign-in flow that JARVIS does not have yet",
+        used_by: Some(
+            "Reading the unread count and the newest senders and subjects (never the text)",
+        ),
+        note: "Filled by signing in with Google: you do not type it",
     },
     Slot {
         id: "connector:google-calendar",
         label: "Google Calendar",
         group: "apps",
-        used_by: None,
-        note: "Calendar normally needs a sign-in flow that JARVIS does not have yet",
+        used_by: Some("Reading your next events (nothing can be changed)"),
+        note: "Filled by signing in with Google: you do not type it",
+    },
+    Slot {
+        id: "connector:google-client-id",
+        label: "Google client id",
+        group: "apps",
+        used_by: Some("Signing in to Gmail and Calendar"),
+        note: "From your own Google Cloud project: an OAuth client of type desktop app",
+    },
+    Slot {
+        id: "connector:google-client-secret",
+        label: "Google client secret",
+        group: "apps",
+        used_by: Some("Signing in to Gmail and Calendar"),
+        note: "The secret of that same OAuth client",
     },
     Slot {
         id: "connector:google-drive",

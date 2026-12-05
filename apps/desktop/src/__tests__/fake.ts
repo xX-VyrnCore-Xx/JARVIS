@@ -108,6 +108,12 @@ export class FakeCore implements CoreBridge {
   async githubRepos() { this.githubCalls.push("repos"); if (this.githubFails) throw new Error("PERMISSION_DENIED"); return structuredClone(this.githubReposNow); }
   async workflows() { return structuredClone(this.workflowsNow); }
   devicesNow: import("../core/types").DevicesView = { pairing: "approval", reason: "a new device is added only after you approve it in Approvals", devices: [] };
+  googleNow: import("../core/types").GoogleView = { attached: true, client: true, services: [{ service: "gmail", connected: false, state: null }, { service: "calendar", connected: false, state: null }] };
+  async google() { return structuredClone(this.googleNow); }
+  async googleBegin(s: string) { this.requests.push(`google-begin:${s}`); }
+  async googleDisconnect(s: string) { this.requests.push(`google-disconnect:${s}`); }
+  async googleGmail() { this.requests.push("gmail"); return { unread: 3, messages: [{ from: "Ann <b>x</b>", subject: "Hello" }] }; }
+  async googleCalendar() { this.requests.push("calendar"); return { events: [{ title: "Dentist", start: "2026-12-06T10:00:00+01:00" }] }; }
   requests: string[] = [];
   async requestDevice(name: string, key: string, caps: string[], days: number) { this.requests.push(`device:${name}:${key}:${caps.join("+")}:${days}`); }
   async requestAgent(profile: string, hours: number) { this.requests.push(`agent:${profile}:${hours}`); }

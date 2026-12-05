@@ -16,6 +16,7 @@ pub mod credentials;
 pub mod devices;
 pub mod enforce;
 pub mod github;
+pub mod google;
 pub mod knowledge;
 pub mod launchd;
 pub mod learning;
@@ -193,6 +194,7 @@ pub struct Core {
     tools: Mutex<Option<Arc<tools::Tools>>>,
     credentials: Mutex<Option<Arc<dyn jarvis_privacy::keystore::KeyStore>>>,
     github: Mutex<Option<Arc<github::Github>>>,
+    google: Mutex<Option<Arc<google::Google>>>,
 }
 
 pub struct IpcService {
@@ -334,6 +336,7 @@ impl Core {
             tools: Mutex::new(None),
             credentials: Mutex::new(None),
             github: Mutex::new(None),
+            google: Mutex::new(None),
         });
         core.close_stale_captures()?;
         core.apply_retention(jarvis_contracts::now_unix_ms())?;
@@ -1143,6 +1146,18 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
         // Effectful by contract (idempotency key required): they reach GitHub, read only, when the owner asks.
         "github.check" => Ok(core.github_check()?.to_string().into_bytes()),
         "github.repos" => Ok(core.github_repos()?.to_string().into_bytes()),
+        // Google (read only). Effectful by contract: signing in opens the browser and the reads call Google.
+        "get.google" => Ok(core.google_view()?.to_string().into_bytes()),
+        "google.begin" => {
+            let v = json_of(&text()?)?;
+            Ok(core.google_begin(str_of(&v, "service")?)?.to_string().into_bytes())
+        }
+        "google.disconnect" => {
+            let v = json_of(&text()?)?;
+            Ok(core.google_disconnect(str_of(&v, "service")?)?.to_string().into_bytes())
+        }
+        "google.gmail" => Ok(core.google_gmail()?.to_string().into_bytes()),
+        "google.calendar" => Ok(core.google_calendar()?.to_string().into_bytes()),
         // Effectful by contract. Records the owner's permission for a fixed scope; nothing is collected.
         "learning.consent" => {
             let v = json_of(&text()?)?;

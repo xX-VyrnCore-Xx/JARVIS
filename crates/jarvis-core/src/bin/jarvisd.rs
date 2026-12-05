@@ -149,6 +149,14 @@ fn main() {
     core.attach_github(std::sync::Arc::new(
         jarvis_gateway::https::HttpsTransport::new(&[jarvis_core::github::HOST]),
     ));
+    // Google (read only, Gmail and Calendar): only its four hosts; used when the owner signs in or asks
+    // from the Control Center. The sign-in page opens in the owner's browser.
+    core.attach_google(
+        std::sync::Arc::new(jarvis_gateway::https::HttpsTransport::new(
+            &jarvis_core::google::HOSTS,
+        )),
+        std::sync::Arc::new(jarvis_core::google::SystemOpener),
+    );
     // Knowledge: only the folders the owner lists in `knowledge.roots`; nothing is indexed until asked.
     if let Some(c) = loaded.as_ref().filter(|c| !c.knowledge.roots.is_empty()) {
         let roots: Vec<PathBuf> = c.knowledge.roots.iter().map(PathBuf::from).collect();

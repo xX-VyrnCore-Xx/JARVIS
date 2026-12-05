@@ -146,3 +146,39 @@ describe("TEST-UX-904 the owner enters API keys and app connections in the Contr
     expect((await axe.run(container)).violations).toEqual([]);
   });
 });
+
+describe("Google connection (TEST-UX-905)", () => {
+  it("signs in per service, shows only fixed words and text, and never receives an address or a token", async () => {
+    const core = new FakeCore();
+    const { container } = setup(core);
+    const g = within(await screen.findByRole("region", { name: "Google connection" }));
+    expect(g.getByText(/cannot send, change or delete anything/)).toBeTruthy();
+    // Not signed in: sign-in buttons only, and nothing to read yet.
+    expect(g.queryByRole("button", { name: "Show unread mail" })).toBeNull();
+    await userEvent.click(g.getAllByRole("button", { name: "Sign in" })[0]);
+    expect(core.requests).toContain("google-begin:gmail");
+
+    core.googleNow.services = [
+      { service: "gmail", connected: true, state: "connected" },
+      { service: "calendar", connected: false, state: "sign-in was cancelled" },
+    ];
+    await userEvent.click(g.getAllByRole("button", { name: "Sign in" })[0]);
+    expect(await g.findByText("sign-in was cancelled.")).toBeTruthy();
+    await userEvent.click(await g.findByRole("button", { name: "Show unread mail" }));
+    expect(await g.findByText("3 unread in the inbox.")).toBeTruthy();
+    expect(g.getByText("Ann <b>x</b>")).toBeTruthy();
+    expect(container.querySelector("b")).toBeNull();
+    await userEvent.click(g.getByRole("button", { name: "Disconnect" }));
+    expect(core.requests).toContain("google-disconnect:gmail");
+    expect((await axe.run(container)).violations).toEqual([]);
+  });
+
+  it("asks for the client keys first", async () => {
+    const core = new FakeCore();
+    core.googleNow.client = false;
+    setup(core);
+    const g = within(await screen.findByRole("region", { name: "Google connection" }));
+    expect(g.getByText("Save both Google client keys first.")).toBeTruthy();
+    for (const b of g.getAllByRole("button", { name: "Sign in" })) expect((b as HTMLButtonElement).disabled).toBe(true);
+  });
+});

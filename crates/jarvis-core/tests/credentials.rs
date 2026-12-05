@@ -95,7 +95,10 @@ fn keys_go_to_the_key_store_only_and_are_never_shown_or_written_anywhere_else() 
     // Only GitHub has a connector (read only); every other app slot is only a place to keep a key.
     assert!(slots
         .iter()
-        .filter(|s| s["group"] == "apps" && s["id"] != "connector:github")
+        .filter(|s| s["group"] == "apps"
+            && s["id"] != "connector:github"
+            && !s["id"].as_str().unwrap().contains("google-c")
+            && s["id"] != "connector:gmail")
         .all(|s| s["used_by"].is_null()));
     assert!(slots
         .iter()
