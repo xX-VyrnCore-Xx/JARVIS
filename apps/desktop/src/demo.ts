@@ -83,7 +83,7 @@ export function demoBridge(): CoreBridge {
     learning: async () => ({ scopes: [{ scope: "outcomes", label: "Learn from the outcome of tasks (what worked and what failed)", granted: false }], collecting: false, reason: "nothing is collected: allow a source above to start", outcomes: { count: 0, since: null, newest: null, keep_days: 90, limit: 10000 }, consents: [], datasets: [], strategies: [], evals: [] }),
     ai: async () => ({ configured: false, ready: false, provider: "nvidia-nim", prompt_only: true, blockers: ["demo"], credits: [] }),
     voice: async () => ({ wake: false, sensitivity: 5 }),
-    setWake: async (on: boolean) => ({ wake: on, sensitivity: 5 }),
+    setWake: async (on: boolean) => (on ? { wake: false, approval: "demo" } : { wake: false }),
     setAiQuota: async () => ({ configured: false, ready: false, provider: "nvidia-nim", prompt_only: true, blockers: ["demo"], credits: [] }),
     subscribe: (_c, onFrame, signal) => new Promise<void>((res) => {
       listeners.add(onFrame);

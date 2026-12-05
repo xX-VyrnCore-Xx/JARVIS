@@ -9,7 +9,7 @@ A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/
 ## Release 0.2.5 (macOS, Apple silicon): experimental wake word
 
 Tag `v0.2.5` is created by `auto-tag.yml` after CI passes on main. Same format, signing and limits as 0.2.4.
-- **Wake word "Jarvis" (experimental, off by default)** ([ADR-025](../09-decisions/ADR-025.md)): Control Center, Devices page, switch "Listen for Jarvis". macOS asks for microphone and speech-recognition permission the first time. Speech is recognised on the Mac only; what you say after "Jarvis" is answered in the project "Voice" (text, not spoken aloud: no speaker is installed in this build).
+- **Wake word "Jarvis" (experimental, off by default)** ([ADR-025](../09-decisions/ADR-025.md)): Control Center, Devices page, switch "Listen for Jarvis": switching on only asks, you approve it in Approvals, then macOS asks for microphone and speech-recognition permission the first time. Speech is recognised on the Mac only; what you say after "Jarvis" is answered in the project "Voice" (text, not spoken aloud: no speaker is installed in this build).
 - **Not tested on a real Mac by the developer.** If the switch does nothing or macOS shows no prompt, tell me what you see.
 - Not in this release: in-app updates ([ADR-023](../09-decisions/ADR-023.md), proposed).
 

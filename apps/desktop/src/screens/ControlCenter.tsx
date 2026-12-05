@@ -270,9 +270,9 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
           {wake !== null && (
             <div className="voice" aria-label="Wake word">
               <h3>Wake word (experimental)</h3>
-              <p className="note">When on, JARVIS listens to the microphone for the word "Jarvis" and answers in the project "Voice". Speech is recognised on this Mac only; if the Mac cannot do that, it stays off. macOS asks for microphone and speech permission the first time. Off by default; not tested on every Mac yet.</p>
+              <p className="note">Switching it on asks for your approval in Approvals first; switching it off is immediate. When on, JARVIS listens to the microphone for the word "Jarvis" and answers in the project "Voice". Speech is recognised on this Mac only; if the Mac cannot do that, it stays off. macOS asks for microphone and speech permission the first time. Off by default; not tested on every Mac yet.</p>
               <label className="row">
-                <input type="checkbox" checked={wake} onChange={(e) => { const on = e.target.checked; void run(on ? "Wake word on" : "Wake word off", async () => { await bridge.setWake(on); setWakeOn(on); }); }} />
+                <input type="checkbox" checked={wake} onChange={(e) => { const on = e.target.checked; void run(on ? "Approve the wake word in Approvals to switch it on" : "Wake word off", async () => { const r = await bridge.setWake(on); setWakeOn(r.wake); }); }} />
                 {" "}Listen for "Jarvis"
               </label>
             </div>

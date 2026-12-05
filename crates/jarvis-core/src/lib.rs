@@ -1170,6 +1170,12 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
             let days = v.get("days").and_then(serde_json::Value::as_i64).unwrap_or(0);
             Ok(core.device_request(str_of(&v, "name")?, str_of(&v, "public_key")?, &caps, days)?.to_string().into_bytes())
         }
+        // The wake word opens the microphone: on needs the owner's approval, off is immediate.
+        "voice.wake.request" => {
+            let v = json_of(&text()?)?;
+            let on = v.get("wake").and_then(|x| x.as_bool()).ok_or_else(|| JarvisError::new(ErrorCode::InvalidArgument, "wake must be true or false"))?;
+            Ok(core.wake_request(on)?.to_string().into_bytes())
+        }
         "agent.request" => {
             let v = json_of(&text()?)?;
             let hours = v.get("hours").and_then(serde_json::Value::as_i64).unwrap_or(0);

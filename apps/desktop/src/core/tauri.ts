@@ -38,7 +38,7 @@ export function tauriBridge(): CoreBridge {
     async resume() { await call("emergency.resume", "", crypto.randomUUID()); },
     async ai() { return JSON.parse(await call("get.ai")) as AiStatus; },
     async voice() { return JSON.parse(await call("get.voice")) as VoiceView; },
-    async setWake(on) { return JSON.parse(await call("set.voice", JSON.stringify({ wake: on }), crypto.randomUUID())) as VoiceView; },
+    async setWake(on) { return JSON.parse(await call("voice.wake.request", JSON.stringify({ wake: on }), crypto.randomUUID())) as VoiceView; },
     async setAiQuota(window, maxRequests, maxTokens) { return JSON.parse(await call("set.ai.quota", JSON.stringify({ window, max_requests: maxRequests, max_tokens: maxTokens }), crypto.randomUUID())) as AiStatus; },
     async knowledge() { return JSON.parse(await call("get.knowledge")) as KnowledgeStatus; },
     async searchKnowledge(query) { return (JSON.parse(await call("get.knowledge.search", JSON.stringify({ query, limit: 10 }))) as { passages: KnowledgePassage[] }).passages; },

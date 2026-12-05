@@ -88,7 +88,7 @@ export class FakeCore implements CoreBridge {
   async resume() { this.resumed2++; this.policyNow.safe_mode = false; }
   wakeNow = { wake: false, sensitivity: 5 };
   async voice() { return this.wakeNow; }
-  async setWake(on: boolean) { this.wakeNow = { ...this.wakeNow, wake: on }; this.woke.push(on); return this.wakeNow; }
+  async setWake(on: boolean) { this.woke.push(on); if (!on) this.wakeNow = { ...this.wakeNow, wake: false }; return on ? { wake: false, approval: "ap-wake" } : this.wakeNow; }
   woke: boolean[] = [];
   aiNow: AiStatus = { configured: false, ready: false, provider: "nvidia-nim", prompt_only: true, blockers: ["cloud AI is off: set ai.cloud_enabled and ai.free_credits_only, enable nvidia-nim with a model"], credits: [] };
   quotaCalls: [string, number, number][] = [];

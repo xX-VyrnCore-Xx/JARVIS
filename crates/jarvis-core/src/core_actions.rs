@@ -18,6 +18,7 @@ use std::collections::BTreeSet;
 
 pub(crate) const TOOL_DEVICE: &str = "core.device.approve";
 pub(crate) const TOOL_AGENT: &str = "core.agent.create";
+pub(crate) const TOOL_WAKE: &str = "core.voice.wake";
 /// What a paired device may be allowed to do. Nothing else can be granted.
 const DEVICE_CAPS: [&str; 2] = ["notify", "sync"];
 const MAX_DEVICE_DAYS: i64 = 30;
@@ -135,6 +136,19 @@ impl Core {
         Ok(json!({"approval": approval, "device": id}))
     }
 
+    /// The wake word (ADR-025). Switching it OFF only reduces access, so it happens at once; switching it
+    /// ON opens the microphone, so it is put in front of the owner as an approval like a device.
+    pub fn wake_request(&self, on: bool) -> Result<Value, JarvisError> {
+        self.admit()?;
+        if !on {
+            self.set_voice_settings(Some(false), None)?;
+            return Ok(json!({"wake": false}));
+        }
+        let summary = "Switch the wake word on: JARVIS listens to the microphone for the word \"Jarvis\" (speech is recognised on this Mac only) until you switch it off";
+        let approval = self.ask_core(TOOL_WAKE, &json!({"wake": true}).to_string(), summary)?;
+        Ok(json!({"wake": self.voice_settings().wake_enabled, "approval": approval}))
+    }
+
     /// Ask to create a temporary agent of one of the fixed profiles.
     pub fn agent_request(&self, profile: &str, hours: i64) -> Result<Value, JarvisError> {
         self.admit()?;
@@ -210,6 +224,12 @@ impl Core {
                 Agents::new(&self.store, agent_policy())
                     .create(&manifest, now)
                     .map(|_| ())
+            }
+            TOOL_WAKE => {
+                if t["wake"] != json!(true) {
+                    return Err(invalid("nothing to switch on"));
+                }
+                self.set_voice_settings(Some(true), None)
             }
             _ => Err(invalid("unknown action")),
         }
