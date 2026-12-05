@@ -6,11 +6,18 @@ Every build so far is an **unsigned, not notarized preview** (macOS only; there 
 
 A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/SECURITY.md)): see [BUILD.md](BUILD.md).
 
+## Release 0.2.4 (macOS, Apple silicon): Cloud AI works with the key alone
+
+Tag `v0.2.4` is created by `auto-tag.yml` after CI passes on main (the same path that created `v0.2.3`). Same format, signing and limits as 0.2.3.
+- **Cloud AI** ([ADR-024](../09-decisions/ADR-024.md)): the app writes its default settings on first start and no quota step is needed, so **a real answer needs only your NVIDIA key** in the Control Center (see [CLOUD_AI.md](CLOUD_AI.md)). Answers can be up to 1024 tokens, with a fixed system instruction; long ones are shortened instead of refused. Earlier turns are still not sent (decision D2).
+- The default model id `meta/llama-3.3-70b-instruct` is not verified against the live catalogue; the first real answer is the test.
+- Not in this release: wake word, in-app updates ([ADR-023](../09-decisions/ADR-023.md), proposed).
+
 ## Release 0.2.3 (macOS, Apple silicon): Control Center pages, typed chat
 
 Tag `v0.2.3` is created by `auto-tag.yml` after CI passes on main (first real use of that path). Same format, signing and limits as 0.2.2.
 - **Control Center**: one page per section with an icon, instead of one long page.
-- **Chat**: a typed message now gets an answer from the core (`conversation.say`); before it was only stored. The app passes `config/default.toml` and `config/providers.toml` from its support folder to the core and gives a conversation turn up to 65 s. Cloud AI ([ADR-024](../09-decisions/ADR-024.md)): the app writes its default settings on first start and no quota step is needed, so **a real answer needs only your NVIDIA key** in the Control Center (see [CLOUD_AI.md](CLOUD_AI.md)); without it the core says that no language model is installed. Answers are longer (up to 1024 tokens) with a fixed system instruction; earlier turns are still not sent (decision D2). The default model id is unverified.
+- **Chat**: a typed message now gets an answer from the core (`conversation.say`); before it was only stored. The app passes `config/default.toml` and `config/providers.toml` from its support folder to the core and gives a conversation turn up to 65 s. A real answer still needs the Cloud AI setup in [CLOUD_AI.md](CLOUD_AI.md); without it the core says that no language model is installed.
 - **Not in this release**: wake word (no engine exists yet), in-app updates ([ADR-023](../09-decisions/ADR-023.md), proposed).
 - Untested on a real Mac until you try it.
 
