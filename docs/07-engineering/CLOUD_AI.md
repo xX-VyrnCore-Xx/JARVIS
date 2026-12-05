@@ -18,7 +18,7 @@ What it does and does not do:
 security add-generic-password -s dev.jarvis.keys -a provider:nvidia-nim -w
 ```
 
-4. Start `jarvisd` with `--config`. It prints `AI nvidia-nim attached (free credits only)`, or `AI not attached: <reason>`.
+4. **With the app:** put the two files in `~/Library/Application Support/JARVIS/config/` as `default.toml` (a copy of `config/default.toml` with steps 1 edited in) and `providers.toml` (step 2), then quit and reopen the app: the app passes `--config` and `--providers` to its core when, and only when, those files exist (before this was added, the app never passed them, so Cloud AI stayed off however the files were set). **Without the app:** start `jarvisd` with `--config`. It prints `AI nvidia-nim attached (free credits only)`, or `AI not attached: <reason>`.
 5. Open the Control Center, section "Cloud AI", and save a quota. Until a quota exists nothing is sent. Use the limits your NVIDIA account actually has: JARVIS cannot read your remaining credits from NVIDIA.
 
 macOS may ask once whether `jarvisd` may use that Keychain item; allow it only if you started the daemon yourself.

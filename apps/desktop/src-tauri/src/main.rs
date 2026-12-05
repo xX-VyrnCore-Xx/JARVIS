@@ -62,6 +62,16 @@ fn bundled_core(exe: &Path, support: &Path) -> Option<(PathBuf, Vec<String>)> {
         args.push("--thermal-helper".to_string());
         args.push(thermal.display().to_string());
     }
+    // The owner's own settings, when they exist: `config/default.toml` (for example to switch on the
+    // cloud answer path, which is off otherwise) and `config/providers.toml`, both in the app's support
+    // folder. Nothing is created here and nothing is sent anywhere unless the owner wrote it.
+    for (flag, file) in [("--config", "default.toml"), ("--providers", "providers.toml")] {
+        let p = support.join("config").join(file);
+        if p.is_file() {
+            args.push(flag.to_string());
+            args.push(p.display().to_string());
+        }
+    }
     Some((daemon, args))
 }
 
@@ -146,6 +156,16 @@ fn stop_core(child: &mut Child) {
     let _ = child.wait();
 }
 
+/// How long the shell waits for the core's answer: a turn of conversation may wait for the cloud model,
+/// a sync or a connection check for the network; everything else answers at once.
+fn call_wait_ms(method: &str) -> u64 {
+    match method {
+        "conversation.say" => 65_000,
+        "knowledge.sync" | "github.check" | "github.repos" | "google.gmail" | "google.calendar" => 30_000,
+        _ => 10_000,
+    }
+}
+
 fn code(e: &jarvis_contracts::JarvisError) -> String {
     e.code.as_str().to_string()
 }
@@ -158,7 +178,10 @@ async fn core_call(shell: State<'_, Shell>, method: String, key: String, payload
     let dir = shell.dir.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let mut c = Client::connect(&dir, ACTOR).map_err(|e| code(&e))?;
-        let mut r = jarvis_ipc::request(&jarvis_contracts::new_uuid(), ACTOR, &method, &key, 10_000);
+        // The connection starts with a 5 second read limit; a turn of conversation or a sync can take longer.
+        let wait = call_wait_ms(&method);
+        c.set_read_timeout(Some(Duration::from_millis(wait)));
+        let mut r = jarvis_ipc::request(&jarvis_contracts::new_uuid(), ACTOR, &method, &key, i64::try_from(wait).unwrap_or(10_000));
         r.payload = payload.into_bytes();
         let resp = c.call(&r).map_err(|e| code(&e))?;
         if resp.status == "OK" {
@@ -353,5 +376,21 @@ mod tests {
         std::fs::write(d.join("jarvis-thermal"), b"x").unwrap();
         assert!(bundled_core(&exe, Path::new("/s")).unwrap().1.contains(&"--thermal-helper".to_string()));
         assert!(args.iter().all(|a| !a.contains("..")), "{args:?}");
+        // The owner's settings are passed only when the files exist.
+        assert!(!args.contains(&"--config".to_string()));
+        let s = d.join("support");
+        std::fs::create_dir_all(s.join("config")).unwrap();
+        std::fs::write(s.join("config/default.toml"), b"x").unwrap();
+        let with = bundled_core(&exe, &s).unwrap().1;
+        let at = with.iter().position(|a| a == "--config").unwrap();
+        assert_eq!(with[at + 1], s.join("config/default.toml").display().to_string());
+        assert!(!with.contains(&"--providers".to_string()));
+    }
+
+    #[test]
+    fn a_turn_of_conversation_may_wait_for_the_model_and_other_calls_answer_at_once() {
+        assert_eq!(call_wait_ms("conversation.say"), 65_000);
+        assert_eq!(call_wait_ms("knowledge.sync"), 30_000);
+        assert_eq!(call_wait_ms("get.snapshot"), 10_000);
     }
 }
