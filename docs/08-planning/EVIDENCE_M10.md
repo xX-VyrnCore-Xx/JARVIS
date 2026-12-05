@@ -204,3 +204,6 @@ Creating, listing live and retiring agents, and linking agents to the task runne
 
 ### CI note: a test that failed by chance
 The run on `9eb82fe` failed in `tampering_and_swapping_ciphertext_is_detected` (`jarvis-privacy`, `at_rest.rs`), which this work does not touch. The test overwrote one ciphertext byte with `0x00`; ciphertext is random, so about one run in 256 the byte was already `0x00`, nothing changed and nothing was detected. The test now writes a byte that is guaranteed to differ. The check is not weaker: it still requires the tampered object to be reported and refused.
+
+### CI note: one run per change (owner's choice, 2026-12-05)
+Between `b2bb9b1` and `cb087a6` the same commit passed in the `push` run and failed in the `pull_request` run, with different wall-clock tests each time (`reduced_level_keeps_a_slot_for_interactive_work` at 484 and 516 ms against a 450 ms limit, `test_performance_001_the_core_stays_responsive_while_stressed`, `test_communication_003_a_client_that_keeps_disconnecting_sees_every_event_once_in_order`). The two runs shared the runner pool. No test was changed to hide this. `ci.yml` now runs on pull requests and on pushes to `main` only, and cancels an older run of the same pull request. A branch without an open pull request is no longer checked automatically.

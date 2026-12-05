@@ -1,9 +1,16 @@
 name: ci
 on:
+  # One run per change: a branch with an open pull request is checked by the pull request run only.
+  # Two runs of the whole gate on the same commit shared the runner pool and made the wall-clock tests
+  # fail by chance. Pushes to main are still checked after a merge.
   push:
+    branches: [main]
   pull_request:
 permissions:
   contents: read
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 jobs:
   check:
     runs-on: macos-latest   # Apple silicon (arm64)
