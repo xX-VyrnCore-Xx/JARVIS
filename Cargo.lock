@@ -508,6 +508,9 @@ dependencies = [
 [[package]]
 name = "jarvis-contracts"
 version = "0.2.1"
+dependencies = [
+ "jarvis-winpipe",
+]
 
 [[package]]
 name = "jarvis-core"

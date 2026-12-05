@@ -77,13 +77,25 @@ pub fn new_trace_id() -> String {
     format!("{:x}-{:04x}", ns, COUNTER.fetch_add(1, Ordering::Relaxed))
 }
 
+/// Fills `buf` from the operating system's entropy source (`/dev/urandom`, or the system generator on
+/// Windows).
+pub fn os_random(buf: &mut [u8]) -> std::io::Result<()> {
+    #[cfg(windows)]
+    {
+        buf.copy_from_slice(&jarvis_winpipe::random_bytes(buf.len())?);
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        use std::io::Read;
+        std::fs::File::open("/dev/urandom")?.read_exact(buf)
+    }
+}
+
 /// Random UUIDv4 (RFC 4122) from the OS entropy source.
 pub fn new_uuid() -> String {
-    use std::io::Read;
     let mut b = [0u8; 16];
-    std::fs::File::open("/dev/urandom")
-        .and_then(|mut f| f.read_exact(&mut b))
-        .expect("OS entropy source unavailable");
+    os_random(&mut b).expect("OS entropy source unavailable");
     b[6] = (b[6] & 0x0f) | 0x40;
     b[8] = (b[8] & 0x3f) | 0x80;
     let h: String = b.iter().map(|x| format!("{x:02x}")).collect();

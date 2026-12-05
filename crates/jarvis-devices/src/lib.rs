@@ -23,7 +23,6 @@ use jarvis_security::provenance;
 use jarvis_store::Store;
 use rusqlite::{params, OptionalExtension};
 use sha2::{Digest, Sha256};
-use std::io::Read;
 
 pub const OWNER: &str = "owner";
 /// A challenge is answered within this time or not at all.
@@ -90,8 +89,7 @@ pub fn challenge_message(id: &str, nonce: &str) -> Vec<u8> {
 
 pub(crate) fn fresh_nonce() -> Result<String, JarvisError> {
     let mut b = [0u8; 16];
-    std::fs::File::open("/dev/urandom")
-        .and_then(|mut f| f.read_exact(&mut b))
+    jarvis_contracts::os_random(&mut b)
         .map_err(|_| JarvisError::new(ErrorCode::CapabilityUnavailable, "no entropy source"))?;
     Ok(b.iter().map(|x| format!("{x:02x}")).collect())
 }

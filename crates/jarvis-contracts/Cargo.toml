@@ -10,3 +10,7 @@ workspace = true
 
 [dependencies]
 
+
+# The system random generator on Windows comes from the one crate allowed `unsafe` (ADR-020).
+[target.'cfg(windows)'.dependencies]
+jarvis-winpipe = { path = "../jarvis-winpipe" }

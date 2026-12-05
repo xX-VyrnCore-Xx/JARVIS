@@ -51,11 +51,8 @@ fn denied(msg: &str) -> JarvisError {
 }
 
 fn random_nonce() -> String {
-    use std::io::Read;
     let mut b = [0u8; 16];
-    std::fs::File::open("/dev/urandom")
-        .and_then(|mut f| f.read_exact(&mut b))
-        .expect("OS entropy source unavailable");
+    jarvis_contracts::os_random(&mut b).expect("OS entropy source unavailable");
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 

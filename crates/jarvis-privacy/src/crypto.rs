@@ -7,16 +7,13 @@ use chacha20poly1305::{
     ChaCha20Poly1305, Nonce,
 };
 use jarvis_contracts::{ErrorCode, JarvisError};
-use std::io::Read;
 
 pub const KEY_LEN: usize = 32;
 const NONCE_LEN: usize = 12;
 
 pub fn random_bytes<const N: usize>() -> [u8; N] {
     let mut b = [0u8; N];
-    std::fs::File::open("/dev/urandom")
-        .and_then(|mut f| f.read_exact(&mut b))
-        .expect("OS entropy source unavailable");
+    jarvis_contracts::os_random(&mut b).expect("OS entropy source unavailable");
     b
 }
 
