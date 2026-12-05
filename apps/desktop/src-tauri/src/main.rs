@@ -16,7 +16,7 @@ use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt as _, Modifiers, Shor
 
 const ACTOR: &str = "owner";
 /// What the UI may ask the core to do. Everything else (including turning proactivity on) is refused here.
-const ALLOWED: &[&str] = &["ping", "get.snapshot", "get.host", "get.approvals", "get.health", "approval.decide", "task.cancel", "task.pause", "task.resume", "get.projects", "get.project", "get.artifact", "workspace.project.create", "workspace.message.add", "get.permissions", "capture.stop", "voice.press", "voice.release", "get.captions", "conversation.say", "get.memory", "memory.forget", "get.policy", "set.policy", "emergency.trip", "emergency.resume", "get.ai", "set.ai.quota", "get.voice", "voice.wake.request", "get.knowledge", "get.knowledge.search", "knowledge.sync", "get.tools", "get.tools.audit", "get.workflows", "get.agents", "get.learning", "get.credentials", "credential.set", "credential.clear", "github.check", "github.repos", "learning.consent", "learning.delete", "get.devices", "device.request", "agent.request", "device.revoke", "agent.retire", "reconciliation.resolve", "get.google", "google.begin", "google.disconnect", "google.gmail", "google.calendar"];
+const ALLOWED: &[&str] = &["ping", "get.snapshot", "get.host", "get.approvals", "get.health", "approval.decide", "task.cancel", "task.pause", "task.resume", "get.projects", "get.project", "get.artifact", "workspace.project.create", "workspace.message.add", "get.permissions", "capture.stop", "voice.press", "voice.release", "get.captions", "conversation.say", "get.memory", "memory.forget", "get.policy", "set.policy", "emergency.trip", "emergency.resume", "get.ai", "set.ai.quota", "get.voice", "voice.wake.request", "update.check", "update.open", "get.knowledge", "get.knowledge.search", "knowledge.sync", "get.tools", "get.tools.audit", "get.workflows", "get.agents", "get.learning", "get.credentials", "credential.set", "credential.clear", "github.check", "github.repos", "learning.consent", "learning.delete", "get.devices", "device.request", "agent.request", "device.revoke", "agent.retire", "reconciliation.resolve", "get.google", "google.begin", "google.disconnect", "google.gmail", "google.calendar"];
 
 struct Shell {
     dir: PathBuf,
@@ -188,7 +188,7 @@ fn stop_core(child: &mut Child) {
 fn call_wait_ms(method: &str) -> u64 {
     match method {
         "conversation.say" => 65_000,
-        "knowledge.sync" | "github.check" | "github.repos" | "google.gmail" | "google.calendar" => 30_000,
+        "knowledge.sync" | "update.check" | "github.check" | "github.repos" | "google.gmail" | "google.calendar" => 30_000,
         _ => 10_000,
     }
 }

@@ -30,6 +30,7 @@ pub mod recovery;
 pub mod screen;
 pub mod speech;
 pub mod tools;
+pub mod update;
 pub mod voice;
 pub mod wake;
 pub mod workflows;
@@ -1139,6 +1140,9 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
         }
         // Effectful by contract (idempotency key required): they reach GitHub, read only, when the owner asks.
         "github.check" => Ok(core.github_check()?.to_string().into_bytes()),
+        // Is there a newer release? Read only, fixed path; `update.open` shows the release page in the browser.
+        "update.check" => Ok(core.update_check()?.to_string().into_bytes()),
+        "update.open" => Ok(core.update_open()?.to_string().into_bytes()),
         "github.repos" => Ok(core.github_repos()?.to_string().into_bytes()),
         // Google (read only). Effectful by contract: signing in opens the browser and the reads call Google.
         "get.google" => Ok(core.google_view()?.to_string().into_bytes()),

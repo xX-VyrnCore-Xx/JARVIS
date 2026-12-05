@@ -137,3 +137,19 @@ describe("wake word switch", () => {
     expect(await screen.findByRole("status")).toBeTruthy();
   });
 });
+
+describe("updates", () => {
+  it("says when there is nothing new, and offers the download page only when there is", async () => {
+    at("overview");
+    const core = new FakeCore();
+    setup(core);
+    await userEvent.click(await screen.findByRole("button", { name: "Check for updates" }));
+    expect(await screen.findByText(/You have the latest version \(0\.2\.5\)/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Open the download page" })).toBeNull();
+    core.updateNow = { ...core.updateNow, latest: "0.3.0", available: true };
+    await userEvent.click(screen.getByRole("button", { name: "Check for updates" }));
+    expect(await screen.findByText(/Version 0\.3\.0 is available/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Open the download page" }));
+    await waitFor(() => expect(core.updateOpened).toBe(1));
+  });
+});
