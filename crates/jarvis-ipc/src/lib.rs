@@ -1,17 +1,20 @@
 //! Authenticated local IPC (REQ-COMMUNICATION-001) and request contract (REQ-COMMUNICATION-003).
 //!
-//! Transport: Unix domain socket in a 0700 directory, session token in a 0600 file, handshake
-//! before any request, length-prefixed Protocol Buffers frames. Peer-uid verification and the
+//! Transport: a Unix domain socket in a 0700 directory with the peer's user id checked (Unix), or a
+//! named pipe open to the current user only (Windows), see `transport`; session token in a private
+//! file, handshake before any request, length-prefixed Protocol Buffers frames. Peer-uid verification and the
 //! Tokio runtime arrive with the System Core slice; this layer is blocking std I/O by design.
 
 pub mod http;
+mod transport;
+
+pub use transport::peer_uid;
+use transport::{Listener, Stream};
 
 use jarvis_contracts::{new_trace_id, ErrorCode, JarvisError};
 use prost::Message;
 use std::fs;
 use std::io::{Read, Write};
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
-use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -134,7 +137,7 @@ pub fn error_response(request_id: &str, e: &JarvisError) -> Response {
 /// going away; the handler is asked to stop in either case. Writes happen only here, with a timeout,
 /// so a consumer that stops reading is dropped instead of making the server buffer without bound.
 fn run_stream(
-    s: &mut UnixStream,
+    s: &mut Stream,
     req: &Request,
     sh: &StreamHandler,
     server_stop: &AtomicBool,
@@ -213,13 +216,13 @@ fn run_stream(
     Err(std::io::Error::other("stream ended"))
 }
 
-fn write_frame<M: Message>(s: &mut UnixStream, m: &M) -> std::io::Result<()> {
+fn write_frame<M: Message>(s: &mut Stream, m: &M) -> std::io::Result<()> {
     let b = m.encode_to_vec();
     s.write_all(&u32::try_from(b.len()).unwrap_or(u32::MAX).to_be_bytes())?;
     s.write_all(&b)
 }
 
-fn read_frame<M: Message + Default>(s: &mut UnixStream) -> std::io::Result<M> {
+fn read_frame<M: Message + Default>(s: &mut Stream) -> std::io::Result<M> {
     let mut len = [0u8; 4];
     s.read_exact(&mut len)?;
     let n = u32::from_be_bytes(len) as usize;
@@ -232,9 +235,7 @@ fn read_frame<M: Message + Default>(s: &mut UnixStream) -> std::io::Result<M> {
 }
 
 fn random_token() -> std::io::Result<Vec<u8>> {
-    let mut b = vec![0u8; 32];
-    fs::File::open("/dev/urandom")?.read_exact(&mut b)?;
-    Ok(b)
+    transport::random_bytes(32)
 }
 
 fn ct_eq(a: &[u8], b: &[u8]) -> bool {
@@ -260,7 +261,7 @@ const STREAM_WRITE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs
 
 pub struct Server {
     dir: PathBuf,
-    listener: UnixListener,
+    listener: Listener,
     token: Vec<u8>,
     actor: String,
     allowed_uid: u32,
@@ -269,47 +270,19 @@ pub struct Server {
 /// Connections served at once; further ones are closed at once so a flood cannot exhaust threads.
 pub const MAX_CONNECTIONS: usize = 64;
 
-/// The user id of the process on the other end of a Unix socket (macOS `LOCAL_PEERCRED`), or `None`
-/// when it cannot be determined, which callers must treat as a refusal.
-#[cfg(target_os = "macos")]
-pub fn peer_uid(s: &UnixStream) -> Option<u32> {
-    nix::sys::socket::getsockopt(s, nix::sys::socket::sockopt::LocalPeerCred)
-        .ok()
-        .map(|c| c.uid())
-}
-
-#[cfg(not(target_os = "macos"))]
-pub fn peer_uid(_s: &UnixStream) -> Option<u32> {
-    None
-}
-
 impl Server {
     /// Creates `dir` (0700), a 0600 token file and the socket. The single authorised actor is `actor`.
     pub fn bind(dir: &Path, actor: &str) -> std::io::Result<Self> {
-        fs::DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(dir)?;
-        fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
+        transport::create_private_dir(dir)?;
         let token = random_token()?;
-        let tp = dir.join("token");
-        let _ = fs::remove_file(&tp);
-        fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(&tp)?
-            .write_all(&token)?;
-        let sp = dir.join("core.sock");
-        let _ = fs::remove_file(&sp);
-        let listener = UnixListener::bind(&sp)?;
-        fs::set_permissions(&sp, fs::Permissions::from_mode(0o600))?;
+        transport::write_private_file(&dir.join("token"), &token)?;
+        let listener = Listener::bind(dir)?;
         Ok(Self {
             dir: dir.into(),
             listener,
             token,
             actor: actor.into(),
-            allowed_uid: nix::unistd::geteuid().as_raw(),
+            allowed_uid: transport::current_uid(),
         })
     }
 
@@ -369,7 +342,7 @@ impl Server {
 }
 
 fn handle(
-    s: &mut UnixStream,
+    s: &mut Stream,
     token: &[u8],
     actor: &str,
     h: &Handler,
@@ -444,7 +417,7 @@ fn handle(
 }
 
 pub struct Client {
-    stream: UnixStream,
+    stream: Stream,
     pub actor: String,
 }
 
@@ -463,7 +436,7 @@ impl Client {
         major: u32,
     ) -> Result<Self, JarvisError> {
         let io = |_| err(ErrorCode::CapabilityUnavailable, "core not reachable");
-        let mut stream = UnixStream::connect(dir.join("core.sock")).map_err(io)?;
+        let mut stream = transport::connect(dir).map_err(io)?;
         stream
             .set_read_timeout(Some(std::time::Duration::from_secs(5)))
             .map_err(io)?;
@@ -525,8 +498,8 @@ impl Client {
     }
 
     /// Send without handshake-less shortcuts: used by tests to prove unauthenticated peers get nothing.
-    pub fn raw_stream(dir: &Path) -> std::io::Result<UnixStream> {
-        UnixStream::connect(dir.join("core.sock"))
+    pub fn raw_stream(dir: &Path) -> std::io::Result<Stream> {
+        transport::connect(dir)
     }
 }
 
@@ -546,6 +519,8 @@ pub fn request(id: &str, actor: &str, method: &str, key: &str, deadline_in_ms: i
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
+    use std::os::unix::fs::PermissionsExt;
     use std::sync::atomic::AtomicUsize;
 
     fn tmpdir(tag: &str) -> PathBuf {
@@ -573,10 +548,11 @@ mod tests {
         (dir, calls, stop)
     }
 
+    #[cfg(unix)]
     #[test]
     fn test_communication_001_a_peer_with_another_uid_is_refused_before_anything_is_read() {
         let dir = tmpdir("uid");
-        let me = nix::unistd::geteuid().as_raw();
+        let me = transport::current_uid();
         let server = Server::bind(&dir, "owner")
             .unwrap()
             .with_allowed_uid(me + 1);
@@ -731,6 +707,7 @@ mod tests {
         let _ = Client::connect(&dir, "owner");
     }
 
+    #[cfg(unix)]
     #[test]
     fn test_communication_001_private_permissions() {
         let (dir, _calls, stop) = spawn("perm");
