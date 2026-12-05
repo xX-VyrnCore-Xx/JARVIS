@@ -1,4 +1,4 @@
-//! JARVIS core daemon: `jarvisd --data DIR --worker PATH --ipc DIR [--config FILE] [--providers FILE] [--http-port N] [--no-notify] [--exit-with-parent] [--thermal-helper PATH]`.
+//! JARVIS core daemon: `jarvisd --data DIR --worker PATH --ipc DIR [--config FILE] [--providers FILE] [--http-port N] [--no-notify] [--exit-with-parent] [--thermal-helper PATH] [--wake-helper PATH]`.
 //! Runs until SIGTERM/SIGINT, then shuts down gracefully (exit 0). Not installed or loaded by this repo.
 
 use jarvis_core::{policy::Gate, Core, CoreConfig};
@@ -52,7 +52,12 @@ fn service(cmd: &str) -> ! {
         "--ipc".into(),
         ipc,
     ];
-    for flag in ["--config", "--http-port", "--thermal-helper"] {
+    for flag in [
+        "--config",
+        "--http-port",
+        "--thermal-helper",
+        "--wake-helper",
+    ] {
         if let Some(v) = arg(flag) {
             args.extend([flag.to_string(), v]);
         }
@@ -205,6 +210,11 @@ fn main() {
             Err(e) => eprintln!("AI not attached: {e}"),
         }
     }
+    // The experimental wake word (ADR-025): the helper runs only while the owner has it switched on.
+    let _wake = arg("--wake-helper")
+        .map(PathBuf::from)
+        .filter(|p| p.is_file())
+        .map(|p| core.run_wake(p));
     // The loopback HTTP API exists only when asked for: `--http-port N` (127.0.0.1 only).
     let http_port = arg("--http-port").map(|p| {
         p.parse::<u16>()

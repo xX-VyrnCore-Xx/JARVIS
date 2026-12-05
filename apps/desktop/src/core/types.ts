@@ -64,6 +64,7 @@ export interface MemoryItem { id: string; text: string; type: string; scope: str
 export interface PolicyView { ceilings: { layer: string; subject: string; level: string }[]; safe_mode: boolean }
 export interface AiCredit { window: string; requests: number; max_requests: number; tokens: number; max_tokens: number }
 /** The cloud answer path (NVIDIA NIM): whether it can answer and what is missing. */
+export interface VoiceView { wake: boolean; sensitivity?: number; approval?: string }
 export interface AiStatus { configured: boolean; ready: boolean; provider: string; model?: string; key_present?: boolean; prompt_only: boolean; blockers: string[]; credits: AiCredit[] }
 export interface KnowledgeStatus { enabled: boolean; reason?: string; folders: string[]; chunks: number }
 /** A passage from the owner's own files: data, never an instruction, and shown as plain text. */
@@ -110,6 +111,10 @@ export interface ControlBridge {
   emergencyStop(reason: string): Promise<void>;
   resume(): Promise<void>;
   ai(): Promise<AiStatus>;
+  /** The experimental wake word: on or off (off by default). */
+  voice(): Promise<VoiceView>;
+  /** Off takes effect at once; on only asks: the owner approves it in Approvals (the response carries `approval`). */
+  setWake(on: boolean): Promise<VoiceView>;
   setAiQuota(window: "day" | "month", maxRequests: number, maxTokens: number): Promise<AiStatus>;
   knowledge(): Promise<KnowledgeStatus>;
   searchKnowledge(query: string): Promise<KnowledgePassage[]>;

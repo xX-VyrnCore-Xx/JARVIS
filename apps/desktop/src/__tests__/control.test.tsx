@@ -118,3 +118,22 @@ describe("TEST-UX-900 the owner can configure policy, inspect memory and cancel 
     expect(r.violations.map((v) => v.id)).toEqual([]);
   });
 });
+
+describe("wake word switch", () => {
+  it("is off by default; on only asks for approval and off goes straight to the core", async () => {
+    at("devices");
+    const core = new FakeCore();
+    core.wakeNow = { wake: true, sensitivity: 5 };
+    setup(core);
+    const box = await screen.findByRole("checkbox", { name: /Listen for "Jarvis"/ });
+    expect((box as HTMLInputElement).checked).toBe(true);
+    await userEvent.click(box);
+    await waitFor(() => expect(core.woke).toEqual([false]));
+    expect(((await screen.findByRole("checkbox", { name: /Listen for "Jarvis"/ })) as HTMLInputElement).checked).toBe(false);
+    await userEvent.click(screen.getByRole("checkbox", { name: /Listen for "Jarvis"/ }));
+    await waitFor(() => expect(core.woke).toEqual([false, true]));
+    // Asking does not switch it on: the box stays off until the owner approves.
+    expect((screen.getByRole("checkbox", { name: /Listen for "Jarvis"/ }) as HTMLInputElement).checked).toBe(false);
+    expect(await screen.findByRole("status")).toBeTruthy();
+  });
+});

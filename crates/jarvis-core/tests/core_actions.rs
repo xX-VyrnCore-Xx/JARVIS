@@ -240,3 +240,40 @@ fn safe_mode_stops_requests_and_a_pending_approval_does_nothing() {
     assert_eq!(live(&core), 0);
     core.shutdown();
 }
+
+#[test]
+fn the_wake_word_goes_on_only_after_approval_and_off_at_once() {
+    let core = start("wake");
+    assert!(!core.voice_settings().wake_enabled);
+    // Asking shows the action and changes nothing.
+    let r = core.wake_request(true).unwrap();
+    let id = r["approval"].as_str().unwrap().to_string();
+    assert_eq!(r["wake"], false);
+    assert!(
+        !core.voice_settings().wake_enabled,
+        "asking does not open the microphone"
+    );
+    let pending = core.pending_approvals().unwrap();
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0].tool, "core.voice.wake");
+    assert!(pending[0].summary.contains("microphone"));
+    // Denying leaves it off.
+    assert_eq!(core.decide_approval(&id, false).unwrap(), Decided::Denied);
+    assert!(!core.voice_settings().wake_enabled);
+    // Approving switches it on, once.
+    let id = core.wake_request(true).unwrap()["approval"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert!(matches!(
+        core.decide_approval(&id, true).unwrap(),
+        Decided::Executed { .. }
+    ));
+    assert!(core.voice_settings().wake_enabled);
+    assert!(core.decide_approval(&id, true).is_err(), "single use");
+    // Off needs no approval.
+    assert_eq!(core.wake_request(false).unwrap()["wake"], false);
+    assert!(!core.voice_settings().wake_enabled);
+    assert!(core.pending_approvals().unwrap().is_empty());
+    core.shutdown();
+}
