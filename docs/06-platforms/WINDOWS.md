@@ -6,6 +6,9 @@ Status: **started, nothing installable yet.** There is no Windows installer. Thi
 - The interface (React, Vite, Vitest): typecheck and tests run on `windows-latest`.
 - The portable crates: contracts, config, store, memory, knowledge, tools, workflow, gateway, governance, agents, learning, devices. They are checked with `cargo check`. The job is informational until it has been green; its first result decides the list.
 
+## Done so far
+- `jarvis-privacy` no longer needs the macOS Keychain crate on other platforms: `KeychainStore` and its tests are macOS only, and elsewhere `UnavailableKeyStore` refuses every call (no key is ever kept in a file). The crate and its tests now also build and pass on Linux. The redacting log is owner-only (0600) on Unix; on Windows it keeps the folder's rules until a Windows ACL step is added.
+
 ## Blockers, from the code (not yet measured on Windows)
 | Blocker | Where | Replacement |
 |---|---|---|

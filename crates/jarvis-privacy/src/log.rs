@@ -4,6 +4,7 @@
 use crate::classify::Classifier;
 use std::fs::{File, OpenOptions};
 use std::io::Write;
+#[cfg(unix)]
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -15,11 +16,13 @@ pub struct RedactingLog {
 
 impl RedactingLog {
     pub fn open(path: &Path, classifier: Arc<Classifier>) -> std::io::Result<Self> {
-        let file = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .mode(0o600)
-            .open(path)?;
+        let mut opts = OpenOptions::new();
+        opts.create(true).append(true);
+        // Owner-only on Unix. Elsewhere the file keeps the folder's access rules (on Windows, the
+        // user profile's); tightening them is a separate step listed in docs/06-platforms/WINDOWS.md.
+        #[cfg(unix)]
+        opts.mode(0o600);
+        let file = opts.open(path)?;
         Ok(Self {
             file: Mutex::new(file),
             classifier,
@@ -46,6 +49,7 @@ impl RedactingLog {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
 
     #[test]
@@ -67,6 +71,7 @@ mod tests {
             3,
             "newlines in messages must not create log lines"
         );
+        #[cfg(unix)]
         assert_eq!(
             std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
             0o600

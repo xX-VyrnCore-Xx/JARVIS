@@ -396,3 +396,9 @@ The 3D reactor (`avatar/Holographic.tsx`) gained a ring that spreads from the co
 - Removed `PROMPT_CLAUDE_CODE.md` (the old bootstrap prompt, referenced nowhere; `CLAUDE.md` holds the rules). No evidence, specification or ADR file was removed.
 - Windows: `docs/06-platforms/WINDOWS.md` lists the blockers found in the code and the order of work, and `ci.yml` has a `windows` job (informational, `continue-on-error`) that runs the interface checks and `cargo check` on the portable crates. Nothing is claimed to work on Windows until that job shows it.
 - Commands run locally: `pnpm exec tsc --noEmit` (clean), `pnpm exec vitest run` (162 pass).
+
+## Windows build, step 2: the key store no longer needs macOS (owner request 2026-12-05)
+
+- The first `windows` CI run failed on `core-foundation`, pulled in by `security-framework` through `jarvis-privacy`, which every other crate uses. Fix: the dependency is now macOS only, `KeychainStore` and its two real-keychain tests are macOS only, and other platforms get `UnavailableKeyStore`, which refuses every call (fails closed; no file fallback). The redacting log sets mode 0600 only on Unix.
+- Commands run locally (Linux): `cargo test -p jarvis-privacy` (20 + 9 + 1 pass, including the new refusal test), `cargo clippy -p jarvis-privacy --all-targets -- -D warnings` (clean), `cargo check --locked --offline` on the twelve portable crates (clean), `cargo fmt --all -- --check` (clean). Before this change `jarvis-privacy` could not be built on Linux at all.
+- Not verified: macOS behavior is unchanged by construction but is only confirmed by the macOS CI run; the Windows job result for this commit is the evidence for Windows. The IPC channel, sandbox, launchd and the other blockers in `docs/06-platforms/WINDOWS.md` are not touched.
