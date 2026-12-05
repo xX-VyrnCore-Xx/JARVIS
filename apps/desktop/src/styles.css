@@ -263,3 +263,11 @@ html { scroll-behavior: smooth; }
 :root[data-motion="reduced"] .card:hover { transform: none; }
 .card-value { font-size: 1.5rem; font-weight: 700; letter-spacing: -.005em; }
 .card .note { font-size: .9rem; }
+
+/* ---- Overview: what needs attention, said in words with a way to the fix ---- */
+.attention { list-style: none; margin: 0 0 var(--space-3); padding: var(--space-3) var(--space-4); display: grid; gap: var(--space-2); border: 1px solid var(--line); border-left: .25rem dashed var(--c-focus); border-radius: var(--radius); background: var(--panel); }
+.attention li { display: flex; align-items: center; gap: var(--space-2); }
+.attention li::before { content: ""; width: .5rem; height: .5rem; border-radius: 50%; background: var(--c-focus); flex: none; }
+.attention a { color: var(--c-text); text-underline-offset: .2em; }
+.attention a:hover { color: var(--c-accent); }
+.attention-clear { margin: 0 0 var(--space-3); }
