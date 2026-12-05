@@ -97,7 +97,7 @@ export class FakeCore implements CoreBridge {
   keyCalls: [string, string][] = [];
   workflowsNow: import("../core/types").WorkflowsView = { enabled: false, runs: [] };
   agentsNow: import("../core/types").AgentsView = { creation: "off", reason: "creating agents needs an owner approval channel that is not connected yet", profiles: [] };
-  learningNow: import("../core/types").LearningView = { collecting: false, reason: "nothing is collected", consents: [], datasets: [], strategies: [], evals: [] };
+  learningNow: import("../core/types").LearningView = { scopes: [{ scope: "outcomes", label: "Learn from the outcome of tasks", granted: false }, { scope: "demonstration:general", label: "Learn from watching you", granted: false }], collecting: false, reason: "nothing is collected", consents: [], datasets: [], strategies: [], evals: [] };
   async credentials() { return structuredClone(this.credentialsNow); }
   async saveCredential(id: string, value: string) { this.keyCalls.push([id, value]); this.credentialsNow.slots = this.credentialsNow.slots.map((s) => s.id === id ? { ...s, saved: true } : s); }
   async clearCredential(id: string) { this.keyCalls.push([id, ""]); this.credentialsNow.slots = this.credentialsNow.slots.map((s) => s.id === id ? { ...s, saved: false } : s); }
@@ -108,6 +108,12 @@ export class FakeCore implements CoreBridge {
   async githubRepos() { this.githubCalls.push("repos"); if (this.githubFails) throw new Error("PERMISSION_DENIED"); return structuredClone(this.githubReposNow); }
   async workflows() { return structuredClone(this.workflowsNow); }
   async agents() { return structuredClone(this.agentsNow); }
+  consentCalls: [string, boolean][] = [];
+  async setLearningConsent(scope: string, granted: boolean) {
+    this.consentCalls.push([scope, granted]);
+    this.learningNow.scopes = this.learningNow.scopes.map((s) => s.scope === scope ? { ...s, granted } : s);
+    return structuredClone(this.learningNow);
+  }
   async learning() { return structuredClone(this.learningNow); }
   async ai() { return structuredClone(this.aiNow); }
   async setAiQuota(window: "day" | "month", maxRequests: number, maxTokens: number) {

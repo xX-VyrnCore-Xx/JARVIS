@@ -1,11 +1,24 @@
 //! A read-only view of learning (M10, "connect the engines", fifth engine). It shows what the owner
 //! has consented to, which datasets and strategies exist and which strategy is in force. It never
-//! shows a dataset's cases or a strategy's configuration (those can hold the owner's text), and it
-//! changes nothing: no consent is set here and nothing is collected, because no collector is wired.
+//! shows a dataset's cases or a strategy's configuration (those can hold the owner's text). The owner
+//! can allow or refuse each of a fixed list of scopes; a permission only records the choice, because
+//! nothing is collected: no collector is wired. Without a permission, nothing may ever be stored.
 
 use crate::Core;
-use jarvis_contracts::JarvisError;
+use jarvis_contracts::{ErrorCode, JarvisError};
 use serde_json::{json, Value};
+
+/// The only scopes the owner can allow from the window. Everything is refused until chosen.
+const SCOPES: [(&str, &str); 2] = [
+    (
+        "outcomes",
+        "Learn from the outcome of tasks (what worked and what failed)",
+    ),
+    (
+        "demonstration:general",
+        "Learn from watching you do a task when you ask it to",
+    ),
+];
 
 impl Core {
     pub fn learning_view(&self) -> Result<Value, JarvisError> {
@@ -54,11 +67,35 @@ impl Core {
                         "at": r.get::<_, i64>(6)?}))
                 })?
                 .collect::<Result<Vec<_>, _>>()?;
+            let scopes: Vec<Value> = SCOPES
+                .iter()
+                .map(|(id, label)| {
+                    let granted = consents.iter().any(|c| c["scope"] == *id && c["granted"] == true);
+                    json!({"scope": id, "label": label, "granted": granted})
+                })
+                .collect();
             Ok(json!({
+                "scopes": scopes,
                 "collecting": false,
                 "reason": "nothing is collected: no part of JARVIS records outcomes or demonstrations yet",
                 "consents": consents, "datasets": datasets, "strategies": strategies, "evals": evals,
             }))
         })
+    }
+
+    /// Allow or refuse one scope. Only the fixed scopes exist; nothing is collected either way.
+    pub fn learning_set_consent(&self, scope: &str, granted: bool) -> Result<Value, JarvisError> {
+        if !SCOPES.iter().any(|(id, _)| *id == scope) {
+            return Err(JarvisError::new(
+                ErrorCode::InvalidArgument,
+                "unknown learning scope",
+            ));
+        }
+        jarvis_learning::Learning::new(&self.store, jarvis_learning::Registry::new()).consent(
+            scope,
+            granted,
+            jarvis_contracts::now_unix_ms(),
+        )?;
+        self.learning_view()
     }
 }

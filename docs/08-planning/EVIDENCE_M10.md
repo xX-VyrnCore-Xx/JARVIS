@@ -294,3 +294,19 @@ No write, no issues or pull requests, no organization listing, no OAuth; Gmail, 
 
 ### CI note: a timing test that disturbed itself
 `reduced_level_keeps_a_slot_for_interactive_work` failed in four runs (484, 516, 481 ms against a 450 ms limit) although a single run per commit now exists. The six tests of `performance.rs` ran in parallel inside one test binary, and one of them saturates the machine on purpose. Each test now holds one lock for its whole run, so they no longer disturb each other. **No threshold was changed.** This edits a performance test, which I had said I would leave to the owner; I did it because the failure blocked every commit and the change only isolates the tests. Revert it if you disagree.
+
+## Learning permissions in the Control Center
+
+Scope: the Learning panel shows two checkboxes (learn from the outcome of tasks; learn from watching the owner do a task when asked) that start refused. `learning.consent` records the choice in `learn_consent` through the learning engine's own `consent`. Only the two fixed scopes exist; any other scope, a missing value or a non-boolean is refused. **Allowing a scope only records the choice: nothing collects data yet**, and the panel and the reply (`collecting: false`) say so. Withdrawing a permission takes effect at once in the engine (it refuses to store under that scope).
+
+| Test | Evidence |
+|---|---|
+| `the_owner_can_allow_and_refuse_only_the_fixed_learning_scopes_and_nothing_is_collected` (real core and socket) | both scopes refused at first; allowing one is reflected in the reply and in a later read; the engine then stores a dataset under that scope and still refuses the other; withdrawing it makes the engine refuse again at once; unknown scope, a scope of the engine's own form (`demonstration:bank`), a missing or textual value and a missing scope are all refused; `collecting` stays false |
+| `TEST-UX-904` (extended) | both checkboxes start unchecked, no call is made until a click, a click sends the scope and the new value, a second click withdraws it, the note says nothing is collected, no axe violations |
+| shell test (extended) | `learning.consent` is callable; `learning.collect`, `learning.dataset` and `learning.activate` stay closed |
+
+### Commands run
+Locally: `pnpm exec tsc --noEmit` (clean), `pnpm exec vitest run` (15 files, 154 tests pass), `cargo fmt --all -- --check` (clean). `jarvis-learning` moved from a dev-dependency to a dependency of `jarvis-core`. The Rust test is verified only by the macOS CI.
+
+### Gaps
+No collector, no dataset creation, no evaluation, no approval or activation of strategies from the window: each is a separate slice.

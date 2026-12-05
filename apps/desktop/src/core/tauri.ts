@@ -47,6 +47,7 @@ export function tauriBridge(): CoreBridge {
     async githubRepos() { return (JSON.parse(await call("github.repos", "{}", crypto.randomUUID())) as { repos: GithubRepo[] }).repos; },
     async workflows() { return JSON.parse(await call("get.workflows")) as WorkflowsView; },
     async agents() { return JSON.parse(await call("get.agents")) as AgentsView; },
+    async setLearningConsent(scope, granted) { return JSON.parse(await call("learning.consent", JSON.stringify({ scope, granted }), crypto.randomUUID())) as LearningView; },
     async learning() { return JSON.parse(await call("get.learning")) as LearningView; },
     async captions(after) { return JSON.parse(await call("get.captions", String(after))) as CaptionList; },
     async subscribe(cursor, onFrame, signal) {

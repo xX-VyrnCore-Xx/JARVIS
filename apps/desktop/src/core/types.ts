@@ -80,6 +80,8 @@ export interface WorkflowsView { enabled: boolean; runs: WorkflowRun[] }
 export interface AgentProfile { name: string; tools: { id: string; status: string }[]; scopes: string[] }
 export interface AgentsView { creation: string; reason: string; profiles: AgentProfile[] }
 export interface LearningView {
+  /** The fixed list of things the owner can allow. All are refused until chosen. */
+  scopes: { scope: string; label: string; granted: boolean }[];
   collecting: boolean; reason: string;
   consents: { scope: string; granted: boolean; at: number }[];
   datasets: { name: string; version: number; sha256: string; cases: number }[];
@@ -114,4 +116,6 @@ export interface ControlBridge {
   workflows(): Promise<WorkflowsView>;
   agents(): Promise<AgentsView>;
   learning(): Promise<LearningView>;
+  /** Record the owner's permission for one fixed scope. It only records the choice; nothing is collected yet. */
+  setLearningConsent(scope: string, granted: boolean): Promise<LearningView>;
 }

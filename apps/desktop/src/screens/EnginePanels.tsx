@@ -85,11 +85,20 @@ export function AgentsPanel({ ag }: { ag: AgentsView | null }) {
   );
 }
 
-export function LearningPanel({ ln }: { ln: LearningView | null }) {
+export function LearningPanel({ ln, onConsent }: { ln: LearningView | null; onConsent: (scope: string, granted: boolean) => void }) {
   if (!ln) return null;
   return (
     <>
       <p>{ln.collecting ? "JARVIS is collecting data for learning." : "Nothing is being collected."} <span className="note">{ln.collecting ? "" : ln.reason}.</span></p>
+      <fieldset className="choices">
+        <legend>What JARVIS may learn from</legend>
+        {ln.scopes.map((s) => (
+          <label key={s.scope} className="check">
+            <input type="checkbox" checked={s.granted} onChange={(e) => onConsent(s.scope, e.target.checked)} /> {s.label}
+          </label>
+        ))}
+        <p className="note">Everything is refused until you allow it, and you can take it back at any time. Allowing something only records your choice: nothing is collected yet.</p>
+      </fieldset>
       <p className="note">{ln.datasets.length} datasets, {ln.strategies.length} strategies, {ln.strategies.filter((s) => s.active).length} in force. What the datasets and strategies contain is never shown here.</p>
       {ln.consents.length > 0 && (
         <table aria-label="Learning consents">

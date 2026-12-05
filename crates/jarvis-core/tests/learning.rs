@@ -31,7 +31,12 @@ fn call(cl: &mut Client, method: &str, payload: &Value) -> (String, Value) {
     let mut r = jarvis_ipc::request(&jarvis_contracts::new_uuid(), "owner", method, &key, 10_000);
     r.payload = payload.to_string().into_bytes();
     let resp = cl.call(&r).unwrap();
-    let text = String::from_utf8_lossy(&resp.payload).into_owned();
+    // An error carries its text in `message` and no payload.
+    let text = if resp.status == "OK" {
+        String::from_utf8_lossy(&resp.payload).into_owned()
+    } else {
+        resp.message.clone()
+    };
     (
         resp.status,
         serde_json::from_str(&text).unwrap_or(json!(text)),
@@ -121,13 +126,81 @@ fn learning_is_visible_without_its_cases_or_settings_and_nothing_is_collected() 
         "no cases, no settings"
     );
 
-    // The view cannot set consent or anything else.
-    let (st, _) = call(
+    drop(cl);
+    drop(svc);
+    core.shutdown();
+}
+
+#[test]
+fn the_owner_can_allow_and_refuse_only_the_fixed_learning_scopes_and_nothing_is_collected() {
+    let core = start(&tmp("data"));
+    let ipc = tmp("ipc");
+    let svc = core.serve_ipc(&ipc, "owner").unwrap();
+    let mut cl = Client::connect(&ipc, "owner").unwrap();
+    let granted = |v: &Value, scope: &str| {
+        v["scopes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["scope"] == scope)
+            .map(|s| s["granted"] == true)
+    };
+
+    // Everything is refused until the owner chooses.
+    let (_, v) = call(&mut cl, "get.learning", &json!({}));
+    assert_eq!(v["scopes"].as_array().unwrap().len(), 2);
+    assert!(v["scopes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|s| s["granted"] == false && s["label"].is_string()));
+
+    // Allow one scope, then take it back.
+    let (st, v) = call(
         &mut cl,
         "learning.consent",
         &json!({"scope": "outcomes", "granted": true}),
     );
-    assert_ne!(st, "OK");
+    assert_eq!(st, "OK");
+    assert_eq!(granted(&v, "outcomes"), Some(true));
+    assert_eq!(granted(&v, "demonstration:general"), Some(false));
+    let (_, v) = call(&mut cl, "get.learning", &json!({}));
+    assert_eq!(granted(&v, "outcomes"), Some(true));
+    // The engine itself honours it: a dataset can now be stored under that scope, and not under the other.
+    let l = jarvis_learning::Learning::new(core.store(), jarvis_learning::Registry::new());
+    let case = [jarvis_learning::Case {
+        input: "in".into(),
+        expected: "out".into(),
+    }];
+    assert!(l.add_dataset("d", "outcomes", &case, 1).is_ok());
+    assert!(l
+        .add_dataset("d2", "demonstration:general", &case, 1)
+        .is_err());
+    let (_, v) = call(
+        &mut cl,
+        "learning.consent",
+        &json!({"scope": "outcomes", "granted": false}),
+    );
+    assert_eq!(granted(&v, "outcomes"), Some(false));
+    assert!(
+        l.add_dataset("d3", "outcomes", &case, 2).is_err(),
+        "withdrawn permission stops storing at once"
+    );
+
+    // Anything else is refused: unknown scope, scope of the engine's own form, a missing or non-boolean value.
+    for p in [
+        json!({"scope": "everything", "granted": true}),
+        json!({"scope": "demonstration:bank", "granted": true}),
+        json!({"scope": "outcomes"}),
+        json!({"scope": "outcomes", "granted": "yes"}),
+        json!({"granted": true}),
+    ] {
+        let (st, _) = call(&mut cl, "learning.consent", &p);
+        assert_ne!(st, "OK", "{p}");
+    }
+    // A permission records a choice only: still nothing collected.
+    let (_, v) = call(&mut cl, "get.learning", &json!({}));
+    assert_eq!(v["collecting"], false);
 
     drop(cl);
     drop(svc);

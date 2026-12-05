@@ -206,7 +206,7 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
 
       <section id="sec-learning" className="panel" aria-label="Learning">
         <h2>Learning</h2>
-        <LearningPanel ln={ln} />
+        <LearningPanel ln={ln} onConsent={(scope, granted) => void run(granted ? "Permission recorded" : "Permission withdrawn", () => bridge.setLearningConsent(scope, granted))} />
       </section>
 
       <section id="sec-cloud" className="panel" aria-label="Cloud AI">

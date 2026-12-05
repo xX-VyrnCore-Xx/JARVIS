@@ -1141,6 +1141,12 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
         // Effectful by contract (idempotency key required): they reach GitHub, read only, when the owner asks.
         "github.check" => Ok(core.github_check()?.to_string().into_bytes()),
         "github.repos" => Ok(core.github_repos()?.to_string().into_bytes()),
+        // Effectful by contract. Records the owner's permission for a fixed scope; nothing is collected.
+        "learning.consent" => {
+            let v = json_of(&text()?)?;
+            let granted = v.get("granted").and_then(serde_json::Value::as_bool).ok_or_else(|| JarvisError::new(ErrorCode::InvalidArgument, "`granted` must be true or false"))?;
+            Ok(core.learning_set_consent(str_of(&v, "scope")?, granted)?.to_string().into_bytes())
+        }
         "get.agents" => Ok(core.agents_view()?.to_string().into_bytes()),
         // Effectful by contract (idempotency key required); only implemented, read-only tools run.
         "tool.run" => {

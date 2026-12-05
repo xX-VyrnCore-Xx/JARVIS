@@ -67,7 +67,8 @@ export function demoBridge(): CoreBridge {
     workflows: async () => ({ enabled: true, runs: [] }),
     agents: async () => ({ creation: "off", reason: "creating agents needs an owner approval channel that is not connected yet", profiles: [
       { name: "generalist", tools: [{ id: "fs.list", status: "implemented" }, { id: "web.research", status: "planned" }], scopes: ["fs.read"] } ] }),
-    learning: async () => ({ collecting: false, reason: "nothing is collected: no part of JARVIS records outcomes or demonstrations yet", consents: [], datasets: [], strategies: [], evals: [] }),
+    setLearningConsent: async () => ({ scopes: [], collecting: false, reason: "nothing is collected", consents: [], datasets: [], strategies: [], evals: [] }),
+    learning: async () => ({ scopes: [{ scope: "outcomes", label: "Learn from the outcome of tasks (what worked and what failed)", granted: false }], collecting: false, reason: "nothing is collected: no part of JARVIS records outcomes or demonstrations yet", consents: [], datasets: [], strategies: [], evals: [] }),
     ai: async () => ({ configured: false, ready: false, provider: "nvidia-nim", prompt_only: true, blockers: ["demo"], credits: [] }),
     setAiQuota: async () => ({ configured: false, ready: false, provider: "nvidia-nim", prompt_only: true, blockers: ["demo"], credits: [] }),
     subscribe: (_c, onFrame, signal) => new Promise<void>((res) => {

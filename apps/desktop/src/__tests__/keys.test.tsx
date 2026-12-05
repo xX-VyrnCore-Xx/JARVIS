@@ -100,4 +100,20 @@ describe("TEST-UX-904 the owner enters API keys and app connections in the Contr
     await userEvent.click(g.getByRole("button", { name: "Check connection" }));
     expect((await g.findByRole("alert")).textContent).toMatch(/could not be reached, or it did not accept the key/);
   });
+
+  it("learning permissions start refused, change only on a click and say that nothing is collected", async () => {
+    const core = new FakeCore();
+    const { container } = setup(core);
+    const l = within(await screen.findByRole("region", { name: "Learning" }));
+    const boxes = (await l.findAllByRole("checkbox")) as HTMLInputElement[];
+    expect(boxes.map((b) => b.checked)).toEqual([false, false]);
+    expect(core.consentCalls).toEqual([]);
+    expect(l.getByText(/nothing is collected yet/)).toBeTruthy();
+    await userEvent.click(l.getByRole("checkbox", { name: /Learn from the outcome of tasks/ }));
+    expect(core.consentCalls).toEqual([["outcomes", true]]);
+    expect(((await l.findByRole("checkbox", { name: /Learn from the outcome of tasks/ })) as HTMLInputElement).checked).toBe(true);
+    await userEvent.click(l.getByRole("checkbox", { name: /Learn from the outcome of tasks/ }));
+    expect(core.consentCalls).toEqual([["outcomes", true], ["outcomes", false]]);
+    expect((await axe.run(container)).violations).toEqual([]);
+  });
 });
