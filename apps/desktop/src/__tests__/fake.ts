@@ -79,6 +79,17 @@ export class FakeCore implements CoreBridge {
   async resume() { this.resumed2++; this.policyNow.safe_mode = false; }
   aiNow: AiStatus = { configured: false, ready: false, provider: "nvidia-nim", prompt_only: true, blockers: ["cloud AI is off: set ai.cloud_enabled and ai.free_credits_only, enable nvidia-nim with a model"], credits: [] };
   quotaCalls: [string, number, number][] = [];
+  knowledgeNow: import("../core/types").KnowledgeStatus = { enabled: false, reason: "knowledge is off: set knowledge.roots to the folders JARVIS may read", folders: [], chunks: 0 };
+  passages: import("../core/types").KnowledgePassage[] = [];
+  knowledgeQueries: string[] = [];
+  syncs = 0;
+  toolsNow: import("../core/types").ToolsStatus = { enabled: false, reason: "tools are off: set tools.roots to the folders tools may touch", folders: [], tools: [] };
+  audit: import("../core/types").ToolAuditRow[] = [];
+  async knowledge() { return structuredClone(this.knowledgeNow); }
+  async searchKnowledge(q: string) { this.knowledgeQueries.push(q); return structuredClone(this.passages); }
+  async syncKnowledge() { this.syncs += 1; this.knowledgeNow.chunks = 2; return { added: 1, changed: 0, removed: 0, unchanged: 0, skipped: 0 }; }
+  async tools() { return structuredClone(this.toolsNow); }
+  async toolAudit() { return structuredClone(this.audit); }
   async ai() { return structuredClone(this.aiNow); }
   async setAiQuota(window: "day" | "month", maxRequests: number, maxTokens: number) {
     this.quotaCalls.push([window, maxRequests, maxTokens]);

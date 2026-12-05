@@ -16,7 +16,7 @@ use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt as _, Modifiers, Shor
 
 const ACTOR: &str = "owner";
 /// What the UI may ask the core to do. Everything else (including turning proactivity on) is refused here.
-const ALLOWED: &[&str] = &["ping", "get.snapshot", "get.host", "get.approvals", "get.health", "approval.decide", "task.cancel", "task.pause", "task.resume", "get.projects", "get.project", "get.artifact", "workspace.project.create", "workspace.message.add", "get.permissions", "capture.stop", "voice.press", "voice.release", "get.captions", "conversation.say", "get.memory", "memory.forget", "get.policy", "set.policy", "emergency.trip", "emergency.resume", "get.ai", "set.ai.quota"];
+const ALLOWED: &[&str] = &["ping", "get.snapshot", "get.host", "get.approvals", "get.health", "approval.decide", "task.cancel", "task.pause", "task.resume", "get.projects", "get.project", "get.artifact", "workspace.project.create", "workspace.message.add", "get.permissions", "capture.stop", "voice.press", "voice.release", "get.captions", "conversation.say", "get.memory", "memory.forget", "get.policy", "set.policy", "emergency.trip", "emergency.resume", "get.ai", "set.ai.quota", "get.knowledge", "get.knowledge.search", "knowledge.sync", "get.tools", "get.tools.audit"];
 
 struct Shell {
     dir: PathBuf,
@@ -301,6 +301,18 @@ mod tests {
         assert_eq!(key_method(false), "voice.release");
         for m in [key_method(true), key_method(false)] {
             assert!(ALLOWED.contains(&m), "{m} must be callable");
+        }
+    }
+
+    #[test]
+    fn the_window_may_look_at_knowledge_and_tools_and_sync_but_never_run_a_tool() {
+        // Owner choice of 2026-12-05: status, search, sync and the audit trail. `tool.run` stays closed:
+        // running a tool is not something the window process may ask for.
+        for m in ["get.knowledge", "get.knowledge.search", "knowledge.sync", "get.tools", "get.tools.audit"] {
+            assert!(ALLOWED.contains(&m), "{m} must be callable");
+        }
+        for m in ["tool.run", "task.submit", "set.proactive", "tools.attach", "knowledge.attach"] {
+            assert!(!ALLOWED.contains(&m), "{m} must stay closed");
         }
     }
 

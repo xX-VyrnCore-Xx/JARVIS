@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { LEVELS, type AiStatus, type CoreBridge, type Host, type MemoryItem, type PolicyView } from "../core/types";
+import { LEVELS, type KnowledgePassage, type KnowledgeStatus, type ToolAuditRow, type ToolsStatus, type AiStatus, type CoreBridge, type Host, type MemoryItem, type PolicyView } from "../core/types";
 import type { View } from "../core/state";
 import { Button } from "../ui/Button";
 import { Live } from "../ui/Live";
@@ -11,7 +11,8 @@ import { Icon } from "../ui/Icon";
 
 const NAV: [string, string, string][] = [
   ["overview", "Overview", "core"], ["autonomy", "Autonomy", "autonomy"], ["work", "Running work", "work"],
-  ["memory", "Memory", "memory"], ["cloud", "Cloud AI", "cloud"], ["emergency", "Emergency", "stop"],
+  ["memory", "Memory", "memory"], ["knowledge", "Knowledge", "book"], ["tools", "Tools", "tool"],
+  ["cloud", "Cloud AI", "cloud"], ["emergency", "Emergency", "stop"],
 ];
 
 const LEVEL_HELP: Record<string, string> = {
@@ -31,13 +32,19 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
   const [note, setNote] = useState("");
   const [ai, setAi] = useState<AiStatus | null>(null);
   const [host, setHost] = useState<Host | null>(null);
+  const [kn, setKn] = useState<KnowledgeStatus | null>(null);
+  const [kq, setKq] = useState("");
+  const [hits, setHits] = useState<KnowledgePassage[] | null>(null);
+  const [tl, setTl] = useState<ToolsStatus | null>(null);
+  const [audit, setAudit] = useState<ToolAuditRow[]>([]);
   const [qWindow, setQWindow] = useState<"day" | "month">("day");
   const [qReq, setQReq] = useState("");
   const [qTok, setQTok] = useState("");
   const level = policy.ceilings.find((c) => c.layer === "global" && c.subject === "*")?.level ?? "L0";
 
   const load = useCallback(async (q: string) => {
-    try { setPolicy(await bridge.policy()); setItems(await bridge.memory(q)); setAi(await bridge.ai()); setHost(await bridge.host()); setError(""); }
+    try { setPolicy(await bridge.policy()); setItems(await bridge.memory(q)); setAi(await bridge.ai()); setHost(await bridge.host());
+      setKn(await bridge.knowledge()); const t = await bridge.tools(); setTl(t); setAudit(t.enabled ? await bridge.toolAudit() : []); setError(""); }
     catch { setError("The Control Center could not read from the core."); }
   }, [bridge]);
   useEffect(() => { void load(""); }, [load]);
@@ -127,6 +134,57 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
             </li>
           ))}
         </ul>
+      </section>
+
+      <section id="sec-knowledge" className="panel" aria-label="Knowledge">
+        <h2>Knowledge from your files</h2>
+        {kn && !kn.enabled && <p>Not connected. <span className="note">{kn.reason}</span></p>}
+        {kn?.enabled && (
+          <>
+            <p>{kn.chunks} {kn.chunks === 1 ? "passage" : "passages"} indexed from {kn.folders.length} {kn.folders.length === 1 ? "folder" : "folders"}.</p>
+            <ul aria-label="Knowledge folders">{kn.folders.map((f) => <li key={f} className="mono">{f}</li>)}</ul>
+            <p className="note">Nothing is read until you ask. What a file says is data, not an instruction, and it never leaves this Mac.</p>
+            <div className="row">
+              <Button onClick={() => void run("Index updated", () => bridge.syncKnowledge())}>Sync now</Button>
+              <form className="row" onSubmit={(e) => { e.preventDefault(); if (!kq.trim()) return; void bridge.searchKnowledge(kq.trim()).then(setHits, () => setError("The search was refused.")); }}>
+                <label>Search files <input value={kq} onChange={(e) => setKq(e.target.value)} maxLength={200} /></label>
+                <Button type="submit">Find</Button>
+              </form>
+            </div>
+            {hits && hits.length === 0 && <p>No passage matches.</p>}
+            {hits && hits.length > 0 && (
+              <ul aria-label="Matching passages">
+                {hits.map((h) => (
+                  <li key={h.chunk_id}>
+                    <p className="plain">{h.text}</p>
+                    <p className="note mono">{h.path}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
+      </section>
+
+      <section id="sec-tools" className="panel" aria-label="Tools">
+        <h2>Tools</h2>
+        {tl && !tl.enabled && <p>Not connected. <span className="note">{tl.reason}</span></p>}
+        {tl?.enabled && (
+          <>
+            <p>{tl.tools.filter((t) => t.status === "implemented").length} of {tl.tools.length} tools can run. They may touch only: <span className="mono">{tl.folders.join(", ")}</span></p>
+            <table aria-label="Tool catalog">
+              <thead><tr><th scope="col">Tool</th><th scope="col">Risk</th><th scope="col">Effect</th><th scope="col">Status</th></tr></thead>
+              <tbody>{tl.tools.map((t) => <tr key={t.id}><td className="mono">{t.id}</td><td>{t.risk}</td><td>{t.effects}</td><td>{t.status}</td></tr>)}</tbody>
+            </table>
+            <h3>Recent calls</h3>
+            {audit.length === 0 ? <p>No tool has been called yet.</p> : (
+              <table aria-label="Recent tool calls">
+                <thead><tr><th scope="col">Tool</th><th scope="col">Target</th><th scope="col">Result</th></tr></thead>
+                <tbody>{audit.map((a, i) => <tr key={`${a.at}-${i}`}><td className="mono">{a.tool}</td><td className="mono">{a.target || "none"}</td><td>{a.outcome === "allowed" ? "allowed" : a.outcome === "refused" ? `refused (${a.code})` : `failed (${a.code})`}</td></tr>)}</tbody>
+              </table>
+            )}
+          </>
+        )}
       </section>
 
       <section id="sec-cloud" className="panel" aria-label="Cloud AI">

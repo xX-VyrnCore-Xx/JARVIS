@@ -50,6 +50,13 @@ export function demoBridge(): CoreBridge {
     setPolicy: async () => ({ ceilings: [], safe_mode: false }),
     emergencyStop: async () => {},
     resume: async () => {},
+    knowledge: async () => ({ enabled: true, folders: ["/Users/you/Notes"], chunks: 42 }),
+    searchKnowledge: async (q) => [{ chunk_id: "c1", path: "/Users/you/Notes/plan.md", text: `Match for "${q}": the review is led by Marta.`, score: 0.8, untrusted: true }],
+    syncKnowledge: async () => ({ added: 0, changed: 1, removed: 0, unchanged: 5, skipped: 0 }),
+    tools: async () => ({ enabled: true, folders: ["/Users/you/Work"], tools: [
+      { id: "fs.list", version: "1.0.0", risk: "R0", effects: "read", status: "implemented" },
+      { id: "shell.run", version: "1.0.0", risk: "R3", effects: "write", status: "planned" } ] }),
+    toolAudit: async () => [{ at: 0, actor: "owner", tool: "fs.list", target: "/Users/you/Work", outcome: "allowed", code: "OK" }],
     ai: async () => ({ configured: false, ready: false, provider: "nvidia-nim", prompt_only: true, blockers: ["demo"], credits: [] }),
     setAiQuota: async () => ({ configured: false, ready: false, provider: "nvidia-nim", prompt_only: true, blockers: ["demo"], credits: [] }),
     subscribe: (_c, onFrame, signal) => new Promise<void>((res) => {

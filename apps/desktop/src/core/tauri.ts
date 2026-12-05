@@ -1,4 +1,4 @@
-import { CursorRefused, type AiStatus, type ArtifactContent, type CaptionList, type CoreBridge, type Frame, type Host, type ProjectSummary, type ProjectView, type MemoryItem, type PolicyView, type Snapshot } from "./types";
+import { CursorRefused, type KnowledgePassage, type KnowledgeStatus, type SyncReport, type ToolAuditRow, type ToolsStatus, type AiStatus, type ArtifactContent, type CaptionList, type CoreBridge, type Frame, type Host, type ProjectSummary, type ProjectView, type MemoryItem, type PolicyView, type Snapshot } from "./types";
 
 /** The only way the UI reaches the core: Tauri commands of the desktop shell, which talk to the local
  *  socket. The webview itself has no network access (see the content security policy). */
@@ -35,6 +35,11 @@ export function tauriBridge(): CoreBridge {
     async resume() { await call("emergency.resume", "", crypto.randomUUID()); },
     async ai() { return JSON.parse(await call("get.ai")) as AiStatus; },
     async setAiQuota(window, maxRequests, maxTokens) { return JSON.parse(await call("set.ai.quota", JSON.stringify({ window, max_requests: maxRequests, max_tokens: maxTokens }), crypto.randomUUID())) as AiStatus; },
+    async knowledge() { return JSON.parse(await call("get.knowledge")) as KnowledgeStatus; },
+    async searchKnowledge(query) { return (JSON.parse(await call("get.knowledge.search", JSON.stringify({ query, limit: 10 }))) as { passages: KnowledgePassage[] }).passages; },
+    async syncKnowledge() { return JSON.parse(await call("knowledge.sync", "{}", crypto.randomUUID())) as SyncReport; },
+    async tools() { return JSON.parse(await call("get.tools")) as ToolsStatus; },
+    async toolAudit() { return (JSON.parse(await call("get.tools.audit", JSON.stringify({ limit: 20 }))) as { records: ToolAuditRow[] }).records; },
     async captions(after) { return JSON.parse(await call("get.captions", String(after))) as CaptionList; },
     async subscribe(cursor, onFrame, signal) {
       const stream = (await invoke("core_stream_open", { cursor })) as string;

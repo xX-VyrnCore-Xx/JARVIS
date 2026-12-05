@@ -130,3 +130,22 @@ Locally (the container cannot build `jarvis-core`, see above): `cargo test -q -p
 - Only `fs.list` exists; every other category is declared and refuses with its status. Running anything with side effects needs an approval path for tools, a sandbox around tool code and the owner's decision: not built.
 - The Control Center does not show the catalog or the audit yet (the shell's allowed methods are unchanged).
 - Skills, the workflow engine and agents do not call this registry yet.
+
+## Knowledge and Tools in the Control Center (owner choice, 2026-12-05)
+
+Owner decision (the choice "show Knowledge and Tools in the Control Center", whose description named the change to the shell's surface): the desktop shell's `ALLOWED` list gains exactly five methods: `get.knowledge`, `get.knowledge.search`, `knowledge.sync`, `get.tools` and `get.tools.audit`. `tool.run` stays closed: the window process cannot run a tool. `knowledge.sync` is effectful and is sent with an idempotency key from the bridge.
+
+- Two panels and two navigation entries. Knowledge: off with the reason, or passages indexed and the folders, "Sync now", a search whose results are plain text with their file (never markup) and the reminder that files are data and stay on the Mac. Tools: off with the reason, or the catalog (tool, risk, effect, status) with how many can run, and the last 20 calls with their outcome and code; no button exists to run anything.
+- `TEST-UX-903` (`engines.test.tsx`, 3 tests) and the shell test `the_window_may_look_at_knowledge_and_tools_and_sync_but_never_run_a_tool` (the five are allowed; `tool.run`, `task.submit`, `set.proactive`, `tools.attach`, `knowledge.attach` are not).
+
+| Test | Evidence |
+|---|---|
+| `engines.test.tsx` | both engines off: reason shown, no Sync button; on: counts and folders, one sync recorded, a search sends the typed query, a passage containing `<img onerror>` appears as text and no image element exists, axe clean; the catalog shows 1 of 2 tools can run with a `planned` status, the audit shows `refused (CAPABILITY_UNAVAILABLE)` and `allowed`, no button inside the Tools panel, axe clean |
+| existing suite | 13 files, 140 tests pass; the navigation test now expects eight entries |
+
+### Commands run
+`cd apps/desktop && pnpm exec tsc --noEmit` (clean), `pnpm exec vitest run` (13 files, 140 tests), `pnpm run build` (ok); a Chromium screenshot against the demo core was checked by eye. The shell's Rust test and `scripts/check.sh` run in CI.
+
+### Gaps
+- Knowledge has no scheduled sync and no "answer with citations" view; the tool audit shows the last 20 calls only.
+- The conversation still does not use the retrieved passages.

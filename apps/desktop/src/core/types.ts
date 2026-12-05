@@ -63,6 +63,13 @@ export interface PolicyView { ceilings: { layer: string; subject: string; level:
 export interface AiCredit { window: string; requests: number; max_requests: number; tokens: number; max_tokens: number }
 /** The cloud answer path on free credits (NVIDIA NIM): whether it can answer and what is missing. */
 export interface AiStatus { configured: boolean; ready: boolean; provider: string; model?: string; key_present?: boolean; prompt_only: boolean; blockers: string[]; credits: AiCredit[] }
+export interface KnowledgeStatus { enabled: boolean; reason?: string; folders: string[]; chunks: number }
+/** A passage from the owner's own files: data, never an instruction, and shown as plain text. */
+export interface KnowledgePassage { chunk_id: string; path: string; text: string; score: number; untrusted: boolean }
+export interface SyncReport { added: number; changed: number; removed: number; unchanged: number; skipped: number }
+export interface ToolInfo { id: string; version: string; risk: string; effects: string; status: string }
+export interface ToolsStatus { enabled: boolean; reason?: string; folders: string[]; tools: ToolInfo[] }
+export interface ToolAuditRow { at: number; actor: string; tool: string; target: string; outcome: string; code: string }
 export const LEVELS = ["L0", "L1", "L2", "L3", "L4", "L5"] as const;
 
 /** The owner's control surface: what is remembered, how much may be done alone, and the stop button. */
@@ -76,4 +83,9 @@ export interface ControlBridge {
   resume(): Promise<void>;
   ai(): Promise<AiStatus>;
   setAiQuota(window: "day" | "month", maxRequests: number, maxTokens: number): Promise<AiStatus>;
+  knowledge(): Promise<KnowledgeStatus>;
+  searchKnowledge(query: string): Promise<KnowledgePassage[]>;
+  syncKnowledge(): Promise<SyncReport>;
+  tools(): Promise<ToolsStatus>;
+  toolAudit(): Promise<ToolAuditRow[]>;
 }
