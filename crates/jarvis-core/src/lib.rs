@@ -23,6 +23,7 @@ pub mod screen;
 pub mod speech;
 pub mod tools;
 pub mod voice;
+pub mod workflows;
 pub mod workspace;
 
 pub use actor::{Health, Priority, Task};
@@ -1111,6 +1112,14 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
             let v = json_of(&text()?)?;
             let args = v.get("args").cloned().unwrap_or_else(|| serde_json::json!({}));
             Ok(core.tool_run(str_of(&v, "tool")?, &args)?.to_string().into_bytes())
+        }
+        "get.workflows" => Ok(core.workflows_view()?.to_string().into_bytes()),
+        // Effectful by contract (idempotency key required); every step is a read-only tool call.
+        "workflow.start" => {
+            let v = json_of(&text()?)?;
+            let steps = v.get("steps").and_then(|s| s.as_array()).ok_or_else(|| JarvisError::new(ErrorCode::InvalidArgument, "`steps` is required"))?;
+            let id = core.workflow_start(steps, v.get("deadline_ms").and_then(serde_json::Value::as_i64))?;
+            Ok(serde_json::json!({"id": id}).to_string().into_bytes())
         }
         "get.tools.audit" => {
             let v = if r.payload.is_empty() { serde_json::json!({}) } else { json_of(&text()?)? };

@@ -525,6 +525,7 @@ dependencies = [
  "jarvis-security",
  "jarvis-store",
  "jarvis-tools",
+ "jarvis-workflow",
  "serde_json",
  "sha2 0.10.9",
  "tokio",

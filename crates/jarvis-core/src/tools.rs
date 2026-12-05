@@ -54,12 +54,21 @@ impl Core {
         Ok(())
     }
 
-    fn tools(&self) -> Result<Arc<Tools>, JarvisError> {
+    pub(crate) fn tools(&self) -> Result<Arc<Tools>, JarvisError> {
         self.tools
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone()
             .ok_or_else(|| JarvisError::new(ErrorCode::CapabilityUnavailable, OFF))
+    }
+
+    /// Whether a tool exists and can run (implemented), used to refuse a workflow step early.
+    pub(crate) fn tool_is_implemented(&self, id: &str) -> Result<bool, JarvisError> {
+        let t = self.tools()?;
+        Ok(t.registry
+            .manifests()
+            .iter()
+            .any(|m| m.id == id && m.status == Status::Implemented))
     }
 
     pub fn tools_status(&self) -> Result<Value, JarvisError> {

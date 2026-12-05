@@ -151,7 +151,15 @@ fn main() {
     if let Some(c) = loaded.as_ref().filter(|c| !c.tools.roots.is_empty()) {
         let roots: Vec<PathBuf> = c.tools.roots.iter().map(PathBuf::from).collect();
         match core.attach_tools(&roots) {
-            Ok(()) => println!("tools attached ({} folder(s))", roots.len()),
+            Ok(()) => {
+                println!("tools attached ({} folder(s))", roots.len());
+                // Workflow runs left unfinished by the last stop are picked up again.
+                match core.resume_workflows() {
+                    Ok(n) if n > 0 => println!("workflows resumed: {n}"),
+                    Ok(_) => {}
+                    Err(e) => eprintln!("workflows not resumed: {e}"),
+                }
+            }
             Err(e) => eprintln!("tools not attached: {e}"),
         }
     }

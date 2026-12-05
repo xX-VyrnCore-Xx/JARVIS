@@ -12,7 +12,7 @@ pub struct Migration {
     pub down: &'static str,
 }
 
-pub const LATEST: u32 = 38;
+pub const LATEST: u32 = 39;
 
 pub static MIGRATIONS: &[Migration] = &[
     Migration {
@@ -909,6 +909,17 @@ pub static MIGRATIONS: &[Migration] = &[
         CREATE INDEX idx_tool_audit_at ON tool_audit(at);
         ",
         down: "DROP TABLE tool_audit;",
+    },
+    Migration {
+        // What each step of a workflow run calls: the tool and its arguments, kept with the run so
+        // an unfinished run can be finished after a restart.
+        version: 39,
+        up: "
+        CREATE TABLE wf_defs(
+            run_id TEXT NOT NULL, name TEXT NOT NULL, tool TEXT NOT NULL, args TEXT NOT NULL,
+            PRIMARY KEY(run_id, name));
+        ",
+        down: "DROP TABLE wf_defs;",
     },
 ];
 
