@@ -57,3 +57,5 @@ jobs:
           pnpm run test
       - name: portable crates compile
         run: cargo check --locked -p jarvis-contracts -p jarvis-config -p jarvis-store -p jarvis-memory -p jarvis-knowledge -p jarvis-tools -p jarvis-workflow -p jarvis-gateway -p jarvis-governance -p jarvis-agents -p jarvis-learning -p jarvis-devices -p jarvis-privacy
+      - name: Windows pipe and IPC tests
+        run: cargo test --locked -p jarvis-winpipe -p jarvis-ipc

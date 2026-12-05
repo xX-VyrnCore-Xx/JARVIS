@@ -1,4 +1,4 @@
-//! The local byte stream under the IPC protocol: a Unix socket today, with a named pipe planned for Windows.
+//! The local byte stream under the IPC protocol: a Unix socket on Unix, a named pipe on Windows (crate `jarvis-winpipe`).
 //!
 //! The seam is a small surface (`Stream`, `Listener`, a private directory, a private file,
 //! random bytes, the identity of the peer) so the protocol in `lib.rs` is written once. On Unix the
@@ -6,8 +6,9 @@
 
 #[cfg(unix)]
 pub use unix::*;
-// Windows (named pipe) is not written yet: the workspace forbids `unsafe` code and the Win32 pipe API
-// needs it. See docs/06-platforms/WINDOWS.md for the decision that is waiting.
+// The Windows named pipe lives in its own crate, the one place `unsafe` is allowed (ADR-020).
+#[cfg(windows)]
+pub use jarvis_winpipe::*;
 
 #[cfg(unix)]
 mod unix {

@@ -516,9 +516,10 @@ pub fn request(id: &str, actor: &str, method: &str, key: &str, deadline_in_ms: i
     }
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
     use std::sync::atomic::AtomicUsize;
 
@@ -547,6 +548,7 @@ mod tests {
         (dir, calls, stop)
     }
 
+    #[cfg(unix)]
     #[test]
     fn test_communication_001_a_peer_with_another_uid_is_refused_before_anything_is_read() {
         let dir = tmpdir("uid");
@@ -705,6 +707,7 @@ mod tests {
         let _ = Client::connect(&dir, "owner");
     }
 
+    #[cfg(unix)]
     #[test]
     fn test_communication_001_private_permissions() {
         let (dir, _calls, stop) = spawn("perm");

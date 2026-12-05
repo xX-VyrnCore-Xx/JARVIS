@@ -21,6 +21,7 @@ members = [
   "crates/jarvis-skills",
   "crates/jarvis-store",
   "crates/jarvis-tools",
+  "crates/jarvis-winpipe",
   "crates/jarvis-workflow",
   "crates/jarvis-config",
   "crates/jarvis-platform",

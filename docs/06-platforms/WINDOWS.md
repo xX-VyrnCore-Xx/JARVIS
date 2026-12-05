@@ -9,8 +9,8 @@ Status: **started, nothing installable yet.** There is no Windows installer. Thi
 ## Done so far
 - `jarvis-privacy` no longer needs the macOS Keychain crate on other platforms: `KeychainStore` and its tests are macOS only, and elsewhere `UnavailableKeyStore` refuses every call (no key is ever kept in a file). The crate and its tests now also build and pass on Linux. The redacting log is owner-only (0600) on Unix; on Windows it keeps the folder's rules until a Windows ACL step is added.
 
-## Decision waiting for the owner: unsafe code for the Windows pipe
-The owner chose a named pipe limited to the current user. A draft was written and type-checked, then stopped, because the workspace sets `unsafe_code = "forbid"` and the Win32 pipe calls (create with an access list, peek, read, write, cancel) need `unsafe`. Options: (A) one small crate for the Windows pipe where `unsafe` is allowed, with a safety comment per block and tests on the Windows CI job; (B) tokio's safe named pipe, which means an async rewrite and a weaker default access list (everyone can read); (C) a local TCP port with the token only, which is an exposure change and needs its own approval. Nothing weakens the rule until the owner picks.
+## Decision made: one crate may use `unsafe` ([ADR-020](../09-decisions/ADR-020.md))
+The owner chose a named pipe limited to the current user. The Win32 pipe calls need `unsafe`, so they live in the single crate `jarvis-winpipe`, the only exception to the workspace rule `unsafe_code = "forbid"`; each `unsafe` block carries a `// SAFETY:` comment that clippy enforces. Type-checked and linted from Linux; tested only by the Windows CI job (`cargo test -p jarvis-winpipe -p jarvis-ipc`).
 
 ## Also done: the seam
 `jarvis-ipc` now has a small transport layer (`transport.rs`: stream, listener, private directory and file, random bytes, peer identity). Behavior on macOS is unchanged. As a side effect the peer's user id is also read on Linux, so the IPC crate's seven tests run and pass on Linux.
@@ -18,7 +18,7 @@ The owner chose a named pipe limited to the current user. A draft was written an
 ## Blockers, from the code (not yet measured on Windows)
 | Blocker | Where | Replacement |
 |---|---|---|
-| Unix sockets for the owner channel | `jarvis-ipc`, `jarvis-core` (lib, recovery, capture) | Named pipe with the same envelope, still local-only and authenticated |
+| Unix sockets for the owner channel | `jarvis-ipc` (done, untested on Windows), `jarvis-core` (lib, recovery, capture) | Named pipe with the same envelope, still local-only and authenticated |
 | Seatbelt sandbox for the worker | `jarvis-security/src/sandbox.rs` | Windows job object plus restricted token (a separate design and approval: security) |
 | macOS Keychain for keys | `jarvis-privacy/src/keystore.rs` (`security-framework`) | Windows Credential Manager behind the same `KeyStore` trait |
 | launchd service | `jarvis-core/src/launchd.rs`, `jarvisd service` | Per-user scheduled task or service |
