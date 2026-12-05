@@ -21,6 +21,7 @@ pub mod proactive;
 pub mod recovery;
 pub mod screen;
 pub mod speech;
+pub mod tools;
 pub mod voice;
 pub mod workspace;
 
@@ -182,6 +183,7 @@ pub struct Core {
     speaker: Mutex<Option<Arc<dyn converse::Say>>>,
     cloud: Mutex<Option<Arc<ai::CloudAi>>>,
     knowledge_roots: Mutex<Option<Vec<std::path::PathBuf>>>,
+    tools: Mutex<Option<Arc<tools::Tools>>>,
 }
 
 pub struct IpcService {
@@ -320,6 +322,7 @@ impl Core {
             speaker: Mutex::new(None),
             cloud: Mutex::new(None),
             knowledge_roots: Mutex::new(None),
+            tools: Mutex::new(None),
         });
         core.close_stale_captures()?;
         core.apply_retention(jarvis_contracts::now_unix_ms())?;
@@ -1101,6 +1104,18 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
             let v = json_of(&text()?)?;
             let limit = v.get("limit").and_then(serde_json::Value::as_u64).map_or(10, |n| usize::try_from(n).unwrap_or(usize::MAX));
             Ok(core.knowledge_search(str_of(&v, "query")?, limit)?.to_string().into_bytes())
+        }
+        "get.tools" => Ok(core.tools_status()?.to_string().into_bytes()),
+        // Effectful by contract (idempotency key required); only implemented, read-only tools run.
+        "tool.run" => {
+            let v = json_of(&text()?)?;
+            let args = v.get("args").cloned().unwrap_or_else(|| serde_json::json!({}));
+            Ok(core.tool_run(str_of(&v, "tool")?, &args)?.to_string().into_bytes())
+        }
+        "get.tools.audit" => {
+            let v = if r.payload.is_empty() { serde_json::json!({}) } else { json_of(&text()?)? };
+            let limit = v.get("limit").and_then(serde_json::Value::as_u64).map_or(50, |n| usize::try_from(n).unwrap_or(200));
+            Ok(core.tool_audit_view(limit)?.to_string().into_bytes())
         }
         "emergency.trip" => Ok(format!("STOPPED {}", core.emergency_trip(&text().unwrap_or_default())?).into_bytes()),
         "emergency.resume" => {

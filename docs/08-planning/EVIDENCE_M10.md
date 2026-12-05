@@ -72,7 +72,7 @@ Owner decision: the only cloud provider is NVIDIA NIM, on free credits only (no 
 | Test | Evidence |
 |---|---|
 | `knowledge_is_off_without_folders_and_reads_only_the_authorized_one_when_attached` (real core, socket and database; synthetic files) | off by default with the reason, and sync and search are refused; an empty list, a relative path and a missing folder are refused; once attached nothing is indexed and a search finds nothing; the owner's sync adds the file (2 chunks); a search returns the passage with its path and the untrusted mark and nothing from a second folder that was not authorized; an empty query and a limit of 500 are refused; a second sync changes nothing |
-| config `knowledge_folders_are_off_by_default_and_unknown_keys_are_refused` | default empty; a listed folder is read; an unknown key is refused; a file without the section still loads |
+| config `knowledge_and_tool_folders_are_off_by_default_and_unknown_keys_are_refused` (renamed when `tools.roots` was added) | default empty; a listed folder is read; an unknown key is refused; a file without the section still loads |
 
 ### Commands run
 This container cannot build the workspace (`security_framework` is macOS-only), so locally only `cargo test -q -p jarvis-config` (11 pass) and `cargo fmt --all -- --check` (clean) ran, and `jarvis-check secrets --history` could not run (same cause): I scanned the diff by hand for key patterns (none) and the CI result below stands for the rest. CI on macOS, workflow `ci`: first run failed on clippy (`clone` for a slice in the new test), the second on the idempotency rule above, and the third (commit after "Knowledge search is a read") passed the complete `scripts/check.sh`.
@@ -108,3 +108,25 @@ Same shell as the Control Center: a sidebar with the brand, "Back to JARVIS", th
 
 ### Activity tray redesign (owner choice, 2026-12-05)
 The tray on the main screen is a glass panel with a "Recent work" heading; each task is a row with its short id, a status pill written in words (running, done, timed out...) and, when JARVIS started it, "started by JARVIS"; Cancel stays on the right with its accessible name. The existing screen tests (including the axe check of the open tray) pass unchanged: 12 files, 137 tests, `tsc` clean. Checked by eye with a Chromium screenshot against the demo core with one running task.
+
+## Tool registry connected to the daemon (second engine, owner choice 2026-12-05)
+
+- `jarvis-config`: optional `[tools] roots = []` (absolute paths; empty or absent means off, same rules as `knowledge.roots`).
+- `crates/jarvis-core/src/tools.rs`: `Core::attach_tools` accepts only existing absolute directories and builds `jarvis_tools::builtin` over them. Methods: `get.tools` (the 20-category catalog with each tool's status, risk and effects, or why it is off), `tool.run` (`{"tool","args"}`; effectful by the IPC contract, so an idempotency key is required) and `get.tools.audit` (the newest records).
+- Authorization: a fresh policy engine per call. Only tools that are implemented, read-only and risk R0 receive a grant (owner, scoped to each folder, valid 60 seconds); every other tool fails closed because no approval channel exists for tools yet. Path validation, symlink and `..` refusal, schema checks, deadline and untrusted-result marking are the registry's own and are unchanged.
+- Audit: migration 38 `tool_audit` records time, actor, tool, requested target, outcome (allowed, refused, failed) and error code for every attempt; a tool's result is never stored.
+- `jarvisd` attaches `tools.roots` at start and prints the result. Nothing is exposed to the desktop shell and nothing reaches the cloud path.
+- No requirement changes status: TOOLS-SKILLS-001 stays `implemented`, TOOLS-SKILLS-002 stays `partial` (no sandbox around tool code, no MCP, API or plugin execution).
+
+| Test | Evidence |
+|---|---|
+| `tools_are_off_without_folders_and_the_read_only_tool_stays_inside_them_with_an_audit_trail` (real core, socket and database; synthetic folders) | off by default with the reason and a run is refused; an empty list, a relative path and a missing folder are refused; the catalog lists 20 tools of which exactly one is implemented (`fs.list`, R0); a run lists names sorted and marks the result untrusted with a trace id; a sub-folder of the root is allowed; a folder outside, a symlink out of the root, a `..` escape, an unimplemented tool, an unknown tool, an extra argument and a missing one are all refused; a run without an idempotency key is refused by the IPC contract; the audit shows 2 allowed and at least 7 refused attempts, all by the owner, and contains no file names from results |
+| store migration tests (existing) | up and down through version 38 pass, including "down migrations remove everything they created" |
+
+### Commands run
+Locally (the container cannot build `jarvis-core`, see above): `cargo test -q -p jarvis-store -p jarvis-tools -p jarvis-config` (all pass, store 22, tools 5, config 11), `cargo clippy -q -p jarvis-config --all-targets -- -D warnings` (clean), `cargo fmt --all -- --check` (clean). The core test runs in CI on macOS (result recorded below once it has run).
+
+### Gaps
+- Only `fs.list` exists; every other category is declared and refuses with its status. Running anything with side effects needs an approval path for tools, a sandbox around tool code and the owner's decision: not built.
+- The Control Center does not show the catalog or the audit yet (the shell's allowed methods are unchanged).
+- Skills, the workflow engine and agents do not call this registry yet.

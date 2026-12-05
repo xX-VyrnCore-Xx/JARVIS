@@ -12,7 +12,7 @@ pub struct Migration {
     pub down: &'static str,
 }
 
-pub const LATEST: u32 = 37;
+pub const LATEST: u32 = 38;
 
 pub static MIGRATIONS: &[Migration] = &[
     Migration {
@@ -897,6 +897,18 @@ pub static MIGRATIONS: &[Migration] = &[
         CREATE INDEX idx_gw_free_ledger ON gw_free_ledger(provider, at);
         ",
         down: "DROP TABLE gw_free_ledger; DROP TABLE gw_free_quota;",
+    },
+    Migration {
+        // Audit of tool calls made through the daemon: who, which tool, what target and how it
+        // ended. Never the tool's result.
+        version: 38,
+        up: "
+        CREATE TABLE tool_audit(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, actor TEXT NOT NULL, tool TEXT NOT NULL,
+            target TEXT NOT NULL, outcome TEXT NOT NULL CHECK(outcome IN ('allowed','refused','failed')), code TEXT NOT NULL);
+        CREATE INDEX idx_tool_audit_at ON tool_audit(at);
+        ",
+        down: "DROP TABLE tool_audit;",
     },
 ];
 

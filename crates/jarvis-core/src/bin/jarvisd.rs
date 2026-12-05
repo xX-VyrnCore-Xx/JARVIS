@@ -147,6 +147,14 @@ fn main() {
             Err(e) => eprintln!("knowledge not attached: {e}"),
         }
     }
+    // Tools: only the folders listed in `tools.roots`; read-only tools, audited, nothing without them.
+    if let Some(c) = loaded.as_ref().filter(|c| !c.tools.roots.is_empty()) {
+        let roots: Vec<PathBuf> = c.tools.roots.iter().map(PathBuf::from).collect();
+        match core.attach_tools(&roots) {
+            Ok(()) => println!("tools attached ({} folder(s))", roots.len()),
+            Err(e) => eprintln!("tools not attached: {e}"),
+        }
+    }
     // NVIDIA NIM on free credits (ADR-019): attached only when the configuration asks for it. The key
     // is read from the Keychain at call time; without it, a model or a quota the owner sees why.
     if let Some(c) = loaded

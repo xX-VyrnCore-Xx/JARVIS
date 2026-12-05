@@ -17,12 +17,22 @@ pub struct Config {
     pub worker: Worker,
     #[serde(default)]
     pub knowledge: Knowledge,
+    #[serde(default)]
+    pub tools: Tools,
 }
 
 /// Folders the knowledge engine may read (empty: the engine is off). Absolute paths only.
 #[derive(Debug, Default, Deserialize, PartialEq, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct Knowledge {
+    #[serde(default)]
+    pub roots: Vec<String>,
+}
+
+/// Folders tools may touch (empty: tools are off). Absolute paths only.
+#[derive(Debug, Default, Deserialize, PartialEq, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Tools {
     #[serde(default)]
     pub roots: Vec<String>,
 }
@@ -524,17 +534,29 @@ wal = true
     }
 
     #[test]
-    fn knowledge_folders_are_off_by_default_and_unknown_keys_are_refused() {
-        assert!(load(DEFAULT).unwrap().knowledge.roots.is_empty());
-        let with = DEFAULT.replace("roots = []", "roots = [\"/Users/owner/Notes\"]");
-        assert_eq!(load(&with).unwrap().knowledge.roots, ["/Users/owner/Notes"]);
-        let bad = DEFAULT.replace("roots = []", "roots = []\nrecursive_everything = true");
+    fn knowledge_and_tool_folders_are_off_by_default_and_unknown_keys_are_refused() {
+        let c = load(DEFAULT).unwrap();
+        assert!(c.knowledge.roots.is_empty() && c.tools.roots.is_empty());
+        // `roots = []` appears once per section, knowledge first, tools second.
+        let with_knowledge = DEFAULT.replacen("roots = []", "roots = [\"/Users/owner/Notes\"]", 1);
+        let c = load(&with_knowledge).unwrap();
+        assert_eq!(c.knowledge.roots, ["/Users/owner/Notes"]);
+        assert!(c.tools.roots.is_empty());
+        let with_tools =
+            with_knowledge.replacen("roots = []", "roots = [\"/Users/owner/Work\"]", 1);
+        assert_eq!(
+            load(&with_tools).unwrap().tools.roots,
+            ["/Users/owner/Work"]
+        );
+        let bad = DEFAULT.replacen("roots = []", "roots = []\nrecursive_everything = true", 1);
         assert!(load(&bad).is_err());
-        // A file written before the section existed still loads, with the engine off.
+        // A file written before the sections existed still loads, with both engines off.
         let old = DEFAULT
             .replace("[knowledge]\n", "")
+            .replace("[tools]\n", "")
             .replace("roots = []\n", "");
-        assert!(load(&old).unwrap().knowledge.roots.is_empty());
+        let c = load(&old).unwrap();
+        assert!(c.knowledge.roots.is_empty() && c.tools.roots.is_empty());
     }
 
     #[test]

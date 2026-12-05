@@ -23,6 +23,9 @@ screen_capture_enabled = false
 [knowledge]
 # Folders JARVIS may index and search (absolute paths). Empty: off.
 roots = []
+[tools]
+# Folders the read-only tools (today: list a folder) may touch; absolute paths. Empty: off.
+roots = []
 [storage]
 backend = "sqlite"
 wal = true

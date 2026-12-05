@@ -19,6 +19,7 @@ jarvis-gateway = { path = "../jarvis-gateway" }
 jarvis-governance = { path = "../jarvis-governance" }
 jarvis-memory = { path = "../jarvis-memory" }
 jarvis-knowledge = { path = "../jarvis-knowledge" }
+jarvis-tools = { path = "../jarvis-tools" }
 jarvis-host = { path = "../jarvis-host" }
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "process", "io-util", "sync", "time", "macros", "signal"] }
 tokio-util = "0.7.20"
