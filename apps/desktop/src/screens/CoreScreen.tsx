@@ -55,6 +55,7 @@ export function CoreScreen(props: {
       </div>
       {tray && (
         <section id="activity" className="tray" aria-label="Activity">
+          <h2 className="tray-title"><Icon name="work" size={16} /> Recent work</h2>
           {view.tasks.length === 0 ? <p>Nothing has run yet.</p> : (
             <ul>
               {view.tasks.slice(0, 20).map((t) => <TaskItem key={t.id} t={t} onCancel={props.onCancel} />)}
@@ -67,12 +68,15 @@ export function CoreScreen(props: {
   );
 }
 
+const TASK_TONE: Record<string, string> = { DONE: "ok", RUNNING: "warn", QUEUED: "warn", CANCEL_REQUESTED: "warn", CANCELLED: "idle", DEADLINE_EXCEEDED: "bad" };
+
 function TaskItem({ t, onCancel }: { t: TaskRow; onCancel: (id: string) => void }) {
   const cancellable = t.state === "RUNNING" || t.state === "QUEUED";
   return (
-    <li>
-      <span className="mono">{t.id.slice(0, 8)}</span> {STATE_WORDS[t.state] ?? t.state}
-      {t.origin === "autonomous" ? " (started by JARVIS)" : ""}
+    <li className="task">
+      <span className="mono task-id">{t.id.slice(0, 8)}</span>
+      <span className={`pill pill-${TASK_TONE[t.state] ?? "idle"}`}>{STATE_WORDS[t.state] ?? t.state}</span>
+      {t.origin === "autonomous" && <span className="note">started by JARVIS</span>}
       {cancellable && <Button tone="danger" aria-label={`Cancel task ${t.id.slice(0, 8)}`} onClick={() => onCancel(t.id)}>Cancel</Button>}
     </li>
   );

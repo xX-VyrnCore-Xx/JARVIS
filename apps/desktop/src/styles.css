@@ -167,3 +167,10 @@ body { background: radial-gradient(1200px 600px at 70% -10%, color-mix(in srgb, 
 }
 .chat .msg > :first-child { margin-top: 0; }
 .chat .msg > :last-child { margin-bottom: 0; }
+
+/* Activity tray on the main screen */
+.tray { background: var(--panel); border-color: var(--line); border-radius: calc(var(--radius) * 1.6); backdrop-filter: blur(8px); box-shadow: 0 0 2rem var(--glow); max-width: 36rem; }
+.tray-title { margin: 0 0 var(--space-3); font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: var(--c-muted); display: flex; align-items: center; gap: var(--space-2); }
+.tray .task { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); background: var(--c-raised); border: 1px solid var(--line); border-radius: var(--radius); }
+.tray .task .btn { margin-left: auto; min-height: 2.25rem; padding-block: .2rem; }
+.pill-idle { color: var(--c-muted); }
