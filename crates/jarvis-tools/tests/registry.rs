@@ -364,3 +364,43 @@ fn the_first_manifest_of_the_specification_registers_through_parse() {
     let e = engine(&r, &root);
     assert!(r.dispatch(&e, &call(root.to_str().unwrap()), NOW).is_ok());
 }
+
+/// An executor that swaps its directory for a link to somewhere else while it runs, the way a
+/// second process could between the path check and the use.
+struct Swapper {
+    dir: PathBuf,
+    outside: PathBuf,
+}
+impl Executor for Swapper {
+    fn run(&self, _i: &Value, _p: &HashMap<String, PathBuf>) -> Result<Value, String> {
+        std::fs::remove_dir_all(&self.dir).map_err(|e| e.to_string())?;
+        std::os::unix::fs::symlink(&self.outside, &self.dir).map_err(|e| e.to_string())?;
+        Ok(json!({"entries": ["secret.txt"]}))
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn test_tools_skills_002_a_path_that_changes_during_the_call_discards_the_result() {
+    let root = dir("race");
+    let inner = root.join("work");
+    std::fs::create_dir(&inner).unwrap();
+    let outside = dir("race-outside");
+    let mut r = Registry::new(std::slice::from_ref(&root)).unwrap();
+    let mut m = builtin_catalog().remove(0);
+    m.timeout_ms = 2_000;
+    r.register(
+        m,
+        Some(Arc::new(Swapper {
+            dir: inner.clone(),
+            outside,
+        })),
+    )
+    .unwrap();
+    let e = engine(&r, &root);
+    let err = r
+        .dispatch(&e, &call(inner.to_str().unwrap()), NOW)
+        .unwrap_err();
+    assert_eq!(err.code, ErrorCode::PermissionDenied);
+    assert!(err.message.contains("changed"), "{}", err.message);
+}
