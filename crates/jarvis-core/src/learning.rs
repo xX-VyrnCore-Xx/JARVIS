@@ -1,8 +1,9 @@
 //! A read-only view of learning (M10, "connect the engines", fifth engine). It shows what the owner
 //! has consented to, which datasets and strategies exist and which strategy is in force. It never
 //! shows a dataset's cases or a strategy's configuration (those can hold the owner's text). The owner
-//! can allow or refuse each of a fixed list of scopes; a permission only records the choice, because
-//! nothing is collected: no collector is wired. Without a permission, nothing may ever be stored.
+//! can allow or refuse each of a fixed list of scopes. Allowing `outcomes` starts keeping how tasks and
+//! tool calls end (see `outcomes.rs`); the demonstration scope only records the choice, because no
+//! collector for it is wired. Without a permission, nothing may ever be stored.
 
 use crate::Core;
 use jarvis_contracts::{ErrorCode, JarvisError};
@@ -22,6 +23,18 @@ const SCOPES: [(&str, &str); 2] = [
 
 impl Core {
     pub fn learning_view(&self) -> Result<Value, JarvisError> {
+        // Keep up with what finished since the owner allowed it (a no-op without the permission).
+        let _ = self.collect_outcomes();
+        let collecting = self.store.read(|c| {
+            Ok(c.query_row(
+                "SELECT granted FROM learn_consent WHERE scope = 'outcomes'",
+                [],
+                |r| r.get::<_, i64>(0),
+            )
+            .unwrap_or(0)
+                == 1)
+        })?;
+        let outcomes = self.outcomes_summary()?;
         self.store.read(|c| {
             let consents = c
                 .prepare("SELECT scope, granted, at FROM learn_consent ORDER BY scope")?
@@ -76,14 +89,19 @@ impl Core {
                 .collect();
             Ok(json!({
                 "scopes": scopes,
-                "collecting": false,
-                "reason": "nothing is collected: no part of JARVIS records outcomes or demonstrations yet",
+                "collecting": collecting,
+                "outcomes": outcomes,
+                "reason": if collecting {
+                    "only how tasks and tool calls ended is kept, from the moment you allowed it: no text, path or content"
+                } else {
+                    "nothing is collected: allow a source above to start, and only what happens after that is kept"
+                },
                 "consents": consents, "datasets": datasets, "strategies": strategies, "evals": evals,
             }))
         })
     }
 
-    /// Allow or refuse one scope. Only the fixed scopes exist; nothing is collected either way.
+    /// Allow or refuse one scope. Only the fixed scopes exist.
     pub fn learning_set_consent(&self, scope: &str, granted: bool) -> Result<Value, JarvisError> {
         if !SCOPES.iter().any(|(id, _)| *id == scope) {
             return Err(JarvisError::new(
@@ -96,6 +114,9 @@ impl Core {
             granted,
             jarvis_contracts::now_unix_ms(),
         )?;
+        if scope == crate::outcomes::SCOPE {
+            self.outcomes_consent_changed(granted)?;
+        }
         self.learning_view()
     }
 }

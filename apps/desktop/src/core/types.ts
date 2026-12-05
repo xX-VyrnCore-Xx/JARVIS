@@ -89,6 +89,8 @@ export interface LearningView {
   /** The fixed list of things the owner can allow. All are refused until chosen. */
   scopes: { scope: string; label: string; granted: boolean }[];
   collecting: boolean; reason: string;
+  /** Counts only; what is kept is never shown. */
+  outcomes: { count: number; since: number | null; newest: number | null; keep_days: number; limit: number };
   consents: { scope: string; granted: boolean; at: number }[];
   datasets: { name: string; version: number; sha256: string; cases: number }[];
   strategies: { name: string; version: number; kind: string; state: string; proposer: string; approved_by: string | null; active: boolean }[];
@@ -137,4 +139,6 @@ export interface ControlBridge {
   learning(): Promise<LearningView>;
   /** Record the owner's permission for one fixed scope. It only records the choice; nothing is collected yet. */
   setLearningConsent(scope: string, granted: boolean): Promise<LearningView>;
+  /** Delete everything collected. It reduces data, so it needs no approval. */
+  deleteLearning(): Promise<LearningView>;
 }

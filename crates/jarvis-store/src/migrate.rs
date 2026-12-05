@@ -12,7 +12,7 @@ pub struct Migration {
     pub down: &'static str,
 }
 
-pub const LATEST: u32 = 39;
+pub const LATEST: u32 = 40;
 
 pub static MIGRATIONS: &[Migration] = &[
     Migration {
@@ -920,6 +920,21 @@ pub static MIGRATIONS: &[Migration] = &[
             PRIMARY KEY(run_id, name));
         ",
         down: "DROP TABLE wf_defs;",
+    },
+    Migration {
+        // What learning keeps once the owner allows it: the outcome of a task or a tool call, with a
+        // fixed-vocabulary label and no text, path or content. Marks say where collection starts, so
+        // nothing from before the permission is ever read.
+        version: 40,
+        up: "
+        CREATE TABLE learn_outcomes(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL,
+            source TEXT NOT NULL CHECK(source IN ('task','tool')), label TEXT NOT NULL, outcome TEXT NOT NULL);
+        CREATE INDEX idx_learn_outcomes_at ON learn_outcomes(at);
+        CREATE TABLE learn_seen(task_id TEXT PRIMARY KEY);
+        CREATE TABLE learn_mark(source TEXT PRIMARY KEY, last_id INTEGER NOT NULL);
+        ",
+        down: "DROP TABLE learn_mark; DROP TABLE learn_seen; DROP TABLE learn_outcomes;",
     },
 ];
 

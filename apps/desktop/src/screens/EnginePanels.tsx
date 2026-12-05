@@ -104,7 +104,7 @@ export function AgentsPanel({ ag, onRequest, onRetire }: { ag: AgentsView | null
   );
 }
 
-export function LearningPanel({ ln, onConsent }: { ln: LearningView | null; onConsent: (scope: string, granted: boolean) => void }) {
+export function LearningPanel({ ln, onConsent, onDelete }: { ln: LearningView | null; onConsent: (scope: string, granted: boolean) => void; onDelete: () => void }) {
   if (!ln) return null;
   return (
     <>
@@ -116,8 +116,9 @@ export function LearningPanel({ ln, onConsent }: { ln: LearningView | null; onCo
             <input type="checkbox" checked={s.granted} onChange={(e) => onConsent(s.scope, e.target.checked)} /> {s.label}
           </label>
         ))}
-        <p className="note">Everything is refused until you allow it, and you can take it back at any time. Allowing something only records your choice: nothing is collected yet.</p>
+        <p className="note">Everything is refused until you allow it, and you can take it back at any time. Allowing the first option keeps only how tasks and tool calls end (done, refused, failed or cancelled) from that moment on: never text, files or results. It is kept on this Mac for {ln.outcomes.keep_days} days, never sent anywhere and not used to train anything. The second option only records your choice.</p>
       </fieldset>
+      <p>{ln.outcomes.count} outcomes kept{ln.outcomes.count >= ln.outcomes.limit ? " (the limit: nothing more is added until you delete)" : ""}. <Button onClick={onDelete} disabled={ln.outcomes.count === 0}>Delete what was collected</Button></p>
       <p className="note">{ln.datasets.length} datasets, {ln.strategies.length} strategies, {ln.strategies.filter((s) => s.active).length} in force. What the datasets and strategies contain is never shown here.</p>
       {ln.consents.length > 0 && (
         <table aria-label="Learning consents">

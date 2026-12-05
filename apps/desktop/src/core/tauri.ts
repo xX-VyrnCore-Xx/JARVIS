@@ -58,6 +58,7 @@ export function tauriBridge(): CoreBridge {
     async retireAgent(id) { await call("agent.retire", JSON.stringify({ id }), crypto.randomUUID()); },
     async agents() { return JSON.parse(await call("get.agents")) as AgentsView; },
     async setLearningConsent(scope, granted) { return JSON.parse(await call("learning.consent", JSON.stringify({ scope, granted }), crypto.randomUUID())) as LearningView; },
+    async deleteLearning() { return JSON.parse(await call("learning.delete", "{}", crypto.randomUUID())) as LearningView; },
     async learning() { return JSON.parse(await call("get.learning")) as LearningView; },
     async captions(after) { return JSON.parse(await call("get.captions", String(after))) as CaptionList; },
     async subscribe(cursor, onFrame, signal) {

@@ -23,6 +23,7 @@ pub mod learning;
 pub mod lifecycle;
 pub mod notice_policy;
 pub mod notify;
+pub mod outcomes;
 pub mod policy;
 pub mod proactive;
 pub mod recovery;
@@ -1158,7 +1159,10 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
         }
         "google.gmail" => Ok(core.google_gmail()?.to_string().into_bytes()),
         "google.calendar" => Ok(core.google_calendar()?.to_string().into_bytes()),
-        // Effectful by contract. Records the owner's permission for a fixed scope; nothing is collected.
+        // Deletes what was collected; it reduces data, so it needs no approval.
+        "learning.delete" => Ok(core.learning_delete()?.to_string().into_bytes()),
+        // Effectful by contract. Records the owner's permission for a fixed scope; for `outcomes` it also
+        // starts (or stops) keeping how tasks and tool calls end, from that moment on.
         "learning.consent" => {
             let v = json_of(&text()?)?;
             let granted = v.get("granted").and_then(serde_json::Value::as_bool).ok_or_else(|| JarvisError::new(ErrorCode::InvalidArgument, "`granted` must be true or false"))?;

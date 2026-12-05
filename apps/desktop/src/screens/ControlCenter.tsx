@@ -208,7 +208,7 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
 
       <section id="sec-learning" className="panel" aria-label="Learning">
         <h2>Learning</h2>
-        <LearningPanel ln={ln} onConsent={(scope, granted) => void run(granted ? "Permission recorded" : "Permission withdrawn", () => bridge.setLearningConsent(scope, granted))} />
+        <LearningPanel ln={ln} onConsent={(scope, granted) => void run(granted ? "Permission recorded" : "Permission withdrawn", () => bridge.setLearningConsent(scope, granted))} onDelete={() => void run("Collected data deleted", () => bridge.deleteLearning())} />
       </section>
 
       <section id="sec-devices" className="panel" aria-label="Devices">

@@ -120,6 +120,8 @@ impl Core {
                 self.audit_tool(tool, target, outcome, e.code.as_str());
             }
         }
+        // Learning from outcomes keeps up here too (a no-op unless the owner allowed it).
+        let _ = self.collect_outcomes();
         result
     }
 

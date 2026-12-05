@@ -68,7 +68,7 @@ describe("TEST-UX-904 the owner enters API keys and app connections in the Contr
     expect(core.requests).toEqual(["agent:generalist:2"]);
     const l = within(screen.getByRole("region", { name: "Learning" }));
     expect(await l.findByText(/Nothing is being collected/)).toBeTruthy();
-    expect(l.queryByRole("button")).toBeNull();
+    expect(l.getAllByRole("button").map((b) => [b.textContent, (b as HTMLButtonElement).disabled])).toEqual([["Delete what was collected", true]]);
     expect((await axe.run(container)).violations).toEqual([]);
   });
 
@@ -103,19 +103,25 @@ describe("TEST-UX-904 the owner enters API keys and app connections in the Contr
     expect((await g.findByRole("alert")).textContent).toMatch(/could not be reached, or it did not accept the key/);
   });
 
-  it("learning permissions start refused, change only on a click and say that nothing is collected", async () => {
+  it("learning permissions start refused, change only on a click, and what was collected can be deleted", async () => {
     const core = new FakeCore();
     const { container } = setup(core);
     const l = within(await screen.findByRole("region", { name: "Learning" }));
     const boxes = (await l.findAllByRole("checkbox")) as HTMLInputElement[];
     expect(boxes.map((b) => b.checked)).toEqual([false, false]);
     expect(core.consentCalls).toEqual([]);
-    expect(l.getByText(/nothing is collected yet/)).toBeTruthy();
+    expect(l.getByText(/never sent anywhere and not used to train anything/)).toBeTruthy();
     await userEvent.click(l.getByRole("checkbox", { name: /Learn from the outcome of tasks/ }));
     expect(core.consentCalls).toEqual([["outcomes", true]]);
     expect(((await l.findByRole("checkbox", { name: /Learn from the outcome of tasks/ })) as HTMLInputElement).checked).toBe(true);
     await userEvent.click(l.getByRole("checkbox", { name: /Learn from the outcome of tasks/ }));
     expect(core.consentCalls).toEqual([["outcomes", true], ["outcomes", false]]);
+    core.learningNow.outcomes.count = 7;
+    await userEvent.click(l.getByRole("checkbox", { name: /Learn from the outcome of tasks/ }));
+    expect(await l.findByText(/7 outcomes kept/)).toBeTruthy();
+    await userEvent.click(l.getByRole("button", { name: "Delete what was collected" }));
+    expect(core.deleteCalls).toBe(1);
+    expect(await l.findByText(/0 outcomes kept/)).toBeTruthy();
     expect((await axe.run(container)).violations).toEqual([]);
   });
 

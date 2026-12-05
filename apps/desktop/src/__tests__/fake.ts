@@ -97,7 +97,7 @@ export class FakeCore implements CoreBridge {
   keyCalls: [string, string][] = [];
   workflowsNow: import("../core/types").WorkflowsView = { enabled: false, runs: [] };
   agentsNow: import("../core/types").AgentsView = { creation: "approval", reason: "an agent is created only after you approve it in Approvals", profiles: [], live: [] };
-  learningNow: import("../core/types").LearningView = { scopes: [{ scope: "outcomes", label: "Learn from the outcome of tasks", granted: false }, { scope: "demonstration:general", label: "Learn from watching you", granted: false }], collecting: false, reason: "nothing is collected", consents: [], datasets: [], strategies: [], evals: [] };
+  learningNow: import("../core/types").LearningView = { scopes: [{ scope: "outcomes", label: "Learn from the outcome of tasks", granted: false }, { scope: "demonstration:general", label: "Learn from watching you", granted: false }], collecting: false, reason: "nothing is collected", outcomes: { count: 0, since: null, newest: null, keep_days: 90, limit: 10000 }, consents: [], datasets: [], strategies: [], evals: [] };
   async credentials() { return structuredClone(this.credentialsNow); }
   async saveCredential(id: string, value: string) { this.keyCalls.push([id, value]); this.credentialsNow.slots = this.credentialsNow.slots.map((s) => s.id === id ? { ...s, saved: true } : s); }
   async clearCredential(id: string) { this.keyCalls.push([id, ""]); this.credentialsNow.slots = this.credentialsNow.slots.map((s) => s.id === id ? { ...s, saved: false } : s); }
@@ -127,6 +127,8 @@ export class FakeCore implements CoreBridge {
     this.learningNow.scopes = this.learningNow.scopes.map((s) => s.scope === scope ? { ...s, granted } : s);
     return structuredClone(this.learningNow);
   }
+  deleteCalls = 0;
+  async deleteLearning() { this.deleteCalls += 1; this.learningNow.outcomes.count = 0; return structuredClone(this.learningNow); }
   async learning() { return structuredClone(this.learningNow); }
   async ai() { return structuredClone(this.aiNow); }
   async setAiQuota(window: "day" | "month", maxRequests: number, maxTokens: number) {

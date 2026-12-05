@@ -206,3 +206,190 @@ fn the_owner_can_allow_and_refuse_only_the_fixed_learning_scopes_and_nothing_is_
     drop(svc);
     core.shutdown();
 }
+
+fn count(core: &Core, filter: &str) -> i64 {
+    core.store()
+        .read(|c| {
+            c.query_row(
+                &format!("SELECT COUNT(*) FROM learn_outcomes WHERE {filter}"),
+                [],
+                |r| r.get::<_, i64>(0),
+            )
+        })
+        .unwrap()
+}
+
+fn add_task(core: &Core, id: &str, state: &str) {
+    core.store()
+        .write(|tx| {
+            tx.execute("INSERT OR IGNORE INTO sessions(id, owner, created_at) VALUES ('s-out', 'owner', 1)", [])?;
+            tx.execute(
+                "INSERT INTO tasks(id, session_id, state, revision, deadline) VALUES (?1, 's-out', ?2, 1, 4102444800000)",
+                [id, state],
+            )
+        })
+        .unwrap();
+}
+
+#[test]
+fn outcomes_are_kept_only_after_permission_only_for_what_happens_later_and_never_any_text() {
+    let core = start(&tmp("out-data"));
+    let docs = tmp("out-docs");
+    core.attach_tools(std::slice::from_ref(&docs)).unwrap();
+    let args = json!({"path": docs});
+    let outside = json!({"path": "/outside-SECRETDIR/private.txt"});
+
+    // Before permission nothing is kept, however much happens.
+    core.tool_run("fs.list", &args).unwrap();
+    add_task(&core, "old-task", "DONE");
+    core.learning_view().unwrap();
+    assert_eq!(count(&core, "1=1"), 0);
+
+    // Allowing it starts from now: what already happened is never read.
+    core.learning_set_consent("outcomes", true).unwrap();
+    assert_eq!(count(&core, "1=1"), 0, "the past is not collected");
+    core.tool_run("fs.list", &args).unwrap();
+    assert!(core.tool_run("fs.list", &outside).is_err());
+    add_task(&core, "new-task", "DONE");
+    add_task(&core, "new-task-2", "CANCELLED");
+    add_task(&core, "still-running", "RUNNING");
+    let v = core.learning_view().unwrap();
+    assert_eq!(v["collecting"], true);
+    assert_eq!(v["outcomes"]["count"], 4);
+    assert_eq!(
+        count(
+            &core,
+            "source = 'tool' AND label = 'fs.list' AND outcome = 'allowed'"
+        ),
+        1
+    );
+    assert_eq!(count(&core, "source = 'tool' AND outcome = 'refused'"), 1);
+    assert_eq!(
+        count(&core, "source = 'task' AND label = 'owner:interactive'"),
+        2
+    );
+    // Collecting again adds nothing: each finished item is kept once.
+    assert_eq!(core.learning_view().unwrap()["outcomes"]["count"], 4);
+
+    // No text, path or id is in what is kept, nor in what the window can see.
+    let rows: String = core
+        .store()
+        .read(|c| {
+            c.prepare("SELECT at || label || outcome || source FROM learn_outcomes")?
+                .query_map([], |r| r.get::<_, String>(0))?
+                .collect::<Result<Vec<_>, _>>()
+                .map(|v| v.join("\n"))
+        })
+        .unwrap();
+    let docs_text = docs.to_string_lossy().into_owned();
+    for body in [rows, v.to_string()] {
+        for s in [
+            "SECRETDIR",
+            "private.txt",
+            "new-task",
+            "old-task",
+            docs_text.as_str(),
+        ] {
+            assert!(!body.contains(s), "{s} is kept");
+        }
+    }
+
+    // Withdrawing stops it at once; what was kept stays until the owner deletes it.
+    let v = core.learning_set_consent("outcomes", false).unwrap();
+    assert_eq!(v["collecting"], false);
+    core.tool_run("fs.list", &args).unwrap();
+    assert_eq!(count(&core, "1=1"), 4);
+    // Allowing again counts from that moment, not from the time it was off.
+    core.learning_set_consent("outcomes", true).unwrap();
+    assert_eq!(count(&core, "1=1"), 4);
+    core.tool_run("fs.list", &args).unwrap();
+    assert_eq!(count(&core, "1=1"), 5);
+
+    // Deleting removes everything and does not bring the past back.
+    let v = core.learning_delete().unwrap();
+    assert_eq!(v["outcomes"]["count"], 0);
+    assert_eq!(v["collecting"], true);
+    core.learning_view().unwrap();
+    assert_eq!(count(&core, "1=1"), 0);
+    core.tool_run("fs.list", &args).unwrap();
+    assert_eq!(count(&core, "1=1"), 1);
+    core.shutdown();
+}
+
+#[test]
+fn outcomes_expire_after_ninety_days_stop_at_the_limit_and_stop_in_safe_mode() {
+    let core = start(&tmp("out-limits"));
+    let docs = tmp("out-limits-docs");
+    core.attach_tools(std::slice::from_ref(&docs)).unwrap();
+    let args = json!({"path": docs});
+    core.learning_set_consent("outcomes", true).unwrap();
+    let now = jarvis_contracts::now_unix_ms();
+
+    // Older than 90 days: removed the next time anything is collected.
+    core.store()
+        .write(|tx| {
+            tx.execute(
+                "INSERT INTO learn_outcomes(at, source, label, outcome) VALUES (?1, 'tool', 'old', 'allowed')",
+                [now - 91 * 86_400_000],
+            )?;
+            tx.execute(
+                "INSERT INTO learn_outcomes(at, source, label, outcome) VALUES (?1, 'tool', 'recent', 'allowed')",
+                [now - 89 * 86_400_000],
+            )
+        })
+        .unwrap();
+    core.learning_view().unwrap();
+    assert_eq!(count(&core, "label = 'old'"), 0);
+    assert_eq!(count(&core, "label = 'recent'"), 1);
+
+    // At the limit nothing more is added.
+    core.store()
+        .write(|tx| {
+            tx.execute(
+                "INSERT INTO learn_outcomes(at, source, label, outcome)
+                 WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 9999)
+                 SELECT ?1, 'tool', 'fill', 'allowed' FROM n",
+                [now],
+            )
+        })
+        .unwrap();
+    assert_eq!(count(&core, "1=1"), 10_000);
+    core.tool_run("fs.list", &args).unwrap();
+    assert_eq!(count(&core, "1=1"), 10_000);
+    core.learning_delete().unwrap();
+
+    // Safe mode collects nothing, and what happened meanwhile is collected once it ends.
+    core.emergency_trip("test").unwrap();
+    core.learning_view().unwrap();
+    assert_eq!(count(&core, "1=1"), 0);
+    core.shutdown();
+}
+
+#[test]
+fn the_window_can_delete_what_was_collected_over_the_socket() {
+    let core = start(&tmp("out-ipc-data"));
+    let ipc = tmp("out-ipc");
+    let svc = core.serve_ipc(&ipc, "owner").unwrap();
+    let mut cl = Client::connect(&ipc, "owner").unwrap();
+    call(
+        &mut cl,
+        "learning.consent",
+        &json!({"scope": "outcomes", "granted": true}),
+    );
+    core.store()
+        .write(|tx| {
+            tx.execute(
+                "INSERT INTO learn_outcomes(at, source, label, outcome) VALUES (1, 'tool', 'x', 'allowed')",
+                [],
+            )
+        })
+        .unwrap();
+    let (_, v) = call(&mut cl, "get.learning", &json!({}));
+    assert_eq!(v["outcomes"]["count"], 1);
+    let (st, v) = call(&mut cl, "learning.delete", &json!({}));
+    assert_eq!(st, "OK");
+    assert_eq!(v["outcomes"]["count"], 0);
+    drop(cl);
+    drop(svc);
+    core.shutdown();
+}

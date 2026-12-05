@@ -73,8 +73,9 @@ export function demoBridge(): CoreBridge {
     requestDevice: async () => {}, requestAgent: async () => {}, revokeDevice: async () => {}, retireAgent: async () => {},
     agents: async () => ({ creation: "approval", reason: "an agent is created only after you approve it in Approvals", live: [], profiles: [
       { name: "generalist", tools: [{ id: "fs.list", status: "implemented" }, { id: "web.research", status: "planned" }], scopes: ["fs.read"] } ] }),
-    setLearningConsent: async () => ({ scopes: [], collecting: false, reason: "nothing is collected", consents: [], datasets: [], strategies: [], evals: [] }),
-    learning: async () => ({ scopes: [{ scope: "outcomes", label: "Learn from the outcome of tasks (what worked and what failed)", granted: false }], collecting: false, reason: "nothing is collected: no part of JARVIS records outcomes or demonstrations yet", consents: [], datasets: [], strategies: [], evals: [] }),
+    deleteLearning: async () => ({ scopes: [], collecting: false, reason: "nothing is collected", outcomes: { count: 0, since: null, newest: null, keep_days: 90, limit: 10000 }, consents: [], datasets: [], strategies: [], evals: [] }),
+    setLearningConsent: async () => ({ scopes: [], collecting: false, reason: "nothing is collected", outcomes: { count: 0, since: null, newest: null, keep_days: 90, limit: 10000 }, consents: [], datasets: [], strategies: [], evals: [] }),
+    learning: async () => ({ scopes: [{ scope: "outcomes", label: "Learn from the outcome of tasks (what worked and what failed)", granted: false }], collecting: false, reason: "nothing is collected: allow a source above to start", outcomes: { count: 0, since: null, newest: null, keep_days: 90, limit: 10000 }, consents: [], datasets: [], strategies: [], evals: [] }),
     ai: async () => ({ configured: false, ready: false, provider: "nvidia-nim", prompt_only: true, blockers: ["demo"], credits: [] }),
     setAiQuota: async () => ({ configured: false, ready: false, provider: "nvidia-nim", prompt_only: true, blockers: ["demo"], credits: [] }),
     subscribe: (_c, onFrame, signal) => new Promise<void>((res) => {
