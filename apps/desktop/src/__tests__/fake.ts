@@ -86,6 +86,10 @@ export class FakeCore implements CoreBridge {
   }
   async emergencyStop(reason: string) { this.stops.push(reason); this.policyNow.safe_mode = true; }
   async resume() { this.resumed2++; this.policyNow.safe_mode = false; }
+  updateNow = { current: "0.2.5", latest: "0.2.5", available: false, page: "https://github.com/x/y/releases/latest" };
+  updateOpened = 0;
+  async updateCheck() { return this.updateNow; }
+  async updateOpen() { this.updateOpened += 1; }
   wakeNow = { wake: false, sensitivity: 5 };
   async voice() { return this.wakeNow; }
   async setWake(on: boolean) { this.woke.push(on); if (!on) this.wakeNow = { ...this.wakeNow, wake: false }; return on ? { wake: false, approval: "ap-wake" } : this.wakeNow; }

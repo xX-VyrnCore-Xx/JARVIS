@@ -51,6 +51,16 @@ impl Core {
     }
 
     fn github_get(&self, path: &str) -> Result<Value, JarvisError> {
+        self.github_get_with(path, true)
+    }
+
+    /// `need_token = false` is for public read-only data (the release check): the key is sent if one is
+    /// saved, and the call still works without one.
+    pub(crate) fn github_get_with(
+        &self,
+        path: &str,
+        need_token: bool,
+    ) -> Result<Value, JarvisError> {
         let gh = self
             .github
             .lock()
@@ -67,13 +77,13 @@ impl Core {
             .ok()
             .and_then(|k| k.get(SLOT).ok())
             .and_then(|b| String::from_utf8(b).ok())
-            .filter(|t| !t.trim().is_empty())
-            .ok_or_else(|| {
-                fail(
-                    ErrorCode::CapabilityUnavailable,
-                    "no GitHub key is saved: enter it under Connections",
-                )
-            })?;
+            .filter(|t| !t.trim().is_empty());
+        if need_token && token.is_none() {
+            return Err(fail(
+                ErrorCode::CapabilityUnavailable,
+                "no GitHub key is saved: enter it under Connections",
+            ));
+        }
         {
             let mut last = gh
                 .last
@@ -90,12 +100,17 @@ impl Core {
         let req = HttpRequest {
             method: "GET",
             url: format!("https://{HOST}{path}"),
-            headers: vec![
-                ("Authorization".into(), format!("Bearer {}", token.trim())),
-                ("Accept".into(), "application/vnd.github+json".into()),
-                ("X-GitHub-Api-Version".into(), "2022-11-28".into()),
-                ("User-Agent".into(), "jarvis-local".into()),
-            ],
+            headers: {
+                let mut h = vec![
+                    ("Accept".into(), "application/vnd.github+json".into()),
+                    ("X-GitHub-Api-Version".into(), "2022-11-28".into()),
+                    ("User-Agent".into(), "jarvis-local".into()),
+                ];
+                if let Some(t) = &token {
+                    h.push(("Authorization".into(), format!("Bearer {}", t.trim())));
+                }
+                h
+            },
             body: String::new(),
             timeout_ms: TIMEOUT_MS,
         };

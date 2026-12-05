@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { LEVELS, type AgentsView, type DevicesView, type GoogleView, type CredentialsView, type LearningView, type WorkflowsView, type KnowledgePassage, type KnowledgeStatus, type ToolAuditRow, type ToolsStatus, type AiStatus, type CoreBridge, type Host, type MemoryItem, type PolicyView } from "../core/types";
+import { LEVELS, type AgentsView, type UpdateView, type DevicesView, type GoogleView, type CredentialsView, type LearningView, type WorkflowsView, type KnowledgePassage, type KnowledgeStatus, type ToolAuditRow, type ToolsStatus, type AiStatus, type CoreBridge, type Host, type MemoryItem, type PolicyView } from "../core/types";
 import type { View } from "../core/state";
 import { Button } from "../ui/Button";
 import { Live } from "../ui/Live";
@@ -51,6 +51,7 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
   const [confirmStop, setConfirmStop] = useState(false);
   const [note, setNote] = useState("");
   const [ai, setAi] = useState<AiStatus | null>(null);
+  const [upd, setUpd] = useState<UpdateView | null>(null);
   const [wake, setWakeOn] = useState<boolean | null>(null);
   const [host, setHost] = useState<Host | null>(null);
   const [kn, setKn] = useState<KnowledgeStatus | null>(null);
@@ -130,7 +131,16 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
       )}
 
       {page === "overview" && (
-        <div id="sec-overview" className="panel"><Overview view={props.view} policy={policy} ai={ai} memories={items.length} host={host} /></div>
+        <div id="sec-overview" className="panel"><Overview view={props.view} policy={policy} ai={ai} memories={items.length} host={host} />
+        <div aria-label="Updates">
+          <h3>Updates</h3>
+          <p className="note">Asks GitHub, read only, whether a newer JARVIS exists. Nothing is downloaded or installed by the app: you download the signed disk image from the release page.</p>
+          <div className="row">
+            <Button onClick={() => void run("Checked for updates", async () => setUpd(await bridge.updateCheck()))}>Check for updates</Button>
+            {upd?.available && <Button tone="primary" onClick={() => void run("Opened the release page", () => bridge.updateOpen())}>Open the download page</Button>}
+          </div>
+          {upd && <p role="status">{upd.available ? `Version ${upd.latest} is available (you have ${upd.current}).` : `You have the latest version (${upd.current}).`}</p>}
+        </div></div>
       )}
 
       {page === "autonomy" && (
