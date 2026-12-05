@@ -51,6 +51,28 @@ export function KeysPanel(props: { creds: CredentialsView | null; group: "ai" | 
   );
 }
 
+export function ReconcilePanel({ items, onResolve }: { items: { id: string; task_id: string; reason: string }[]; onResolve: (id: string, how: "retry" | "happened" | "fail") => void }) {
+  if (items.length === 0) return null;
+  return (
+    <div role="region" aria-label="Waiting for your decision">
+      <h3>Waiting for your decision</h3>
+      <p className="note">These tasks were cut off while doing something that may already have happened. JARVIS will not repeat it on its own.</p>
+      <ul>
+        {items.map((r) => (
+          <li key={r.id}>
+            <p><span className="mono">{r.task_id.slice(0, 8)}</span>: {r.reason}.</p>
+            <div className="row">
+              <Button onClick={() => onResolve(r.id, "retry")} aria-label={`Run ${r.task_id.slice(0, 8)} again`}>It did not happen: run again</Button>
+              <Button onClick={() => onResolve(r.id, "happened")} aria-label={`Mark ${r.task_id.slice(0, 8)} as done`}>It happened: mark done</Button>
+              <Button onClick={() => onResolve(r.id, "fail")} aria-label={`Give up on ${r.task_id.slice(0, 8)}`}>Give up</Button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function WorkflowsPanel({ wf }: { wf: WorkflowsView | null }) {
   if (!wf) return null;
   if (!wf.enabled) return <p>Not connected. <span className="note">Workflows run read-only tool steps, so they need tools: set tools.roots.</span></p>;

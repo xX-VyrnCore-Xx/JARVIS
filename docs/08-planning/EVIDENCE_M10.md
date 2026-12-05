@@ -374,3 +374,10 @@ The 3D reactor (`avatar/Holographic.tsx`) gained a ring that spreads from the co
 - Commands run: `cargo test -p jarvis-tools` (11 + 5 pass), `cargo clippy -p jarvis-tools --all-targets -- -D warnings` (clean), `cargo fmt --all` (clean).
 - Limit: this detects a swap and withholds the result; it does not stop the tool reading during the window. Opening by file descriptor would close it fully and is not done. The audit record of every call already existed (`tool_audit`).
 - Status: TOOLS-SKILLS-002 stays `partial` (no sandbox around tool code, no MCP, API or plugin execution).
+
+## Owner decision for an ambiguous task over IPC (carried from ADR-018, REQ-WORKFLOW-002)
+
+- Gap closed: the core could already park a task whose effect may have happened (`NEEDS_RECONCILIATION`) and resolve it in code, but the owner had no way to answer. New IPC method `reconciliation.resolve` (effectful, idempotency key required) takes `{id, how}` with `how` one of `retry`, `happened`, `fail`; an unknown or already answered id and any other `how` are refused. The Control Center lists waiting tasks under "Waiting for your decision" with three buttons. The shell allows only this method for it.
+- Tests: TEST-WORKFLOW-002 (UI side) in `apps/desktop/src/__tests__/keys.test.tsx` (two tests, axe clean); the core side is `test_workflow_002_the_owner_resolves_an_ambiguous_task_over_the_socket` in `crates/jarvis-core/tests/reconciliation_ipc.rs`, which runs only on macOS CI (this crate cannot compile on Linux).
+- Commands run locally: `pnpm exec tsc --noEmit` (clean), `pnpm exec vitest run` (162 pass), `cargo fmt --all -- --check` (clean).
+- Not done: a notification when a reconciliation opens, and the same decision for workflow runs (WORKFLOW-003). Both requirements stay `partial`.

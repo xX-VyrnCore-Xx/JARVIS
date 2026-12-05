@@ -8,7 +8,7 @@ import { STATE_WORDS } from "./format";
 import { Overview } from "./Overview";
 import { Logo } from "../ui/Brand";
 import { Icon } from "../ui/Icon";
-import { AgentsPanel, DevicesPanel, GithubPanel, GooglePanel, KeysPanel, LearningPanel, WorkflowsPanel } from "./EnginePanels";
+import { AgentsPanel, DevicesPanel, GithubPanel, GooglePanel, KeysPanel, LearningPanel, ReconcilePanel, WorkflowsPanel } from "./EnginePanels";
 
 const NAV: [string, string, string][] = [
   ["overview", "Overview", "core"], ["autonomy", "Autonomy", "autonomy"], ["work", "Running work", "work"],
@@ -198,6 +198,7 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
 
       <section id="sec-workflows" className="panel" aria-label="Workflows">
         <h2>Workflows</h2>
+        <ReconcilePanel items={props.view.reconciliations} onResolve={(id, how) => void run("Decision recorded", () => bridge.resolveReconciliation(id, how))} />
         <WorkflowsPanel wf={wf} />
       </section>
 

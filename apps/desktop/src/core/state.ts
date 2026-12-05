@@ -7,6 +7,8 @@ export interface View {
   tasks: TaskRow[];
   approvals: ApprovalRow[];
   incidents: IncidentRow[];
+  /** Tasks whose last effect may or may not have happened; they wait for the owner. */
+  reconciliations: { id: string; task_id: string; reason: string }[];
   /** The microphone is open, the assistant is speaking, the assistant is working out an answer. */
   listening: boolean;
   speaking: boolean;
@@ -15,12 +17,12 @@ export interface View {
   stale: boolean;
 }
 
-export const EMPTY: View = { cursor: 0, coreState: "UNKNOWN", tasks: [], approvals: [], incidents: [], listening: false, speaking: false, thinking: false, stale: false };
+export const EMPTY: View = { cursor: 0, coreState: "UNKNOWN", tasks: [], approvals: [], incidents: [], reconciliations: [], listening: false, speaking: false, thinking: false, stale: false };
 
 export function fromSnapshot(s: Snapshot): View {
   return {
     cursor: s.cursor, coreState: s.state, tasks: s.tasks, approvals: s.approvals,
-    incidents: s.incidents, stale: false,
+    incidents: s.incidents, reconciliations: s.reconciliations ?? [], stale: false,
     // Only a microphone counts as listening: an open screen capture is not the assistant hearing you.
     listening: (s.capture?.active ?? []).some((c) => c.kind === "microphone"),
     speaking: s.speech?.speaking ?? false, thinking: s.speech?.thinking ?? false,
