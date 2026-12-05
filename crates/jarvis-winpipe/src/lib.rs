@@ -9,6 +9,7 @@
 #![cfg(windows)]
 
 pub mod cred;
+pub mod process;
 
 use std::fs;
 use std::io::{Read, Write};

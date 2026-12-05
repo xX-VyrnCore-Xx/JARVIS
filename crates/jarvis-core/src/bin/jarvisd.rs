@@ -235,19 +235,23 @@ fn main() {
         .build()
         .unwrap_or_else(|_| die("runtime"));
     // `--exit-with-parent`: a core started by the desktop app must not outlive it, however the app ends
-    // (a crash, a kill): when the parent process is gone the core is adopted by launchd and stops.
-    // On Windows there is no parent-process check yet, so the flag is ignored there.
-    let parent = parent_pid();
-    let watch_parent = std::env::args().any(|a| a == "--exit-with-parent") && parent.is_some();
+    // (a crash, a kill): when the parent process is gone the core stops. Unix compares the parent
+    // process id (launchd adopts an orphan); Windows holds a handle to the parent from the start.
+    let mut orphan_check = if std::env::args().any(|a| a == "--exit-with-parent") {
+        // Asked to follow the parent but unable to: refuse to run rather than outlive the app.
+        Some(parent_watch().unwrap_or_else(|| die("cannot watch the parent process")))
+    } else {
+        None
+    };
     rt.block_on(async {
         let term = terminate_signal();
         let orphaned = async {
-            if !watch_parent {
+            let Some(is_orphan) = orphan_check.as_mut() else {
                 return std::future::pending::<()>().await;
-            }
+            };
             loop {
                 tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-                if parent_pid() != parent {
+                if is_orphan() {
                     return;
                 }
             }
@@ -262,16 +266,20 @@ fn main() {
     svc.stop("owner");
 }
 
-/// The parent process id, where the platform tells it (Unix); `None` elsewhere.
-fn parent_pid() -> Option<u32> {
-    #[cfg(unix)]
-    {
-        Some(std::os::unix::process::parent_id())
-    }
-    #[cfg(not(unix))]
-    {
-        None
-    }
+/// A check that says whether the process that started this one has gone; `None` when the platform
+/// cannot tell (then the daemon refuses to start with the flag).
+#[cfg(unix)]
+fn parent_watch() -> Option<Box<dyn FnMut() -> bool + Send>> {
+    let parent = std::os::unix::process::parent_id();
+    Some(Box::new(move || {
+        std::os::unix::process::parent_id() != parent
+    }))
+}
+
+#[cfg(windows)]
+fn parent_watch() -> Option<Box<dyn FnMut() -> bool + Send>> {
+    let w = jarvis_winpipe::process::ProcessWatch::parent().ok()?;
+    Some(Box::new(move || w.has_ended()))
 }
 
 /// Completes when the process is asked to terminate (SIGTERM on Unix); never on Windows, where only

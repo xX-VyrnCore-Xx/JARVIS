@@ -31,3 +31,7 @@ sha2.workspace = true
 serde_json = "1.0.154"
 
 
+
+# Parent-process watch on Windows, from the one crate allowed `unsafe` (ADR-020, ADR-022).
+[target.'cfg(windows)'.dependencies]
+jarvis-winpipe = { path = "../jarvis-winpipe" }
