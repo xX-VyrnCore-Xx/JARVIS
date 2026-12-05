@@ -2,7 +2,7 @@
 //! socket and worker, synthetic data only.
 use jarvis_core::policy::Gate;
 use jarvis_core::{Core, CoreConfig};
-use jarvis_devices::spatial::EventClient;
+use jarvis_devices::EventClient;
 use jarvis_ipc::Client;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};

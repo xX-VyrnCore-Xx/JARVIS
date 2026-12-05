@@ -208,3 +208,21 @@ describe("test_avatar_002_quality_follows_the_machine", () => {
     expect(container.querySelector("[data-avatar=static], canvas")).not.toBeNull();
   });
 });
+
+describe("TEST-AVATAR-006 the avatar leans toward the pointer", () => {
+  it("sets a clamped lean while the pointer moves over it and levels out when it leaves", async () => {
+    const { fireEvent } = await import("@testing-library/react");
+    const { Avatar } = await import("../avatar/Avatar");
+    const { START } = await import("../avatar/machine");
+    const { container } = render(<Avatar facts={START} host={null} reducedMotion={false} gpu={false} />);
+    const box = container.querySelector(".avatar") as HTMLElement;
+    box.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100, right: 100, bottom: 100, x: 0, y: 0, toJSON: () => ({}) });
+    fireEvent.pointerMove(box, { clientX: 100, clientY: 0 });
+    expect(box.style.getPropertyValue("--tx")).toBe("1.00");
+    expect(box.style.getPropertyValue("--ty")).toBe("-1.00");
+    fireEvent.pointerMove(box, { clientX: 5000, clientY: 50 });
+    expect(box.style.getPropertyValue("--tx")).toBe("1.00");
+    fireEvent.pointerLeave(box);
+    expect(box.style.getPropertyValue("--tx")).toBe("0");
+  });
+});

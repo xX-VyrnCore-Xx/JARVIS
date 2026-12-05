@@ -36,7 +36,7 @@ A spatial client should be an extension that is added, upgraded and removed with
 
 ## Demonstration
 
-`jarvis_devices::spatial::EventClient` consumes the real event stream of a running core and keeps one orb per task, and the integration test `test_spatial_900_a_mock_spatial_client_follows_the_live_core_events_without_their_text` shows it: tasks submitted to a real core appear done, a conversation event with text is ignored and its text never reaches the scene, a client that disconnects and resumes ends with the same scene as one that stayed, repeated frames and old events change nothing, a broken frame changes nothing, and the client's reading does not change the core's log.
+`jarvis_devices::EventClient` consumes the real event stream of a running core and keeps one orb per task, and the integration test `test_spatial_900_a_mock_spatial_client_follows_the_live_core_events_without_their_text` shows it: tasks submitted to a real core appear done, a conversation event with text is ignored and its text never reaches the scene, a client that disconnects and resumes ends with the same scene as one that stayed, repeated frames and old events change nothing, a broken frame changes nothing, and the client's reading does not change the core's log.
 
 ## Not done
 

@@ -12,12 +12,17 @@ const arc = (r: number, a: number, b: number): string => {
   const [x1, y1] = pt(r, a), [x2, y2] = pt(r, b);
   return `M${x1.toFixed(2)} ${y1.toFixed(2)}A${r} ${r} 0 ${b - a > 180 ? 1 : 0} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`;
 };
+const DOTS = Array.from({ length: 24 }, (_, i) => i);
+const BRACKETS = [[8, 8, 1, 1], [192, 8, -1, 1], [8, 192, 1, -1], [192, 192, -1, -1]] as const;
 const hex = (r: number): string => Array.from({ length: 6 }, (_, i) => pt(r, i * 60 - 90).map((v) => v.toFixed(2)).join(" ")).join("L");
 
 /** The picture that needs no GPU: a reactor core drawn in layers (tick ring, three arcs with an opening at
  *  the top, a counter-rotating segmented ring, a scanner, a hexagon frame, orbiting points and a pulsing
  *  core). Each layer moves at a speed set by the state, and a still picture is the same drawing with the
- *  motion off. Always available as the fallback; it carries no text, the state is written beside it. */
+ *  motion off. Always available as the fallback; it carries no text, the state is written beside it.
+ *  A change of state is marked once by a ring that spreads out and four corner brackets that lock in
+ *  (both are drawn again, with `key`, each time the state changes); in thinking and working a ring of
+ *  dots runs around the core. */
 export function StaticAvatar({ state }: { state: AvatarState }) {
   return (
     <svg className={`reactor reactor-${state}`} data-avatar="static" viewBox="0 0 200 200" aria-hidden="true" focusable="false">
@@ -33,6 +38,10 @@ export function StaticAvatar({ state }: { state: AvatarState }) {
         </linearGradient>
       </defs>
       <circle className="av-halo" cx="100" cy="100" r="98" fill="url(#av-glow)" />
+      <circle key={`burst-${state}`} className="av-burst" cx="100" cy="100" r="96" fill="none" strokeWidth="1.6" />
+      <g key={`lock-${state}`} className="av-brackets">
+        {BRACKETS.map(([x, y, dx, dy]) => <path key={`${x}-${y}`} d={`M${x + 16 * dx} ${y}L${x} ${y}L${x} ${y + 16 * dy}`} strokeWidth="1.8" strokeLinecap="round" />)}
+      </g>
       <g className="av-ticks">
         {TICKS.map((i) => {
           const [x1, y1] = pt(95, i * 5), [x2, y2] = pt(i % 6 === 0 ? 88 : 91.5, i * 5);
@@ -55,6 +64,12 @@ export function StaticAvatar({ state }: { state: AvatarState }) {
         })}
       </g>
       <path className="av-sweep" d="M100 100L100 36A64 64 0 0 1 150 56Z" fill="url(#av-sweep)" stroke="none" />
+      <g className="av-dots">
+        {DOTS.map((i) => {
+          const [x, y] = pt(53, i * 15);
+          return <circle key={i} className="av-dot" style={{ animationDelay: `${i * -0.09}s` }} cx={x.toFixed(2)} cy={y.toFixed(2)} r="1.3" />;
+        })}
+      </g>
       <g className="av-frame"><path d={`M${hex(46)}Z`} strokeWidth="1.2" /><path d={`M${hex(36)}Z`} strokeWidth="0.7" /></g>
       <g className="av-orbit av-orbit-1"><circle cx="100" cy="22" r="2.6" /></g>
       <g className="av-orbit av-orbit-2"><circle cx="100" cy="30" r="1.9" /></g>

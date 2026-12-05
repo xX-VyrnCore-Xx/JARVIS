@@ -189,6 +189,16 @@ body { background: radial-gradient(1200px 600px at 70% -10%, color-mix(in srgb, 
 .reactor .av-wave { opacity: 0; }
 .reactor-listening { --av: 1.5; } .reactor-thinking { --av: 2.6; } .reactor-speaking { --av: 1.9; } .reactor-working { --av: 3.2; }
 .reactor-error { --av: .6; --av-color: var(--c-danger); }
+.reactor-listening { --av-color: var(--c-focus); }
+.reactor-thinking { --av-color: color-mix(in srgb, var(--c-accent) 55%, var(--c-text)); }
+.reactor-working { --av-color: color-mix(in srgb, var(--c-accent) 70%, var(--c-danger)); }
+.reactor .av-burst { stroke: currentColor; opacity: 0; animation: av-burst 1.1s ease-out 1; }
+.reactor .av-brackets { opacity: 0; animation: av-lock 1.4s ease-out 1; }
+.reactor .av-brackets path { stroke: currentColor; fill: none; }
+.reactor .av-dots { opacity: 0; transition: opacity var(--motion); }
+.reactor-thinking .av-dots, .reactor-working .av-dots { opacity: 1; animation: av-spin calc(14s / var(--av)) linear infinite; }
+.reactor .av-dot { fill: currentColor; stroke: none; animation: av-bar calc(1.2s / var(--av)) ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 50%; }
+.avatar > .reactor { transform: perspective(60rem) rotateX(calc(var(--ty, 0) * -7deg)) rotateY(calc(var(--tx, 0) * 7deg)); transition: transform 240ms ease-out; }
 .reactor .av-ticks { animation: av-spin calc(90s / var(--av)) linear infinite; }
 .reactor .av-arcs { animation: av-spin calc(24s / var(--av)) linear infinite; }
 .reactor .av-segments { animation: av-spin calc(40s / var(--av)) linear infinite reverse; }
@@ -211,8 +221,12 @@ body { background: radial-gradient(1200px 600px at 70% -10%, color-mix(in srgb, 
 @keyframes av-breathe { 0%, 100% { opacity: .7; transform: scale(.97); } 50% { opacity: 1; transform: scale(1.04); } }
 @keyframes av-bar { 0%, 100% { opacity: .25; transform: scale(.85); } 50% { opacity: .95; transform: scale(1.25); } }
 @keyframes av-wave { from { opacity: .7; transform: scale(1); } to { opacity: 0; transform: scale(2.6); } }
+@keyframes av-burst { from { opacity: .85; transform: scale(.35); } to { opacity: 0; transform: scale(1.12); } }
+@keyframes av-lock { 0% { opacity: 0; transform: scale(1.18); } 35% { opacity: 1; } 100% { opacity: .65; transform: scale(1); } }
 @keyframes av-blink { 50% { opacity: .25; } }
 :root[data-motion="reduced"] .reactor * { animation: none !important; }
+:root[data-motion="reduced"] .avatar > .reactor { transform: none; transition: none; }
+@media (prefers-reduced-motion: reduce) { .avatar > .reactor { transform: none; transition: none; } }
 @media (prefers-reduced-motion: reduce) { .reactor * { animation: none !important; } }
 .choices { border: 1px solid var(--line); border-radius: var(--radius); padding: var(--space-3) var(--space-4); margin: 0 0 var(--space-3); display: grid; gap: var(--space-2); }
 .choices legend { padding: 0 var(--space-2); color: var(--c-muted); }

@@ -358,4 +358,8 @@ Owner-approved design: when the owner allows the `outcomes` scope, JARVIS keeps 
 ## Spatial spike and mock client (REQ-SPATIAL-900, 2026-12-05)
 
 - Spike document: [SPATIAL_SPIKE.md](../06-platforms/SPATIAL_SPIKE.md) (what a spatial client needs, protocol compatibility, RealityKit and OpenXR to verify, extension lifecycle, what is not done). No device was used.
-- Mock client: `jarvis_devices::spatial::EventClient` (frames in, an orb per task out, never reads a payload; a frame is applied whole or not at all; repeated frames and old events change nothing). Unit tests in `spatial.rs` and the integration test `crates/jarvis-core/tests/spatial_events.rs` (`test_spatial_900_...`) against a real core, socket and worker. The result is recorded below after the macOS CI run.
+- Mock client: `jarvis_devices::EventClient` (frames in, an orb per task out, never reads a payload; a frame is applied whole or not at all; repeated frames and old events change nothing). Unit tests in `spatial.rs` and the integration test `crates/jarvis-core/tests/spatial_events.rs` (`test_spatial_900_...`) against a real core, socket and worker. The result is recorded below after the macOS CI run.
+
+## Avatar: state marks, activity ring and lean (2026-12-05)
+
+The still reactor (`avatar/Static.tsx`, `styles.css`) gained: a ring that spreads once and four corner brackets that lock in each time the state changes (drawn again with `key`), a ring of 24 dots that runs around the core only while thinking or working, a color per state taken from the design tokens (no new hex), and a lean toward the pointer (CSS variables set by `Avatar.tsx`, clamped to one, levelled when the pointer leaves, turned off under reduced motion). Tests: TEST-AVATAR-005 (`reactor.test.tsx`) and TEST-AVATAR-006 (`avatar.test.tsx`); frontend run: `pnpm exec tsc --noEmit` clean, `pnpm exec vitest run` 160 passed. The look on a real display and GPU has not been checked in this session.

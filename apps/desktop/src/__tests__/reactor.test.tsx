@@ -34,3 +34,26 @@ describe("TEST-AVATAR-004 the avatar is a detailed, animated reactor core", () =
     expect(css).toMatch(/\.reactor-error \{[^}]*--av-color: var\(--c-danger\)/);
   });
 });
+
+describe("TEST-AVATAR-005 the reactor marks a change of state, shows activity and leans toward the pointer", () => {
+  it("draws a new burst ring and brackets each time the state changes, and a dot ring that shows only when busy", () => {
+    const { container, rerender } = render(<StaticAvatar state="idle" />);
+    const burst = container.querySelector(".av-burst")!;
+    rerender(<StaticAvatar state="idle" />);
+    expect(container.querySelector(".av-burst")).toBe(burst);
+    rerender(<StaticAvatar state="thinking" />);
+    expect(container.querySelector(".av-burst")).not.toBe(burst);
+    expect(container.querySelectorAll(".av-brackets path")).toHaveLength(4);
+    expect(container.querySelectorAll(".av-dots circle")).toHaveLength(24);
+    const css = readFileSync(join(process.cwd(), "src/styles.css"), "utf8");
+    expect(css).toMatch(/\.reactor \.av-dots \{ opacity: 0;/);
+    expect(css).toMatch(/\.reactor-thinking \.av-dots, \.reactor-working \.av-dots \{ opacity: 1;/);
+  });
+
+  it("uses only design tokens for the new colors and stops leaning under reduced motion", () => {
+    const css = readFileSync(join(process.cwd(), "src/styles.css"), "utf8");
+    for (const s of ["listening", "thinking", "working"]) expect(css).toMatch(new RegExp(`\\.reactor-${s} \\{ --av-color: [^;]*var\\(--c-`));
+    expect(css).toMatch(/:root\[data-motion="reduced"\] \.avatar > \.reactor \{ transform: none; transition: none; \}/);
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{ \.avatar > \.reactor \{ transform: none; transition: none; \} \}/);
+  });
+});
