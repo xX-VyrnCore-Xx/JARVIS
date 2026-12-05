@@ -1,4 +1,4 @@
-import { CursorRefused, type DevicesView, type GoogleView, type MailItem, type CalendarItem, type GithubRepo, type AgentsView, type CredentialsView, type LearningView, type WorkflowsView, type KnowledgePassage, type KnowledgeStatus, type SyncReport, type ToolAuditRow, type ToolsStatus, type AiStatus, type ArtifactContent, type CaptionList, type CoreBridge, type Frame, type Host, type ProjectSummary, type ProjectView, type MemoryItem, type PolicyView, type Snapshot } from "./types";
+import { CursorRefused, type DevicesView, type VoiceView, type GoogleView, type MailItem, type CalendarItem, type GithubRepo, type AgentsView, type CredentialsView, type LearningView, type WorkflowsView, type KnowledgePassage, type KnowledgeStatus, type SyncReport, type ToolAuditRow, type ToolsStatus, type AiStatus, type ArtifactContent, type CaptionList, type CoreBridge, type Frame, type Host, type ProjectSummary, type ProjectView, type MemoryItem, type PolicyView, type Snapshot } from "./types";
 
 /** The only way the UI reaches the core: Tauri commands of the desktop shell, which talk to the local
  *  socket. The webview itself has no network access (see the content security policy). */
@@ -37,6 +37,8 @@ export function tauriBridge(): CoreBridge {
     async emergencyStop(reason) { await call("emergency.trip", reason, crypto.randomUUID()); },
     async resume() { await call("emergency.resume", "", crypto.randomUUID()); },
     async ai() { return JSON.parse(await call("get.ai")) as AiStatus; },
+    async voice() { return JSON.parse(await call("get.voice")) as VoiceView; },
+    async setWake(on) { return JSON.parse(await call("set.voice", JSON.stringify({ wake: on }), crypto.randomUUID())) as VoiceView; },
     async setAiQuota(window, maxRequests, maxTokens) { return JSON.parse(await call("set.ai.quota", JSON.stringify({ window, max_requests: maxRequests, max_tokens: maxTokens }), crypto.randomUUID())) as AiStatus; },
     async knowledge() { return JSON.parse(await call("get.knowledge")) as KnowledgeStatus; },
     async searchKnowledge(query) { return (JSON.parse(await call("get.knowledge.search", JSON.stringify({ query, limit: 10 }))) as { passages: KnowledgePassage[] }).passages; },

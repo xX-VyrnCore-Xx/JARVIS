@@ -31,6 +31,7 @@ pub mod screen;
 pub mod speech;
 pub mod tools;
 pub mod voice;
+pub mod wake;
 pub mod workflows;
 pub mod workspace;
 

@@ -10,6 +10,7 @@ let package = Package(
         .executable(name: "jarvis-swift-worker", targets: ["JarvisSwiftWorker"]),
         .executable(name: "jarvis-thermal", targets: ["JarvisThermal"]),
         .executable(name: "jarvis-screen", targets: ["JarvisScreen"]),
+        .executable(name: "jarvis-wake", targets: ["JarvisWake"]),
     ],
     targets: [
         .target(name: "JarvisNative"),
@@ -25,6 +26,12 @@ let package = Package(
             name: "JarvisScreen",
             dependencies: ["JarvisNative"],
             swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
+        .executableTarget(
+            name: "JarvisWake",
+            swiftSettings: [.swiftLanguageMode(.v5)],
+            // The usage descriptions macOS shows when it asks for the microphone and speech recognition.
+            linkerSettings: [.unsafeFlags(["-Xlinker", "-sectcreate", "-Xlinker", "__TEXT", "-Xlinker", "__info_plist", "-Xlinker", "Sources/JarvisWake/Info.plist"])]
         ),
         .testTarget(name: "JarvisNativeTests", dependencies: ["JarvisNative"]),
     ]

@@ -51,6 +51,7 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
   const [confirmStop, setConfirmStop] = useState(false);
   const [note, setNote] = useState("");
   const [ai, setAi] = useState<AiStatus | null>(null);
+  const [wake, setWakeOn] = useState<boolean | null>(null);
   const [host, setHost] = useState<Host | null>(null);
   const [kn, setKn] = useState<KnowledgeStatus | null>(null);
   const [kq, setKq] = useState("");
@@ -69,7 +70,7 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
   const level = policy.ceilings.find((c) => c.layer === "global" && c.subject === "*")?.level ?? "L0";
 
   const load = useCallback(async (q: string) => {
-    try { setPolicy(await bridge.policy()); setItems(await bridge.memory(q)); setAi(await bridge.ai()); setHost(await bridge.host());
+    try { setPolicy(await bridge.policy()); setItems(await bridge.memory(q)); setAi(await bridge.ai()); setWakeOn((await bridge.voice()).wake); setHost(await bridge.host());
       setKn(await bridge.knowledge()); const t = await bridge.tools(); setTl(t); setAudit(t.enabled ? await bridge.toolAudit() : []);
       setCreds(await bridge.credentials()); setWf(await bridge.workflows()); setAg(await bridge.agents()); setLn(await bridge.learning()); setDv(await bridge.devices()); setGg(await bridge.google()); setError(""); }
     catch { setError("The Control Center could not read from the core."); }
@@ -266,6 +267,16 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
         <section id="sec-devices" className="panel" aria-label="Devices">
           <h2>Devices</h2>
           <DevicesPanel dv={dv} onRequest={(n, k, c, d) => void run("Request sent to Approvals", () => bridge.requestDevice(n, k, c, d))} onRevoke={(id) => void run("Device revoked", () => bridge.revokeDevice(id))} />
+          {wake !== null && (
+            <div className="voice" aria-label="Wake word">
+              <h3>Wake word (experimental)</h3>
+              <p className="note">When on, JARVIS listens to the microphone for the word "Jarvis" and answers in the project "Voice". Speech is recognised on this Mac only; if the Mac cannot do that, it stays off. macOS asks for microphone and speech permission the first time. Off by default; not tested on every Mac yet.</p>
+              <label className="row">
+                <input type="checkbox" checked={wake} onChange={(e) => { const on = e.target.checked; void run(on ? "Wake word on" : "Wake word off", async () => { await bridge.setWake(on); setWakeOn(on); }); }} />
+                {" "}Listen for "Jarvis"
+              </label>
+            </div>
+          )}
         </section>
       )}
 

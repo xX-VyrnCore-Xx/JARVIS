@@ -16,7 +16,7 @@ use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt as _, Modifiers, Shor
 
 const ACTOR: &str = "owner";
 /// What the UI may ask the core to do. Everything else (including turning proactivity on) is refused here.
-const ALLOWED: &[&str] = &["ping", "get.snapshot", "get.host", "get.approvals", "get.health", "approval.decide", "task.cancel", "task.pause", "task.resume", "get.projects", "get.project", "get.artifact", "workspace.project.create", "workspace.message.add", "get.permissions", "capture.stop", "voice.press", "voice.release", "get.captions", "conversation.say", "get.memory", "memory.forget", "get.policy", "set.policy", "emergency.trip", "emergency.resume", "get.ai", "set.ai.quota", "get.knowledge", "get.knowledge.search", "knowledge.sync", "get.tools", "get.tools.audit", "get.workflows", "get.agents", "get.learning", "get.credentials", "credential.set", "credential.clear", "github.check", "github.repos", "learning.consent", "learning.delete", "get.devices", "device.request", "agent.request", "device.revoke", "agent.retire", "reconciliation.resolve", "get.google", "google.begin", "google.disconnect", "google.gmail", "google.calendar"];
+const ALLOWED: &[&str] = &["ping", "get.snapshot", "get.host", "get.approvals", "get.health", "approval.decide", "task.cancel", "task.pause", "task.resume", "get.projects", "get.project", "get.artifact", "workspace.project.create", "workspace.message.add", "get.permissions", "capture.stop", "voice.press", "voice.release", "get.captions", "conversation.say", "get.memory", "memory.forget", "get.policy", "set.policy", "emergency.trip", "emergency.resume", "get.ai", "set.ai.quota", "get.voice", "set.voice", "get.knowledge", "get.knowledge.search", "knowledge.sync", "get.tools", "get.tools.audit", "get.workflows", "get.agents", "get.learning", "get.credentials", "credential.set", "credential.clear", "github.check", "github.repos", "learning.consent", "learning.delete", "get.devices", "device.request", "agent.request", "device.revoke", "agent.retire", "reconciliation.resolve", "get.google", "google.begin", "google.disconnect", "google.gmail", "google.calendar"];
 
 struct Shell {
     dir: PathBuf,
@@ -61,6 +61,13 @@ fn bundled_core(exe: &Path, support: &Path) -> Option<(PathBuf, Vec<String>)> {
     if thermal.is_file() {
         args.push("--thermal-helper".to_string());
         args.push(thermal.display().to_string());
+    }
+    // The experimental wake word (ADR-025): the core runs this helper only while the owner has switched
+    // the wake word on in the Control Center.
+    let wake = bin.join("jarvis-wake");
+    if wake.is_file() {
+        args.push("--wake-helper".to_string());
+        args.push(wake.display().to_string());
     }
     // The owner's own settings, when they exist: `config/default.toml` (for example to switch on the
     // cloud answer path, which is off otherwise) and `config/providers.toml`, both in the app's support
@@ -410,6 +417,13 @@ mod tests {
         std::fs::write(d.join("jarvis-thermal"), b"x").unwrap();
         assert!(bundled_core(&exe, Path::new("/s")).unwrap().1.contains(&"--thermal-helper".to_string()));
         assert!(args.iter().all(|a| !a.contains("..")), "{args:?}");
+        // The wake-word helper is passed only when it is bundled.
+        assert!(!args.contains(&"--wake-helper".to_string()));
+        std::fs::write(d.join("jarvis-wake"), b"x").unwrap();
+        let w = bundled_core(&exe, Path::new("/s")).unwrap().1;
+        let at = w.iter().position(|a| a == "--wake-helper").unwrap();
+        assert_eq!(w[at + 1], d.join("jarvis-wake").display().to_string());
+        assert!(ALLOWED.contains(&"set.voice") && ALLOWED.contains(&"get.voice"));
         // The owner's settings are passed only when the files exist.
         assert!(!args.contains(&"--config".to_string()));
         let s = d.join("support");

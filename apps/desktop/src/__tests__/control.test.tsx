@@ -118,3 +118,17 @@ describe("TEST-UX-900 the owner can configure policy, inspect memory and cancel 
     expect(r.violations.map((v) => v.id)).toEqual([]);
   });
 });
+
+describe("wake word switch", () => {
+  it("is off by default and switching it on or off goes to the core", async () => {
+    at("devices");
+    const core = new FakeCore();
+    setup(core);
+    const box = await screen.findByRole("checkbox", { name: /Listen for "Jarvis"/ });
+    expect((box as HTMLInputElement).checked).toBe(false);
+    await userEvent.click(box);
+    await waitFor(() => expect(core.woke).toEqual([true]));
+    await userEvent.click(await screen.findByRole("checkbox", { name: /Listen for "Jarvis"/ }));
+    await waitFor(() => expect(core.woke).toEqual([true, false]));
+  });
+});
