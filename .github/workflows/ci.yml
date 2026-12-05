@@ -32,3 +32,28 @@ jobs:
       - name: advisory scan
         if: vars.JARVIS_ADVISORY_SCAN == '1'
         run: scripts/advisory-scan.sh
+  # First step of the Windows build (docs/06-platforms/WINDOWS.md). It does not gate a merge yet: it
+  # reports what already works on Windows (the interface and the portable crates) so the port can
+  # move one blocker at a time. The core daemon, the sandbox, launchd and the Keychain are macOS only.
+  windows:
+    runs-on: windows-latest
+    continue-on-error: true
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: checkout (sha256 repo)
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --no-tags origin "+refs/heads/*:refs/remotes/origin/*" "+refs/pull/*:refs/remotes/pull/*"
+          git checkout --detach "${GITHUB_SHA}"
+      - name: interface typecheck and tests
+        run: |
+          npm install -g pnpm
+          cd apps/desktop
+          pnpm install --frozen-lockfile
+          pnpm run typecheck
+          pnpm run test
+      - name: portable crates compile
+        run: cargo check --locked -p jarvis-contracts -p jarvis-config -p jarvis-store -p jarvis-memory -p jarvis-knowledge -p jarvis-tools -p jarvis-workflow -p jarvis-gateway -p jarvis-governance -p jarvis-agents -p jarvis-learning -p jarvis-devices

@@ -2,11 +2,12 @@
 //! whose steps are read-only tool calls. Real core, socket and database; synthetic folders only.
 
 use jarvis_core::policy::Gate;
+use jarvis_core::recovery::{Incident, Notice, Notifier};
 use jarvis_core::{Core, CoreConfig};
 use jarvis_ipc::Client;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 fn tmp(tag: &str) -> PathBuf {
@@ -252,6 +253,82 @@ fn a_run_left_queued_by_a_restart_is_found_again_and_finished() {
         .contains("kept.txt"));
     // A finished run is not resumed again.
     assert_eq!(core.resume_workflows().unwrap(), 0);
+    drop(cl);
+    drop(svc);
+    core.shutdown();
+}
+
+/// Records what the owner would be told.
+#[derive(Default)]
+struct Rec {
+    notices: Mutex<Vec<String>>,
+}
+impl Notifier for Rec {
+    fn channel(&self) -> &str {
+        "test"
+    }
+    fn notify(&self, _: &Incident) -> Result<(), String> {
+        Ok(())
+    }
+    fn notice(&self, n: &Notice) -> Result<(), String> {
+        self.notices
+            .lock()
+            .unwrap()
+            .push(format!("{}|{}", n.kind, n.text));
+        Ok(())
+    }
+}
+
+fn start_noted(data: &Path, rec: Arc<Rec>) -> Arc<Core> {
+    let mut c = CoreConfig::new(data, Path::new(env!("CARGO_BIN_EXE_jarvis-worker")));
+    c.hb_interval_ms = 100;
+    c.hb_timeout_ms = 1_500;
+    c.ready_timeout_ms = 3_000;
+    Core::start_with(c, Gate::default(), rec).unwrap()
+}
+
+#[test]
+fn test_workflow_003_a_resumed_run_is_checked_again_against_what_is_allowed_now_and_the_owner_is_told(
+) {
+    let data = tmp("vdata");
+    let docs = tmp("vdocs");
+    let elsewhere = tmp("velse");
+    std::fs::write(docs.join("kept.txt"), "x").unwrap();
+
+    // First life: the run is stored while its folder is allowed, then the process dies.
+    let core = start(&data);
+    core.attach_tools(std::slice::from_ref(&docs)).unwrap();
+    let id = core
+        .workflow_store_only(&[json!({"name": "list", "tool": "fs.list", "args": {"path": docs}})])
+        .unwrap();
+    core.shutdown();
+    drop(core);
+
+    // Second life: the owner no longer allows that folder. The run is resumed but cannot touch it.
+    let rec = Arc::new(Rec::default());
+    let core = start_noted(&data, rec.clone());
+    core.attach_tools(std::slice::from_ref(&elsewhere)).unwrap();
+    assert_eq!(core.resume_workflows().unwrap(), 1);
+    let ipc = tmp("vipc");
+    let svc = core.serve_ipc(&ipc, "owner").unwrap();
+    let mut cl = Client::connect(&ipc, "owner").unwrap();
+    let run = wait_for(&mut cl, &id, &["SUCCEEDED", "FAILED"]);
+    assert_eq!(run["state"], "FAILED", "{run}");
+    assert!(
+        !run.to_string().contains("kept.txt"),
+        "the folder was listed anyway: {run}"
+    );
+
+    // The owner is told in fixed words, never with anything a step returned.
+    let mut told = Vec::new();
+    for _ in 0..50 {
+        told = rec.notices.lock().unwrap().clone();
+        if !told.is_empty() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    assert_eq!(told, ["workflow|A workflow failed"], "{told:?}");
     drop(cl);
     drop(svc);
     core.shutdown();

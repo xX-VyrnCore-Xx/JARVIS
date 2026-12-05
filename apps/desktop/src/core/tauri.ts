@@ -55,6 +55,7 @@ export function tauriBridge(): CoreBridge {
     async requestDevice(name, publicKey, capabilities, days) { await call("device.request", JSON.stringify({ name, public_key: publicKey, capabilities, days }), crypto.randomUUID()); },
     async requestAgent(profile, hours) { await call("agent.request", JSON.stringify({ profile, hours }), crypto.randomUUID()); },
     async revokeDevice(id) { await call("device.revoke", JSON.stringify({ id }), crypto.randomUUID()); },
+    async resolveReconciliation(id, how) { await call("reconciliation.resolve", JSON.stringify({ id, how }), crypto.randomUUID()); },
     async retireAgent(id) { await call("agent.retire", JSON.stringify({ id }), crypto.randomUUID()); },
     async agents() { return JSON.parse(await call("get.agents")) as AgentsView; },
     async setLearningConsent(scope, granted) { return JSON.parse(await call("learning.consent", JSON.stringify({ scope, granted }), crypto.randomUUID())) as LearningView; },

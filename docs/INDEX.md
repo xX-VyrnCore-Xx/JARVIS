@@ -27,6 +27,7 @@
 - [Platform abstraction](06-platforms/PLATFORMS.md)
 - [Connected devices](06-platforms/DEVICES.md)
 - [Spatial capability spike](06-platforms/SPATIAL_SPIKE.md)
+- [Windows build](06-platforms/WINDOWS.md)
 - [Integration framework](06-platforms/INTEGRATIONS.md)
 - [Technology stack](07-engineering/TECH_STACK.md)
 - [Engineering workflow](07-engineering/DEVELOPMENT.md)

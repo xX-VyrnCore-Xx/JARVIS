@@ -136,6 +136,8 @@ export interface ControlBridge {
   /** Taking access away needs no approval. */
   revokeDevice(id: string): Promise<void>;
   retireAgent(id: string): Promise<void>;
+  /** The owner decides what happened to a task that was cut off mid-effect: run it again, record it as done, or give up. */
+  resolveReconciliation(id: string, how: "retry" | "happened" | "fail"): Promise<void>;
   learning(): Promise<LearningView>;
   /** Record the owner's permission for one fixed scope. It only records the choice; nothing is collected yet. */
   setLearningConsent(scope: string, granted: boolean): Promise<LearningView>;

@@ -188,3 +188,24 @@ describe("Google connection (TEST-UX-905)", () => {
     for (const b of g.getAllByRole("button", { name: "Sign in" })) expect((b as HTMLButtonElement).disabled).toBe(true);
   });
 });
+
+describe("Deciding an ambiguous task (TEST-WORKFLOW-002)", () => {
+  it("lists a task that was cut off mid-effect and sends the owner's choice, nothing else", async () => {
+    const core = new FakeCore();
+    const view = fromSnapshot(snapshot({ reconciliations: [{ id: "rec-1", task_id: "abcdef12-0000", reason: "effect intent recorded without a result" }] }));
+    const { container } = render(<ControlCenter bridge={core} view={view} onBack={() => {}} onCancel={() => {}} />);
+    const r = within(await screen.findByRole("region", { name: "Waiting for your decision" }));
+    expect(r.getByText(/will not repeat it on its own/)).toBeTruthy();
+    await userEvent.click(r.getByRole("button", { name: "Give up on abcdef12" }));
+    await userEvent.click(r.getByRole("button", { name: "Run abcdef12 again" }));
+    await userEvent.click(r.getByRole("button", { name: "Mark abcdef12 as done" }));
+    expect(core.requests).toEqual(["reconcile:rec-1:fail", "reconcile:rec-1:retry", "reconcile:rec-1:happened"]);
+    expect((await axe.run(container)).violations).toEqual([]);
+  });
+
+  it("shows nothing when no task waits", async () => {
+    setup(new FakeCore());
+    await screen.findByRole("region", { name: "Google connection" });
+    expect(screen.queryByRole("region", { name: "Waiting for your decision" })).toBeNull();
+  });
+});

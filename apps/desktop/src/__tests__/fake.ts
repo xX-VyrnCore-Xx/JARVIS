@@ -118,6 +118,7 @@ export class FakeCore implements CoreBridge {
   async requestDevice(name: string, key: string, caps: string[], days: number) { this.requests.push(`device:${name}:${key}:${caps.join("+")}:${days}`); }
   async requestAgent(profile: string, hours: number) { this.requests.push(`agent:${profile}:${hours}`); }
   async revokeDevice(id: string) { this.requests.push(`revoke:${id}`); }
+  async resolveReconciliation(id: string, how: string) { this.requests.push(`reconcile:${id}:${how}`); }
   async retireAgent(id: string) { this.requests.push(`retire:${id}`); }
   async devices() { return structuredClone(this.devicesNow); }
   async agents() { return structuredClone(this.agentsNow); }

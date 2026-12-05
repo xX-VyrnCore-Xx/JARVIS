@@ -172,6 +172,7 @@ impl Registry {
             }
         }
         let args = call.args.clone();
+        let checked = paths.clone();
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             let _ = tx.send(exec.run(&args, &paths));
@@ -181,6 +182,15 @@ impl Registry {
             Ok(Err(_)) => return Err(err(ErrorCode::CapabilityUnavailable, "tool failed")),
             Err(_) => return Err(err(ErrorCode::DeadlineExceeded, "tool timed out")),
         };
+        // The check and the use are two steps, so a link swapped in between could point the tool out of
+        // its folders. Resolve again now: if the paths are not exactly the ones that were authorized,
+        // the result is thrown away unread.
+        if self.resolve(m, &call.args).ok().as_ref() != Some(&checked) {
+            return Err(err(
+                ErrorCode::PermissionDenied,
+                "path changed during the call",
+            ));
+        }
         if serde_json::to_vec(&data).map_or(true, |b| b.len() > MAX_OUTPUT_BYTES) {
             return Err(err(ErrorCode::ResourceExhausted, "result too large"));
         }

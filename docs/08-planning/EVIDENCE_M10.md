@@ -366,3 +366,33 @@ Owner-approved design: when the owner allows the `outcomes` scope, JARVIS keeps 
 The still reactor (`avatar/Static.tsx`, `styles.css`) gained: a ring that spreads once and four corner brackets that lock in each time the state changes (drawn again with `key`), a ring of 24 dots that runs around the core only while thinking or working, a color per state taken from the design tokens (no new hex), and a lean toward the pointer (CSS variables set by `Avatar.tsx`, clamped to one, levelled when the pointer leaves, turned off under reduced motion). Tests: TEST-AVATAR-005 (`reactor.test.tsx`) and TEST-AVATAR-006 (`avatar.test.tsx`); frontend run: `pnpm exec tsc --noEmit` clean, `pnpm exec vitest run` 160 passed. The look on a real display and GPU has not been checked in this session.
 
 The 3D reactor (`avatar/Holographic.tsx`) gained a ring that spreads from the core for about a second at each state change and a second, counter-rotating dial of 48 marks. Checked once by drawing the `#demo` page in headless Chromium with software WebGL (SwiftShader): the canvas rendered with no console errors (core, shell, three rings, dial and particle cloud visible). The state-change ring and the motion were not captured, and a real GPU and display have not been used.
+
+## Tool path check and use race (carried from ADR-018, REQ-TOOLS-SKILLS-002)
+
+- Gap closed: the registry checked a path, then ran the tool, so a link swapped in between could point the tool out of its folders. After the tool returns, `Registry::dispatch` resolves the path again; if it is not exactly the path that was authorized, the result is discarded unread and the call fails with `PermissionDenied` ("path changed during the call").
+- Test (red first, then green): `test_tools_skills_002_a_path_that_changes_during_the_call_discards_the_result` in `crates/jarvis-tools/tests/registry.rs` swaps the folder for a link outside the root while the tool runs.
+- Commands run: `cargo test -p jarvis-tools` (11 + 5 pass), `cargo clippy -p jarvis-tools --all-targets -- -D warnings` (clean), `cargo fmt --all` (clean).
+- Limit: this detects a swap and withholds the result; it does not stop the tool reading during the window. Opening by file descriptor would close it fully and is not done. The audit record of every call already existed (`tool_audit`).
+- Status: TOOLS-SKILLS-002 stays `partial` (no sandbox around tool code, no MCP, API or plugin execution).
+
+## Owner decision for an ambiguous task over IPC (carried from ADR-018, REQ-WORKFLOW-002)
+
+- Gap closed: the core could already park a task whose effect may have happened (`NEEDS_RECONCILIATION`) and resolve it in code, but the owner had no way to answer. New IPC method `reconciliation.resolve` (effectful, idempotency key required) takes `{id, how}` with `how` one of `retry`, `happened`, `fail`; an unknown or already answered id and any other `how` are refused. The Control Center lists waiting tasks under "Waiting for your decision" with three buttons. The shell allows only this method for it.
+- Tests: TEST-WORKFLOW-002 (UI side) in `apps/desktop/src/__tests__/keys.test.tsx` (two tests, axe clean); the core side is `test_workflow_002_the_owner_resolves_an_ambiguous_task_over_the_socket` in `crates/jarvis-core/tests/reconciliation_ipc.rs`, which runs only on macOS CI (this crate cannot compile on Linux).
+- Commands run locally: `pnpm exec tsc --noEmit` (clean), `pnpm exec vitest run` (162 pass), `cargo fmt --all -- --check` (clean).
+- Not done: a notification when a reconciliation opens, and the same decision for workflow runs (WORKFLOW-003). Both requirements stay `partial`.
+
+## Workflow resume: revalidation and notification (carried from ADR-018, REQ-WORKFLOW-003)
+
+- Notification: when a run ends (succeeded, failed, cancelled) or stops for the owner (paused, reconciling), the core sends one notice of kind `workflow` through the same owner channel as approvals. The words are fixed ("A workflow finished", "failed", and so on); nothing a step returned is ever in them.
+- Revalidation on recovery: every step already goes through `tool_run`, which resolves the path and asks the policy again at the moment it runs, so a resumed run is judged by what is allowed now, not by what was allowed when it was stored. This was true before; it is now tested.
+- Test: `test_workflow_003_a_resumed_run_is_checked_again_against_what_is_allowed_now_and_the_owner_is_told` in `crates/jarvis-core/tests/workflows.rs` stores a run, restarts the core with a different tool folder, and checks that the run fails without listing the old folder and that exactly one notice `workflow|A workflow failed` arrives. It runs only on macOS CI.
+- Not done: a notice for runs that stay paused for a long time, and showing the decision for a reconciling run in the interface (WORKFLOW-002 covers tasks). WORKFLOW-003 stays `partial`.
+
+## Dashboard polish, README, cleanup and the start of the Windows build (owner request 2026-12-05)
+
+- Control Center: sticky header, panel headings with an accent mark, calmer table and card styling, and the side menu marks the section on screen (`aria-current="location"`, skipped where the browser cannot observe sections). Styling uses only the design tokens; the token tests pass. Checked by screenshot in the SwiftShader browser at 1280 wide; not seen on a real display.
+- README rewritten as a short table of what works today, the release, and where to read more; the 0.2.1 section of RELEASES.md now says it is published and signed.
+- Removed `PROMPT_CLAUDE_CODE.md` (the old bootstrap prompt, referenced nowhere; `CLAUDE.md` holds the rules). No evidence, specification or ADR file was removed.
+- Windows: `docs/06-platforms/WINDOWS.md` lists the blockers found in the code and the order of work, and `ci.yml` has a `windows` job (informational, `continue-on-error`) that runs the interface checks and `cargo check` on the portable crates. Nothing is claimed to work on Windows until that job shows it.
+- Commands run locally: `pnpm exec tsc --noEmit` (clean), `pnpm exec vitest run` (162 pass).
