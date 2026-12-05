@@ -381,3 +381,10 @@ The 3D reactor (`avatar/Holographic.tsx`) gained a ring that spreads from the co
 - Tests: TEST-WORKFLOW-002 (UI side) in `apps/desktop/src/__tests__/keys.test.tsx` (two tests, axe clean); the core side is `test_workflow_002_the_owner_resolves_an_ambiguous_task_over_the_socket` in `crates/jarvis-core/tests/reconciliation_ipc.rs`, which runs only on macOS CI (this crate cannot compile on Linux).
 - Commands run locally: `pnpm exec tsc --noEmit` (clean), `pnpm exec vitest run` (162 pass), `cargo fmt --all -- --check` (clean).
 - Not done: a notification when a reconciliation opens, and the same decision for workflow runs (WORKFLOW-003). Both requirements stay `partial`.
+
+## Workflow resume: revalidation and notification (carried from ADR-018, REQ-WORKFLOW-003)
+
+- Notification: when a run ends (succeeded, failed, cancelled) or stops for the owner (paused, reconciling), the core sends one notice of kind `workflow` through the same owner channel as approvals. The words are fixed ("A workflow finished", "failed", and so on); nothing a step returned is ever in them.
+- Revalidation on recovery: every step already goes through `tool_run`, which resolves the path and asks the policy again at the moment it runs, so a resumed run is judged by what is allowed now, not by what was allowed when it was stored. This was true before; it is now tested.
+- Test: `test_workflow_003_a_resumed_run_is_checked_again_against_what_is_allowed_now_and_the_owner_is_told` in `crates/jarvis-core/tests/workflows.rs` stores a run, restarts the core with a different tool folder, and checks that the run fails without listing the old folder and that exactly one notice `workflow|A workflow failed` arrives. It runs only on macOS CI.
+- Not done: a notice for runs that stay paused for a long time, and showing the decision for a reconciling run in the interface (WORKFLOW-002 covers tasks). WORKFLOW-003 stays `partial`.
