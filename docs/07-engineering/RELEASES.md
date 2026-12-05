@@ -2,7 +2,9 @@
 
 **One installation file per release.** A release is a single disk image, `JARVIS-<version>-macos-arm64.dmg`, plus `SHA256SUMS` (and `SHA256SUMS.sig` once builds are signed). Everything the app needs, including the core, its workers, the thermal helper and the dependency list, is inside the app, so there is nothing else to download or install. Releases that were published as many loose files (preview 0.0.1) are superseded.
 
-Every build so far is an **unsigned, not notarized preview** (macOS only; there is no Windows build yet). The project's own release gate marks such a build "Do not distribute as a release" (`UNSIGNED.txt`), so a preview is published only as a GitHub **pre-release**, never as a finished release. A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/SECURITY.md)): see [BUILD.md](BUILD.md).
+Every build so far is an **unsigned, not notarized preview** (macOS only; there is no Windows build yet). The project's own release gate marks such a build "Do not distribute as a release" (`UNSIGNED.txt`), so a preview is published only as a GitHub **pre-release**, never as a finished release. **How a release starts.** `auto-tag.yml` creates the tag `v<version>` by itself when `ci` has passed on `main` and the workspace version (`Cargo.toml`) has no tag yet, then runs `release.yml` on it. To release: raise the version in a pull request and merge it; nothing is tagged by hand. A merge that leaves the version unchanged releases nothing. (A tag made with the workflow token does not start other workflows, so the run is requested explicitly; the first real run of this path is recorded in the evidence file.)
+
+A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/SECURITY.md)): see [BUILD.md](BUILD.md).
 
 ## Release 0.2.2 (macOS, Apple silicon): reconciliations, a clearer Control Center, Windows groundwork
 
