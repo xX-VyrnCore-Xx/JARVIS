@@ -59,9 +59,11 @@ export function demoBridge(): CoreBridge {
     toolAudit: async () => [{ at: 0, actor: "owner", tool: "fs.list", target: "/Users/you/Work", outcome: "allowed", code: "OK" }],
     credentials: async () => ({ keychain: true, reason: null, slots: [
       { id: "provider:nvidia-nim", label: "NVIDIA NIM", group: "ai", saved: false, used_by: "Cloud answers on free credits", note: "Free credits only; only the current message is sent" },
-      { id: "connector:github", label: "GitHub", group: "apps", saved: false, used_by: null, note: "A personal access token with the narrowest scope you need" } ] }),
+      { id: "connector:github", label: "GitHub", group: "apps", saved: true, used_by: "Reading your repositories (nothing can be changed)", note: "A personal access token with the narrowest scope you need" } ] }),
     saveCredential: async () => {},
     clearCredential: async () => {},
+    githubCheck: async () => ({ connected: true, login: "demo-user" }),
+    githubRepos: async () => [{ name: "demo-user/jarvis", private: true, updated_at: "2026-12-01T00:00:00Z", open_issues: 2 }],
     workflows: async () => ({ enabled: true, runs: [] }),
     agents: async () => ({ creation: "off", reason: "creating agents needs an owner approval channel that is not connected yet", profiles: [
       { name: "generalist", tools: [{ id: "fs.list", status: "implemented" }, { id: "web.research", status: "planned" }], scopes: ["fs.read"] } ] }),

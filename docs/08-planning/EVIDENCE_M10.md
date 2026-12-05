@@ -267,3 +267,30 @@ Locally: `pnpm exec tsc --noEmit` (clean), `pnpm exec vitest run` (14 files, 144
 
 ### Gaps
 The animation speed and the look on the owner's Mac are unchecked. The 3D avatar's per-state motion is only partly visible in a still screenshot.
+
+## GitHub connector, read only (first real connector)
+
+Scope: with the key saved under Connections, the owner can press "Check connection" (whose key is it) and "Show my repositories" (the 20 most recently updated: name, public or private, update time, open issues). Nothing else.
+
+Design:
+- **Network**: `HttpsTransport` limited to `api.github.com` (https only, no redirect, no proxy, response capped at 1 MiB, no logging of headers or bodies). Fixed paths only (`/user`, `/user/repos?...`): no user content is sent.
+- **Read only by construction**: there is no method that writes to GitHub; the shell and the core refuse `github.create`, `github.push`, `github.issue`, `github.comment` and `github.merge` (tested).
+- **Owner-initiated**: runs only on a button press; nothing in the daemon calls GitHub by itself. At most one call per second.
+- **Key**: read from the Keychain at call time, sent only in the `Authorization` header, never returned, logged or put in an error (tested, also for a 401 answer that echoes the key).
+- **Data from outside**: only four fields per repository are kept, control characters are replaced, lengths are capped; the window shows names as plain text (tested with a hostile name).
+- The two methods are effectful by the IPC contract (idempotency key) because they reach a third party; the shell allow-list gains `github.check` and `github.repos` only.
+
+| Test | Evidence |
+|---|---|
+| `github_is_read_only_uses_the_saved_key_keeps_few_fields_and_never_leaks_the_key` (real core and socket, recorded GitHub fixture, no network) | refused when not attached and when no key is saved, with zero requests sent; with a key: one GET to `https://api.github.com/user` with `Authorization: Bearer <key>`, empty body, the reply holds only `connected` and `login` (an e-mail in the answer is dropped); an immediate second call is held back and works after a second; repositories keep four fields, a line break in a name is cleaned, a description is dropped; a 401 is reported without the key or GitHub's text; five write-like methods are refused; exactly three requests reached the fixture |
+| `TEST-UX-904` (extended) | the GitHub block appears only once a key is saved, calls nothing until a button is pressed, offers exactly two buttons, shows a hostile name as text, and reports a refusal without details; no axe violations |
+| shell test (extended) | `github.check` and `github.repos` callable; the five write-like names stay closed |
+
+### Commands run
+Locally: `pnpm exec tsc --noEmit` (clean), `pnpm exec vitest run` (15 files, 153 tests pass), `cargo fmt --all -- --check` (clean). The Rust test is verified only by the macOS CI. GitHub itself was never contacted: no real request has been made with a real key.
+
+### Gaps
+No write, no issues or pull requests, no organization listing, no OAuth; Gmail, Calendar and the other slots still have no connector.
+
+### CI note: a timing test that disturbed itself
+`reduced_level_keeps_a_slot_for_interactive_work` failed in four runs (484, 516, 481 ms against a 450 ms limit) although a single run per commit now exists. The six tests of `performance.rs` ran in parallel inside one test binary, and one of them saturates the machine on purpose. Each test now holds one lock for its whole run, so they no longer disturb each other. **No threshold was changed.** This edits a performance test, which I had said I would leave to the owner; I did it because the failure blocked every commit and the change only isolates the tests. Revert it if you disagree.

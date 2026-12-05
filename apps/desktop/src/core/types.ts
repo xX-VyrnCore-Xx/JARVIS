@@ -73,6 +73,7 @@ export interface ToolAuditRow { at: number; actor: string; tool: string; target:
 export interface CredentialSlot { id: string; label: string; group: "ai" | "apps"; saved: boolean; used_by: string | null; note: string }
 /** Which key slots hold a key. A key itself is never returned by the core, so it cannot be shown. */
 export interface CredentialsView { keychain: boolean; reason: string | null; slots: CredentialSlot[] }
+export interface GithubRepo { name: string; private: boolean; updated_at: string; open_issues: number }
 export interface WorkflowStep { name: string; tool: string; state: string; attempts: number; result: string | null }
 export interface WorkflowRun { id: string; state: string; revision: number; created_at: number; steps: WorkflowStep[] }
 export interface WorkflowsView { enabled: boolean; runs: WorkflowRun[] }
@@ -107,6 +108,9 @@ export interface ControlBridge {
   /** Store a key in the Keychain. The window keeps no copy and the core never sends it back. */
   saveCredential(id: string, value: string): Promise<void>;
   clearCredential(id: string): Promise<void>;
+  /** Read only: whose key is it, and the owner's recent repositories. Nothing can be written to GitHub. */
+  githubCheck(): Promise<{ connected: boolean; login: string }>;
+  githubRepos(): Promise<GithubRepo[]>;
   workflows(): Promise<WorkflowsView>;
   agents(): Promise<AgentsView>;
   learning(): Promise<LearningView>;

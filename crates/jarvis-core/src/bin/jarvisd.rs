@@ -144,6 +144,11 @@ fn main() {
         Ok(k) => core.attach_credentials(std::sync::Arc::new(k)),
         Err(e) => eprintln!("keys cannot be stored: {e}"),
     }
+    // GitHub (read only): the transport may contact api.github.com and nothing else; it is used only
+    // when the owner asks from the Control Center, with the key saved there.
+    core.attach_github(std::sync::Arc::new(
+        jarvis_gateway::https::HttpsTransport::new(&[jarvis_core::github::HOST]),
+    ));
     // Knowledge: only the folders the owner lists in `knowledge.roots`; nothing is indexed until asked.
     if let Some(c) = loaded.as_ref().filter(|c| !c.knowledge.roots.is_empty()) {
         let roots: Vec<PathBuf> = c.knowledge.roots.iter().map(PathBuf::from).collect();

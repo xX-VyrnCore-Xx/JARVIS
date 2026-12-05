@@ -44,7 +44,7 @@ describe("TEST-UX-904 the owner enters API keys and app connections in the Contr
     setup(core);
     const a = within(await screen.findByRole("region", { name: "Connections" }));
     expect(await a.findByText(/does not connect the app/)).toBeTruthy();
-    expect(a.getByText(/No connector uses this key yet/)).toBeTruthy();
+    expect(a.getByText(/No connector uses this key yet/)).toBeTruthy(); // Slack: a key can be kept, nothing reads it
     const off = new FakeCore();
     off.credentialsNow = { keychain: false, reason: "the Keychain is not available, so no key can be stored", slots: off.credentialsNow.slots };
     setup(off);
@@ -68,5 +68,36 @@ describe("TEST-UX-904 the owner enters API keys and app connections in the Contr
     expect(await l.findByText(/Nothing is being collected/)).toBeTruthy();
     expect(l.queryByRole("button")).toBeNull();
     expect((await axe.run(container)).violations).toEqual([]);
+  });
+
+  it("GitHub is read only: it appears once a key is saved, runs only on a button and shows names as text", async () => {
+    const core = new FakeCore();
+    core.githubReposNow = [{ name: "octo/<img src=x onerror=alert(1)>", private: true, updated_at: "2026-12-01T00:00:00Z", open_issues: 2 }];
+    const { container } = setup(core);
+    const a = within(await screen.findByRole("region", { name: "Connections" }));
+    expect(a.queryByRole("region", { name: "GitHub connection" })).toBeNull();
+    await userEvent.type(await a.findByLabelText("Enter key for GitHub"), "synthetic-gh-token-123");
+    await userEvent.click(a.getAllByRole("button", { name: "Save key" })[0]);
+    const g = within(await a.findByRole("region", { name: "GitHub connection" }));
+    expect(core.githubCalls).toEqual([]); // nothing runs until the owner asks
+    expect(g.getByText("Read only")).toBeTruthy();
+    expect(g.getAllByRole("button").map((b) => b.textContent)).toEqual(["Check connection", "Show my repositories"]);
+    await userEvent.click(g.getByRole("button", { name: "Check connection" }));
+    expect(await g.findByText("octo")).toBeTruthy();
+    await userEvent.click(g.getByRole("button", { name: "Show my repositories" }));
+    expect(await g.findByText(/<img src=x onerror=alert\(1\)>/)).toBeTruthy();
+    expect(container.querySelector("img")).toBeNull();
+    expect(core.githubCalls).toEqual(["check", "repos"]);
+    expect((await axe.run(container)).violations).toEqual([]);
+  });
+
+  it("says so, without details, when GitHub refuses", async () => {
+    const core = new FakeCore();
+    core.credentialsNow.slots[1].saved = true;
+    core.githubFails = true;
+    setup(core);
+    const g = within(await screen.findByRole("region", { name: "GitHub connection" }));
+    await userEvent.click(g.getByRole("button", { name: "Check connection" }));
+    expect((await g.findByRole("alert")).textContent).toMatch(/could not be reached, or it did not accept the key/);
   });
 });

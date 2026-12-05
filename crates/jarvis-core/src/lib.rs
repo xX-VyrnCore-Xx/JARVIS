@@ -13,6 +13,7 @@ pub mod control;
 pub mod converse;
 pub mod credentials;
 pub mod enforce;
+pub mod github;
 pub mod knowledge;
 pub mod launchd;
 pub mod learning;
@@ -189,6 +190,7 @@ pub struct Core {
     knowledge_roots: Mutex<Option<Vec<std::path::PathBuf>>>,
     tools: Mutex<Option<Arc<tools::Tools>>>,
     credentials: Mutex<Option<Arc<dyn jarvis_privacy::keystore::KeyStore>>>,
+    github: Mutex<Option<Arc<github::Github>>>,
 }
 
 pub struct IpcService {
@@ -329,6 +331,7 @@ impl Core {
             knowledge_roots: Mutex::new(None),
             tools: Mutex::new(None),
             credentials: Mutex::new(None),
+            github: Mutex::new(None),
         });
         core.close_stale_captures()?;
         core.apply_retention(jarvis_contracts::now_unix_ms())?;
@@ -1135,6 +1138,9 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
             let v = json_of(&text()?)?;
             Ok(core.credential_clear(str_of(&v, "id")?)?.to_string().into_bytes())
         }
+        // Effectful by contract (idempotency key required): they reach GitHub, read only, when the owner asks.
+        "github.check" => Ok(core.github_check()?.to_string().into_bytes()),
+        "github.repos" => Ok(core.github_repos()?.to_string().into_bytes()),
         "get.agents" => Ok(core.agents_view()?.to_string().into_bytes()),
         // Effectful by contract (idempotency key required); only implemented, read-only tools run.
         "tool.run" => {

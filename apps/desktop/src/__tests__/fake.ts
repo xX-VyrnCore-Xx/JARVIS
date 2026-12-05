@@ -92,7 +92,8 @@ export class FakeCore implements CoreBridge {
   async toolAudit() { return structuredClone(this.audit); }
   credentialsNow: import("../core/types").CredentialsView = { keychain: true, reason: null, slots: [
     { id: "provider:nvidia-nim", label: "NVIDIA NIM", group: "ai", saved: false, used_by: "Cloud answers on free credits", note: "Free credits only" },
-    { id: "connector:github", label: "GitHub", group: "apps", saved: false, used_by: null, note: "A personal access token" } ] };
+    { id: "connector:github", label: "GitHub", group: "apps", saved: false, used_by: "Reading your repositories", note: "A personal access token" },
+    { id: "connector:slack", label: "Slack", group: "apps", saved: false, used_by: null, note: "A bot token" } ] };
   keyCalls: [string, string][] = [];
   workflowsNow: import("../core/types").WorkflowsView = { enabled: false, runs: [] };
   agentsNow: import("../core/types").AgentsView = { creation: "off", reason: "creating agents needs an owner approval channel that is not connected yet", profiles: [] };
@@ -100,6 +101,11 @@ export class FakeCore implements CoreBridge {
   async credentials() { return structuredClone(this.credentialsNow); }
   async saveCredential(id: string, value: string) { this.keyCalls.push([id, value]); this.credentialsNow.slots = this.credentialsNow.slots.map((s) => s.id === id ? { ...s, saved: true } : s); }
   async clearCredential(id: string) { this.keyCalls.push([id, ""]); this.credentialsNow.slots = this.credentialsNow.slots.map((s) => s.id === id ? { ...s, saved: false } : s); }
+  githubCalls: string[] = [];
+  githubFails = false;
+  githubReposNow: import("../core/types").GithubRepo[] = [];
+  async githubCheck() { this.githubCalls.push("check"); if (this.githubFails) throw new Error("PERMISSION_DENIED"); return { connected: true, login: "octo" }; }
+  async githubRepos() { this.githubCalls.push("repos"); if (this.githubFails) throw new Error("PERMISSION_DENIED"); return structuredClone(this.githubReposNow); }
   async workflows() { return structuredClone(this.workflowsNow); }
   async agents() { return structuredClone(this.agentsNow); }
   async learning() { return structuredClone(this.learningNow); }

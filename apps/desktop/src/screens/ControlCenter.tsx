@@ -8,7 +8,7 @@ import { STATE_WORDS } from "./format";
 import { Overview } from "./Overview";
 import { Logo } from "../ui/Brand";
 import { Icon } from "../ui/Icon";
-import { AgentsPanel, KeysPanel, LearningPanel, WorkflowsPanel } from "./EnginePanels";
+import { AgentsPanel, GithubPanel, KeysPanel, LearningPanel, WorkflowsPanel } from "./EnginePanels";
 
 const NAV: [string, string, string][] = [
   ["overview", "Overview", "core"], ["autonomy", "Autonomy", "autonomy"], ["work", "Running work", "work"],
@@ -252,6 +252,7 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
       <section id="sec-apps" className="panel" aria-label="Connections">
         <h2>Connections to apps</h2>
         <KeysPanel creds={creds} group="apps" onSave={(id, v) => run("Key saved", () => bridge.saveCredential(id, v))} onClear={(id) => run("Key removed", () => bridge.clearCredential(id))} />
+        <GithubPanel saved={!!creds?.slots.find((s) => s.id === "connector:github")?.saved} onCheck={() => bridge.githubCheck()} onRepos={() => bridge.githubRepos()} />
       </section>
 
       <section id="sec-emergency" className="panel panel-danger" aria-label="Emergency">

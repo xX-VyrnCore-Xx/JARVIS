@@ -31,7 +31,12 @@ fn call(cl: &mut Client, method: &str, payload: &Value) -> (String, Value) {
     let mut r = jarvis_ipc::request(&jarvis_contracts::new_uuid(), "owner", method, &key, 10_000);
     r.payload = payload.to_string().into_bytes();
     let resp = cl.call(&r).unwrap();
-    let text = String::from_utf8_lossy(&resp.payload).into_owned();
+    // An error carries its text in `message` and no payload.
+    let text = if resp.status == "OK" {
+        String::from_utf8_lossy(&resp.payload).into_owned()
+    } else {
+        resp.message.clone()
+    };
     (
         resp.status,
         serde_json::from_str(&text).unwrap_or(json!(text)),
@@ -87,11 +92,14 @@ fn keys_go_to_the_key_store_only_and_are_never_shown_or_written_anywhere_else() 
     assert!(slots
         .iter()
         .any(|s| s["id"] == nim.as_str() && s["used_by"].is_string()));
-    // An app slot is only a place to keep a key: nothing reads it yet, and the view says so.
+    // Only GitHub has a connector (read only); every other app slot is only a place to keep a key.
     assert!(slots
         .iter()
-        .filter(|s| s["group"] == "apps")
+        .filter(|s| s["group"] == "apps" && s["id"] != "connector:github")
         .all(|s| s["used_by"].is_null()));
+    assert!(slots
+        .iter()
+        .any(|s| s["id"] == "connector:github" && s["used_by"].is_string()));
 
     // Bad input is refused, and the refusal never repeats the key.
     for (id, value) in [

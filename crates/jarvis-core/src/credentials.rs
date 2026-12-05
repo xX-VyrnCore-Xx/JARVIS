@@ -34,7 +34,7 @@ static SLOTS: [Slot; 8] = [
         id: "connector:github",
         label: "GitHub",
         group: "apps",
-        used_by: None,
+        used_by: Some("Reading your repositories (nothing can be changed)"),
         note: "A personal access token with the narrowest scope you need",
     },
     Slot {
@@ -94,7 +94,7 @@ impl Core {
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(keys);
     }
 
-    fn credential_store(&self) -> Result<Arc<dyn KeyStore>, JarvisError> {
+    pub(crate) fn credential_store(&self) -> Result<Arc<dyn KeyStore>, JarvisError> {
         self.credentials
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)

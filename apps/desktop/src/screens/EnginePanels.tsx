@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { AgentsView, CredentialSlot, CredentialsView, LearningView, WorkflowsView } from "../core/types";
+import type { GithubRepo, AgentsView, CredentialSlot, CredentialsView, LearningView, WorkflowsView } from "../core/types";
 import { Button } from "../ui/Button";
 
 /** One row per slot: the state in words, a password field to replace the key, and a way to remove it.
@@ -104,5 +104,32 @@ export function LearningPanel({ ln }: { ln: LearningView | null }) {
         </table>
       )}
     </>
+  );
+}
+
+/** The one connector that works today: GitHub, read only. It runs only when the owner presses a button. */
+export function GithubPanel(props: { saved: boolean; onCheck: () => Promise<{ login: string }>; onRepos: () => Promise<GithubRepo[]> }) {
+  const [login, setLogin] = useState("");
+  const [repos, setRepos] = useState<GithubRepo[] | null>(null);
+  const [problem, setProblem] = useState("");
+  if (!props.saved) return null;
+  const fail = () => setProblem("GitHub could not be reached, or it did not accept the key. Wait a few seconds before trying again.");
+  return (
+    <section className="slot" aria-label="GitHub connection">
+      <div className="slot-head"><strong>GitHub</strong><span className="pill pill-ok">Read only</span></div>
+      <p className="note">JARVIS can look at whose key this is and at your recent repositories. It cannot change anything on GitHub, and only asks when you press a button.</p>
+      <div className="row">
+        <Button onClick={() => { setProblem(""); void props.onCheck().then((r) => setLogin(r.login), fail); }}>Check connection</Button>
+        <Button onClick={() => { setProblem(""); void props.onRepos().then(setRepos, fail); }}>Show my repositories</Button>
+      </div>
+      {problem && <p role="alert" className="problem">{problem}</p>}
+      {login && <p>Connected as <strong className="plain">{login}</strong>.</p>}
+      {repos && repos.length === 0 && <p>No repositories were found.</p>}
+      {repos && repos.length > 0 && (
+        <ul aria-label="Repositories">
+          {repos.map((r) => <li key={r.name}><span className="plain mono">{r.name}</span> <span className="note">{r.private ? "private" : "public"} · {r.open_issues} open issues</span></li>)}
+        </ul>
+      )}
+    </section>
   );
 }
