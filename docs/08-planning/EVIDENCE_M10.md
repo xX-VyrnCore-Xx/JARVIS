@@ -249,3 +249,21 @@ Locally: `pnpm exec tsc --noEmit` (clean), `pnpm exec vitest run` (14 files, 144
 - No connector exists for any app, and nothing verifies a key against its service (that would be a network call to a third party).
 - `get.credentials` reads each slot from the Keychain to know whether it holds a key; macOS may ask once whether `jarvisd` may use an item it did not create (the NVIDIA key added earlier with the `security` command).
 - Memory: the Memory panel and the memory engine were already connected (`get.memory`, `memory.forget`); memory is deliberately not used in cloud answers.
+
+## Avatar: larger, detailed and animated (owner request of 2026-12-05)
+
+- **3D avatar** (`Holographic.tsx`, used when the window has a GPU): was one dense wireframe sphere. Now a reactor made of a lighter wireframe shell, a glowing inner core that pulses with the state (and with the voice amplitude while speaking), three rotating arcs with an opening (as in the icon), a rotating dial of 72 marks and a cloud of drifting points. Colors come from the theme tokens (danger color in the error state). The adaptive quality rules are unchanged: the shell detail and the number of points drop with the quality level, a still picture draws no motion, nothing draws while hidden.
+- **Still avatar** (`Static.tsx`, used without a GPU and as the fallback): was a ring. Now an SVG of 72 tick marks, three arcs, two segmented rings, 36 bars, a scanner, two hexagons, three orbiting points, expanding waves (listening and speaking) and a pulsing core. All layers are CSS animations whose speed is set by the state (`--av`: listening 1.5, speaking 1.9, thinking 2.6, working 3.2); the error state uses the danger color and blinks. All animations stop under `prefers-reduced-motion` and under the app's reduced-motion setting.
+- **Size**: from 14 rem to `min(36rem, 70vmin)`.
+- The picture carries no text and stays hidden from assistive technology; the state is still written beside it.
+
+| Test | Evidence |
+|---|---|
+| `TEST-AVATAR-004` in `reactor.test.tsx` | every layer is drawn in each of the six states (72 ticks, 3 arcs, 36 bars, 3 orbits, halo, segments, frame, sweep, waves, core), no text, `aria-hidden`; speed strictly increases listening < speaking < thinking < working; both reduced-motion rules and the error color exist in the stylesheet |
+| existing avatar tests | unchanged and passing (quality governor, fallback, state machine) |
+
+### Commands run
+`pnpm exec tsc --noEmit` (clean) and `pnpm exec vitest run` (15 files, 151 tests pass). Two screenshots taken with the pre-installed Chromium against the demo core: with WebGL (software renderer) and with WebGL disabled; both show the new avatar. A software renderer shows the 3D picture but not the frame rate or the look on a real GPU, which has not been checked.
+
+### Gaps
+The animation speed and the look on the owner's Mac are unchecked. The 3D avatar's per-state motion is only partly visible in a still screenshot.

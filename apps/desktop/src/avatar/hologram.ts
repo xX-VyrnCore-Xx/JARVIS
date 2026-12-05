@@ -20,6 +20,16 @@ void main() {
   gl_FragColor = vec4(uColor * (0.25 + fres) * scan, 0.35 + 0.65 * fres);
 }`;
 
+/** The inner core: a glowing body brighter toward its center, so it reads as a light source. */
+export const CORE_FRAGMENT = `
+varying vec3 vNormal; varying vec3 vView;
+uniform vec3 uColor; uniform float uTime;
+void main() {
+  float face = pow(abs(dot(normalize(vNormal), normalize(vView))), 1.4);
+  float flicker = 0.92 + 0.08 * sin(uTime * 7.0);
+  gl_FragColor = vec4(mix(uColor, vec3(1.0), face * 0.55) * (0.5 + face) * flicker, 0.55 + 0.4 * face);
+}`;
+
 /** How each state moves: pulse speed and spin. Procedural, no assets. */
 export const MOTION: Record<AvatarState, { pulse: number; spin: number }> = {
   idle: { pulse: 1.2, spin: 0.15 },
