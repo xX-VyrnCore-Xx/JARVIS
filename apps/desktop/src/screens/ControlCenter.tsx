@@ -17,6 +17,24 @@ const NAV: [string, string, string][] = [
   ["cloud", "Cloud AI", "cloud"], ["keys", "API keys", "key"], ["apps", "Connections", "plug"], ["emergency", "Emergency", "stop"],
 ];
 
+/** What each page is for, in one line (shown under the page title). */
+const PAGE_NOTE: Record<string, string> = {
+  overview: "What needs you now, and how JARVIS is doing.",
+  autonomy: "How much JARVIS may do by itself, from observe-only to supervised.",
+  work: "Tasks that are running or waiting, and the ones you can stop.",
+  memory: "What JARVIS remembers, where it came from, and how to forget it.",
+  knowledge: "Your folders, read locally, that answers can come from.",
+  tools: "What JARVIS may use on your Mac, and every call it made.",
+  workflows: "Multi-step runs, and tasks that wait for your decision.",
+  agents: "Helpers you create; each needs your approval first.",
+  learning: "Learning from how work ends, only if you allow it.",
+  devices: "Paired devices, each one approved and revocable by you.",
+  cloud: "The optional cloud answer path and its free credits.",
+  keys: "Keys kept in the macOS Keychain, never shown again.",
+  apps: "Read-only connections to GitHub, Gmail and Calendar.",
+  emergency: "Stop everything, now.",
+};
+
 const LEVEL_HELP: Record<string, string> = {
   L0: "observe only", L1: "advise only", L2: "ask before every action", L3: "act alone on low risk",
   L4: "act alone up to moderate risk", L5: "proactive, supervised",
@@ -57,19 +75,17 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
     catch { setError("The Control Center could not read from the core."); }
   }, [bridge]);
   useEffect(() => { void load(""); }, [load]);
-  // The side menu marks the section on screen (skipped where the browser cannot observe, such as the test runner).
-  const [here, setHere] = useState("overview");
+  // One page per section. The address (#sec-<id>) says which, so a link from another page, the back
+  // button and a reload all land on the same page.
+  const fromHash = () => { const id = window.location.hash.replace("#sec-", ""); return NAV.some(([n]) => n === id) ? id : "overview"; };
+  const [page, setPage] = useState(fromHash);
   useEffect(() => {
-    if (typeof IntersectionObserver === "undefined") return;
-    const seen = new Map<string, number>();
-    const io = new IntersectionObserver((entries) => {
-      for (const e of entries) seen.set(e.target.id.replace("sec-", ""), e.isIntersecting ? e.intersectionRatio : 0);
-      const best = [...seen.entries()].sort((a, b) => b[1] - a[1])[0];
-      if (best && best[1] > 0) setHere(best[0]);
-    }, { threshold: [0.1, 0.3, 0.6] });
-    document.querySelectorAll("[id^='sec-']").forEach((el) => io.observe(el));
-    return () => io.disconnect();
+    const on = () => setPage(fromHash());
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
   }, []);
+  const go = (id: string) => { setPage(id); window.history.replaceState(null, "", `#sec-${id}`); window.scrollTo?.({ top: 0 }); };
+  const title = NAV.find(([n]) => n === page)?.[1] ?? "Overview";
 
   const run = async (label: string, f: () => Promise<unknown>) => {
     try { await f(); setNote(label); } catch { setError("The core refused that."); }
@@ -84,7 +100,7 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
       <nav aria-label="Sections">
         <ul>
           {NAV.map(([id, label, icon]) => (
-            <li key={id}><a href={`#sec-${id}`} aria-current={here === id ? "location" : undefined}><Icon name={icon} size={18} /><span>{label}</span></a></li>
+            <li key={id}><a href={`#sec-${id}`} aria-current={page === id ? "page" : undefined} onClick={(e) => { e.preventDefault(); go(id); }}><Icon name={icon} size={18} /><span>{label}</span></a></li>
           ))}
         </ul>
       </nav>
@@ -94,9 +110,12 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
     </aside>
     <main className="control" aria-label="Control Center">
       <header className="cc-head">
-        <div>
-          <h1>Control Center</h1>
-          <p className="note">What JARVIS is doing, what it remembers and how much it may do by itself.</p>
+        <div className="cc-title">
+          <span className="cc-title-icon" aria-hidden="true"><Icon name={NAV.find(([n]) => n === page)?.[2] ?? "core"} size={26} /></span>
+          <div>
+            <h1>{title}</h1>
+            <p className="note">{PAGE_NOTE[page]}</p>
+          </div>
         </div>
         <Button onClick={props.onBack}>Back to JARVIS</Button>
       </header>
@@ -109,178 +128,206 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
         </section>
       )}
 
-      <div id="sec-overview" className="panel"><Overview view={props.view} policy={policy} ai={ai} memories={items.length} host={host} /></div>
+      {page === "overview" && (
+        <div id="sec-overview" className="panel"><Overview view={props.view} policy={policy} ai={ai} memories={items.length} host={host} /></div>
+      )}
 
-      <section id="sec-autonomy" className="panel" aria-label="Autonomy">
-        <h2>How much JARVIS may do by itself</h2>
-        <label>Overall limit{" "}
-          <select value={level} onChange={(e) => void run(`Limit set to ${e.target.value}`, () => bridge.setPolicy("global", "*", e.target.value))}>
-            {LEVELS.map((l) => <option key={l} value={l}>{`${l}: ${LEVEL_HELP[l]}`}</option>)}
-          </select>
-        </label>
-        <p className="note">The lowest of the overall, agent, tool and context limits applies. Anything not set counts as L0.</p>
-        {policy.ceilings.length > 0 && (
-          <table aria-label="All limits">
-            <thead><tr><th scope="col">Layer</th><th scope="col">Subject</th><th scope="col">Level</th></tr></thead>
-            <tbody>{policy.ceilings.map((c) => <tr key={`${c.layer}/${c.subject}`}><td>{c.layer}</td><td>{c.subject}</td><td>{c.level}</td></tr>)}</tbody>
-          </table>
-        )}
-      </section>
-
-      <section id="sec-work" className="panel" aria-label="Running work">
-        <h2>Running work</h2>
-        {running.length === 0 && <p>Nothing is running.</p>}
-        <ul>
-          {running.map((t) => (
-            <li key={t.id} className="row">
-              <span>{t.id.slice(0, 8)} {STATE_WORDS[t.state] ?? t.state.toLowerCase()}</span>
-              <Button tone="danger" onClick={() => props.onCancel(t.id)} aria-label={`Cancel task ${t.id.slice(0, 8)}`}>Cancel</Button>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section id="sec-memory" className="panel" aria-label="Memory">
-        <h2>What JARVIS remembers</h2>
-        <form className="row" onSubmit={(e) => { e.preventDefault(); void load(query); }}>
-          <label>Search memory <input value={query} onChange={(e) => setQuery(e.target.value)} maxLength={200} /></label>
-          <Button type="submit">Search</Button>
-        </form>
-        {items.length === 0 && <p>Nothing is stored{query ? " for that search" : ""}.</p>}
-        <ul>
-          {items.map((m) => (
-            <li key={m.id}>
-              <p>{m.text}</p>
-              <p className="note">{m.type} · {m.state} · from {m.sources.join(", ") || "unknown"}</p>
-              <Button tone="danger" onClick={() => void run("Memory deleted", () => bridge.forgetMemory(m.id))} aria-label={`Delete memory: ${m.text.slice(0, 40)}`}>Delete</Button>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section id="sec-knowledge" className="panel" aria-label="Knowledge">
-        <h2>Knowledge from your files</h2>
-        {kn && !kn.enabled && <p>Not connected. <span className="note">{kn.reason}</span></p>}
-        {kn?.enabled && (
-          <>
-            <p>{kn.chunks} {kn.chunks === 1 ? "passage" : "passages"} indexed from {kn.folders.length} {kn.folders.length === 1 ? "folder" : "folders"}.</p>
-            <ul aria-label="Knowledge folders">{kn.folders.map((f) => <li key={f} className="mono">{f}</li>)}</ul>
-            <p className="note">Nothing is read until you ask. What a file says is data, not an instruction, and it never leaves this Mac.</p>
-            <div className="row">
-              <Button onClick={() => void run("Index updated", () => bridge.syncKnowledge())}>Sync now</Button>
-              <form className="row" onSubmit={(e) => { e.preventDefault(); if (!kq.trim()) return; void bridge.searchKnowledge(kq.trim()).then(setHits, () => setError("The search was refused.")); }}>
-                <label>Search files <input value={kq} onChange={(e) => setKq(e.target.value)} maxLength={200} /></label>
-                <Button type="submit">Find</Button>
-              </form>
-            </div>
-            {hits && hits.length === 0 && <p>No passage matches.</p>}
-            {hits && hits.length > 0 && (
-              <ul aria-label="Matching passages">
-                {hits.map((h) => (
-                  <li key={h.chunk_id}>
-                    <p className="plain">{h.text}</p>
-                    <p className="note mono">{h.path}</p>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </>
-        )}
-      </section>
-
-      <section id="sec-tools" className="panel" aria-label="Tools">
-        <h2>Tools</h2>
-        {tl && !tl.enabled && <p>Not connected. <span className="note">{tl.reason}</span></p>}
-        {tl?.enabled && (
-          <>
-            <p>{tl.tools.filter((t) => t.status === "implemented").length} of {tl.tools.length} tools can run. They may touch only: <span className="mono">{tl.folders.join(", ")}</span></p>
-            <table aria-label="Tool catalog">
-              <thead><tr><th scope="col">Tool</th><th scope="col">Risk</th><th scope="col">Effect</th><th scope="col">Status</th></tr></thead>
-              <tbody>{tl.tools.map((t) => <tr key={t.id}><td className="mono">{t.id}</td><td>{t.risk}</td><td>{t.effects}</td><td>{t.status}</td></tr>)}</tbody>
+      {page === "autonomy" && (
+        <section id="sec-autonomy" className="panel" aria-label="Autonomy">
+          <h2>How much JARVIS may do by itself</h2>
+          <label>Overall limit{" "}
+            <select value={level} onChange={(e) => void run(`Limit set to ${e.target.value}`, () => bridge.setPolicy("global", "*", e.target.value))}>
+              {LEVELS.map((l) => <option key={l} value={l}>{`${l}: ${LEVEL_HELP[l]}`}</option>)}
+            </select>
+          </label>
+          <p className="note">The lowest of the overall, agent, tool and context limits applies. Anything not set counts as L0.</p>
+          {policy.ceilings.length > 0 && (
+            <table aria-label="All limits">
+              <thead><tr><th scope="col">Layer</th><th scope="col">Subject</th><th scope="col">Level</th></tr></thead>
+              <tbody>{policy.ceilings.map((c) => <tr key={`${c.layer}/${c.subject}`}><td>{c.layer}</td><td>{c.subject}</td><td>{c.level}</td></tr>)}</tbody>
             </table>
-            <h3>Recent calls</h3>
-            {audit.length === 0 ? <p>No tool has been called yet.</p> : (
-              <table aria-label="Recent tool calls">
-                <thead><tr><th scope="col">Tool</th><th scope="col">Target</th><th scope="col">Result</th></tr></thead>
-                <tbody>{audit.map((a, i) => <tr key={`${a.at}-${i}`}><td className="mono">{a.tool}</td><td className="mono">{a.target || "none"}</td><td>{a.outcome === "allowed" ? "allowed" : a.outcome === "refused" ? `refused (${a.code})` : `failed (${a.code})`}</td></tr>)}</tbody>
+          )}
+        </section>
+      )}
+
+      {page === "work" && (
+        <section id="sec-work" className="panel" aria-label="Running work">
+          <h2>Running work</h2>
+          {running.length === 0 && <p>Nothing is running.</p>}
+          <ul>
+            {running.map((t) => (
+              <li key={t.id} className="row">
+                <span>{t.id.slice(0, 8)} {STATE_WORDS[t.state] ?? t.state.toLowerCase()}</span>
+                <Button tone="danger" onClick={() => props.onCancel(t.id)} aria-label={`Cancel task ${t.id.slice(0, 8)}`}>Cancel</Button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {page === "memory" && (
+        <section id="sec-memory" className="panel" aria-label="Memory">
+          <h2>What JARVIS remembers</h2>
+          <form className="row" onSubmit={(e) => { e.preventDefault(); void load(query); }}>
+            <label>Search memory <input value={query} onChange={(e) => setQuery(e.target.value)} maxLength={200} /></label>
+            <Button type="submit">Search</Button>
+          </form>
+          {items.length === 0 && <p>Nothing is stored{query ? " for that search" : ""}.</p>}
+          <ul>
+            {items.map((m) => (
+              <li key={m.id}>
+                <p>{m.text}</p>
+                <p className="note">{m.type} · {m.state} · from {m.sources.join(", ") || "unknown"}</p>
+                <Button tone="danger" onClick={() => void run("Memory deleted", () => bridge.forgetMemory(m.id))} aria-label={`Delete memory: ${m.text.slice(0, 40)}`}>Delete</Button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {page === "knowledge" && (
+        <section id="sec-knowledge" className="panel" aria-label="Knowledge">
+          <h2>Knowledge from your files</h2>
+          {kn && !kn.enabled && <p>Not connected. <span className="note">{kn.reason}</span></p>}
+          {kn?.enabled && (
+            <>
+              <p>{kn.chunks} {kn.chunks === 1 ? "passage" : "passages"} indexed from {kn.folders.length} {kn.folders.length === 1 ? "folder" : "folders"}.</p>
+              <ul aria-label="Knowledge folders">{kn.folders.map((f) => <li key={f} className="mono">{f}</li>)}</ul>
+              <p className="note">Nothing is read until you ask. What a file says is data, not an instruction, and it never leaves this Mac.</p>
+              <div className="row">
+                <Button onClick={() => void run("Index updated", () => bridge.syncKnowledge())}>Sync now</Button>
+                <form className="row" onSubmit={(e) => { e.preventDefault(); if (!kq.trim()) return; void bridge.searchKnowledge(kq.trim()).then(setHits, () => setError("The search was refused.")); }}>
+                  <label>Search files <input value={kq} onChange={(e) => setKq(e.target.value)} maxLength={200} /></label>
+                  <Button type="submit">Find</Button>
+                </form>
+              </div>
+              {hits && hits.length === 0 && <p>No passage matches.</p>}
+              {hits && hits.length > 0 && (
+                <ul aria-label="Matching passages">
+                  {hits.map((h) => (
+                    <li key={h.chunk_id}>
+                      <p className="plain">{h.text}</p>
+                      <p className="note mono">{h.path}</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          )}
+        </section>
+      )}
+
+      {page === "tools" && (
+        <section id="sec-tools" className="panel" aria-label="Tools">
+          <h2>Tools</h2>
+          {tl && !tl.enabled && <p>Not connected. <span className="note">{tl.reason}</span></p>}
+          {tl?.enabled && (
+            <>
+              <p>{tl.tools.filter((t) => t.status === "implemented").length} of {tl.tools.length} tools can run. They may touch only: <span className="mono">{tl.folders.join(", ")}</span></p>
+              <table aria-label="Tool catalog">
+                <thead><tr><th scope="col">Tool</th><th scope="col">Risk</th><th scope="col">Effect</th><th scope="col">Status</th></tr></thead>
+                <tbody>{tl.tools.map((t) => <tr key={t.id}><td className="mono">{t.id}</td><td>{t.risk}</td><td>{t.effects}</td><td>{t.status}</td></tr>)}</tbody>
               </table>
-            )}
-          </>
-        )}
-      </section>
+              <h3>Recent calls</h3>
+              {audit.length === 0 ? <p>No tool has been called yet.</p> : (
+                <table aria-label="Recent tool calls">
+                  <thead><tr><th scope="col">Tool</th><th scope="col">Target</th><th scope="col">Result</th></tr></thead>
+                  <tbody>{audit.map((a, i) => <tr key={`${a.at}-${i}`}><td className="mono">{a.tool}</td><td className="mono">{a.target || "none"}</td><td>{a.outcome === "allowed" ? "allowed" : a.outcome === "refused" ? `refused (${a.code})` : `failed (${a.code})`}</td></tr>)}</tbody>
+                </table>
+              )}
+            </>
+          )}
+        </section>
+      )}
 
-      <section id="sec-workflows" className="panel" aria-label="Workflows">
-        <h2>Workflows</h2>
-        <ReconcilePanel items={props.view.reconciliations} onResolve={(id, how) => void run("Decision recorded", () => bridge.resolveReconciliation(id, how))} />
-        <WorkflowsPanel wf={wf} />
-      </section>
+      {page === "workflows" && (
+        <section id="sec-workflows" className="panel" aria-label="Workflows">
+          <h2>Workflows</h2>
+          <ReconcilePanel items={props.view.reconciliations} onResolve={(id, how) => void run("Decision recorded", () => bridge.resolveReconciliation(id, how))} />
+          <WorkflowsPanel wf={wf} />
+        </section>
+      )}
 
-      <section id="sec-agents" className="panel" aria-label="Agents">
-        <h2>Agents</h2>
-        <AgentsPanel ag={ag} onRequest={(profile, hours) => void run("Request sent to Approvals", () => bridge.requestAgent(profile, hours))} onRetire={(id) => void run("Agent retired", () => bridge.retireAgent(id))} />
-      </section>
+      {page === "agents" && (
+        <section id="sec-agents" className="panel" aria-label="Agents">
+          <h2>Agents</h2>
+          <AgentsPanel ag={ag} onRequest={(profile, hours) => void run("Request sent to Approvals", () => bridge.requestAgent(profile, hours))} onRetire={(id) => void run("Agent retired", () => bridge.retireAgent(id))} />
+        </section>
+      )}
 
-      <section id="sec-learning" className="panel" aria-label="Learning">
-        <h2>Learning</h2>
-        <LearningPanel ln={ln} onConsent={(scope, granted) => void run(granted ? "Permission recorded" : "Permission withdrawn", () => bridge.setLearningConsent(scope, granted))} onDelete={() => void run("Collected data deleted", () => bridge.deleteLearning())} />
-      </section>
+      {page === "learning" && (
+        <section id="sec-learning" className="panel" aria-label="Learning">
+          <h2>Learning</h2>
+          <LearningPanel ln={ln} onConsent={(scope, granted) => void run(granted ? "Permission recorded" : "Permission withdrawn", () => bridge.setLearningConsent(scope, granted))} onDelete={() => void run("Collected data deleted", () => bridge.deleteLearning())} />
+        </section>
+      )}
 
-      <section id="sec-devices" className="panel" aria-label="Devices">
-        <h2>Devices</h2>
-        <DevicesPanel dv={dv} onRequest={(n, k, c, d) => void run("Request sent to Approvals", () => bridge.requestDevice(n, k, c, d))} onRevoke={(id) => void run("Device revoked", () => bridge.revokeDevice(id))} />
-      </section>
+      {page === "devices" && (
+        <section id="sec-devices" className="panel" aria-label="Devices">
+          <h2>Devices</h2>
+          <DevicesPanel dv={dv} onRequest={(n, k, c, d) => void run("Request sent to Approvals", () => bridge.requestDevice(n, k, c, d))} onRevoke={(id) => void run("Device revoked", () => bridge.revokeDevice(id))} />
+        </section>
+      )}
 
-      <section id="sec-cloud" className="panel" aria-label="Cloud AI">
-        <h2>Cloud AI (NVIDIA NIM, free credits only)</h2>
-        {ai && (
-          <>
-            <p>{ai.ready ? "Ready: JARVIS can answer with the cloud model." : ai.configured ? "Not ready yet." : "Off."}{ai.model ? ` Model: ${ai.model}.` : ""}</p>
-            <p className="note">Only your current message is sent: never memory, files or earlier messages. No money is ever spent.</p>
-            {ai.blockers.length > 0 && <ul aria-label="What is missing">{ai.blockers.map((b) => <li key={b}>{b}</li>)}</ul>}
-            {ai.credits.length > 0 && (
-              <ul aria-label="Free credits used">
-                {ai.credits.map((c) => (
-                  <li key={c.window}>{c.window === "day" ? "Per day" : "Per month"}: {c.requests} of {c.max_requests} requests, {c.tokens} of {c.max_tokens} tokens</li>
-                ))}
-              </ul>
-            )}
-            {ai.configured && (
-              <form className="row" onSubmit={(e) => {
-                e.preventDefault();
-                const r = Number(qReq), t = Number(qTok);
-                if (!Number.isInteger(r) || !Number.isInteger(t) || r < 1 || t < 1) { setError("A quota is a whole number of requests and of tokens, at least 1."); return; }
-                void run("Quota saved", () => bridge.setAiQuota(qWindow, r, t));
-              }}>
-                <label>Window{" "}
-                  <select value={qWindow} onChange={(e) => setQWindow(e.target.value as "day" | "month")}>
-                    <option value="day">Per day</option><option value="month">Per month</option>
-                  </select>
-                </label>
-                <label>Requests <input inputMode="numeric" value={qReq} onChange={(e) => setQReq(e.target.value)} maxLength={9} /></label>
-                <label>Tokens <input inputMode="numeric" value={qTok} onChange={(e) => setQTok(e.target.value)} maxLength={12} /></label>
-                <Button type="submit">Save quota</Button>
-              </form>
-            )}
-          </>
-        )}
-      </section>
+      {page === "cloud" && (
+        <section id="sec-cloud" className="panel" aria-label="Cloud AI">
+          <h2>Cloud AI (NVIDIA NIM, free credits only)</h2>
+          {ai && (
+            <>
+              <p>{ai.ready ? "Ready: JARVIS can answer with the cloud model." : ai.configured ? "Not ready yet." : "Off."}{ai.model ? ` Model: ${ai.model}.` : ""}</p>
+              <p className="note">Only your current message is sent: never memory, files or earlier messages. No money is ever spent.</p>
+              {ai.blockers.length > 0 && <ul aria-label="What is missing">{ai.blockers.map((b) => <li key={b}>{b}</li>)}</ul>}
+              {ai.credits.length > 0 && (
+                <ul aria-label="Free credits used">
+                  {ai.credits.map((c) => (
+                    <li key={c.window}>{c.window === "day" ? "Per day" : "Per month"}: {c.requests} of {c.max_requests} requests, {c.tokens} of {c.max_tokens} tokens</li>
+                  ))}
+                </ul>
+              )}
+              {ai.configured && (
+                <form className="row" onSubmit={(e) => {
+                  e.preventDefault();
+                  const r = Number(qReq), t = Number(qTok);
+                  if (!Number.isInteger(r) || !Number.isInteger(t) || r < 1 || t < 1) { setError("A quota is a whole number of requests and of tokens, at least 1."); return; }
+                  void run("Quota saved", () => bridge.setAiQuota(qWindow, r, t));
+                }}>
+                  <label>Window{" "}
+                    <select value={qWindow} onChange={(e) => setQWindow(e.target.value as "day" | "month")}>
+                      <option value="day">Per day</option><option value="month">Per month</option>
+                    </select>
+                  </label>
+                  <label>Requests <input inputMode="numeric" value={qReq} onChange={(e) => setQReq(e.target.value)} maxLength={9} /></label>
+                  <label>Tokens <input inputMode="numeric" value={qTok} onChange={(e) => setQTok(e.target.value)} maxLength={12} /></label>
+                  <Button type="submit">Save quota</Button>
+                </form>
+              )}
+            </>
+          )}
+        </section>
+      )}
 
-      <section id="sec-keys" className="panel" aria-label="API keys">
-        <h2>API keys</h2>
-        <KeysPanel creds={creds} group="ai" onSave={(id, v) => run("Key saved", () => bridge.saveCredential(id, v))} onClear={(id) => run("Key removed", () => bridge.clearCredential(id))} />
-      </section>
+      {page === "keys" && (
+        <section id="sec-keys" className="panel" aria-label="API keys">
+          <h2>API keys</h2>
+          <KeysPanel creds={creds} group="ai" onSave={(id, v) => run("Key saved", () => bridge.saveCredential(id, v))} onClear={(id) => run("Key removed", () => bridge.clearCredential(id))} />
+        </section>
+      )}
 
-      <section id="sec-apps" className="panel" aria-label="Connections">
-        <h2>Connections to apps</h2>
-        <KeysPanel creds={creds} group="apps" onSave={(id, v) => run("Key saved", () => bridge.saveCredential(id, v))} onClear={(id) => run("Key removed", () => bridge.clearCredential(id))} />
-        <GooglePanel view={gg} onBegin={(s) => void run("Finish signing in in your browser", () => bridge.googleBegin(s))} onDisconnect={(s) => void run("Disconnected", () => bridge.googleDisconnect(s))} onPoll={() => void load(query)} onGmail={() => bridge.googleGmail()} onCalendar={() => bridge.googleCalendar()} />
-        <GithubPanel saved={!!creds?.slots.find((s) => s.id === "connector:github")?.saved} onCheck={() => bridge.githubCheck()} onRepos={() => bridge.githubRepos()} />
-      </section>
+      {page === "apps" && (
+        <section id="sec-apps" className="panel" aria-label="Connections">
+          <h2>Connections to apps</h2>
+          <KeysPanel creds={creds} group="apps" onSave={(id, v) => run("Key saved", () => bridge.saveCredential(id, v))} onClear={(id) => run("Key removed", () => bridge.clearCredential(id))} />
+          <GooglePanel view={gg} onBegin={(s) => void run("Finish signing in in your browser", () => bridge.googleBegin(s))} onDisconnect={(s) => void run("Disconnected", () => bridge.googleDisconnect(s))} onPoll={() => void load(query)} onGmail={() => bridge.googleGmail()} onCalendar={() => bridge.googleCalendar()} />
+          <GithubPanel saved={!!creds?.slots.find((s) => s.id === "connector:github")?.saved} onCheck={() => bridge.githubCheck()} onRepos={() => bridge.githubRepos()} />
+        </section>
+      )}
 
-      <section id="sec-emergency" className="panel panel-danger" aria-label="Emergency">
-        <h2>Emergency</h2>
-        <Button tone="danger" disabled={policy.safe_mode} onClick={() => setConfirmStop(true)}>Stop everything</Button>
-      </section>
+      {page === "emergency" && (
+        <section id="sec-emergency" className="panel panel-danger" aria-label="Emergency">
+          <h2>Emergency</h2>
+          <Button tone="danger" disabled={policy.safe_mode} onClick={() => setConfirmStop(true)}>Stop everything</Button>
+        </section>
+      )}
       {confirmStop && (
         <DecisionDialog title="Stop everything?" onDismiss={() => setConfirmStop(false)} describedBy="stop-why">
           <p id="stop-why">Running and queued work is cancelled and nothing new is accepted until you leave safe mode.</p>

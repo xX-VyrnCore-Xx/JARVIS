@@ -62,6 +62,7 @@ export function Workspace(props: {
   const { bridge } = props;
   const { list, open, error, reload, choose, id } = useProjects(bridge, props.view.cursor);
   const [draft, setDraft] = useState("");
+  const [waiting, setWaiting] = useState(false);
   const [name, setName] = useState("");
   const [preview, setPreview] = useState<{ meta: string; c: ArtifactContent } | null>(null);
   const act = async (f: () => Promise<unknown>) => { try { await f(); } finally { await reload(); } };
@@ -69,7 +70,8 @@ export function Workspace(props: {
     if (!open || !draft.trim()) return;
     const text = draft;
     setDraft("");
-    await act(() => bridge.addMessage(open.id, open.conversations[0]?.id ?? null, "user", "markdown", text));
+    setWaiting(true);
+    try { await act(() => bridge.say(open.id, open.conversations[0]?.id ?? null, text)); } finally { setWaiting(false); }
   };
   const approval = props.view.approvals[0];
   return (
@@ -114,7 +116,7 @@ export function Workspace(props: {
                 <textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={3} maxLength={60000}
                   onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(); } }} />
               </label>
-              <Button type="submit" tone="primary">Send</Button>
+              <Button type="submit" tone="primary" disabled={waiting}>{waiting ? "Waiting for the answer…" : "Send"}</Button>
             </form>
           </section>
           <section aria-label="Files" className="panel">

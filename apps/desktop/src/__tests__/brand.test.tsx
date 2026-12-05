@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
@@ -8,13 +9,20 @@ import { fromSnapshot } from "../core/state";
 import { FakeCore, snapshot } from "./fake";
 
 describe("TEST-UX-902 the dashboard has one navigation, and the app has its own identity", () => {
-  it("every entry of the side navigation points at a section that exists, and the page passes the accessibility check", async () => {
+  it("every entry of the side navigation opens its own page, only that page is shown, and each page passes the accessibility check", async () => {
+    window.location.hash = "";
     const { container } = render(<ControlCenter bridge={new FakeCore()} view={fromSnapshot(snapshot())} onBack={() => {}} onCancel={() => {}} />);
-    await screen.findByText(/Nothing is stored/);
-    const links = within(screen.getByRole("navigation", { name: "Sections" })).getAllByRole("link");
+    const nav = within(screen.getByRole("navigation", { name: "Sections" }));
+    const links = nav.getAllByRole("link");
     expect(links.map((l) => l.textContent)).toEqual(["Overview", "Autonomy", "Running work", "Memory", "Knowledge", "Tools", "Workflows", "Agents", "Learning", "Devices", "Cloud AI", "API keys", "Connections", "Emergency"]);
-    for (const l of links) expect(container.querySelector(l.getAttribute("href")!)).not.toBeNull();
-    expect((await axe.run(container)).violations).toEqual([]);
+    for (const l of links) {
+      await userEvent.click(l);
+      const id = l.getAttribute("href")!.slice(1);
+      expect(l.getAttribute("aria-current")).toBe("page");
+      expect(container.querySelectorAll("[id^='sec-']")).toHaveLength(1); // one page at a time
+      expect(container.querySelector(`#${id}`)).not.toBeNull();
+      expect((await axe.run(container)).violations).toEqual([]);
+    }
   });
 
   it("the icon is a real 1024-pixel RGBA image, the bundle lists every size, and the disk image has its own background", () => {
