@@ -63,6 +63,39 @@ export interface PolicyView { ceilings: { layer: string; subject: string; level:
 export interface AiCredit { window: string; requests: number; max_requests: number; tokens: number; max_tokens: number }
 /** The cloud answer path on free credits (NVIDIA NIM): whether it can answer and what is missing. */
 export interface AiStatus { configured: boolean; ready: boolean; provider: string; model?: string; key_present?: boolean; prompt_only: boolean; blockers: string[]; credits: AiCredit[] }
+export interface KnowledgeStatus { enabled: boolean; reason?: string; folders: string[]; chunks: number }
+/** A passage from the owner's own files: data, never an instruction, and shown as plain text. */
+export interface KnowledgePassage { chunk_id: string; path: string; text: string; score: number; untrusted: boolean }
+export interface SyncReport { added: number; changed: number; removed: number; unchanged: number; skipped: number }
+export interface ToolInfo { id: string; version: string; risk: string; effects: string; status: string }
+export interface ToolsStatus { enabled: boolean; reason?: string; folders: string[]; tools: ToolInfo[] }
+export interface ToolAuditRow { at: number; actor: string; tool: string; target: string; outcome: string; code: string }
+export interface CredentialSlot { id: string; label: string; group: "ai" | "apps"; saved: boolean; used_by: string | null; note: string }
+/** Which key slots hold a key. A key itself is never returned by the core, so it cannot be shown. */
+export interface CredentialsView { keychain: boolean; reason: string | null; slots: CredentialSlot[] }
+export interface GithubRepo { name: string; private: boolean; updated_at: string; open_issues: number }
+export interface GoogleView { attached: boolean; client: boolean; services: { service: "gmail" | "calendar"; connected: boolean; state: string | null }[] }
+export interface MailItem { from: string; subject: string }
+export interface CalendarItem { title: string; start: string }
+export interface DeviceInfo { id: string; name: string; state: "pending" | "approved" | "expired" | "revoked"; capabilities: string[]; expires_at: number }
+export interface DevicesView { pairing: string; reason: string; devices: DeviceInfo[] }
+export interface WorkflowStep { name: string; tool: string; state: string; attempts: number; result: string | null }
+export interface WorkflowRun { id: string; state: string; revision: number; created_at: number; steps: WorkflowStep[] }
+export interface WorkflowsView { enabled: boolean; runs: WorkflowRun[] }
+export interface AgentProfile { name: string; tools: { id: string; status: string }[]; scopes: string[] }
+export interface LiveAgent { id: string; profile: string; expires_at: number }
+export interface AgentsView { creation: string; reason: string; profiles: AgentProfile[]; live: LiveAgent[] }
+export interface LearningView {
+  /** The fixed list of things the owner can allow. All are refused until chosen. */
+  scopes: { scope: string; label: string; granted: boolean }[];
+  collecting: boolean; reason: string;
+  /** Counts only; what is kept is never shown. */
+  outcomes: { count: number; since: number | null; newest: number | null; keep_days: number; limit: number };
+  consents: { scope: string; granted: boolean; at: number }[];
+  datasets: { name: string; version: number; sha256: string; cases: number }[];
+  strategies: { name: string; version: number; kind: string; state: string; proposer: string; approved_by: string | null; active: boolean }[];
+  evals: { strategy: string; version: number; split: string; passed: number; total: number; regressions: number; at: number }[];
+}
 export const LEVELS = ["L0", "L1", "L2", "L3", "L4", "L5"] as const;
 
 /** The owner's control surface: what is remembered, how much may be done alone, and the stop button. */
@@ -76,4 +109,36 @@ export interface ControlBridge {
   resume(): Promise<void>;
   ai(): Promise<AiStatus>;
   setAiQuota(window: "day" | "month", maxRequests: number, maxTokens: number): Promise<AiStatus>;
+  knowledge(): Promise<KnowledgeStatus>;
+  searchKnowledge(query: string): Promise<KnowledgePassage[]>;
+  syncKnowledge(): Promise<SyncReport>;
+  tools(): Promise<ToolsStatus>;
+  toolAudit(): Promise<ToolAuditRow[]>;
+  credentials(): Promise<CredentialsView>;
+  /** Store a key in the Keychain. The window keeps no copy and the core never sends it back. */
+  saveCredential(id: string, value: string): Promise<void>;
+  clearCredential(id: string): Promise<void>;
+  /** Read only: whose key is it, and the owner's recent repositories. Nothing can be written to GitHub. */
+  githubCheck(): Promise<{ connected: boolean; login: string }>;
+  githubRepos(): Promise<GithubRepo[]>;
+  /** Gmail and Calendar, read only. Signing in opens the owner's browser from the core; no token or address reaches the window. */
+  google(): Promise<GoogleView>;
+  googleBegin(service: "gmail" | "calendar"): Promise<void>;
+  googleDisconnect(service: "gmail" | "calendar"): Promise<void>;
+  googleGmail(): Promise<{ unread: number; messages: MailItem[] }>;
+  googleCalendar(): Promise<{ events: CalendarItem[] }>;
+  workflows(): Promise<WorkflowsView>;
+  agents(): Promise<AgentsView>;
+  devices(): Promise<DevicesView>;
+  /** These only create a pending request: nothing happens until the owner approves it in Approvals. */
+  requestDevice(name: string, publicKey: string, capabilities: string[], days: number): Promise<void>;
+  requestAgent(profile: string, hours: number): Promise<void>;
+  /** Taking access away needs no approval. */
+  revokeDevice(id: string): Promise<void>;
+  retireAgent(id: string): Promise<void>;
+  learning(): Promise<LearningView>;
+  /** Record the owner's permission for one fixed scope. It only records the choice; nothing is collected yet. */
+  setLearningConsent(scope: string, granted: boolean): Promise<LearningView>;
+  /** Delete everything collected. It reduces data, so it needs no approval. */
+  deleteLearning(): Promise<LearningView>;
 }

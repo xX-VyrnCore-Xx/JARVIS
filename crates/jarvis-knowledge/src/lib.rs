@@ -423,6 +423,37 @@ impl<'a> Knowledge<'a> {
         })?
     }
 
+    /// An answer only when the files clearly cover the question: the best passage must contain at
+    /// least two of its terms and at least 60 percent of them. Weaker passages are left out. `None`
+    /// means "do not answer from the files", never a guess.
+    pub fn grounded_answer(
+        &self,
+        question: &str,
+        now: i64,
+        budget: usize,
+    ) -> Result<Option<Answer>, JarvisError> {
+        let q = terms(question).len();
+        let strong: Vec<Passage> = self
+            .search(question, 10, budget)?
+            .into_iter()
+            .filter(|p| {
+                let matched = (p.score * q as f64).round() as usize;
+                matched >= 2 && matched * 5 >= q * 3
+            })
+            .collect();
+        if strong.is_empty() {
+            return Ok(None);
+        }
+        let mut a = self.answer(question, now, budget)?;
+        let keep: BTreeSet<&str> = strong.iter().map(|p| p.chunk_id.as_str()).collect();
+        let fact_chunks: BTreeSet<&str> = a.facts.iter().map(|f| f.source_chunk.as_str()).collect();
+        a.citations.retain(|c| {
+            keep.contains(c.chunk_id.as_str()) || fact_chunks.contains(c.chunk_id.as_str())
+        });
+        a.passages = strong.into_iter().map(|p| p.text).collect();
+        Ok(Some(a))
+    }
+
     /// Passages and facts relevant to a question, with citations. Facts that disagree are both
     /// returned and listed as a conflict; nothing is chosen between them.
     pub fn answer(&self, question: &str, now: i64, budget: usize) -> Result<Answer, JarvisError> {

@@ -311,8 +311,15 @@ impl Core {
             // Also covers an expiring grant and any change made behind this loop's back.
             if last_check.elapsed() >= Duration::from_millis(250) {
                 last_check = std::time::Instant::now();
-                if self.permission_state(kind, scope)? != "GRANTED" {
-                    break "permission no longer valid".to_string();
+                let state = self.permission_state(kind, scope)?;
+                if state != "GRANTED" {
+                    // A revocation is committed a moment before the stop signal is raised, so this check
+                    // can see it first: say what it is, the same words the stop signal uses.
+                    break if state == "REVOKED" {
+                        "permission revoked".to_string()
+                    } else {
+                        "permission no longer valid".to_string()
+                    };
                 }
             }
             match d.source.poll(Duration::from_millis(50)) {

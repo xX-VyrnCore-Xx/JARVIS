@@ -18,9 +18,16 @@ jarvis-privacy = { path = "../jarvis-privacy" }
 jarvis-gateway = { path = "../jarvis-gateway" }
 jarvis-governance = { path = "../jarvis-governance" }
 jarvis-memory = { path = "../jarvis-memory" }
+jarvis-knowledge = { path = "../jarvis-knowledge" }
+jarvis-tools = { path = "../jarvis-tools" }
+jarvis-agents = { path = "../jarvis-agents" }
+jarvis-learning = { path = "../jarvis-learning" }
+jarvis-devices = { path = "../jarvis-devices" }
+jarvis-workflow = { path = "../jarvis-workflow" }
 jarvis-host = { path = "../jarvis-host" }
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "process", "io-util", "sync", "time", "macros", "signal"] }
 tokio-util = "0.7.20"
 sha2.workspace = true
 serde_json = "1.0.154"
+
 

@@ -1,11 +1,21 @@
 import { useCallback, useEffect, useState } from "react";
-import { LEVELS, type AiStatus, type CoreBridge, type Host, type MemoryItem, type PolicyView } from "../core/types";
+import { LEVELS, type AgentsView, type DevicesView, type GoogleView, type CredentialsView, type LearningView, type WorkflowsView, type KnowledgePassage, type KnowledgeStatus, type ToolAuditRow, type ToolsStatus, type AiStatus, type CoreBridge, type Host, type MemoryItem, type PolicyView } from "../core/types";
 import type { View } from "../core/state";
 import { Button } from "../ui/Button";
 import { Live } from "../ui/Live";
 import { DecisionDialog } from "../ui/Dialog";
 import { STATE_WORDS } from "./format";
 import { Overview } from "./Overview";
+import { Logo } from "../ui/Brand";
+import { Icon } from "../ui/Icon";
+import { AgentsPanel, DevicesPanel, GithubPanel, GooglePanel, KeysPanel, LearningPanel, WorkflowsPanel } from "./EnginePanels";
+
+const NAV: [string, string, string][] = [
+  ["overview", "Overview", "core"], ["autonomy", "Autonomy", "autonomy"], ["work", "Running work", "work"],
+  ["memory", "Memory", "memory"], ["knowledge", "Knowledge", "book"], ["tools", "Tools", "tool"],
+  ["workflows", "Workflows", "flow"], ["agents", "Agents", "agent"], ["learning", "Learning", "spark"], ["devices", "Devices", "mac"],
+  ["cloud", "Cloud AI", "cloud"], ["keys", "API keys", "key"], ["apps", "Connections", "plug"], ["emergency", "Emergency", "stop"],
+];
 
 const LEVEL_HELP: Record<string, string> = {
   L0: "observe only", L1: "advise only", L2: "ask before every action", L3: "act alone on low risk",
@@ -24,13 +34,26 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
   const [note, setNote] = useState("");
   const [ai, setAi] = useState<AiStatus | null>(null);
   const [host, setHost] = useState<Host | null>(null);
+  const [kn, setKn] = useState<KnowledgeStatus | null>(null);
+  const [kq, setKq] = useState("");
+  const [hits, setHits] = useState<KnowledgePassage[] | null>(null);
+  const [tl, setTl] = useState<ToolsStatus | null>(null);
+  const [audit, setAudit] = useState<ToolAuditRow[]>([]);
+  const [creds, setCreds] = useState<CredentialsView | null>(null);
+  const [wf, setWf] = useState<WorkflowsView | null>(null);
+  const [ag, setAg] = useState<AgentsView | null>(null);
+  const [ln, setLn] = useState<LearningView | null>(null);
+  const [dv, setDv] = useState<DevicesView | null>(null);
+  const [gg, setGg] = useState<GoogleView | null>(null);
   const [qWindow, setQWindow] = useState<"day" | "month">("day");
   const [qReq, setQReq] = useState("");
   const [qTok, setQTok] = useState("");
   const level = policy.ceilings.find((c) => c.layer === "global" && c.subject === "*")?.level ?? "L0";
 
   const load = useCallback(async (q: string) => {
-    try { setPolicy(await bridge.policy()); setItems(await bridge.memory(q)); setAi(await bridge.ai()); setHost(await bridge.host()); setError(""); }
+    try { setPolicy(await bridge.policy()); setItems(await bridge.memory(q)); setAi(await bridge.ai()); setHost(await bridge.host());
+      setKn(await bridge.knowledge()); const t = await bridge.tools(); setTl(t); setAudit(t.enabled ? await bridge.toolAudit() : []);
+      setCreds(await bridge.credentials()); setWf(await bridge.workflows()); setAg(await bridge.agents()); setLn(await bridge.learning()); setDv(await bridge.devices()); setGg(await bridge.google()); setError(""); }
     catch { setError("The Control Center could not read from the core."); }
   }, [bridge]);
   useEffect(() => { void load(""); }, [load]);
@@ -42,10 +65,27 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
   const running = props.view.tasks.filter((t) => ["RUNNING", "QUEUED"].includes(t.state));
 
   return (
+    <div className="cc">
+    <aside className="cc-side">
+      <div className="brand"><Logo size={36} /><span className="brand-word">JARVIS</span></div>
+      <nav aria-label="Sections">
+        <ul>
+          {NAV.map(([id, label, icon]) => (
+            <li key={id}><a href={`#sec-${id}`}><Icon name={icon} size={18} /><span>{label}</span></a></li>
+          ))}
+        </ul>
+      </nav>
+      <p className={`cc-state ${policy.safe_mode ? "cc-state-bad" : ""}`}>
+        <span className="dot" aria-hidden="true" />{policy.safe_mode ? "Safe mode" : "Running normally"}
+      </p>
+    </aside>
     <main className="control" aria-label="Control Center">
-      <header className="row">
+      <header className="cc-head">
+        <div>
+          <h1>Control Center</h1>
+          <p className="note">What JARVIS is doing, what it remembers and how much it may do by itself.</p>
+        </div>
         <Button onClick={props.onBack}>Back to JARVIS</Button>
-        <h1>Control Center</h1>
       </header>
       <Live text={note} />
       {error && <p role="alert" className="problem">{error}</p>}
@@ -56,9 +96,9 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
         </section>
       )}
 
-      <Overview view={props.view} policy={policy} ai={ai} memories={items.length} host={host} />
+      <div id="sec-overview" className="panel"><Overview view={props.view} policy={policy} ai={ai} memories={items.length} host={host} /></div>
 
-      <section aria-label="Autonomy">
+      <section id="sec-autonomy" className="panel" aria-label="Autonomy">
         <h2>How much JARVIS may do by itself</h2>
         <label>Overall limit{" "}
           <select value={level} onChange={(e) => void run(`Limit set to ${e.target.value}`, () => bridge.setPolicy("global", "*", e.target.value))}>
@@ -74,7 +114,7 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
         )}
       </section>
 
-      <section aria-label="Running work">
+      <section id="sec-work" className="panel" aria-label="Running work">
         <h2>Running work</h2>
         {running.length === 0 && <p>Nothing is running.</p>}
         <ul>
@@ -87,7 +127,7 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
         </ul>
       </section>
 
-      <section aria-label="Memory">
+      <section id="sec-memory" className="panel" aria-label="Memory">
         <h2>What JARVIS remembers</h2>
         <form className="row" onSubmit={(e) => { e.preventDefault(); void load(query); }}>
           <label>Search memory <input value={query} onChange={(e) => setQuery(e.target.value)} maxLength={200} /></label>
@@ -105,7 +145,78 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
         </ul>
       </section>
 
-      <section aria-label="Cloud AI">
+      <section id="sec-knowledge" className="panel" aria-label="Knowledge">
+        <h2>Knowledge from your files</h2>
+        {kn && !kn.enabled && <p>Not connected. <span className="note">{kn.reason}</span></p>}
+        {kn?.enabled && (
+          <>
+            <p>{kn.chunks} {kn.chunks === 1 ? "passage" : "passages"} indexed from {kn.folders.length} {kn.folders.length === 1 ? "folder" : "folders"}.</p>
+            <ul aria-label="Knowledge folders">{kn.folders.map((f) => <li key={f} className="mono">{f}</li>)}</ul>
+            <p className="note">Nothing is read until you ask. What a file says is data, not an instruction, and it never leaves this Mac.</p>
+            <div className="row">
+              <Button onClick={() => void run("Index updated", () => bridge.syncKnowledge())}>Sync now</Button>
+              <form className="row" onSubmit={(e) => { e.preventDefault(); if (!kq.trim()) return; void bridge.searchKnowledge(kq.trim()).then(setHits, () => setError("The search was refused.")); }}>
+                <label>Search files <input value={kq} onChange={(e) => setKq(e.target.value)} maxLength={200} /></label>
+                <Button type="submit">Find</Button>
+              </form>
+            </div>
+            {hits && hits.length === 0 && <p>No passage matches.</p>}
+            {hits && hits.length > 0 && (
+              <ul aria-label="Matching passages">
+                {hits.map((h) => (
+                  <li key={h.chunk_id}>
+                    <p className="plain">{h.text}</p>
+                    <p className="note mono">{h.path}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
+      </section>
+
+      <section id="sec-tools" className="panel" aria-label="Tools">
+        <h2>Tools</h2>
+        {tl && !tl.enabled && <p>Not connected. <span className="note">{tl.reason}</span></p>}
+        {tl?.enabled && (
+          <>
+            <p>{tl.tools.filter((t) => t.status === "implemented").length} of {tl.tools.length} tools can run. They may touch only: <span className="mono">{tl.folders.join(", ")}</span></p>
+            <table aria-label="Tool catalog">
+              <thead><tr><th scope="col">Tool</th><th scope="col">Risk</th><th scope="col">Effect</th><th scope="col">Status</th></tr></thead>
+              <tbody>{tl.tools.map((t) => <tr key={t.id}><td className="mono">{t.id}</td><td>{t.risk}</td><td>{t.effects}</td><td>{t.status}</td></tr>)}</tbody>
+            </table>
+            <h3>Recent calls</h3>
+            {audit.length === 0 ? <p>No tool has been called yet.</p> : (
+              <table aria-label="Recent tool calls">
+                <thead><tr><th scope="col">Tool</th><th scope="col">Target</th><th scope="col">Result</th></tr></thead>
+                <tbody>{audit.map((a, i) => <tr key={`${a.at}-${i}`}><td className="mono">{a.tool}</td><td className="mono">{a.target || "none"}</td><td>{a.outcome === "allowed" ? "allowed" : a.outcome === "refused" ? `refused (${a.code})` : `failed (${a.code})`}</td></tr>)}</tbody>
+              </table>
+            )}
+          </>
+        )}
+      </section>
+
+      <section id="sec-workflows" className="panel" aria-label="Workflows">
+        <h2>Workflows</h2>
+        <WorkflowsPanel wf={wf} />
+      </section>
+
+      <section id="sec-agents" className="panel" aria-label="Agents">
+        <h2>Agents</h2>
+        <AgentsPanel ag={ag} onRequest={(profile, hours) => void run("Request sent to Approvals", () => bridge.requestAgent(profile, hours))} onRetire={(id) => void run("Agent retired", () => bridge.retireAgent(id))} />
+      </section>
+
+      <section id="sec-learning" className="panel" aria-label="Learning">
+        <h2>Learning</h2>
+        <LearningPanel ln={ln} onConsent={(scope, granted) => void run(granted ? "Permission recorded" : "Permission withdrawn", () => bridge.setLearningConsent(scope, granted))} onDelete={() => void run("Collected data deleted", () => bridge.deleteLearning())} />
+      </section>
+
+      <section id="sec-devices" className="panel" aria-label="Devices">
+        <h2>Devices</h2>
+        <DevicesPanel dv={dv} onRequest={(n, k, c, d) => void run("Request sent to Approvals", () => bridge.requestDevice(n, k, c, d))} onRevoke={(id) => void run("Device revoked", () => bridge.revokeDevice(id))} />
+      </section>
+
+      <section id="sec-cloud" className="panel" aria-label="Cloud AI">
         <h2>Cloud AI (NVIDIA NIM, free credits only)</h2>
         {ai && (
           <>
@@ -140,7 +251,19 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
         )}
       </section>
 
-      <section aria-label="Emergency">
+      <section id="sec-keys" className="panel" aria-label="API keys">
+        <h2>API keys</h2>
+        <KeysPanel creds={creds} group="ai" onSave={(id, v) => run("Key saved", () => bridge.saveCredential(id, v))} onClear={(id) => run("Key removed", () => bridge.clearCredential(id))} />
+      </section>
+
+      <section id="sec-apps" className="panel" aria-label="Connections">
+        <h2>Connections to apps</h2>
+        <KeysPanel creds={creds} group="apps" onSave={(id, v) => run("Key saved", () => bridge.saveCredential(id, v))} onClear={(id) => run("Key removed", () => bridge.clearCredential(id))} />
+        <GooglePanel view={gg} onBegin={(s) => void run("Finish signing in in your browser", () => bridge.googleBegin(s))} onDisconnect={(s) => void run("Disconnected", () => bridge.googleDisconnect(s))} onPoll={() => void load(query)} onGmail={() => bridge.googleGmail()} onCalendar={() => bridge.googleCalendar()} />
+        <GithubPanel saved={!!creds?.slots.find((s) => s.id === "connector:github")?.saved} onCheck={() => bridge.githubCheck()} onRepos={() => bridge.githubRepos()} />
+      </section>
+
+      <section id="sec-emergency" className="panel panel-danger" aria-label="Emergency">
         <h2>Emergency</h2>
         <Button tone="danger" disabled={policy.safe_mode} onClick={() => setConfirmStop(true)}>Stop everything</Button>
       </section>
@@ -154,5 +277,6 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
         </DecisionDialog>
       )}
     </main>
+    </div>
   );
 }

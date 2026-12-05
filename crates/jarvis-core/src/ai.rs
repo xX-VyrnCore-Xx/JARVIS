@@ -149,9 +149,10 @@ impl Core {
         let credits = c.credits.view()?;
         let mut blockers = Vec::new();
         if !key_present {
-            blockers.push(format!(
-                "no key: store it with `security add-generic-password -s {KEY_SERVICE} -a provider:{PROVIDER} -w` and type it at the prompt"
-            ));
+            blockers.push(
+                "no key: enter it in the Control Center under API keys (it is kept in the Keychain)"
+                    .to_string(),
+            );
         }
         if !credits
             .iter()

@@ -4,6 +4,22 @@
 
 Every build so far is an **unsigned, not notarized preview**. The project's own release gate marks such a build "Do not distribute as a release" (`UNSIGNED.txt`), so a preview is published only as a GitHub **pre-release**, never as a finished release. A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/SECURITY.md)): see [BUILD.md](BUILD.md).
 
+## Release 0.2.1 (macOS, Apple silicon): connections, approvals and a livelier core (draft, not published)
+
+Prepared on 2026-12-05 from branch `claude/sleepy-brahmagupta-1w0qu5` (pull request 1). **Nothing is tagged or published**: the tag is an owner action, and the pull request must be merged first.
+
+What is new:
+- **Control Center.** Sections for knowledge, tools, workflows, agents, learning, devices, cloud AI, API keys and connections ([CONNECTIONS.md](CONNECTIONS.md)). Keys are typed there and go only to the macOS Keychain.
+- **Read-only connections.** GitHub (your repositories), Gmail (unread count, sender and subject, never the text) and Google Calendar (next events), with OAuth (PKCE) through your own Google client. Nothing can be sent, changed or deleted.
+- **Approvals.** Adding a paired device and creating an agent are requested from the Control Center and only your approval creates them.
+- **Learning from outcomes**, only if you allow it: how tasks and tool calls end, never their content; 90 days; deletable.
+- **A livelier avatar**: a bigger, more detailed reactor with state marks, an activity ring and a lean toward the pointer, and a 3D core with an extra dial and a ring at each state change.
+- **Spatial.** A mock spatial client that follows the live event stream and a written capability study ([SPATIAL_SPIKE.md](../06-platforms/SPATIAL_SPIKE.md)). No headset or real client exists yet.
+
+What has not been tried: the Keychain, a real GitHub token, a real Google account, the real browser sign-in and a real display with a GPU. The release is still unsigned unless the signing secret is set (see below), and never notarized.
+
+Before tagging (owner): merge pull request 1 after the CI run on its last commit is green (it includes the secrets scan of the whole history), then `git tag v0.2.1 && git push origin v0.2.1` or create the release from GitHub's "Releases" page with the tag `v0.2.1`; `release.yml` builds, signs and publishes the single installer.
+
 ## Release 0.2.0 (macOS, Apple silicon): cloud answer path and overview
 
 Built by `release.yml` from tag `v0.2.0`. What is new: the cloud answer path to NVIDIA NIM on free credits only (see [CLOUD_AI.md](CLOUD_AI.md); no call has been made against the real service and no key is shipped), the Control Center overview (core state, work, decisions, problems, autonomy, memory, this Mac, cloud AI and free credits used), and the devices, delegation and free-credit engines as libraries. `SHA256SUMS` now lists only files that are uploaded (`RELEASE` and `sbom.json` are uploaded too). Still signed with the project key, not notarized. Checks run before tagging: format, clippy and the targeted tests of the changed crates, `jarvis-check all`, the interface tests (135) and the shell tests; the full `scripts/check.sh` was started twice and not allowed to finish (see EVIDENCE_M10).

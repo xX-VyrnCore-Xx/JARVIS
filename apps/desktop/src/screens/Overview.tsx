@@ -1,5 +1,6 @@
 import type { AiStatus, Host, PolicyView } from "../core/types";
 import type { View } from "../core/state";
+import { Icon } from "../ui/Icon";
 
 const STATE_TEXT: Record<string, string> = {
   READY: "Ready", UNKNOWN: "Connecting", SAFE_MODE: "Safe mode", STOPPED: "Stopped",
@@ -7,11 +8,16 @@ const STATE_TEXT: Record<string, string> = {
 const PRESSURE_TEXT: Record<string, string> = { Normal: "light", Warn: "busy", Critical: "overloaded" };
 
 type Tone = "ok" | "warn" | "bad" | "idle";
-function Card(props: { title: string; value: string; detail?: string; tone: Tone }) {
+const TONE_WORD: Record<Tone, string> = { ok: "OK", warn: "Check", bad: "Problem", idle: "" };
+function Card(props: { title: string; value: string; detail?: string; tone: Tone; icon: string }) {
   // The tone is also written in words (never color alone).
   return (
     <li className={`card card-${props.tone}`}>
-      <span className="card-title">{props.title}</span>
+      <span className="card-head">
+        <span className="card-icon"><Icon name={props.icon} /></span>
+        <span className="card-title">{props.title}</span>
+        {TONE_WORD[props.tone] && <span className={`pill pill-${props.tone}`}>{TONE_WORD[props.tone]}</span>}
+      </span>
       <strong className="card-value">{props.value}</strong>
       {props.detail && <span className="note">{props.detail}</span>}
     </li>
@@ -39,27 +45,34 @@ export function Overview(props: { view: View; policy: PolicyView; ai: AiStatus |
   const state = policy.safe_mode ? "Safe mode" : (STATE_TEXT[view.coreState] ?? view.coreState);
   return (
     <section aria-label="Overview" className="overview">
-      <h2>Overview</h2>
+      <h2 className="sr-only">Overview</h2>
       <ul className="cards">
-        <Card title="Core" value={state} tone={policy.safe_mode ? "bad" : view.coreState === "READY" ? "ok" : "warn"}
+        <Card icon="core" title="Core" value={state} tone={policy.safe_mode ? "bad" : view.coreState === "READY" ? "ok" : "warn"}
           detail={policy.safe_mode ? "No new work is accepted" : undefined} />
-        <Card title="Work" value={`${running} running, ${waiting} waiting`} tone={running + waiting > 0 ? "warn" : "idle"} />
-        <Card title="Decisions" value={view.approvals.length === 0 ? "None pending" : `${view.approvals.length} waiting for you`}
+        <Card icon="work" title="Work" value={`${running} running, ${waiting} waiting`} tone={running + waiting > 0 ? "warn" : "idle"} />
+        <Card icon="decisions" title="Decisions" value={view.approvals.length === 0 ? "None pending" : `${view.approvals.length} waiting for you`}
           tone={view.approvals.length > 0 ? "warn" : "ok"} />
-        <Card title="Problems" value={view.incidents.length === 0 ? "None" : `${view.incidents.length} open`}
+        <Card icon="problems" title="Problems" value={view.incidents.length === 0 ? "None" : `${view.incidents.length} open`}
           tone={view.incidents.length > 0 ? "bad" : "ok"} />
-        <Card title="Autonomy" value={level} detail={policy.ceilings.length === 0 ? "Nothing set: the strictest level applies" : undefined} tone="idle" />
-        <Card title="Memory" value={`${props.memories} ${props.memories === 1 ? "item" : "items"}`} tone="idle" />
-        <Card title="This Mac" value={host ? `${PRESSURE_TEXT[host.pressure] ?? host.pressure} load` : "Unknown"}
+        <Card icon="autonomy" title="Autonomy" value={level} detail={policy.ceilings.length === 0 ? "Nothing set: the strictest level applies" : undefined} tone="idle" />
+        <Card icon="memory" title="Memory" value={`${props.memories} ${props.memories === 1 ? "item" : "items"}`} tone="idle" />
+        <Card icon="mac" title="This Mac" value={host ? `${PRESSURE_TEXT[host.pressure] ?? host.pressure} load` : "Unknown"}
           detail={host ? `Heat: ${host.thermal}` : undefined} tone={host && host.pressure !== "Normal" ? "warn" : "ok"} />
-        <Card title="Cloud AI" value={!ai ? "Unknown" : ai.ready ? "Ready" : ai.configured ? "Not ready" : "Off"}
+        <Card icon="cloud" title="Cloud AI" value={!ai ? "Unknown" : ai.ready ? "Ready" : ai.configured ? "Not ready" : "Off"}
           detail={ai && !ai.ready ? (ai.blockers.length > 0 ? `${ai.blockers.length} thing${ai.blockers.length === 1 ? "" : "s"} missing, see Cloud AI below` : undefined) : ai?.model} tone={ai?.ready ? "ok" : "warn"} />
       </ul>
       {used !== null && (
-        <p>
-          <label>Free credits used <progress max={100} value={used} aria-valuetext={`${used} percent`} /></label>{" "}
-          <span className="note">{used}% of the tightest window{used >= 90 ? ": almost used up" : ""}</span>
-        </p>
+        <div className="credits">
+          <svg className="gauge" viewBox="0 0 36 36" aria-hidden="true" focusable="false">
+            <circle cx="18" cy="18" r="15.9" className="gauge-track" />
+            <circle cx="18" cy="18" r="15.9" className={`gauge-fill${used >= 90 ? " gauge-hot" : ""}`} strokeDasharray={`${used} 100`} pathLength={100} />
+            <text x="18" y="21" textAnchor="middle" className="gauge-text" fontSize={8}>{used}%</text>
+          </svg>
+          <p>
+            <label>Free credits used <progress max={100} value={used} aria-valuetext={`${used} percent`} /></label>{" "}
+            <span className="note">{used}% of the tightest window{used >= 90 ? ": almost used up" : ""}</span>
+          </p>
+        </div>
       )}
     </section>
   );

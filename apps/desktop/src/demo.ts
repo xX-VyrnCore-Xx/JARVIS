@@ -7,6 +7,7 @@ export function demoBridge(): CoreBridge {
   const host: Host = { level: "NORMAL", pressure: "Normal", thermal: "Nominal", swap_used_mib: 0 };
   let tasks: Snapshot["tasks"] = [];
   let cursor = 1;
+  const projects: import("./core/types").ProjectView[] = [];
   const listeners = new Set<(f: Frame) => void>();
   const snap = (): Snapshot => ({
     cursor, state: "READY", proactive_enabled: false, host,
@@ -24,10 +25,19 @@ export function demoBridge(): CoreBridge {
   return {
     snapshot: async () => snap(),
     host: async () => ({ ...host }),
-    listProjects: async () => [],
-    openProject: async () => { throw new Error("no projects in the demo"); },
-    createProject: async () => "p",
-    addMessage: async () => {},
+    listProjects: async () => projects.map((p) => ({ id: p.id, name: p.name, updated_at: 0, tasks: p.tasks.length, artifacts: p.artifacts.length })),
+    openProject: async (id) => { const p = projects.find((x) => x.id === id); if (!p) throw new Error("no such project"); return structuredClone(p); },
+    createProject: async (name) => {
+      const id = `p${projects.length + 1}`;
+      projects.push({ id, name, conversations: [{ id: `c${id}`, title: name, messages: [] }], artifacts: [{ id: "a1", name: "plan.md", media_type: "text/markdown", size: 412, at: 0 }],
+        tasks: [{ task_id: "t1", title: "Index the notes folder", state: "RUNNING", percent: 60, progress: [{ percent: 60, note: "12 of 20 files read", at: 0 }] }] });
+      return id;
+    },
+    addMessage: async (project, _c, role, format, body) => {
+      const p = projects.find((x) => x.id === project); const c = p?.conversations[0]; if (!c) return;
+      c.messages.push({ id: `m${c.messages.length}`, role, format, body, at: 0 });
+      if (role === "user") c.messages.push({ id: `m${c.messages.length}`, role: "assistant", format: "markdown", body: "Here is a **short plan**: start with the notes folder, then review what is left.", at: 0 });
+    },
     getArtifact: async () => ({ name: "x", media_type: "text/plain", text: "" }),
     pauseTask: async () => {},
     resumeTask: async () => {},
@@ -40,6 +50,32 @@ export function demoBridge(): CoreBridge {
     setPolicy: async () => ({ ceilings: [], safe_mode: false }),
     emergencyStop: async () => {},
     resume: async () => {},
+    knowledge: async () => ({ enabled: true, folders: ["/Users/you/Notes"], chunks: 42 }),
+    searchKnowledge: async (q) => [{ chunk_id: "c1", path: "/Users/you/Notes/plan.md", text: `Match for "${q}": the review is led by Marta.`, score: 0.8, untrusted: true }],
+    syncKnowledge: async () => ({ added: 0, changed: 1, removed: 0, unchanged: 5, skipped: 0 }),
+    tools: async () => ({ enabled: true, folders: ["/Users/you/Work"], tools: [
+      { id: "fs.list", version: "1.0.0", risk: "R0", effects: "read", status: "implemented" },
+      { id: "shell.run", version: "1.0.0", risk: "R3", effects: "write", status: "planned" } ] }),
+    toolAudit: async () => [{ at: 0, actor: "owner", tool: "fs.list", target: "/Users/you/Work", outcome: "allowed", code: "OK" }],
+    credentials: async () => ({ keychain: true, reason: null, slots: [
+      { id: "provider:nvidia-nim", label: "NVIDIA NIM", group: "ai", saved: false, used_by: "Cloud answers on free credits", note: "Free credits only; only the current message is sent" },
+      { id: "connector:github", label: "GitHub", group: "apps", saved: true, used_by: "Reading your repositories (nothing can be changed)", note: "A personal access token with the narrowest scope you need" } ] }),
+    saveCredential: async () => {},
+    clearCredential: async () => {},
+    githubCheck: async () => ({ connected: true, login: "demo-user" }),
+    githubRepos: async () => [{ name: "demo-user/jarvis", private: true, updated_at: "2026-12-01T00:00:00Z", open_issues: 2 }],
+    google: async () => ({ attached: true, client: true, services: [{ service: "gmail", connected: false, state: null }, { service: "calendar", connected: true, state: "connected" }] }),
+    googleBegin: async () => {}, googleDisconnect: async () => {},
+    googleGmail: async () => ({ unread: 2, messages: [{ from: "Ada <ada@example.org>", subject: "Demo message" }] }),
+    googleCalendar: async () => ({ events: [{ title: "Demo meeting", start: "2026-12-06T10:00:00+01:00" }] }),
+    workflows: async () => ({ enabled: true, runs: [] }),
+    devices: async () => ({ pairing: "approval", reason: "a new device is added only after you approve it in Approvals", devices: [{ id: "dev-0123456789abcdef", name: "Phone", state: "approved", capabilities: ["notify"], expires_at: 4102444800000 }] }),
+    requestDevice: async () => {}, requestAgent: async () => {}, revokeDevice: async () => {}, retireAgent: async () => {},
+    agents: async () => ({ creation: "approval", reason: "an agent is created only after you approve it in Approvals", live: [], profiles: [
+      { name: "generalist", tools: [{ id: "fs.list", status: "implemented" }, { id: "web.research", status: "planned" }], scopes: ["fs.read"] } ] }),
+    deleteLearning: async () => ({ scopes: [], collecting: false, reason: "nothing is collected", outcomes: { count: 0, since: null, newest: null, keep_days: 90, limit: 10000 }, consents: [], datasets: [], strategies: [], evals: [] }),
+    setLearningConsent: async () => ({ scopes: [], collecting: false, reason: "nothing is collected", outcomes: { count: 0, since: null, newest: null, keep_days: 90, limit: 10000 }, consents: [], datasets: [], strategies: [], evals: [] }),
+    learning: async () => ({ scopes: [{ scope: "outcomes", label: "Learn from the outcome of tasks (what worked and what failed)", granted: false }], collecting: false, reason: "nothing is collected: allow a source above to start", outcomes: { count: 0, since: null, newest: null, keep_days: 90, limit: 10000 }, consents: [], datasets: [], strategies: [], evals: [] }),
     ai: async () => ({ configured: false, ready: false, provider: "nvidia-nim", prompt_only: true, blockers: ["demo"], credits: [] }),
     setAiQuota: async () => ({ configured: false, ready: false, provider: "nvidia-nim", prompt_only: true, blockers: ["demo"], credits: [] }),
     subscribe: (_c, onFrame, signal) => new Promise<void>((res) => {

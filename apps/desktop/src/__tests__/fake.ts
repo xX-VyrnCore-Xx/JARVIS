@@ -79,6 +79,57 @@ export class FakeCore implements CoreBridge {
   async resume() { this.resumed2++; this.policyNow.safe_mode = false; }
   aiNow: AiStatus = { configured: false, ready: false, provider: "nvidia-nim", prompt_only: true, blockers: ["cloud AI is off: set ai.cloud_enabled and ai.free_credits_only, enable nvidia-nim with a model"], credits: [] };
   quotaCalls: [string, number, number][] = [];
+  knowledgeNow: import("../core/types").KnowledgeStatus = { enabled: false, reason: "knowledge is off: set knowledge.roots to the folders JARVIS may read", folders: [], chunks: 0 };
+  passages: import("../core/types").KnowledgePassage[] = [];
+  knowledgeQueries: string[] = [];
+  syncs = 0;
+  toolsNow: import("../core/types").ToolsStatus = { enabled: false, reason: "tools are off: set tools.roots to the folders tools may touch", folders: [], tools: [] };
+  audit: import("../core/types").ToolAuditRow[] = [];
+  async knowledge() { return structuredClone(this.knowledgeNow); }
+  async searchKnowledge(q: string) { this.knowledgeQueries.push(q); return structuredClone(this.passages); }
+  async syncKnowledge() { this.syncs += 1; this.knowledgeNow.chunks = 2; return { added: 1, changed: 0, removed: 0, unchanged: 0, skipped: 0 }; }
+  async tools() { return structuredClone(this.toolsNow); }
+  async toolAudit() { return structuredClone(this.audit); }
+  credentialsNow: import("../core/types").CredentialsView = { keychain: true, reason: null, slots: [
+    { id: "provider:nvidia-nim", label: "NVIDIA NIM", group: "ai", saved: false, used_by: "Cloud answers on free credits", note: "Free credits only" },
+    { id: "connector:github", label: "GitHub", group: "apps", saved: false, used_by: "Reading your repositories", note: "A personal access token" },
+    { id: "connector:slack", label: "Slack", group: "apps", saved: false, used_by: null, note: "A bot token" } ] };
+  keyCalls: [string, string][] = [];
+  workflowsNow: import("../core/types").WorkflowsView = { enabled: false, runs: [] };
+  agentsNow: import("../core/types").AgentsView = { creation: "approval", reason: "an agent is created only after you approve it in Approvals", profiles: [], live: [] };
+  learningNow: import("../core/types").LearningView = { scopes: [{ scope: "outcomes", label: "Learn from the outcome of tasks", granted: false }, { scope: "demonstration:general", label: "Learn from watching you", granted: false }], collecting: false, reason: "nothing is collected", outcomes: { count: 0, since: null, newest: null, keep_days: 90, limit: 10000 }, consents: [], datasets: [], strategies: [], evals: [] };
+  async credentials() { return structuredClone(this.credentialsNow); }
+  async saveCredential(id: string, value: string) { this.keyCalls.push([id, value]); this.credentialsNow.slots = this.credentialsNow.slots.map((s) => s.id === id ? { ...s, saved: true } : s); }
+  async clearCredential(id: string) { this.keyCalls.push([id, ""]); this.credentialsNow.slots = this.credentialsNow.slots.map((s) => s.id === id ? { ...s, saved: false } : s); }
+  githubCalls: string[] = [];
+  githubFails = false;
+  githubReposNow: import("../core/types").GithubRepo[] = [];
+  async githubCheck() { this.githubCalls.push("check"); if (this.githubFails) throw new Error("PERMISSION_DENIED"); return { connected: true, login: "octo" }; }
+  async githubRepos() { this.githubCalls.push("repos"); if (this.githubFails) throw new Error("PERMISSION_DENIED"); return structuredClone(this.githubReposNow); }
+  async workflows() { return structuredClone(this.workflowsNow); }
+  devicesNow: import("../core/types").DevicesView = { pairing: "approval", reason: "a new device is added only after you approve it in Approvals", devices: [] };
+  googleNow: import("../core/types").GoogleView = { attached: true, client: true, services: [{ service: "gmail", connected: false, state: null }, { service: "calendar", connected: false, state: null }] };
+  async google() { return structuredClone(this.googleNow); }
+  async googleBegin(s: string) { this.requests.push(`google-begin:${s}`); }
+  async googleDisconnect(s: string) { this.requests.push(`google-disconnect:${s}`); }
+  async googleGmail() { this.requests.push("gmail"); return { unread: 3, messages: [{ from: "Ann <b>x</b>", subject: "Hello" }] }; }
+  async googleCalendar() { this.requests.push("calendar"); return { events: [{ title: "Dentist", start: "2026-12-06T10:00:00+01:00" }] }; }
+  requests: string[] = [];
+  async requestDevice(name: string, key: string, caps: string[], days: number) { this.requests.push(`device:${name}:${key}:${caps.join("+")}:${days}`); }
+  async requestAgent(profile: string, hours: number) { this.requests.push(`agent:${profile}:${hours}`); }
+  async revokeDevice(id: string) { this.requests.push(`revoke:${id}`); }
+  async retireAgent(id: string) { this.requests.push(`retire:${id}`); }
+  async devices() { return structuredClone(this.devicesNow); }
+  async agents() { return structuredClone(this.agentsNow); }
+  consentCalls: [string, boolean][] = [];
+  async setLearningConsent(scope: string, granted: boolean) {
+    this.consentCalls.push([scope, granted]);
+    this.learningNow.scopes = this.learningNow.scopes.map((s) => s.scope === scope ? { ...s, granted } : s);
+    return structuredClone(this.learningNow);
+  }
+  deleteCalls = 0;
+  async deleteLearning() { this.deleteCalls += 1; this.learningNow.outcomes.count = 0; return structuredClone(this.learningNow); }
+  async learning() { return structuredClone(this.learningNow); }
   async ai() { return structuredClone(this.aiNow); }
   async setAiQuota(window: "day" | "month", maxRequests: number, maxTokens: number) {
     this.quotaCalls.push([window, maxRequests, maxTokens]);

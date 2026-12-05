@@ -139,6 +139,48 @@ fn main() {
         };
     let core =
         Core::start_with(cfg, Gate::default(), notifier).unwrap_or_else(|e| die(&e.to_string()));
+    // API keys entered in the Control Center are kept in the login Keychain (never in a file).
+    match jarvis_privacy::keystore::KeychainStore::default_keychain(jarvis_core::ai::KEY_SERVICE) {
+        Ok(k) => core.attach_credentials(std::sync::Arc::new(k)),
+        Err(e) => eprintln!("keys cannot be stored: {e}"),
+    }
+    // GitHub (read only): the transport may contact api.github.com and nothing else; it is used only
+    // when the owner asks from the Control Center, with the key saved there.
+    core.attach_github(std::sync::Arc::new(
+        jarvis_gateway::https::HttpsTransport::new(&[jarvis_core::github::HOST]),
+    ));
+    // Google (read only, Gmail and Calendar): only its four hosts; used when the owner signs in or asks
+    // from the Control Center. The sign-in page opens in the owner's browser.
+    core.attach_google(
+        std::sync::Arc::new(jarvis_gateway::https::HttpsTransport::new(
+            &jarvis_core::google::HOSTS,
+        )),
+        std::sync::Arc::new(jarvis_core::google::SystemOpener),
+    );
+    // Knowledge: only the folders the owner lists in `knowledge.roots`; nothing is indexed until asked.
+    if let Some(c) = loaded.as_ref().filter(|c| !c.knowledge.roots.is_empty()) {
+        let roots: Vec<PathBuf> = c.knowledge.roots.iter().map(PathBuf::from).collect();
+        match core.attach_knowledge(&roots) {
+            Ok(()) => println!("knowledge attached ({} folder(s))", roots.len()),
+            Err(e) => eprintln!("knowledge not attached: {e}"),
+        }
+    }
+    // Tools: only the folders listed in `tools.roots`; read-only tools, audited, nothing without them.
+    if let Some(c) = loaded.as_ref().filter(|c| !c.tools.roots.is_empty()) {
+        let roots: Vec<PathBuf> = c.tools.roots.iter().map(PathBuf::from).collect();
+        match core.attach_tools(&roots) {
+            Ok(()) => {
+                println!("tools attached ({} folder(s))", roots.len());
+                // Workflow runs left unfinished by the last stop are picked up again.
+                match core.resume_workflows() {
+                    Ok(n) if n > 0 => println!("workflows resumed: {n}"),
+                    Ok(_) => {}
+                    Err(e) => eprintln!("workflows not resumed: {e}"),
+                }
+            }
+            Err(e) => eprintln!("tools not attached: {e}"),
+        }
+    }
     // NVIDIA NIM on free credits (ADR-019): attached only when the configuration asks for it. The key
     // is read from the Keychain at call time; without it, a model or a quota the owner sees why.
     if let Some(c) = loaded

@@ -12,7 +12,7 @@ pub struct Migration {
     pub down: &'static str,
 }
 
-pub const LATEST: u32 = 37;
+pub const LATEST: u32 = 40;
 
 pub static MIGRATIONS: &[Migration] = &[
     Migration {
@@ -897,6 +897,44 @@ pub static MIGRATIONS: &[Migration] = &[
         CREATE INDEX idx_gw_free_ledger ON gw_free_ledger(provider, at);
         ",
         down: "DROP TABLE gw_free_ledger; DROP TABLE gw_free_quota;",
+    },
+    Migration {
+        // Audit of tool calls made through the daemon: who, which tool, what target and how it
+        // ended. Never the tool's result.
+        version: 38,
+        up: "
+        CREATE TABLE tool_audit(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, actor TEXT NOT NULL, tool TEXT NOT NULL,
+            target TEXT NOT NULL, outcome TEXT NOT NULL CHECK(outcome IN ('allowed','refused','failed')), code TEXT NOT NULL);
+        CREATE INDEX idx_tool_audit_at ON tool_audit(at);
+        ",
+        down: "DROP TABLE tool_audit;",
+    },
+    Migration {
+        // What each step of a workflow run calls: the tool and its arguments, kept with the run so
+        // an unfinished run can be finished after a restart.
+        version: 39,
+        up: "
+        CREATE TABLE wf_defs(
+            run_id TEXT NOT NULL, name TEXT NOT NULL, tool TEXT NOT NULL, args TEXT NOT NULL,
+            PRIMARY KEY(run_id, name));
+        ",
+        down: "DROP TABLE wf_defs;",
+    },
+    Migration {
+        // What learning keeps once the owner allows it: the outcome of a task or a tool call, with a
+        // fixed-vocabulary label and no text, path or content. Marks say where collection starts, so
+        // nothing from before the permission is ever read.
+        version: 40,
+        up: "
+        CREATE TABLE learn_outcomes(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL,
+            source TEXT NOT NULL CHECK(source IN ('task','tool')), label TEXT NOT NULL, outcome TEXT NOT NULL);
+        CREATE INDEX idx_learn_outcomes_at ON learn_outcomes(at);
+        CREATE TABLE learn_seen(task_id TEXT PRIMARY KEY);
+        CREATE TABLE learn_mark(source TEXT PRIMARY KEY, last_id INTEGER NOT NULL);
+        ",
+        down: "DROP TABLE learn_mark; DROP TABLE learn_seen; DROP TABLE learn_outcomes;",
     },
 ];
 

@@ -1,4 +1,4 @@
-import { CursorRefused, type AiStatus, type ArtifactContent, type CaptionList, type CoreBridge, type Frame, type Host, type ProjectSummary, type ProjectView, type MemoryItem, type PolicyView, type Snapshot } from "./types";
+import { CursorRefused, type DevicesView, type GoogleView, type MailItem, type CalendarItem, type GithubRepo, type AgentsView, type CredentialsView, type LearningView, type WorkflowsView, type KnowledgePassage, type KnowledgeStatus, type SyncReport, type ToolAuditRow, type ToolsStatus, type AiStatus, type ArtifactContent, type CaptionList, type CoreBridge, type Frame, type Host, type ProjectSummary, type ProjectView, type MemoryItem, type PolicyView, type Snapshot } from "./types";
 
 /** The only way the UI reaches the core: Tauri commands of the desktop shell, which talk to the local
  *  socket. The webview itself has no network access (see the content security policy). */
@@ -35,6 +35,31 @@ export function tauriBridge(): CoreBridge {
     async resume() { await call("emergency.resume", "", crypto.randomUUID()); },
     async ai() { return JSON.parse(await call("get.ai")) as AiStatus; },
     async setAiQuota(window, maxRequests, maxTokens) { return JSON.parse(await call("set.ai.quota", JSON.stringify({ window, max_requests: maxRequests, max_tokens: maxTokens }), crypto.randomUUID())) as AiStatus; },
+    async knowledge() { return JSON.parse(await call("get.knowledge")) as KnowledgeStatus; },
+    async searchKnowledge(query) { return (JSON.parse(await call("get.knowledge.search", JSON.stringify({ query, limit: 10 }))) as { passages: KnowledgePassage[] }).passages; },
+    async syncKnowledge() { return JSON.parse(await call("knowledge.sync", "{}", crypto.randomUUID())) as SyncReport; },
+    async tools() { return JSON.parse(await call("get.tools")) as ToolsStatus; },
+    async toolAudit() { return (JSON.parse(await call("get.tools.audit", JSON.stringify({ limit: 20 }))) as { records: ToolAuditRow[] }).records; },
+    async credentials() { return JSON.parse(await call("get.credentials")) as CredentialsView; },
+    async saveCredential(id, value) { await call("credential.set", JSON.stringify({ id, value }), crypto.randomUUID()); },
+    async clearCredential(id) { await call("credential.clear", JSON.stringify({ id }), crypto.randomUUID()); },
+    async githubCheck() { return JSON.parse(await call("github.check", "{}", crypto.randomUUID())) as { connected: boolean; login: string }; },
+    async githubRepos() { return (JSON.parse(await call("github.repos", "{}", crypto.randomUUID())) as { repos: GithubRepo[] }).repos; },
+    async google() { return JSON.parse(await call("get.google")) as GoogleView; },
+    async googleBegin(service) { await call("google.begin", JSON.stringify({ service }), crypto.randomUUID()); },
+    async googleDisconnect(service) { await call("google.disconnect", JSON.stringify({ service }), crypto.randomUUID()); },
+    async googleGmail() { return JSON.parse(await call("google.gmail", "{}", crypto.randomUUID())) as { unread: number; messages: MailItem[] }; },
+    async googleCalendar() { return JSON.parse(await call("google.calendar", "{}", crypto.randomUUID())) as { events: CalendarItem[] }; },
+    async workflows() { return JSON.parse(await call("get.workflows")) as WorkflowsView; },
+    async devices() { return JSON.parse(await call("get.devices")) as DevicesView; },
+    async requestDevice(name, publicKey, capabilities, days) { await call("device.request", JSON.stringify({ name, public_key: publicKey, capabilities, days }), crypto.randomUUID()); },
+    async requestAgent(profile, hours) { await call("agent.request", JSON.stringify({ profile, hours }), crypto.randomUUID()); },
+    async revokeDevice(id) { await call("device.revoke", JSON.stringify({ id }), crypto.randomUUID()); },
+    async retireAgent(id) { await call("agent.retire", JSON.stringify({ id }), crypto.randomUUID()); },
+    async agents() { return JSON.parse(await call("get.agents")) as AgentsView; },
+    async setLearningConsent(scope, granted) { return JSON.parse(await call("learning.consent", JSON.stringify({ scope, granted }), crypto.randomUUID())) as LearningView; },
+    async deleteLearning() { return JSON.parse(await call("learning.delete", "{}", crypto.randomUUID())) as LearningView; },
+    async learning() { return JSON.parse(await call("get.learning")) as LearningView; },
     async captions(after) { return JSON.parse(await call("get.captions", String(after))) as CaptionList; },
     async subscribe(cursor, onFrame, signal) {
       const stream = (await invoke("core_stream_open", { cursor })) as string;

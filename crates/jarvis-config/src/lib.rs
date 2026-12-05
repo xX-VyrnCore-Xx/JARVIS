@@ -15,6 +15,26 @@ pub struct Config {
     pub privacy: Privacy,
     pub storage: Storage,
     pub worker: Worker,
+    #[serde(default)]
+    pub knowledge: Knowledge,
+    #[serde(default)]
+    pub tools: Tools,
+}
+
+/// Folders the knowledge engine may read (empty: the engine is off). Absolute paths only.
+#[derive(Debug, Default, Deserialize, PartialEq, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Knowledge {
+    #[serde(default)]
+    pub roots: Vec<String>,
+}
+
+/// Folders tools may touch (empty: tools are off). Absolute paths only.
+#[derive(Debug, Default, Deserialize, PartialEq, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Tools {
+    #[serde(default)]
+    pub roots: Vec<String>,
 }
 
 /// Cognitive worker process settings (schema v2).
@@ -511,6 +531,32 @@ wal = true
     fn cloud_requires_budget() {
         let t = DEFAULT.replace("cloud_enabled = false", "cloud_enabled = true");
         assert!(load(&t).is_err());
+    }
+
+    #[test]
+    fn knowledge_and_tool_folders_are_off_by_default_and_unknown_keys_are_refused() {
+        let c = load(DEFAULT).unwrap();
+        assert!(c.knowledge.roots.is_empty() && c.tools.roots.is_empty());
+        // `roots = []` appears once per section, knowledge first, tools second.
+        let with_knowledge = DEFAULT.replacen("roots = []", "roots = [\"/Users/owner/Notes\"]", 1);
+        let c = load(&with_knowledge).unwrap();
+        assert_eq!(c.knowledge.roots, ["/Users/owner/Notes"]);
+        assert!(c.tools.roots.is_empty());
+        let with_tools =
+            with_knowledge.replacen("roots = []", "roots = [\"/Users/owner/Work\"]", 1);
+        assert_eq!(
+            load(&with_tools).unwrap().tools.roots,
+            ["/Users/owner/Work"]
+        );
+        let bad = DEFAULT.replacen("roots = []", "roots = []\nrecursive_everything = true", 1);
+        assert!(load(&bad).is_err());
+        // A file written before the sections existed still loads, with both engines off.
+        let old = DEFAULT
+            .replace("[knowledge]\n", "")
+            .replace("[tools]\n", "")
+            .replace("roots = []\n", "");
+        let c = load(&old).unwrap();
+        assert!(c.knowledge.roots.is_empty() && c.tools.roots.is_empty());
     }
 
     #[test]

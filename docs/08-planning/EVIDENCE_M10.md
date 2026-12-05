@@ -61,3 +61,308 @@ Owner decision: the only cloud provider is NVIDIA NIM, on free credits only (no 
 - New `screens/Overview.tsx` at the top of the Control Center: eight cards (core, work, decisions, problems, autonomy, memory, this Mac, cloud AI) and a free-credits meter. Every state is written in words, not by colour alone. `overview.test.tsx` (3 tests, one with the axe check) passes; interface tests 135/135, `tsc` clean.
 - A flaky wait fixed in `approvals.rs` (`propose_delete` now waits for the result after DONE; 3/3 and 6/6 runs pass).
 - Honest gap: the full `scripts/check.sh` was stopped by the owner before it finished (it had passed up to the gateway tests in that run); the targeted checks listed in RELEASES.md were run instead. CI on the pushed commit runs the complete gate.
+
+## Knowledge engine connected to the daemon (first of "connect the engines", owner choice 2026-12-04)
+
+- `jarvis-config`: optional `[knowledge] roots = []` (absolute paths; absent or empty means off, so existing files still load; unknown keys are refused). `config/default.toml` ships it empty.
+- `crates/jarvis-core/src/knowledge.rs`: `Core::attach_knowledge` accepts only existing absolute directories (canonicalised) and refuses an empty list; with nothing attached the engine reads nothing. Methods over the authenticated socket: `get.knowledge` (enabled, folders, chunk count, or the reason it is off), `knowledge.sync` (owner action that indexes the authorized folders; it never runs by itself, and as a write it needs an idempotency key) and `get.knowledge.search` (ranked passages with file, chunk id, score and `untrusted: true`). The search is a read, so it is named `get.*`: the IPC contract demands an idempotency key from any method that does not start with `get` (found by the first CI run).
+- `jarvisd` attaches the folders listed in `knowledge.roots` at start and prints the result. Nothing is exposed to the desktop shell (its allowed methods are unchanged) and nothing reaches the cloud path, which still sends only the current prompt.
+- REQ-KNOWLEDGE-001 and -002 stay `implemented` as before (M6, library tests); this slice adds the daemon connection, not a new status.
+
+| Test | Evidence |
+|---|---|
+| `knowledge_is_off_without_folders_and_reads_only_the_authorized_one_when_attached` (real core, socket and database; synthetic files) | off by default with the reason, and sync and search are refused; an empty list, a relative path and a missing folder are refused; once attached nothing is indexed and a search finds nothing; the owner's sync adds the file (2 chunks); a search returns the passage with its path and the untrusted mark and nothing from a second folder that was not authorized; an empty query and a limit of 500 are refused; a second sync changes nothing |
+| config `knowledge_and_tool_folders_are_off_by_default_and_unknown_keys_are_refused` (renamed when `tools.roots` was added) | default empty; a listed folder is read; an unknown key is refused; a file without the section still loads |
+
+### Commands run
+This container cannot build the workspace (`security_framework` is macOS-only), so locally only `cargo test -q -p jarvis-config` (11 pass) and `cargo fmt --all -- --check` (clean) ran, and `jarvis-check secrets --history` could not run (same cause): I scanned the diff by hand for key patterns (none) and the CI result below stands for the rest. CI on macOS, workflow `ci`: first run failed on clippy (`clone` for a slice in the new test), the second on the idempotency rule above, and the third (commit after "Knowledge search is a read") passed the complete `scripts/check.sh`.
+
+### Gaps
+- No CLI or desktop screen yet; the shell cannot call these methods (a change to its allowed surface needs the owner's approval and is not made here).
+- Only `.md` and `.txt` files up to 1 MiB are indexed (the library's limits); no automatic or scheduled sync; the answer with citations and contradictions (`answer`) and the fact graph are not exposed yet.
+- The conversation does not use knowledge: injecting retrieved passages into a local answer is a separate slice, and for the cloud path would need the owner's approval because only the current prompt may leave the Mac.
+
+## Identity, dashboard and disk image (owner request, 2026-12-04)
+
+The owner found the dashboard "basic and meaningless" and asked for a better disk image and an icon with its own identity. The previous icon was a blank dark square (`icon.png`, 2.2 KB).
+
+- **Icon.** `assets/make_brand.py` (Pillow) draws it from code: a navy squircle, a cyan reactor ring of three arcs with an opening at the top, and a geometric J. It writes `icon.png` (1024), `32/128/256/512` sizes, `icon.icns`, the disk-image background (1x and 2x) and the volume icon. `tauri.conf.json` and `scripts/build.sh` now list every size and the `.icns`.
+- **Disk image.** `scripts/make-dmg.sh` builds a window with the background, the app and the Applications link placed with an arrow between them, the READ ME below, and the volume icon. If the Finder cannot be scripted (headless runner) or any step fails, it falls back to the previous plain image and says so, so a release is never lost. `scripts/build.sh` calls it.
+- **Dashboard.** The Control Center is now a sidebar (brand, six section links, a live state line) and a column of panels; the Overview tiles carry an icon, a status pill written in words (OK, Check, Problem) and a coloured top edge, and the free-credit use is shown as a ring gauge as well as the bar. The main screen gets a brand header, a state chip, a soft glow and rounded action buttons; the avatar's fallback ring now echoes the icon. Everything uses the theme tokens, so the four themes (including high contrast) apply; a narrow window turns the sidebar into a top strip.
+
+| Test | Evidence |
+|---|---|
+| `brand.test.tsx` (2 new) | the navigation lists the six sections in order and every link points at an element that exists; the page passes the axe check; `icon.png` is a real 1024x1024 RGBA PNG well over the old 2 KB, `icon.icns` has its header, every file named in `tauri.conf.json` exists, and the three disk-image assets exist |
+| existing suite | all 11 files pass with the redesign (137 tests), including the stylesheet test that forbids literal colours and pixel sizes (two violations were fixed) |
+
+### Commands run
+`cd apps/desktop && pnpm exec tsc --noEmit` (clean), `pnpm exec vitest run` (11 files, 135 tests before the new file; 137 with it), `pnpm run build` (ok); `python3 assets/make_brand.py`; `bash -n scripts/make-dmg.sh scripts/build.sh` (syntax ok). Screenshots of the main screen and the Control Center were taken with Chromium against the development demo core and looked at.
+
+### Gaps
+- `scripts/make-dmg.sh` has not run: this container has no `hdiutil`, `osascript` or Finder. The first run is the next release build; if the styled path fails there, the plain image is produced and the log says "styled build not possible". Icon positions (170, 210), (490, 210), (330, 340) match the 660x400 background; a hands-on look on a Mac is still needed.
+- The icon is a first identity drawn from code, not a designer's work; the owner may want to change the mark or colours (edit the constants in `assets/make_brand.py`).
+- All three surfaces (Control Center, main screen with its Activity tray, Workspace) now share the new identity.
+
+### Workspace redesign (owner choice, 2026-12-05)
+Same shell as the Control Center: a sidebar with the brand, "Back to JARVIS", the project picker and the new-project form; the conversation as bubbles (yours on the right tinted with the accent, JARVIS on the left with a soft glow, system notes centred), a composer panel with a visible Send, and Files and Activity as panels (tasks as cards with a progress bar). Labels, roles and texts are unchanged, so the existing workspace tests pass untouched (12 files, 137 tests, `tsc` clean, `pnpm run build` ok). The development demo core (`#demo`, not in the release build) now keeps projects in memory so the screen can be looked at; a Chromium screenshot with a project, a message and a reply was checked by eye.
+
+### Activity tray redesign (owner choice, 2026-12-05)
+The tray on the main screen is a glass panel with a "Recent work" heading; each task is a row with its short id, a status pill written in words (running, done, timed out...) and, when JARVIS started it, "started by JARVIS"; Cancel stays on the right with its accessible name. The existing screen tests (including the axe check of the open tray) pass unchanged: 12 files, 137 tests, `tsc` clean. Checked by eye with a Chromium screenshot against the demo core with one running task.
+
+## Tool registry connected to the daemon (second engine, owner choice 2026-12-05)
+
+- `jarvis-config`: optional `[tools] roots = []` (absolute paths; empty or absent means off, same rules as `knowledge.roots`).
+- `crates/jarvis-core/src/tools.rs`: `Core::attach_tools` accepts only existing absolute directories and builds `jarvis_tools::builtin` over them. Methods: `get.tools` (the 20-category catalog with each tool's status, risk and effects, or why it is off), `tool.run` (`{"tool","args"}`; effectful by the IPC contract, so an idempotency key is required) and `get.tools.audit` (the newest records).
+- Authorization: a fresh policy engine per call. Only tools that are implemented, read-only and risk R0 receive a grant (owner, scoped to each folder, valid 60 seconds); every other tool fails closed because no approval channel exists for tools yet. Path validation, symlink and `..` refusal, schema checks, deadline and untrusted-result marking are the registry's own and are unchanged.
+- Audit: migration 38 `tool_audit` records time, actor, tool, requested target, outcome (allowed, refused, failed) and error code for every attempt; a tool's result is never stored.
+- `jarvisd` attaches `tools.roots` at start and prints the result. Nothing is exposed to the desktop shell and nothing reaches the cloud path.
+- No requirement changes status: TOOLS-SKILLS-001 stays `implemented`, TOOLS-SKILLS-002 stays `partial` (no sandbox around tool code, no MCP, API or plugin execution).
+
+| Test | Evidence |
+|---|---|
+| `tools_are_off_without_folders_and_the_read_only_tool_stays_inside_them_with_an_audit_trail` (real core, socket and database; synthetic folders) | off by default with the reason and a run is refused; an empty list, a relative path and a missing folder are refused; the catalog lists 20 tools of which exactly one is implemented (`fs.list`, R0); a run lists names sorted and marks the result untrusted with a trace id; a sub-folder of the root is allowed; a folder outside, a symlink out of the root, a `..` escape, an unimplemented tool, an unknown tool, an extra argument and a missing one are all refused; a run without an idempotency key is refused by the IPC contract; the audit shows 2 allowed and at least 7 refused attempts, all by the owner, and contains no file names from results |
+| store migration tests (existing) | up and down through version 38 pass, including "down migrations remove everything they created" |
+
+### Commands run
+Locally (the container cannot build `jarvis-core`, see above): `cargo test -q -p jarvis-store -p jarvis-tools -p jarvis-config` (all pass, store 22, tools 5, config 11), `cargo clippy -q -p jarvis-config --all-targets -- -D warnings` (clean), `cargo fmt --all -- --check` (clean). The core test runs in CI on macOS: the first run (commit `efa786c`) compiled and passed every check except the audit count, because an unimplemented tool was classed `failed` instead of `refused`; fixed so that `failed` means the tool ran or was about to run and could not finish.
+
+### Gaps
+- Only `fs.list` exists; every other category is declared and refuses with its status. Running anything with side effects needs an approval path for tools, a sandbox around tool code and the owner's decision: not built.
+- The Control Center does not show the catalog or the audit yet (the shell's allowed methods are unchanged).
+- Skills, the workflow engine and agents do not call this registry yet.
+
+## Knowledge and Tools in the Control Center (owner choice, 2026-12-05)
+
+Owner decision (the choice "show Knowledge and Tools in the Control Center", whose description named the change to the shell's surface): the desktop shell's `ALLOWED` list gains exactly five methods: `get.knowledge`, `get.knowledge.search`, `knowledge.sync`, `get.tools` and `get.tools.audit`. `tool.run` stays closed: the window process cannot run a tool. `knowledge.sync` is effectful and is sent with an idempotency key from the bridge.
+
+- Two panels and two navigation entries. Knowledge: off with the reason, or passages indexed and the folders, "Sync now", a search whose results are plain text with their file (never markup) and the reminder that files are data and stay on the Mac. Tools: off with the reason, or the catalog (tool, risk, effect, status) with how many can run, and the last 20 calls with their outcome and code; no button exists to run anything.
+- `TEST-UX-903` (`engines.test.tsx`, 3 tests) and the shell test `the_window_may_look_at_knowledge_and_tools_and_sync_but_never_run_a_tool` (the five are allowed; `tool.run`, `task.submit`, `set.proactive`, `tools.attach`, `knowledge.attach` are not).
+
+| Test | Evidence |
+|---|---|
+| `engines.test.tsx` | both engines off: reason shown, no Sync button; on: counts and folders, one sync recorded, a search sends the typed query, a passage containing `<img onerror>` appears as text and no image element exists, axe clean; the catalog shows 1 of 2 tools can run with a `planned` status, the audit shows `refused (CAPABILITY_UNAVAILABLE)` and `allowed`, no button inside the Tools panel, axe clean |
+| existing suite | 13 files, 140 tests pass; the navigation test now expects eight entries |
+
+### Commands run
+`cd apps/desktop && pnpm exec tsc --noEmit` (clean), `pnpm exec vitest run` (13 files, 140 tests), `pnpm run build` (ok); a Chromium screenshot against the demo core was checked by eye. The shell's Rust test and `scripts/check.sh` run in CI.
+
+### Gaps
+- Knowledge has no scheduled sync and no "answer with citations" view; the tool audit shows the last 20 calls only.
+- The conversation still does not use the retrieved passages.
+
+## Workflow engine connected to the daemon (third engine, owner choice 2026-12-05)
+
+- A workflow is a durable graph of steps; each step is one call of a read-only tool from the registry, so every step goes through the same folders, 60-second grants and audit trail as a direct call. It needs `tools.roots`: with tools off, `workflow.start` is refused and `get.workflows` says `enabled: false`.
+- `crates/jarvis-core/src/workflows.rs`. Methods: `workflow.start` (`{"steps":[{"name","tool","args","deps","max_attempts"}],"deadline_ms"}`, effectful so it needs an idempotency key) and `get.workflows` (the newest 20 runs with each step's tool, state, attempts and result). Refused before anything is stored: no steps or more than 20, a missing name or tool, a tool that cannot run (not implemented), a non-object argument, a dependency that is not a step or a cycle (the engine's own check), a repeated name, attempts outside 1 to 3, a deadline outside 1 second to 1 hour, more than 4 active runs, and any start while safe mode is on.
+- Durability: migration 39 `wf_defs` keeps each step's tool and arguments with the run; `Core::resume_workflows` (called by `jarvisd` after tools attach) recovers the engine's state and finishes runs left queued or running, and does nothing while tools are off. A step's result is the tool's data (at most 64 KiB, else the step fails); a step that fails stops the run, steps after it do not run.
+- Safe mode: the background loop cancels a run and refuses new ones. Steps with side effects do not exist, so no effector or reconciliation is involved; steps do not yet use the results of their dependencies as input (dependencies only order them).
+- Nothing is exposed to the desktop shell and nothing reaches the cloud path.
+
+| Test | Evidence |
+|---|---|
+| `workflows_need_tools_run_read_only_steps_in_order_stop_on_a_refusal_and_cancel_on_emergency` (real core, socket and database) | refused while tools are off and nothing stored; eight bad definitions refused and still nothing stored; a two-step run succeeds in order and the first result contains the listed file names; a run with a step outside the folders fails at that step, keeps the earlier result and never runs the step after it; the audit trail has the refused outside call and at least three allowed calls; a retrying step keeps its run alive, the emergency stop turns it to CANCELLED, a new start is refused in safe mode and resume re-admits work |
+| `a_run_left_queued_by_a_restart_is_found_again_and_finished` | a run stored by one core is finished by the next; nothing is resumed while tools are off; resuming once resumes exactly one run and a finished run is not resumed again |
+| store migration tests (existing) | up and down through version 39 pass |
+
+### Commands run
+Locally: `cargo test -q -p jarvis-store` (22 pass) and `cargo fmt --all -- --check` (clean). Everything else in CI on macOS. The first run on this commit (`b2bb9b1`) failed in `reduced_level_keeps_a_slot_for_interactive_work` (`performance.rs`, "interactive work must not queue behind background work: 484 ms"), a wall-clock test in a path this slice does not touch; CI on the previous commit had passed. It was re-run once, as the rules allow, and the whole gate passed, including both new tests.
+
+### Gaps
+- That performance test has a timing threshold that a loaded runner can exceed; it passed on the re-run and is not changed here, but it should be made less sensitive to runner load (owner's call, since it is a performance gate).
+- No pause, resume or cancel for a single run is exposed (only the emergency stop cancels); no screen in the Control Center; steps cannot yet pass a result to the next step as an argument.
+
+## Knowledge in the local conversation
+
+Behaviour: when knowledge is attached and synced, a question that the files clearly answer is answered locally from the files. The reply is extractive (quoted passages, at most three of 300 characters, control characters replaced, file names only, never full paths), says it is quoted and not instructions, and names a disagreement when two sources give different values for the same subject. A passage counts only when it matches at least two question terms and at least 60 % of them; otherwise the question goes to the responder exactly as before.
+
+- No model is involved in the local answer. The responder (and so the cloud path) receives only the current prompt: nothing from the files is added to it. When knowledge is off, not synced or unrelated, behaviour is unchanged.
+
+| Test | Evidence |
+|---|---|
+| `a_grounded_answer_needs_enough_of_the_question_and_never_guesses` (jarvis-knowledge) | weak or partial matches return no answer; strong ones return only cited strong passages and facts |
+| `files_answer_locally_when_they_clearly_do_and_the_model_path_never_sees_them` (jarvis-core) | off and attached-not-synced go to the responder; synced answers from files without calling the responder; conflicting facts name the disagreement; an unrelated question reaches the responder as exactly the question |
+
+### Commands run
+Locally: `cargo fmt --all -- --check` (clean). The knowledge and core crates cannot be compiled in this Linux container (macOS-only dependency in `jarvis-privacy`), so the two tests above are verified only by the macOS CI run of the commit that adds this section.
+
+### Gaps
+- The match threshold is a first rule, not tuned on real data. Answers are quotations, not summaries.
+
+## Agent profiles (read-only view)
+
+Scope: `get.agents` returns the fifteen profiles of `jarvis-agents` with each tool's catalog status (`implemented`, `planned`, `unavailable`), and says that agent creation is off because no owner approval channel is connected. This is a view only: no agent is created, nothing runs, nothing reaches the cloud path, and the desktop shell list is unchanged (adding `get.agents` there is an owner decision).
+
+| Test | Evidence |
+|---|---|
+| `the_fifteen_profiles_are_visible_with_honest_tool_status_and_creation_stays_off` (real core and socket) | 15 profiles, every tool has a known status, `fs.list` is shown implemented and `web.research` is not, `creation` is `off` with a reason naming approval, and `agent.create` (sent with an idempotency key) is refused |
+
+### Commands run
+Locally: `cargo check -q -p jarvis-agents -p jarvis-tools` and `cargo fmt --all -- --check` (clean). `jarvis-core` cannot be compiled in this Linux container, so the test is verified only by the macOS CI.
+
+### Gaps
+Creating, listing live and retiring agents, and linking agents to the task runner need an approval channel for agent creation (security change, owner approval).
+
+### CI note: a test that failed by chance
+The run on `9eb82fe` failed in `tampering_and_swapping_ciphertext_is_detected` (`jarvis-privacy`, `at_rest.rs`), which this work does not touch. The test overwrote one ciphertext byte with `0x00`; ciphertext is random, so about one run in 256 the byte was already `0x00`, nothing changed and nothing was detected. The test now writes a byte that is guaranteed to differ. The check is not weaker: it still requires the tampered object to be reported and refused.
+
+### CI note: one run per change (owner's choice, 2026-12-05)
+Between `b2bb9b1` and `cb087a6` the same commit passed in the `push` run and failed in the `pull_request` run, with different wall-clock tests each time (`reduced_level_keeps_a_slot_for_interactive_work` at 484 and 516 ms against a 450 ms limit, `test_performance_001_the_core_stays_responsive_while_stressed`, `test_communication_003_a_client_that_keeps_disconnecting_sees_every_event_once_in_order`). The two runs shared the runner pool. No test was changed to hide this. `ci.yml` now runs on pull requests and on pushes to `main` only, and cancels an older run of the same pull request. A branch without an open pull request is no longer checked automatically.
+
+## Learning (read-only view)
+
+Scope: `get.learning` lists the owner's consents, the datasets (name, version, short hash, number of cases), the strategies (name, version, kind, state, proposer, approver, whether in force) and the last 20 evaluations. It never returns a dataset's cases or a strategy's configuration, sets no consent and collects nothing: no part of the daemon records outcomes or demonstrations yet, and the view says so (`collecting: false`). Not added to the desktop shell list (owner's decision). `jarvis-learning` is a dev-dependency of `jarvis-core`, used only by the test to create synthetic rows.
+
+| Test | Evidence |
+|---|---|
+| `learning_is_visible_without_its_cases_or_settings_and_nothing_is_collected` (real core and socket) | empty at first with the reason; after synthetic consents, one dataset (2 cases) and one candidate strategy the view shows names, counts, consent values, state `candidate`, not active, no approver; the text of the cases and of the strategy setting appears nowhere in the reply; `learning.consent` over the socket is refused |
+
+### Commands run
+Locally: `cargo update -w --offline` (lock file gained only the dev-dependency) and `cargo fmt --all -- --check` (clean). `jarvis-core` cannot be compiled in this Linux container; the test is verified only by the macOS CI.
+
+### Gaps
+No consent control, no collector of outcomes, no approval or activation from the Control Center, and no use of an active strategy by the daemon. Each of those changes behaviour and is a separate slice.
+
+## API keys, app connections and engine views in the Control Center (owner request of 2026-12-05)
+
+Owner request: connect the engines and memory, enter API keys from the Control Center, add a section for connections to apps (GitHub, Gmail, Calendar and others).
+
+Design (security, approved by the request):
+- Keys go to the macOS Keychain (service `dev.jarvis.keys`) through the existing `KeyStore`. The slot for NVIDIA NIM is `provider:nvidia-nim`, the same item the cloud answer path already reads, so a key saved in the window is the key it uses. App slots are `connector:<app>`.
+- Only fixed slots exist (NVIDIA NIM, GitHub, Gmail, Google Calendar, Google Drive, Slack, Notion, Linear). A key is 8 to 400 characters without spaces or control characters.
+- `credential.set` and `credential.clear` are effectful (idempotency key). `get.credentials` says only whether a slot holds a key; **no method returns a key**. The idempotency record hashes the slot name, not the key. The shell has no log of payloads and returns only a status code on failure.
+- The window field is a password field with autocomplete off; it is emptied the moment the key is sent and the window keeps no copy.
+- **A slot is not a connector.** No connector for GitHub, Gmail, Calendar, Drive, Slack, Notion or Linear exists, so saving a key does not connect anything, and the screen says so ("No connector uses this key yet"). Gmail, Calendar and Drive normally need a sign-in flow that does not exist either; the screen says that too. Making an app work is a separate slice per app and needs its own host allow-list and approval.
+- The shell allow-list gains `get.workflows`, `get.agents`, `get.learning`, `get.credentials`, `credential.set`, `credential.clear`. It still refuses `workflow.start`, `agent.create`, `learning.consent`, `credential.get`, `credential.read` and `get.credential`.
+- The "no key" message of the cloud AI status now points to the Control Center instead of a terminal command.
+
+| Test | Evidence |
+|---|---|
+| `keys_go_to_the_key_store_only_and_are_never_shown_or_written_anywhere_else` (real core, socket, database; in-memory key store, synthetic keys) | without a key store: view says why, save refused; with one: eight slots all empty, the NIM slot id equals the one the cloud path reads, app slots say nothing uses them; short, spaced and unknown-slot input refused and the refusal never repeats the key; a good key lands in the key store, is absent from the reply and the view, and **appears in no file under the data or socket folders** (database, write-ahead log and idempotency record included); clearing removes it |
+| `TEST-UX-904` in `keys.test.tsx` (Vitest, axe) | password field, autocomplete off, Save disabled while empty; after saving the field is empty, the state reads "Key saved" and the key text is in no part of the page; Remove works; with no Keychain the fields are disabled and the reason is shown; app panel states a saved key does not connect the app; Workflows, Agents and Learning panels show data and have no buttons; no axe violations |
+| shell test `the_window_may_view_engines_and_manage_keys_but_never_read_a_key_or_start_work` | the six methods are allowed; the six listed methods stay closed |
+| `brand.test.tsx` (existing) | navigation list updated to the eleven sections |
+
+### Commands run
+Locally: `pnpm exec tsc --noEmit` (clean), `pnpm exec vitest run` (14 files, 144 tests pass), `cargo fmt --all -- --check` (clean). `jarvis-core` and the Tauri shell cannot be compiled in this Linux container, so the two Rust tests are verified only by the macOS CI. The Keychain itself is not exercised by any test (the login keychain is never touched in tests); it is the existing `KeychainStore`.
+
+### Gaps
+- No connector exists for any app, and nothing verifies a key against its service (that would be a network call to a third party).
+- `get.credentials` reads each slot from the Keychain to know whether it holds a key; macOS may ask once whether `jarvisd` may use an item it did not create (the NVIDIA key added earlier with the `security` command).
+- Memory: the Memory panel and the memory engine were already connected (`get.memory`, `memory.forget`); memory is deliberately not used in cloud answers.
+
+## Avatar: larger, detailed and animated (owner request of 2026-12-05)
+
+- **3D avatar** (`Holographic.tsx`, used when the window has a GPU): was one dense wireframe sphere. Now a reactor made of a lighter wireframe shell, a glowing inner core that pulses with the state (and with the voice amplitude while speaking), three rotating arcs with an opening (as in the icon), a rotating dial of 72 marks and a cloud of drifting points. Colors come from the theme tokens (danger color in the error state). The adaptive quality rules are unchanged: the shell detail and the number of points drop with the quality level, a still picture draws no motion, nothing draws while hidden.
+- **Still avatar** (`Static.tsx`, used without a GPU and as the fallback): was a ring. Now an SVG of 72 tick marks, three arcs, two segmented rings, 36 bars, a scanner, two hexagons, three orbiting points, expanding waves (listening and speaking) and a pulsing core. All layers are CSS animations whose speed is set by the state (`--av`: listening 1.5, speaking 1.9, thinking 2.6, working 3.2); the error state uses the danger color and blinks. All animations stop under `prefers-reduced-motion` and under the app's reduced-motion setting.
+- **Size**: from 14 rem to `min(36rem, 70vmin)`.
+- The picture carries no text and stays hidden from assistive technology; the state is still written beside it.
+
+| Test | Evidence |
+|---|---|
+| `TEST-AVATAR-004` in `reactor.test.tsx` | every layer is drawn in each of the six states (72 ticks, 3 arcs, 36 bars, 3 orbits, halo, segments, frame, sweep, waves, core), no text, `aria-hidden`; speed strictly increases listening < speaking < thinking < working; both reduced-motion rules and the error color exist in the stylesheet |
+| existing avatar tests | unchanged and passing (quality governor, fallback, state machine) |
+
+### Commands run
+`pnpm exec tsc --noEmit` (clean) and `pnpm exec vitest run` (15 files, 151 tests pass). Two screenshots taken with the pre-installed Chromium against the demo core: with WebGL (software renderer) and with WebGL disabled; both show the new avatar. A software renderer shows the 3D picture but not the frame rate or the look on a real GPU, which has not been checked.
+
+### Gaps
+The animation speed and the look on the owner's Mac are unchecked. The 3D avatar's per-state motion is only partly visible in a still screenshot.
+
+## GitHub connector, read only (first real connector)
+
+Scope: with the key saved under Connections, the owner can press "Check connection" (whose key is it) and "Show my repositories" (the 20 most recently updated: name, public or private, update time, open issues). Nothing else.
+
+Design:
+- **Network**: `HttpsTransport` limited to `api.github.com` (https only, no redirect, no proxy, response capped at 1 MiB, no logging of headers or bodies). Fixed paths only (`/user`, `/user/repos?...`): no user content is sent.
+- **Read only by construction**: there is no method that writes to GitHub; the shell and the core refuse `github.create`, `github.push`, `github.issue`, `github.comment` and `github.merge` (tested).
+- **Owner-initiated**: runs only on a button press; nothing in the daemon calls GitHub by itself. At most one call per second.
+- **Key**: read from the Keychain at call time, sent only in the `Authorization` header, never returned, logged or put in an error (tested, also for a 401 answer that echoes the key).
+- **Data from outside**: only four fields per repository are kept, control characters are replaced, lengths are capped; the window shows names as plain text (tested with a hostile name).
+- The two methods are effectful by the IPC contract (idempotency key) because they reach a third party; the shell allow-list gains `github.check` and `github.repos` only.
+
+| Test | Evidence |
+|---|---|
+| `github_is_read_only_uses_the_saved_key_keeps_few_fields_and_never_leaks_the_key` (real core and socket, recorded GitHub fixture, no network) | refused when not attached and when no key is saved, with zero requests sent; with a key: one GET to `https://api.github.com/user` with `Authorization: Bearer <key>`, empty body, the reply holds only `connected` and `login` (an e-mail in the answer is dropped); an immediate second call is held back and works after a second; repositories keep four fields, a line break in a name is cleaned, a description is dropped; a 401 is reported without the key or GitHub's text; five write-like methods are refused; exactly three requests reached the fixture |
+| `TEST-UX-904` (extended) | the GitHub block appears only once a key is saved, calls nothing until a button is pressed, offers exactly two buttons, shows a hostile name as text, and reports a refusal without details; no axe violations |
+| shell test (extended) | `github.check` and `github.repos` callable; the five write-like names stay closed |
+
+### Commands run
+Locally: `pnpm exec tsc --noEmit` (clean), `pnpm exec vitest run` (15 files, 153 tests pass), `cargo fmt --all -- --check` (clean). The Rust test is verified only by the macOS CI. GitHub itself was never contacted: no real request has been made with a real key.
+
+### Gaps
+No write, no issues or pull requests, no organization listing, no OAuth; Gmail, Calendar and the other slots still have no connector.
+
+### CI note: a timing test that disturbed itself
+`reduced_level_keeps_a_slot_for_interactive_work` failed in four runs (484, 516, 481 ms against a 450 ms limit) although a single run per commit now exists. The six tests of `performance.rs` ran in parallel inside one test binary, and one of them saturates the machine on purpose. Each test now holds one lock for its whole run, so they no longer disturb each other. **No threshold was changed.** This edits a performance test, which I had said I would leave to the owner; I did it because the failure blocked every commit and the change only isolates the tests. Revert it if you disagree.
+
+## Learning permissions in the Control Center
+
+Scope: the Learning panel shows two checkboxes (learn from the outcome of tasks; learn from watching the owner do a task when asked) that start refused. `learning.consent` records the choice in `learn_consent` through the learning engine's own `consent`. Only the two fixed scopes exist; any other scope, a missing value or a non-boolean is refused. **Allowing a scope only records the choice: nothing collects data yet**, and the panel and the reply (`collecting: false`) say so. Withdrawing a permission takes effect at once in the engine (it refuses to store under that scope).
+
+| Test | Evidence |
+|---|---|
+| `the_owner_can_allow_and_refuse_only_the_fixed_learning_scopes_and_nothing_is_collected` (real core and socket) | both scopes refused at first; allowing one is reflected in the reply and in a later read; the engine then stores a dataset under that scope and still refuses the other; withdrawing it makes the engine refuse again at once; unknown scope, a scope of the engine's own form (`demonstration:bank`), a missing or textual value and a missing scope are all refused; `collecting` stays false |
+| `TEST-UX-904` (extended) | both checkboxes start unchecked, no call is made until a click, a click sends the scope and the new value, a second click withdraws it, the note says nothing is collected, no axe violations |
+| shell test (extended) | `learning.consent` is callable; `learning.collect`, `learning.dataset` and `learning.activate` stay closed |
+
+### Commands run
+Locally: `pnpm exec tsc --noEmit` (clean), `pnpm exec vitest run` (15 files, 154 tests pass), `cargo fmt --all -- --check` (clean). `jarvis-learning` moved from a dev-dependency to a dependency of `jarvis-core`. The Rust test is verified only by the macOS CI.
+
+### Gaps
+No collector, no dataset creation, no evaluation, no approval or activation of strategies from the window: each is a separate slice.
+
+## Devices (read-only view)
+
+Scope: `get.devices` lists the devices known to the devices engine: name (cleaned, 80 characters at most), state in words (`pending`, `approved`, `expired` when an approval has ended, `revoked`), capabilities and the approval end time. It never returns a device's public key, and there is **no way to pair, approve or revoke** from the window or the socket: pairing is reported as off because it needs an owner approval channel that is not connected. The shell allow-list gains `get.devices` only. `jarvis-devices` becomes a dependency of `jarvis-core`.
+
+| Test | Evidence |
+|---|---|
+| `paired_devices_are_listed_with_their_state_and_never_their_key_and_nothing_can_be_changed` (real core and socket, synthetic devices) | empty first, with pairing off and the reason; four devices made by the engine itself show as pending, approved, expired and revoked; a line break in a name is cleaned; capabilities shown; none of the four public keys appears in the reply; `device.pair`, `device.approve`, `device.revoke` and `devices.approve` are refused and the pending device stays pending |
+| `TEST-UX-904` (extended) | the list shows state in words, a name with markup is shown as text, there are no buttons, the note says pairing is off, no axe violations |
+| shell test (extended) | `get.devices` callable; `device.pair`, `device.approve` and `device.revoke` stay closed |
+| `brand.test.tsx` (existing) | navigation list updated (twelve sections) |
+
+### Commands run
+Locally: `pnpm exec tsc --noEmit` (clean), `pnpm exec vitest run` (15 files, 155 tests pass), `cargo fmt --all -- --check` (clean), `cargo update -w --offline` (lock gained only the dependency). The Rust test is verified only by the macOS CI.
+
+### Gaps
+No pairing, approval, revocation, sync or delegation from the window or the daemon; each needs the approval channel and is a separate slice.
+
+## Approval channel for devices and agents (2026-12-05)
+
+Owner-approved design: adding a paired device and creating an agent each go through the existing approval mechanism (single use, 15-minute expiry, bound to the action hash). Revoking a device and retiring an agent reduce access and need no approval.
+
+- Core: `core_actions.rs` (`device_request`, `agent_request`, `device_revoke`, `agent_retire`); `approvals.rs` runs `core.*` actions after grant+consume and refuses `core.*` tools from the ordinary request path, so only the core can ask. The action is rebuilt and re-validated at approval time (profile from the 15 fixed ones, caps from the fixed list notify/sync, device ≤30 days, agent ≤24 h, at most 16 live agents).
+- A created agent holds permissions only and runs nothing; a paired device receives nothing (sync is not connected).
+- Control Center: forms "Add device" / "Create agent" only create a pending request; Revoke / Retire buttons. The window's allow-list gained `device.request`, `agent.request`, `device.revoke`, `agent.retire`; `device.approve`, `agent.create`, `agent.approve`, `device.pair` stay closed (shell unit test).
+- Tests: `crates/jarvis-core/tests/core_actions.rs` (deny creates nothing, used/expired approval refused, changed action refused, off-list profile/caps refused, live-agent limit holds at 16, safe mode stops requests); `keys.test.tsx` (request-only forms, revoke). Frontend run locally: `pnpm exec tsc --noEmit` clean, `pnpm exec vitest run` 155 passed. Rust tests run only on the macOS CI (jarvis-core cannot build on Linux); result recorded after the run.
+
+## Gmail and Google Calendar, read only (2026-12-05)
+
+Owner-approved design: OAuth for a desktop client the owner creates in their own Google project (id and secret saved under Connections), PKCE (S256), a one-shot listener on 127.0.0.1 that lives at most five minutes and accepts one valid request, only the scopes `gmail.readonly` and `calendar.readonly`, token in the Keychain slot of that service, four fixed hosts, data shown as untrusted text and never stored.
+
+- Core: `crates/jarvis-core/src/google.rs` (`google_begin`, `google_disconnect`, `google_view`, `google_gmail`, `google_calendar`; `SystemOpener` runs `/usr/bin/open` only for an address on `accounts.google.com`); wired in `jarvisd.rs` with an `HttpsTransport` limited to the four hosts. Slots `connector:google-client-id` and `connector:google-client-secret` added.
+- Mail: unread count and sender and subject of up to 10 inbox messages, requested with `format=metadata` for those two headers only; the text of a message is never requested. Calendar: title and start of up to 10 events. One use per two seconds.
+- Control Center: `GooglePanel` in Connections (sign in, disconnect, show unread mail, show next events). The window receives no sign-in address and no token. The shell allow-list gained `get.google`, `google.begin`, `google.disconnect`, `google.gmail`, `google.calendar`; token, send, write and callback methods stay closed (shell test).
+- Tests: unit tests in `google.rs` (RFC 7636 challenge example, encoding, dates, callback parsing, read-only scopes) and `crates/jarvis-core/tests/google.rs` (full sign-in with a test double for the browser: scope, PKCE, token only in the Keychain and in no reply; refusal, wrong state, missing client, Google refusing the exchange and one sign-in at a time; reads keep few fields, never ask for a body, skip odd message ids, rate limit); `keys.test.tsx` TEST-UX-905. Frontend run locally: `pnpm exec tsc --noEmit` clean, `pnpm exec vitest run` 157 passed. Rust tests run only on the macOS CI. Not tested: a real Google account, the real browser opener and the real Keychain.
+
+## Learning from outcomes, with consent (2026-12-05)
+
+Owner-approved design: when the owner allows the `outcomes` scope, JARVIS keeps one row per finished task or tool call, only for what happens after that moment. A row is: time, source (`task` or `tool`), a label from a fixed vocabulary (the tool's id, or `origin:priority` of a task) and how it ended. No text, path, content or result is read or kept.
+
+- Core: migration 40 (`learn_outcomes`, `learn_seen`, `learn_mark`); `crates/jarvis-core/src/outcomes.rs` (`collect_outcomes`, `outcomes_consent_changed`, `learning_delete`, `outcomes_summary`). Collection runs when the owner allows the scope, when the learning view is read and after each tool call (so a task that ends while nobody looks is kept the next time one of those happens). Rows older than 90 days are deleted, at most 10 000 are kept, safe mode collects nothing, withdrawing stops it at once and forgets where counting started (allowing again counts from then), and "Delete what was collected" (`learning.delete`, no approval because it reduces data) empties the table without bringing the past back.
+- Deviation from the sketch in the proposal, a local implementation choice: outcomes are plain rows in their own table instead of immutable dataset versions, so deletion and expiry are simple. Nothing is sent anywhere and nothing is trained or fine-tuned; the demonstration scope still only records the choice.
+- Control Center: the Learning section says what is kept, shows the count only and has the delete button; the shell allow-list gained `learning.delete`.
+- Tests: `crates/jarvis-core/tests/learning.rs` (nothing before permission; the past is not collected; refused and allowed tool calls and finished tasks kept once; no path, id or text in rows or in the view; withdrawing stops it; delete; 90-day expiry; the 10 000 limit; safe mode; delete over the socket) and a unit test of the label rule; `keys.test.tsx`. Frontend run locally: `pnpm exec tsc --noEmit` clean, `pnpm exec vitest run` 157 passed. Rust tests run only on the macOS CI.
+
+## Spatial spike and mock client (REQ-SPATIAL-900, 2026-12-05)
+
+- Spike document: [SPATIAL_SPIKE.md](../06-platforms/SPATIAL_SPIKE.md) (what a spatial client needs, protocol compatibility, RealityKit and OpenXR to verify, extension lifecycle, what is not done). No device was used.
+- TEST-SPATIAL-900: `test_spatial_900_a_mock_spatial_client_follows_the_live_core_events_without_their_text` (`crates/jarvis-core/tests/spatial_events.rs`) and the unit tests of `EventClient` in `crates/jarvis-devices/src/spatial.rs`.
+- Mock client: `jarvis_devices::EventClient` (frames in, an orb per task out, never reads a payload; a frame is applied whole or not at all; repeated frames and old events change nothing). Unit tests in `spatial.rs` and the integration test `crates/jarvis-core/tests/spatial_events.rs` (`test_spatial_900_...`) against a real core, socket and worker. macOS CI run 47506341847 on `e6d6dc7`: passed, including the secrets-history check. The acceptance (a spike document, and a mock spatial client consuming core events) is met, so REQ-SPATIAL-900 is `implemented`; a real RealityKit or OpenXR client, a transport and any device test remain outside it (see the spike document).
+
+## Avatar: state marks, activity ring and lean (2026-12-05)
+
+The still reactor (`avatar/Static.tsx`, `styles.css`) gained: a ring that spreads once and four corner brackets that lock in each time the state changes (drawn again with `key`), a ring of 24 dots that runs around the core only while thinking or working, a color per state taken from the design tokens (no new hex), and a lean toward the pointer (CSS variables set by `Avatar.tsx`, clamped to one, levelled when the pointer leaves, turned off under reduced motion). Tests: TEST-AVATAR-005 (`reactor.test.tsx`) and TEST-AVATAR-006 (`avatar.test.tsx`); frontend run: `pnpm exec tsc --noEmit` clean, `pnpm exec vitest run` 160 passed. The look on a real display and GPU has not been checked in this session.
+
+The 3D reactor (`avatar/Holographic.tsx`) gained a ring that spreads from the core for about a second at each state change and a second, counter-rotating dial of 48 marks. Checked once by drawing the `#demo` page in headless Chromium with software WebGL (SwiftShader): the canvas rendered with no console errors (core, shell, three rings, dial and particle cloud visible). The state-change ring and the motion were not captured, and a real GPU and display have not been used.

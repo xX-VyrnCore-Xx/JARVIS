@@ -10,6 +10,17 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+/// These tests measure time and one of them saturates the machine on purpose. Run in parallel they
+/// disturb each other (an interactive task measured at 481 ms, against a 450 ms limit, while the stress
+/// test was running), so each holds this lock for its whole run. No threshold is changed.
+static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn exclusive() -> std::sync::MutexGuard<'static, ()> {
+    ONE_AT_A_TIME
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 fn tmp(tag: &str) -> PathBuf {
     let d = std::env::temp_dir().join(format!("jperf-{}-{tag}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
@@ -58,6 +69,7 @@ fn pressure(p: Pressure) -> impl FnOnce(&mut Signals) {
 
 #[test]
 fn test_performance_001_pressure_pauses_background_work_while_interactive_work_flows() {
+    let _one = exclusive();
     let fake = Arc::new(FakeProbe::default());
     let core = Core::start(cfg(&tmp("pause").join("data"), &fake), Gate::default()).unwrap();
     // A rare worker start hiccup before the test begins is not what is under test: baseline it.
@@ -124,6 +136,7 @@ fn test_performance_001_pressure_pauses_background_work_while_interactive_work_f
 
 #[test]
 fn test_performance_001_swap_growth_triggers_throttling_quickly_and_clears() {
+    let _one = exclusive();
     let fake = Arc::new(FakeProbe::default());
     let core = Core::start(cfg(&tmp("swap").join("data"), &fake), Gate::default()).unwrap();
     let t = Instant::now();
@@ -147,6 +160,7 @@ fn test_performance_001_swap_growth_triggers_throttling_quickly_and_clears() {
 
 #[test]
 fn reduced_level_keeps_a_slot_for_interactive_work() {
+    let _one = exclusive();
     let fake = Arc::new(FakeProbe::default());
     let core = Core::start(cfg(&tmp("reduced").join("data"), &fake), Gate::default()).unwrap();
     fake.update(pressure(Pressure::Warn));
@@ -185,6 +199,7 @@ fn reduced_level_keeps_a_slot_for_interactive_work() {
 
 #[test]
 fn test_performance_001_the_core_stays_responsive_while_stressed() {
+    let _one = exclusive();
     let dir = tmp("ui");
     let fake = Arc::new(FakeProbe::default());
     let core = Core::start(cfg(&dir.join("data"), &fake), Gate::default()).unwrap();
@@ -293,6 +308,7 @@ fn test_performance_001_the_core_stays_responsive_while_stressed() {
 
 #[test]
 fn background_priority_survives_a_core_restart() {
+    let _one = exclusive();
     let dir = tmp("prio");
     let s = jarvis_store::Store::open(&dir.join("jarvis.db")).unwrap();
     let sess = s.create_session("core").unwrap();
@@ -315,6 +331,7 @@ fn background_priority_survives_a_core_restart() {
 
 #[test]
 fn the_shipped_profile_configures_the_core() {
+    let _one = exclusive();
     let text = std::fs::read_to_string(
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../config/profiles/macos-16gb.toml"),
     )

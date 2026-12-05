@@ -62,8 +62,17 @@ export function Avatar(props: {
   const drawing = useRef(draw);
   drawing.current = draw;
   const lose = () => { if (drawing.current) setLost(true); };
+  // The still picture leans a little toward the pointer, which gives it depth. CSS turns this off under reduced motion.
+  const lean = (e: React.PointerEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    const clamp = (v: number) => Math.max(-1, Math.min(1, v));
+    e.currentTarget.style.setProperty("--tx", clamp(((e.clientX - r.left) / r.width - 0.5) * 2).toFixed(2));
+    e.currentTarget.style.setProperty("--ty", clamp(((e.clientY - r.top) / r.height - 0.5) * 2).toFixed(2));
+  };
+  const level = (e: React.PointerEvent<HTMLDivElement>) => { e.currentTarget.style.setProperty("--tx", "0"); e.currentTarget.style.setProperty("--ty", "0"); };
   return (
-    <div className="avatar" role="img" aria-label={`JARVIS: ${words}`} data-quality={want === "paused" ? "paused" : quality} data-state={state}>
+    <div className="avatar" role="img" aria-label={`JARVIS: ${words}`} data-quality={want === "paused" ? "paused" : quality} data-state={state} onPointerMove={lean} onPointerLeave={level}>
       {draw ? (
         <Fallback fallback={still} onError={lose}>
           <Suspense fallback={still}>

@@ -140,7 +140,11 @@ impl Core {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone();
-        let reply = responder.respond(text)?;
+        // The owner's files first, and only locally: when they clearly answer, no model is asked.
+        let reply = match self.knowledge_reply(text) {
+            Some(r) => r,
+            None => responder.respond(text)?,
+        };
         if reply.trim().is_empty() || reply.len() > MAX_TURN {
             return Err(JarvisError::new(
                 ErrorCode::CapabilityUnavailable,

@@ -3,6 +3,7 @@
 //! `jarvis-store`; transport from `jarvis-ipc`.
 
 mod actor;
+pub mod agents;
 pub mod ai;
 pub mod api;
 pub mod approvals;
@@ -10,17 +11,27 @@ pub mod audio;
 pub mod capture;
 pub mod control;
 pub mod converse;
+pub mod core_actions;
+pub mod credentials;
+pub mod devices;
 pub mod enforce;
+pub mod github;
+pub mod google;
+pub mod knowledge;
 pub mod launchd;
+pub mod learning;
 pub mod lifecycle;
 pub mod notice_policy;
 pub mod notify;
+pub mod outcomes;
 pub mod policy;
 pub mod proactive;
 pub mod recovery;
 pub mod screen;
 pub mod speech;
+pub mod tools;
 pub mod voice;
+pub mod workflows;
 pub mod workspace;
 
 pub use actor::{Health, Priority, Task};
@@ -180,6 +191,11 @@ pub struct Core {
     responder: Mutex<Arc<dyn converse::Responder>>,
     speaker: Mutex<Option<Arc<dyn converse::Say>>>,
     cloud: Mutex<Option<Arc<ai::CloudAi>>>,
+    knowledge_roots: Mutex<Option<Vec<std::path::PathBuf>>>,
+    tools: Mutex<Option<Arc<tools::Tools>>>,
+    credentials: Mutex<Option<Arc<dyn jarvis_privacy::keystore::KeyStore>>>,
+    github: Mutex<Option<Arc<github::Github>>>,
+    google: Mutex<Option<Arc<google::Google>>>,
 }
 
 pub struct IpcService {
@@ -317,6 +333,11 @@ impl Core {
             responder: Mutex::new(Arc::new(converse::NoModel)),
             speaker: Mutex::new(None),
             cloud: Mutex::new(None),
+            knowledge_roots: Mutex::new(None),
+            tools: Mutex::new(None),
+            credentials: Mutex::new(None),
+            github: Mutex::new(None),
+            google: Mutex::new(None),
         });
         core.close_stale_captures()?;
         core.apply_retention(jarvis_contracts::now_unix_ms())?;
@@ -707,7 +728,19 @@ impl Core {
         let (core, core_streams) = (self.clone(), self.clone());
         let handler: Arc<jarvis_ipc::Handler> = Arc::new(move |r: &jarvis_ipc::Request| {
             let effectful = !(r.method.starts_with("get") || r.method == "ping");
-            if effectful {
+            if r.method == "credential.set" {
+                // The idempotency record keeps a hash of the request: hash the slot, never the key.
+                let mut safe = r.clone();
+                safe.payload = serde_json::from_slice::<serde_json::Value>(&r.payload)
+                    .ok()
+                    .and_then(|v| {
+                        v.get("id")
+                            .and_then(|i| i.as_str())
+                            .map(|i| serde_json::json!({"id": i}).to_string().into_bytes())
+                    })
+                    .unwrap_or_default();
+                api::once(&core, &safe, || dispatch(&core, r))
+            } else if effectful {
                 // Repeats of the same request (a UI retrying after a lost answer or a restart)
                 // return the first answer instead of running again.
                 api::once(&core, r, || dispatch(&core, r))
@@ -1090,6 +1123,93 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
             };
             let status = core.ai_set_quota(str_of(&v, "window")?, n("max_requests")?, n("max_tokens")?)?;
             Ok(status.to_string().into_bytes())
+        }
+        "get.knowledge" => Ok(core.knowledge_status()?.to_string().into_bytes()),
+        // Owner action: index the authorized folders (never runs by itself).
+        "knowledge.sync" => Ok(core.knowledge_sync()?.to_string().into_bytes()),
+        "get.knowledge.search" => {
+            let v = json_of(&text()?)?;
+            let limit = v.get("limit").and_then(serde_json::Value::as_u64).map_or(10, |n| usize::try_from(n).unwrap_or(usize::MAX));
+            Ok(core.knowledge_search(str_of(&v, "query")?, limit)?.to_string().into_bytes())
+        }
+        "get.tools" => Ok(core.tools_status()?.to_string().into_bytes()),
+        "get.learning" => Ok(core.learning_view()?.to_string().into_bytes()),
+        "get.credentials" => Ok(core.credentials_view()?.to_string().into_bytes()),
+        // Effectful by contract. The reply never holds the key; the key is stored in the Keychain only.
+        "credential.set" => {
+            let v = json_of(&text()?)?;
+            Ok(core.credential_set(str_of(&v, "id")?, str_of(&v, "value")?)?.to_string().into_bytes())
+        }
+        "credential.clear" => {
+            let v = json_of(&text()?)?;
+            Ok(core.credential_clear(str_of(&v, "id")?)?.to_string().into_bytes())
+        }
+        // Effectful by contract (idempotency key required): they reach GitHub, read only, when the owner asks.
+        "github.check" => Ok(core.github_check()?.to_string().into_bytes()),
+        "github.repos" => Ok(core.github_repos()?.to_string().into_bytes()),
+        // Google (read only). Effectful by contract: signing in opens the browser and the reads call Google.
+        "get.google" => Ok(core.google_view()?.to_string().into_bytes()),
+        "google.begin" => {
+            let v = json_of(&text()?)?;
+            Ok(core.google_begin(str_of(&v, "service")?)?.to_string().into_bytes())
+        }
+        "google.disconnect" => {
+            let v = json_of(&text()?)?;
+            Ok(core.google_disconnect(str_of(&v, "service")?)?.to_string().into_bytes())
+        }
+        "google.gmail" => Ok(core.google_gmail()?.to_string().into_bytes()),
+        "google.calendar" => Ok(core.google_calendar()?.to_string().into_bytes()),
+        // Deletes what was collected; it reduces data, so it needs no approval.
+        "learning.delete" => Ok(core.learning_delete()?.to_string().into_bytes()),
+        // Effectful by contract. Records the owner's permission for a fixed scope; for `outcomes` it also
+        // starts (or stops) keeping how tasks and tool calls end, from that moment on.
+        "learning.consent" => {
+            let v = json_of(&text()?)?;
+            let granted = v.get("granted").and_then(serde_json::Value::as_bool).ok_or_else(|| JarvisError::new(ErrorCode::InvalidArgument, "`granted` must be true or false"))?;
+            Ok(core.learning_set_consent(str_of(&v, "scope")?, granted)?.to_string().into_bytes())
+        }
+        "get.devices" => Ok(core.devices_view()?.to_string().into_bytes()),
+        // Effectful by contract. These only put an action in front of the owner (an approval); nothing is
+        // created or approved until the owner decides.
+        "device.request" => {
+            let v = json_of(&text()?)?;
+            let caps: Vec<String> = v.get("capabilities").and_then(|c| c.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default();
+            let days = v.get("days").and_then(serde_json::Value::as_i64).unwrap_or(0);
+            Ok(core.device_request(str_of(&v, "name")?, str_of(&v, "public_key")?, &caps, days)?.to_string().into_bytes())
+        }
+        "agent.request" => {
+            let v = json_of(&text()?)?;
+            let hours = v.get("hours").and_then(serde_json::Value::as_i64).unwrap_or(0);
+            Ok(core.agent_request(str_of(&v, "profile")?, hours)?.to_string().into_bytes())
+        }
+        // Reduce access, so they need no approval.
+        "device.revoke" => {
+            let v = json_of(&text()?)?;
+            Ok(core.device_revoke(str_of(&v, "id")?)?.to_string().into_bytes())
+        }
+        "agent.retire" => {
+            let v = json_of(&text()?)?;
+            Ok(core.agent_retire(str_of(&v, "id")?)?.to_string().into_bytes())
+        }
+        "get.agents" => Ok(core.agents_view()?.to_string().into_bytes()),
+        // Effectful by contract (idempotency key required); only implemented, read-only tools run.
+        "tool.run" => {
+            let v = json_of(&text()?)?;
+            let args = v.get("args").cloned().unwrap_or_else(|| serde_json::json!({}));
+            Ok(core.tool_run(str_of(&v, "tool")?, &args)?.to_string().into_bytes())
+        }
+        "get.workflows" => Ok(core.workflows_view()?.to_string().into_bytes()),
+        // Effectful by contract (idempotency key required); every step is a read-only tool call.
+        "workflow.start" => {
+            let v = json_of(&text()?)?;
+            let steps = v.get("steps").and_then(|s| s.as_array()).ok_or_else(|| JarvisError::new(ErrorCode::InvalidArgument, "`steps` is required"))?;
+            let id = core.workflow_start(steps, v.get("deadline_ms").and_then(serde_json::Value::as_i64))?;
+            Ok(serde_json::json!({"id": id}).to_string().into_bytes())
+        }
+        "get.tools.audit" => {
+            let v = if r.payload.is_empty() { serde_json::json!({}) } else { json_of(&text()?)? };
+            let limit = v.get("limit").and_then(serde_json::Value::as_u64).map_or(50, |n| usize::try_from(n).unwrap_or(200));
+            Ok(core.tool_audit_view(limit)?.to_string().into_bytes())
         }
         "emergency.trip" => Ok(format!("STOPPED {}", core.emergency_trip(&text().unwrap_or_default())?).into_bytes()),
         "emergency.resume" => {
