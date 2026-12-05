@@ -1481,9 +1481,17 @@ name = "jarvis-ipc"
 version = "0.2.1"
 dependencies = [
  "jarvis-contracts",
+ "jarvis-winpipe",
  "nix",
  "prost",
  "serde_json",
+]
+
+[[package]]
+name = "jarvis-winpipe"
+version = "0.2.1"
+dependencies = [
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
