@@ -365,6 +365,7 @@ fn rolling_back_the_schema_is_refused_while_encrypted_objects_exist() {
     jarvis_store::migrate::migrate_to(&mut c, 8).unwrap();
 }
 
+#[cfg(target_os = "macos")]
 #[test]
 fn the_key_ring_works_on_a_real_keychain_and_survives_a_restart() {
     use jarvis_privacy::keystore::KeychainStore;

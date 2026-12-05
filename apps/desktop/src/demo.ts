@@ -70,7 +70,7 @@ export function demoBridge(): CoreBridge {
     googleCalendar: async () => ({ events: [{ title: "Demo meeting", start: "2026-12-06T10:00:00+01:00" }] }),
     workflows: async () => ({ enabled: true, runs: [] }),
     devices: async () => ({ pairing: "approval", reason: "a new device is added only after you approve it in Approvals", devices: [{ id: "dev-0123456789abcdef", name: "Phone", state: "approved", capabilities: ["notify"], expires_at: 4102444800000 }] }),
-    requestDevice: async () => {}, requestAgent: async () => {}, revokeDevice: async () => {}, retireAgent: async () => {},
+    requestDevice: async () => {}, requestAgent: async () => {}, revokeDevice: async () => {}, retireAgent: async () => {}, resolveReconciliation: async () => {},
     agents: async () => ({ creation: "approval", reason: "an agent is created only after you approve it in Approvals", live: [], profiles: [
       { name: "generalist", tools: [{ id: "fs.list", status: "implemented" }, { id: "web.research", status: "planned" }], scopes: ["fs.read"] } ] }),
     deleteLearning: async () => ({ scopes: [], collecting: false, reason: "nothing is collected", outcomes: { count: 0, since: null, newest: null, keep_days: 90, limit: 10000 }, consents: [], datasets: [], strategies: [], evals: [] }),

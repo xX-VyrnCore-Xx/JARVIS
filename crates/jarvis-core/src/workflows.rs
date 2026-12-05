@@ -5,6 +5,7 @@
 //! mode cancels runs and refuses new ones. Steps with side effects do not exist yet: no effector
 //! or reconciliation is involved.
 
+use crate::recovery::Notice;
 use crate::Core;
 use jarvis_contracts::{ErrorCode, JarvisError};
 use jarvis_workflow::{Engine, RunState, Spec, StepRunner, StepSpec};
@@ -201,12 +202,30 @@ impl Core {
                         if s.is_terminal()
                             || matches!(s, RunState::Paused | RunState::Reconciling) =>
                     {
-                        return
+                        core.notify_workflow(s);
+                        return;
                     }
                     Ok(_) => std::thread::sleep(Duration::from_millis(500)),
                     Err(_) => return,
                 }
             }
+        });
+    }
+
+    /// Tell the owner a run ended or is waiting for them. The words are fixed: nothing a step
+    /// returned (which is data from outside) ever reaches a notification.
+    fn notify_workflow(&self, state: RunState) {
+        let text = match state {
+            RunState::Succeeded => "A workflow finished",
+            RunState::Failed => "A workflow failed",
+            RunState::Cancelled => "A workflow was cancelled",
+            RunState::Paused => "A workflow is paused and waits for you",
+            RunState::Reconciling => "A workflow needs your decision",
+            RunState::Queued | RunState::Running => return,
+        };
+        let _ = self.notifier.notice(&Notice {
+            kind: "workflow".into(),
+            text: text.into(),
         });
     }
 

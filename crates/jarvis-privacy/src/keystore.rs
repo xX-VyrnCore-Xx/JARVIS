@@ -2,9 +2,12 @@
 //! macOS Keychain (or an in-memory store for tests), never in the database, config or Git.
 
 use jarvis_contracts::{ErrorCode, JarvisError};
+#[cfg(target_os = "macos")]
 use security_framework::os::macos::keychain::{CreateOptions, SecKeychain};
+#[cfg(target_os = "macos")]
 use security_framework::os::macos::passwords::find_generic_password;
 use std::collections::HashMap;
+#[cfg(target_os = "macos")]
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -47,6 +50,7 @@ impl KeyStore for MemoryKeyStore {
 }
 
 /// macOS Keychain through the native Security framework (no secrets on command lines).
+#[cfg(target_os = "macos")]
 pub struct KeychainStore {
     keychain: SecKeychain,
     service: String,
@@ -54,6 +58,7 @@ pub struct KeychainStore {
     owned_file: Option<PathBuf>,
 }
 
+#[cfg(target_os = "macos")]
 impl KeychainStore {
     /// The user's default (login) keychain.
     pub fn default_keychain(service: &str) -> Result<Self, JarvisError> {
@@ -87,6 +92,7 @@ impl KeychainStore {
     }
 }
 
+#[cfg(target_os = "macos")]
 impl KeyStore for KeychainStore {
     fn put(&self, id: &str, secret: &[u8]) -> Result<(), JarvisError> {
         let _ = self.delete(id);
@@ -117,6 +123,25 @@ impl KeyStore for KeychainStore {
     }
 }
 
+/// The store on a platform with no native secure storage yet (Windows is next). It refuses every
+/// call, so a key is never kept anywhere less safe by accident; nothing falls back to a file.
+#[cfg(not(target_os = "macos"))]
+#[derive(Default)]
+pub struct UnavailableKeyStore;
+
+#[cfg(not(target_os = "macos"))]
+impl KeyStore for UnavailableKeyStore {
+    fn put(&self, _: &str, _: &[u8]) -> Result<(), JarvisError> {
+        Err(unavailable("no secure key store on this platform yet"))
+    }
+    fn get(&self, _: &str) -> Result<Vec<u8>, JarvisError> {
+        Err(unavailable("no secure key store on this platform yet"))
+    }
+    fn delete(&self, _: &str) -> Result<(), JarvisError> {
+        Err(unavailable("no secure key store on this platform yet"))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -135,6 +160,7 @@ mod tests {
     }
 
     /// Uses a throwaway keychain file in a temp directory; the login keychain is never opened.
+    #[cfg(target_os = "macos")]
     #[test]
     fn dedicated_keychain_stores_and_deletes_binary_secrets() {
         let path =
@@ -151,5 +177,17 @@ mod tests {
         assert!(k.get("backup-key").is_err());
         k.destroy();
         assert!(!path.exists(), "throwaway keychain must be removed");
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn without_a_native_store_every_call_is_refused_and_nothing_is_kept() {
+        let k = UnavailableKeyStore;
+        assert_eq!(
+            k.put("a", b"s").unwrap_err().code,
+            ErrorCode::CapabilityUnavailable
+        );
+        assert!(k.get("a").is_err());
+        assert!(k.delete("a").is_err());
     }
 }

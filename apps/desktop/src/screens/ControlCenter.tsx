@@ -8,7 +8,7 @@ import { STATE_WORDS } from "./format";
 import { Overview } from "./Overview";
 import { Logo } from "../ui/Brand";
 import { Icon } from "../ui/Icon";
-import { AgentsPanel, DevicesPanel, GithubPanel, GooglePanel, KeysPanel, LearningPanel, WorkflowsPanel } from "./EnginePanels";
+import { AgentsPanel, DevicesPanel, GithubPanel, GooglePanel, KeysPanel, LearningPanel, ReconcilePanel, WorkflowsPanel } from "./EnginePanels";
 
 const NAV: [string, string, string][] = [
   ["overview", "Overview", "core"], ["autonomy", "Autonomy", "autonomy"], ["work", "Running work", "work"],
@@ -57,6 +57,19 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
     catch { setError("The Control Center could not read from the core."); }
   }, [bridge]);
   useEffect(() => { void load(""); }, [load]);
+  // The side menu marks the section on screen (skipped where the browser cannot observe, such as the test runner).
+  const [here, setHere] = useState("overview");
+  useEffect(() => {
+    if (typeof IntersectionObserver === "undefined") return;
+    const seen = new Map<string, number>();
+    const io = new IntersectionObserver((entries) => {
+      for (const e of entries) seen.set(e.target.id.replace("sec-", ""), e.isIntersecting ? e.intersectionRatio : 0);
+      const best = [...seen.entries()].sort((a, b) => b[1] - a[1])[0];
+      if (best && best[1] > 0) setHere(best[0]);
+    }, { threshold: [0.1, 0.3, 0.6] });
+    document.querySelectorAll("[id^='sec-']").forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, []);
 
   const run = async (label: string, f: () => Promise<unknown>) => {
     try { await f(); setNote(label); } catch { setError("The core refused that."); }
@@ -71,7 +84,7 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
       <nav aria-label="Sections">
         <ul>
           {NAV.map(([id, label, icon]) => (
-            <li key={id}><a href={`#sec-${id}`}><Icon name={icon} size={18} /><span>{label}</span></a></li>
+            <li key={id}><a href={`#sec-${id}`} aria-current={here === id ? "location" : undefined}><Icon name={icon} size={18} /><span>{label}</span></a></li>
           ))}
         </ul>
       </nav>
@@ -198,6 +211,7 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
 
       <section id="sec-workflows" className="panel" aria-label="Workflows">
         <h2>Workflows</h2>
+        <ReconcilePanel items={props.view.reconciliations} onResolve={(id, how) => void run("Decision recorded", () => bridge.resolveReconciliation(id, how))} />
         <WorkflowsPanel wf={wf} />
       </section>
 

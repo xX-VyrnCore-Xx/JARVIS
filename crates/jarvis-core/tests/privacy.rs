@@ -5,7 +5,9 @@ use jarvis_core::policy::Gate;
 use jarvis_core::recovery::{backup_encrypted, restore_encrypted};
 use jarvis_core::{Core, CoreConfig};
 use jarvis_privacy::crypto;
-use jarvis_privacy::keystore::{KeyStore, KeychainStore, MemoryKeyStore};
+#[cfg(target_os = "macos")]
+use jarvis_privacy::keystore::KeychainStore;
+use jarvis_privacy::keystore::{KeyStore, MemoryKeyStore};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -206,6 +208,7 @@ fn test_privacy_002_encrypted_backup_restores_only_with_the_authorized_key() {
     assert!(backup_encrypted(&s, &root.join("bk2"), &empty, "backup-1").is_err());
 }
 
+#[cfg(target_os = "macos")]
 #[test]
 fn test_privacy_002_backup_key_can_live_in_the_native_keychain() {
     let root = tmp("keychain");

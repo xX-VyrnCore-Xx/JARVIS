@@ -1198,6 +1198,23 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
             let args = v.get("args").cloned().unwrap_or_else(|| serde_json::json!({}));
             Ok(core.tool_run(str_of(&v, "tool")?, &args)?.to_string().into_bytes())
         }
+        // Owner decision for a task whose effect may or may not have happened (REQ-WORKFLOW-002).
+        // Effectful by contract: `retry` runs it again, `happened` records the effect as done, `fail` gives up.
+        "reconciliation.resolve" => {
+            let v = json_of(&text()?)?;
+            let id = str_of(&v, "id")?;
+            let how = match str_of(&v, "how")? {
+                "retry" => recovery::Resolution::Retry,
+                "happened" => recovery::Resolution::EffectHappened,
+                "fail" => recovery::Resolution::Fail,
+                _ => return Err(JarvisError::new(ErrorCode::InvalidArgument, "`how` must be retry, happened or fail")),
+            };
+            if !core.open_reconciliations()?.iter().any(|r| r.id == id) {
+                return Err(JarvisError::new(ErrorCode::InvalidArgument, "no open reconciliation with that id"));
+            }
+            core.resolve_reconciliation(id, how)?;
+            Ok(serde_json::json!({"id": id, "resolved": true}).to_string().into_bytes())
+        }
         "get.workflows" => Ok(core.workflows_view()?.to_string().into_bytes()),
         // Effectful by contract (idempotency key required); every step is a read-only tool call.
         "workflow.start" => {
