@@ -1,5 +1,6 @@
 //! A core started by the desktop app must not outlive it (`jarvisd --exit-with-parent`), however the app
 //! ends. The "app" here is a shell that starts the daemon and then exits.
+#![cfg(unix)] // `--exit-with-parent` has no Windows implementation yet (see docs/06-platforms/WINDOWS.md)
 
 use std::path::PathBuf;
 use std::process::Command;
