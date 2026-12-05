@@ -6,6 +6,9 @@ import { ControlCenter } from "../screens/ControlCenter";
 import { fromSnapshot } from "../core/state";
 import { FakeCore, snapshot, task } from "./fake";
 
+/** Opens the Control Center on one page (one page per section; the address names it). */
+function at(id: string) { window.location.hash = `#sec-${id}`; }
+
 function setup(core = new FakeCore(), tasks = [task("t-run-1234", "RUNNING")]) {
   const onBack = vi.fn(), onCancel = vi.fn();
   const ui = render(<ControlCenter bridge={core} view={fromSnapshot(snapshot({ tasks }))} onBack={onBack} onCancel={onCancel} />);
@@ -14,6 +17,7 @@ function setup(core = new FakeCore(), tasks = [task("t-run-1234", "RUNNING")]) {
 
 describe("TEST-UX-900 the owner can configure policy, inspect memory and cancel a running task", () => {
   it("shows what is remembered with where it came from, searches it and deletes one item", async () => {
+    at("memory");
     const core = new FakeCore();
     core.memories = [
       { id: "m1", text: "The printer is on the second floor", type: "semantic", scope: "owner", state: "current", sources: ["user:chat"] },
@@ -31,6 +35,7 @@ describe("TEST-UX-900 the owner can configure policy, inspect memory and cancel 
   });
 
   it("changes the overall autonomy limit and shows the strictest level when none is set", async () => {
+    at("autonomy");
     const { core } = setup();
     const sel = (await screen.findByLabelText(/Overall limit/)) as HTMLSelectElement;
     expect(sel.value).toBe("L0");
@@ -41,6 +46,7 @@ describe("TEST-UX-900 the owner can configure policy, inspect memory and cancel 
   });
 
   it("cancels a running task from the keyboard", async () => {
+    at("work");
     const { onCancel } = setup();
     const b = await screen.findByRole("button", { name: /Cancel task t-run-12/ });
     b.focus();
@@ -51,6 +57,7 @@ describe("TEST-UX-900 the owner can configure policy, inspect memory and cancel 
   });
 
   it("stops everything only after a confirmation, and can leave safe mode", async () => {
+    at("emergency");
     const { core } = setup();
     await userEvent.click(await screen.findByRole("button", { name: "Stop everything" }));
     const dlg = await screen.findByRole("alertdialog", { name: "Stop everything?" });
@@ -70,6 +77,7 @@ describe("TEST-UX-900 the owner can configure policy, inspect memory and cancel 
   });
 
   it("shows why cloud AI is off, then its free credits, and saves a quota only when it is a whole number", async () => {
+    at("cloud");
     const first = setup(new FakeCore());
     expect(await screen.findByText(/^Off\./)).toBeTruthy();
     expect(screen.getByText(/cloud AI is off/)).toBeTruthy();
@@ -87,6 +95,7 @@ describe("TEST-UX-900 the owner can configure policy, inspect memory and cancel 
   });
 
   it("saves a quota and then shows the credits left", async () => {
+    at("cloud");
     const core = Object.assign(new FakeCore(), { aiNow: { configured: true, ready: false, provider: "nvidia-nim", model: "test/model", key_present: true, prompt_only: true, blockers: ["no free quota: set requests and tokens per day or month"], credits: [] } });
     setup(core);
     await userEvent.type(await screen.findByLabelText("Requests"), "20");
@@ -99,6 +108,7 @@ describe("TEST-UX-900 the owner can configure policy, inspect memory and cancel 
   });
 
   it("is free of accessibility violations and does not inject markup from the core", async () => {
+    at("memory");
     const core = new FakeCore();
     core.memories = [{ id: "m1", text: "<img src=x onerror=window.__pwned=1>", type: "semantic", scope: "owner", state: "current", sources: ["user:chat"] }];
     const { container } = setup(core);

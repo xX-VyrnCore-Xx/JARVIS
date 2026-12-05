@@ -6,20 +6,26 @@ import { ControlCenter } from "../screens/ControlCenter";
 import { fromSnapshot } from "../core/state";
 import { FakeCore, snapshot } from "./fake";
 
+/** Opens the Control Center on one page (one page per section; the address names it). */
+function at(id: string) { window.location.hash = `#sec-${id}`; }
+
 function setup(core: FakeCore) {
   return render(<ControlCenter bridge={core} view={fromSnapshot(snapshot())} onBack={() => {}} onCancel={() => {}} />);
 }
 
 describe("TEST-UX-903 the owner sees the knowledge and tool engines and can sync and search", () => {
   it("says they are off and why, and offers no action", async () => {
+    at("knowledge");
     setup(new FakeCore());
     const k = within(await screen.findByRole("region", { name: "Knowledge" }));
     expect(k.getByText(/knowledge is off/)).toBeTruthy();
     expect(k.queryByRole("button", { name: "Sync now" })).toBeNull();
-    expect(within(screen.getByRole("region", { name: "Tools" })).getByText(/tools are off/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("link", { name: "Tools" }));
+    expect(within(await screen.findByRole("region", { name: "Tools" })).getByText(/tools are off/)).toBeTruthy();
   });
 
   it("syncs on request, searches and shows a passage as plain text, never as markup", async () => {
+    at("knowledge");
     const core = new FakeCore();
     core.knowledgeNow = { enabled: true, folders: ["/Users/o/Notes"], chunks: 0 };
     core.passages = [{ chunk_id: "c1", path: "/Users/o/Notes/a.md", text: "<img src=x onerror=alert(1)> led by Marta", score: 1, untrusted: true }];
@@ -38,6 +44,7 @@ describe("TEST-UX-903 the owner sees the knowledge and tool engines and can sync
   });
 
   it("lists the catalog with honest statuses and the recent calls with their outcome, without any way to run a tool", async () => {
+    at("tools");
     const core = new FakeCore();
     core.toolsNow = { enabled: true, folders: ["/Users/o/Work"], tools: [
       { id: "fs.list", version: "1.0.0", risk: "R0", effects: "read", status: "implemented" },

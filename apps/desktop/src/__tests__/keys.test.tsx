@@ -6,12 +6,16 @@ import { ControlCenter } from "../screens/ControlCenter";
 import { fromSnapshot } from "../core/state";
 import { FakeCore, snapshot } from "./fake";
 
+/** Opens the Control Center on one page (one page per section; the address names it). */
+function at(id: string) { window.location.hash = `#sec-${id}`; }
+
 function setup(core: FakeCore) {
   return render(<ControlCenter bridge={core} view={fromSnapshot(snapshot())} onBack={() => {}} onCancel={() => {}} />);
 }
 
 describe("TEST-UX-904 the owner enters API keys and app connections in the Control Center", () => {
   it("saves a key through a password field, empties the field at once and never shows the key again", async () => {
+    at("keys");
     const core = new FakeCore();
     const { container } = setup(core);
     const k = within(await screen.findByRole("region", { name: "API keys" }));
@@ -30,6 +34,7 @@ describe("TEST-UX-904 the owner enters API keys and app connections in the Contr
   });
 
   it("removes a saved key on request", async () => {
+    at("keys");
     const core = new FakeCore();
     core.credentialsNow.slots[0].saved = true;
     setup(core);
@@ -40,6 +45,7 @@ describe("TEST-UX-904 the owner enters API keys and app connections in the Contr
   });
 
   it("app connections say a saved key does not connect the app, and offer no key field without the Keychain", async () => {
+    at("apps");
     const core = new FakeCore();
     setup(core);
     const a = within(await screen.findByRole("region", { name: "Connections" }));
@@ -47,32 +53,37 @@ describe("TEST-UX-904 the owner enters API keys and app connections in the Contr
     expect(a.getByText(/No connector uses this key yet/)).toBeTruthy(); // Slack: a key can be kept, nothing reads it
     const off = new FakeCore();
     off.credentialsNow = { keychain: false, reason: "the Keychain is not available, so no key can be stored", slots: off.credentialsNow.slots };
+    at("keys");
     setup(off);
-    const k = within((await screen.findAllByRole("region", { name: "API keys" }))[1]);
+    const k = within(await screen.findByRole("region", { name: "API keys" }));
     expect(await k.findByText(/Keychain is not available/)).toBeTruthy();
     expect((k.getByLabelText("Enter key for NVIDIA NIM") as HTMLInputElement).disabled).toBe(true);
   });
 
   it("shows workflows, agents and learning, and creating an agent only sends a request", async () => {
+    at("workflows");
     const core = new FakeCore();
     core.workflowsNow = { enabled: true, runs: [{ id: "abcdef12-0", state: "SUCCEEDED", revision: 1, created_at: 0, steps: [{ name: "list", tool: "fs.list", state: "DONE", attempts: 1, result: "x" }] }] };
     core.agentsNow.profiles = [{ name: "generalist", tools: [{ id: "fs.list", status: "implemented" }, { id: "web.research", status: "planned" }], scopes: [] }];
     const { container } = setup(core);
     const w = within(await screen.findByRole("region", { name: "Workflows" }));
     expect(await w.findByText("abcdef12")).toBeTruthy();
-    const a = within(screen.getByRole("region", { name: "Agents" }));
+    await userEvent.click(screen.getByRole("link", { name: "Agents" }));
+    const a = within(await screen.findByRole("region", { name: "Agents" }));
     expect(await a.findByText(/1 of 2 tools can run today/)).toBeTruthy();
     expect(a.getByText(/only after you approve it in Approvals/)).toBeTruthy();
     expect(a.getAllByRole("button").map((b) => b.textContent)).toEqual(["Create agent"]);
     await userEvent.click(a.getByRole("button", { name: "Create agent" }));
     expect(core.requests).toEqual(["agent:generalist:2"]);
-    const l = within(screen.getByRole("region", { name: "Learning" }));
+    await userEvent.click(screen.getByRole("link", { name: "Learning" }));
+    const l = within(await screen.findByRole("region", { name: "Learning" }));
     expect(await l.findByText(/Nothing is being collected/)).toBeTruthy();
     expect(l.getAllByRole("button").map((b) => [b.textContent, (b as HTMLButtonElement).disabled])).toEqual([["Delete what was collected", true]]);
     expect((await axe.run(container)).violations).toEqual([]);
   });
 
   it("GitHub is read only: it appears once a key is saved, runs only on a button and shows names as text", async () => {
+    at("apps");
     const core = new FakeCore();
     core.githubReposNow = [{ name: "octo/<img src=x onerror=alert(1)>", private: true, updated_at: "2026-12-01T00:00:00Z", open_issues: 2 }];
     const { container } = setup(core);
@@ -94,6 +105,7 @@ describe("TEST-UX-904 the owner enters API keys and app connections in the Contr
   });
 
   it("says so, without details, when GitHub refuses", async () => {
+    at("apps");
     const core = new FakeCore();
     core.credentialsNow.slots[1].saved = true;
     core.githubFails = true;
@@ -104,6 +116,7 @@ describe("TEST-UX-904 the owner enters API keys and app connections in the Contr
   });
 
   it("learning permissions start refused, change only on a click, and what was collected can be deleted", async () => {
+    at("learning");
     const core = new FakeCore();
     const { container } = setup(core);
     const l = within(await screen.findByRole("region", { name: "Learning" }));
@@ -126,6 +139,7 @@ describe("TEST-UX-904 the owner enters API keys and app connections in the Contr
   });
 
   it("devices are a list in words; adding one only sends a request and revoking needs none", async () => {
+    at("devices");
     const core = new FakeCore();
     core.devicesNow.devices = [
       { id: "dev-0123456789abcdef", name: "<b>Phone</b>", state: "pending", capabilities: ["notify"], expires_at: 0 },
@@ -155,6 +169,7 @@ describe("TEST-UX-904 the owner enters API keys and app connections in the Contr
 
 describe("Google connection (TEST-UX-905)", () => {
   it("signs in per service, shows only fixed words and text, and never receives an address or a token", async () => {
+    at("apps");
     const core = new FakeCore();
     const { container } = setup(core);
     const g = within(await screen.findByRole("region", { name: "Google connection" }));
@@ -180,6 +195,7 @@ describe("Google connection (TEST-UX-905)", () => {
   });
 
   it("asks for the client keys first", async () => {
+    at("apps");
     const core = new FakeCore();
     core.googleNow.client = false;
     setup(core);
@@ -191,6 +207,7 @@ describe("Google connection (TEST-UX-905)", () => {
 
 describe("Deciding an ambiguous task (TEST-WORKFLOW-002)", () => {
   it("lists a task that was cut off mid-effect and sends the owner's choice, nothing else", async () => {
+    at("workflows");
     const core = new FakeCore();
     const view = fromSnapshot(snapshot({ reconciliations: [{ id: "rec-1", task_id: "abcdef12-0000", reason: "effect intent recorded without a result" }] }));
     const { container } = render(<ControlCenter bridge={core} view={view} onBack={() => {}} onCancel={() => {}} />);
@@ -204,8 +221,9 @@ describe("Deciding an ambiguous task (TEST-WORKFLOW-002)", () => {
   });
 
   it("shows nothing when no task waits", async () => {
+    at("workflows");
     setup(new FakeCore());
-    await screen.findByRole("region", { name: "Google connection" });
+    await screen.findByRole("region", { name: "Workflows" });
     expect(screen.queryByRole("region", { name: "Waiting for your decision" })).toBeNull();
   });
 });

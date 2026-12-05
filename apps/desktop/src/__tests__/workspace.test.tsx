@@ -122,12 +122,13 @@ describe("the open project", () => {
     await user.click(screen.getByLabelText("Message"));
     await user.keyboard("Please **summarize**");
     await user.keyboard("{Control>}{Enter}{/Control}");
-    await waitFor(() => expect(core.sent).toEqual([{ project: "p1", conversation: "c1", role: "user", format: "markdown", body: "Please **summarize**" }]));
-    await screen.findByText("summarize");
+    await waitFor(() => expect(core.said).toEqual([{ project: "p1", conversation: "c1", text: "Please **summarize**" }]));
+    // The core's answer is shown too: a sent message is a conversation turn, not only a stored note.
+    await screen.findByText("Here is the answer.");
     expect((screen.getByLabelText("Message") as HTMLTextAreaElement).value).toBe("");
     await user.keyboard("   ");
     await user.click(screen.getByRole("button", { name: "Send" }));
-    expect(core.sent).toHaveLength(1); // an empty message is not sent
+    expect(core.said).toHaveLength(1); // an empty message is not sent
   });
 
   it("an accessibility audit finds no violations on a busy project", async () => {
