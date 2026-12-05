@@ -354,3 +354,8 @@ Owner-approved design: when the owner allows the `outcomes` scope, JARVIS keeps 
 - Deviation from the sketch in the proposal, a local implementation choice: outcomes are plain rows in their own table instead of immutable dataset versions, so deletion and expiry are simple. Nothing is sent anywhere and nothing is trained or fine-tuned; the demonstration scope still only records the choice.
 - Control Center: the Learning section says what is kept, shows the count only and has the delete button; the shell allow-list gained `learning.delete`.
 - Tests: `crates/jarvis-core/tests/learning.rs` (nothing before permission; the past is not collected; refused and allowed tool calls and finished tasks kept once; no path, id or text in rows or in the view; withdrawing stops it; delete; 90-day expiry; the 10 000 limit; safe mode; delete over the socket) and a unit test of the label rule; `keys.test.tsx`. Frontend run locally: `pnpm exec tsc --noEmit` clean, `pnpm exec vitest run` 157 passed. Rust tests run only on the macOS CI.
+
+## Spatial spike and mock client (REQ-SPATIAL-900, 2026-12-05)
+
+- Spike document: [SPATIAL_SPIKE.md](../06-platforms/SPATIAL_SPIKE.md) (what a spatial client needs, protocol compatibility, RealityKit and OpenXR to verify, extension lifecycle, what is not done). No device was used.
+- Mock client: `jarvis_devices::spatial::EventClient` (frames in, an orb per task out, never reads a payload; a frame is applied whole or not at all; repeated frames and old events change nothing). Unit tests in `spatial.rs` and the integration test `crates/jarvis-core/tests/spatial_events.rs` (`test_spatial_900_...`) against a real core, socket and worker. The result is recorded below after the macOS CI run.

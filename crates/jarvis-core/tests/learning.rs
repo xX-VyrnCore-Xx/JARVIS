@@ -379,8 +379,8 @@ fn the_window_can_delete_what_was_collected_over_the_socket() {
     core.store()
         .write(|tx| {
             tx.execute(
-                "INSERT INTO learn_outcomes(at, source, label, outcome) VALUES (1, 'tool', 'x', 'allowed')",
-                [],
+                "INSERT INTO learn_outcomes(at, source, label, outcome) VALUES (?1, 'tool', 'x', 'allowed')",
+                [jarvis_contracts::now_unix_ms()],
             )
         })
         .unwrap();
