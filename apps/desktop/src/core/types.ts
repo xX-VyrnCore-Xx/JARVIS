@@ -74,6 +74,8 @@ export interface CredentialSlot { id: string; label: string; group: "ai" | "apps
 /** Which key slots hold a key. A key itself is never returned by the core, so it cannot be shown. */
 export interface CredentialsView { keychain: boolean; reason: string | null; slots: CredentialSlot[] }
 export interface GithubRepo { name: string; private: boolean; updated_at: string; open_issues: number }
+export interface DeviceInfo { id: string; name: string; state: "pending" | "approved" | "expired" | "revoked"; capabilities: string[]; expires_at: number }
+export interface DevicesView { pairing: string; reason: string; devices: DeviceInfo[] }
 export interface WorkflowStep { name: string; tool: string; state: string; attempts: number; result: string | null }
 export interface WorkflowRun { id: string; state: string; revision: number; created_at: number; steps: WorkflowStep[] }
 export interface WorkflowsView { enabled: boolean; runs: WorkflowRun[] }
@@ -115,6 +117,7 @@ export interface ControlBridge {
   githubRepos(): Promise<GithubRepo[]>;
   workflows(): Promise<WorkflowsView>;
   agents(): Promise<AgentsView>;
+  devices(): Promise<DevicesView>;
   learning(): Promise<LearningView>;
   /** Record the owner's permission for one fixed scope. It only records the choice; nothing is collected yet. */
   setLearningConsent(scope: string, granted: boolean): Promise<LearningView>;

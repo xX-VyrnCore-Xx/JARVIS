@@ -116,4 +116,22 @@ describe("TEST-UX-904 the owner enters API keys and app connections in the Contr
     expect(core.consentCalls).toEqual([["outcomes", true], ["outcomes", false]]);
     expect((await axe.run(container)).violations).toEqual([]);
   });
+
+  it("devices are a list with their state in words and no way to pair, approve or revoke", async () => {
+    const core = new FakeCore();
+    core.devicesNow.devices = [
+      { id: "dev-0123456789abcdef", name: "<b>Phone</b>", state: "pending", capabilities: ["notify"], expires_at: 0 },
+      { id: "dev-fedcba9876543210", name: "Tablet", state: "expired", capabilities: [], expires_at: 1 },
+    ];
+    const { container } = setup(core);
+    const d = within(await screen.findByRole("region", { name: "Devices" }));
+    expect(await d.findByText(/2 devices are known/)).toBeTruthy();
+    expect(d.getByText("<b>Phone</b>")).toBeTruthy();
+    expect(container.querySelector("b")).toBeNull();
+    expect(d.getByText("waiting for your approval")).toBeTruthy();
+    expect(d.getByText("approval ended")).toBeTruthy();
+    expect(d.getByText(/Pairing a new device is off/)).toBeTruthy();
+    expect(d.queryByRole("button")).toBeNull();
+    expect((await axe.run(container)).violations).toEqual([]);
+  });
 });

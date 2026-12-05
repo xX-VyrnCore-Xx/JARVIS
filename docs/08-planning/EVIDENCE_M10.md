@@ -310,3 +310,20 @@ Locally: `pnpm exec tsc --noEmit` (clean), `pnpm exec vitest run` (15 files, 154
 
 ### Gaps
 No collector, no dataset creation, no evaluation, no approval or activation of strategies from the window: each is a separate slice.
+
+## Devices (read-only view)
+
+Scope: `get.devices` lists the devices known to the devices engine: name (cleaned, 80 characters at most), state in words (`pending`, `approved`, `expired` when an approval has ended, `revoked`), capabilities and the approval end time. It never returns a device's public key, and there is **no way to pair, approve or revoke** from the window or the socket: pairing is reported as off because it needs an owner approval channel that is not connected. The shell allow-list gains `get.devices` only. `jarvis-devices` becomes a dependency of `jarvis-core`.
+
+| Test | Evidence |
+|---|---|
+| `paired_devices_are_listed_with_their_state_and_never_their_key_and_nothing_can_be_changed` (real core and socket, synthetic devices) | empty first, with pairing off and the reason; four devices made by the engine itself show as pending, approved, expired and revoked; a line break in a name is cleaned; capabilities shown; none of the four public keys appears in the reply; `device.pair`, `device.approve`, `device.revoke` and `devices.approve` are refused and the pending device stays pending |
+| `TEST-UX-904` (extended) | the list shows state in words, a name with markup is shown as text, there are no buttons, the note says pairing is off, no axe violations |
+| shell test (extended) | `get.devices` callable; `device.pair`, `device.approve` and `device.revoke` stay closed |
+| `brand.test.tsx` (existing) | navigation list updated (twelve sections) |
+
+### Commands run
+Locally: `pnpm exec tsc --noEmit` (clean), `pnpm exec vitest run` (15 files, 155 tests pass), `cargo fmt --all -- --check` (clean), `cargo update -w --offline` (lock gained only the dependency). The Rust test is verified only by the macOS CI.
+
+### Gaps
+No pairing, approval, revocation, sync or delegation from the window or the daemon; each needs the approval channel and is a separate slice.

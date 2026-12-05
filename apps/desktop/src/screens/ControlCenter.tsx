@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { LEVELS, type AgentsView, type CredentialsView, type LearningView, type WorkflowsView, type KnowledgePassage, type KnowledgeStatus, type ToolAuditRow, type ToolsStatus, type AiStatus, type CoreBridge, type Host, type MemoryItem, type PolicyView } from "../core/types";
+import { LEVELS, type AgentsView, type DevicesView, type CredentialsView, type LearningView, type WorkflowsView, type KnowledgePassage, type KnowledgeStatus, type ToolAuditRow, type ToolsStatus, type AiStatus, type CoreBridge, type Host, type MemoryItem, type PolicyView } from "../core/types";
 import type { View } from "../core/state";
 import { Button } from "../ui/Button";
 import { Live } from "../ui/Live";
@@ -8,12 +8,12 @@ import { STATE_WORDS } from "./format";
 import { Overview } from "./Overview";
 import { Logo } from "../ui/Brand";
 import { Icon } from "../ui/Icon";
-import { AgentsPanel, GithubPanel, KeysPanel, LearningPanel, WorkflowsPanel } from "./EnginePanels";
+import { AgentsPanel, DevicesPanel, GithubPanel, KeysPanel, LearningPanel, WorkflowsPanel } from "./EnginePanels";
 
 const NAV: [string, string, string][] = [
   ["overview", "Overview", "core"], ["autonomy", "Autonomy", "autonomy"], ["work", "Running work", "work"],
   ["memory", "Memory", "memory"], ["knowledge", "Knowledge", "book"], ["tools", "Tools", "tool"],
-  ["workflows", "Workflows", "flow"], ["agents", "Agents", "agent"], ["learning", "Learning", "spark"],
+  ["workflows", "Workflows", "flow"], ["agents", "Agents", "agent"], ["learning", "Learning", "spark"], ["devices", "Devices", "mac"],
   ["cloud", "Cloud AI", "cloud"], ["keys", "API keys", "key"], ["apps", "Connections", "plug"], ["emergency", "Emergency", "stop"],
 ];
 
@@ -43,6 +43,7 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
   const [wf, setWf] = useState<WorkflowsView | null>(null);
   const [ag, setAg] = useState<AgentsView | null>(null);
   const [ln, setLn] = useState<LearningView | null>(null);
+  const [dv, setDv] = useState<DevicesView | null>(null);
   const [qWindow, setQWindow] = useState<"day" | "month">("day");
   const [qReq, setQReq] = useState("");
   const [qTok, setQTok] = useState("");
@@ -51,7 +52,7 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
   const load = useCallback(async (q: string) => {
     try { setPolicy(await bridge.policy()); setItems(await bridge.memory(q)); setAi(await bridge.ai()); setHost(await bridge.host());
       setKn(await bridge.knowledge()); const t = await bridge.tools(); setTl(t); setAudit(t.enabled ? await bridge.toolAudit() : []);
-      setCreds(await bridge.credentials()); setWf(await bridge.workflows()); setAg(await bridge.agents()); setLn(await bridge.learning()); setError(""); }
+      setCreds(await bridge.credentials()); setWf(await bridge.workflows()); setAg(await bridge.agents()); setLn(await bridge.learning()); setDv(await bridge.devices()); setError(""); }
     catch { setError("The Control Center could not read from the core."); }
   }, [bridge]);
   useEffect(() => { void load(""); }, [load]);
@@ -207,6 +208,11 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
       <section id="sec-learning" className="panel" aria-label="Learning">
         <h2>Learning</h2>
         <LearningPanel ln={ln} onConsent={(scope, granted) => void run(granted ? "Permission recorded" : "Permission withdrawn", () => bridge.setLearningConsent(scope, granted))} />
+      </section>
+
+      <section id="sec-devices" className="panel" aria-label="Devices">
+        <h2>Devices</h2>
+        <DevicesPanel dv={dv} />
       </section>
 
       <section id="sec-cloud" className="panel" aria-label="Cloud AI">

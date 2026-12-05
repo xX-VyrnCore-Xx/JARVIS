@@ -107,6 +107,8 @@ export class FakeCore implements CoreBridge {
   async githubCheck() { this.githubCalls.push("check"); if (this.githubFails) throw new Error("PERMISSION_DENIED"); return { connected: true, login: "octo" }; }
   async githubRepos() { this.githubCalls.push("repos"); if (this.githubFails) throw new Error("PERMISSION_DENIED"); return structuredClone(this.githubReposNow); }
   async workflows() { return structuredClone(this.workflowsNow); }
+  devicesNow: import("../core/types").DevicesView = { pairing: "off", reason: "pairing a new device needs an approval channel that is not connected yet", devices: [] };
+  async devices() { return structuredClone(this.devicesNow); }
   async agents() { return structuredClone(this.agentsNow); }
   consentCalls: [string, boolean][] = [];
   async setLearningConsent(scope: string, granted: boolean) {

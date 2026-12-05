@@ -516,6 +516,7 @@ dependencies = [
  "jarvis-agents",
  "jarvis-config",
  "jarvis-contracts",
+ "jarvis-devices",
  "jarvis-gateway",
  "jarvis-governance",
  "jarvis-host",

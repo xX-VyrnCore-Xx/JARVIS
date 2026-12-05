@@ -12,7 +12,7 @@ describe("TEST-UX-902 the dashboard has one navigation, and the app has its own 
     const { container } = render(<ControlCenter bridge={new FakeCore()} view={fromSnapshot(snapshot())} onBack={() => {}} onCancel={() => {}} />);
     await screen.findByText(/Nothing is stored/);
     const links = within(screen.getByRole("navigation", { name: "Sections" })).getAllByRole("link");
-    expect(links.map((l) => l.textContent)).toEqual(["Overview", "Autonomy", "Running work", "Memory", "Knowledge", "Tools", "Workflows", "Agents", "Learning", "Cloud AI", "API keys", "Connections", "Emergency"]);
+    expect(links.map((l) => l.textContent)).toEqual(["Overview", "Autonomy", "Running work", "Memory", "Knowledge", "Tools", "Workflows", "Agents", "Learning", "Devices", "Cloud AI", "API keys", "Connections", "Emergency"]);
     for (const l of links) expect(container.querySelector(l.getAttribute("href")!)).not.toBeNull();
     expect((await axe.run(container)).violations).toEqual([]);
   });

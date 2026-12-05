@@ -12,6 +12,7 @@ pub mod capture;
 pub mod control;
 pub mod converse;
 pub mod credentials;
+pub mod devices;
 pub mod enforce;
 pub mod github;
 pub mod knowledge;
@@ -1147,6 +1148,7 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
             let granted = v.get("granted").and_then(serde_json::Value::as_bool).ok_or_else(|| JarvisError::new(ErrorCode::InvalidArgument, "`granted` must be true or false"))?;
             Ok(core.learning_set_consent(str_of(&v, "scope")?, granted)?.to_string().into_bytes())
         }
+        "get.devices" => Ok(core.devices_view()?.to_string().into_bytes()),
         "get.agents" => Ok(core.agents_view()?.to_string().into_bytes()),
         // Effectful by contract (idempotency key required); only implemented, read-only tools run.
         "tool.run" => {

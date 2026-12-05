@@ -22,6 +22,7 @@ jarvis-knowledge = { path = "../jarvis-knowledge" }
 jarvis-tools = { path = "../jarvis-tools" }
 jarvis-agents = { path = "../jarvis-agents" }
 jarvis-learning = { path = "../jarvis-learning" }
+jarvis-devices = { path = "../jarvis-devices" }
 jarvis-workflow = { path = "../jarvis-workflow" }
 jarvis-host = { path = "../jarvis-host" }
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "process", "io-util", "sync", "time", "macros", "signal"] }

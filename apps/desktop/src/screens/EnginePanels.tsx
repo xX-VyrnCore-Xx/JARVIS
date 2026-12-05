@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { GithubRepo, AgentsView, CredentialSlot, CredentialsView, LearningView, WorkflowsView } from "../core/types";
+import type { DevicesView, GithubRepo, AgentsView, CredentialSlot, CredentialsView, LearningView, WorkflowsView } from "../core/types";
 import { Button } from "../ui/Button";
 
 /** One row per slot: the state in words, a password field to replace the key, and a way to remove it.
@@ -140,5 +140,31 @@ export function GithubPanel(props: { saved: boolean; onCheck: () => Promise<{ lo
         </ul>
       )}
     </section>
+  );
+}
+
+const DEVICE_WORDS: Record<string, string> = { pending: "waiting for your approval", approved: "approved", expired: "approval ended", revoked: "revoked" };
+
+/** Paired devices as a list: nothing here pairs, approves or revokes. */
+export function DevicesPanel({ dv }: { dv: DevicesView | null }) {
+  if (!dv) return null;
+  return (
+    <>
+      <p>{dv.devices.length === 0 ? "No device is paired." : `${dv.devices.length} ${dv.devices.length === 1 ? "device is" : "devices are"} known.`} Pairing a new device is off: <span className="note">{dv.reason}.</span></p>
+      {dv.devices.length > 0 && (
+        <table aria-label="Paired devices">
+          <thead><tr><th scope="col">Device</th><th scope="col">State</th><th scope="col">May</th></tr></thead>
+          <tbody>
+            {dv.devices.map((d) => (
+              <tr key={d.id}>
+                <td><span className="plain">{d.name}</span> <span className="note mono">{d.id.slice(0, 12)}</span></td>
+                <td>{DEVICE_WORDS[d.state] ?? d.state}</td>
+                <td className="mono">{d.capabilities.join(", ") || "nothing"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </>
   );
 }

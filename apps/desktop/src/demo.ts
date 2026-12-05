@@ -65,6 +65,7 @@ export function demoBridge(): CoreBridge {
     githubCheck: async () => ({ connected: true, login: "demo-user" }),
     githubRepos: async () => [{ name: "demo-user/jarvis", private: true, updated_at: "2026-12-01T00:00:00Z", open_issues: 2 }],
     workflows: async () => ({ enabled: true, runs: [] }),
+    devices: async () => ({ pairing: "off", reason: "pairing a new device needs an approval channel that is not connected yet", devices: [{ id: "dev-0123456789abcdef", name: "Phone", state: "approved", capabilities: ["notify"], expires_at: 4102444800000 }] }),
     agents: async () => ({ creation: "off", reason: "creating agents needs an owner approval channel that is not connected yet", profiles: [
       { name: "generalist", tools: [{ id: "fs.list", status: "implemented" }, { id: "web.research", status: "planned" }], scopes: ["fs.read"] } ] }),
     setLearningConsent: async () => ({ scopes: [], collecting: false, reason: "nothing is collected", consents: [], datasets: [], strategies: [], evals: [] }),

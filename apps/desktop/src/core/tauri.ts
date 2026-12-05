@@ -1,4 +1,4 @@
-import { CursorRefused, type GithubRepo, type AgentsView, type CredentialsView, type LearningView, type WorkflowsView, type KnowledgePassage, type KnowledgeStatus, type SyncReport, type ToolAuditRow, type ToolsStatus, type AiStatus, type ArtifactContent, type CaptionList, type CoreBridge, type Frame, type Host, type ProjectSummary, type ProjectView, type MemoryItem, type PolicyView, type Snapshot } from "./types";
+import { CursorRefused, type DevicesView, type GithubRepo, type AgentsView, type CredentialsView, type LearningView, type WorkflowsView, type KnowledgePassage, type KnowledgeStatus, type SyncReport, type ToolAuditRow, type ToolsStatus, type AiStatus, type ArtifactContent, type CaptionList, type CoreBridge, type Frame, type Host, type ProjectSummary, type ProjectView, type MemoryItem, type PolicyView, type Snapshot } from "./types";
 
 /** The only way the UI reaches the core: Tauri commands of the desktop shell, which talk to the local
  *  socket. The webview itself has no network access (see the content security policy). */
@@ -46,6 +46,7 @@ export function tauriBridge(): CoreBridge {
     async githubCheck() { return JSON.parse(await call("github.check", "{}", crypto.randomUUID())) as { connected: boolean; login: string }; },
     async githubRepos() { return (JSON.parse(await call("github.repos", "{}", crypto.randomUUID())) as { repos: GithubRepo[] }).repos; },
     async workflows() { return JSON.parse(await call("get.workflows")) as WorkflowsView; },
+    async devices() { return JSON.parse(await call("get.devices")) as DevicesView; },
     async agents() { return JSON.parse(await call("get.agents")) as AgentsView; },
     async setLearningConsent(scope, granted) { return JSON.parse(await call("learning.consent", JSON.stringify({ scope, granted }), crypto.randomUUID())) as LearningView; },
     async learning() { return JSON.parse(await call("get.learning")) as LearningView; },
