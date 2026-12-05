@@ -149,3 +149,24 @@ Owner decision (the choice "show Knowledge and Tools in the Control Center", who
 ### Gaps
 - Knowledge has no scheduled sync and no "answer with citations" view; the tool audit shows the last 20 calls only.
 - The conversation still does not use the retrieved passages.
+
+## Workflow engine connected to the daemon (third engine, owner choice 2026-12-05)
+
+- A workflow is a durable graph of steps; each step is one call of a read-only tool from the registry, so every step goes through the same folders, 60-second grants and audit trail as a direct call. It needs `tools.roots`: with tools off, `workflow.start` is refused and `get.workflows` says `enabled: false`.
+- `crates/jarvis-core/src/workflows.rs`. Methods: `workflow.start` (`{"steps":[{"name","tool","args","deps","max_attempts"}],"deadline_ms"}`, effectful so it needs an idempotency key) and `get.workflows` (the newest 20 runs with each step's tool, state, attempts and result). Refused before anything is stored: no steps or more than 20, a missing name or tool, a tool that cannot run (not implemented), a non-object argument, a dependency that is not a step or a cycle (the engine's own check), a repeated name, attempts outside 1 to 3, a deadline outside 1 second to 1 hour, more than 4 active runs, and any start while safe mode is on.
+- Durability: migration 39 `wf_defs` keeps each step's tool and arguments with the run; `Core::resume_workflows` (called by `jarvisd` after tools attach) recovers the engine's state and finishes runs left queued or running, and does nothing while tools are off. A step's result is the tool's data (at most 64 KiB, else the step fails); a step that fails stops the run, steps after it do not run.
+- Safe mode: the background loop cancels a run and refuses new ones. Steps with side effects do not exist, so no effector or reconciliation is involved; steps do not yet use the results of their dependencies as input (dependencies only order them).
+- Nothing is exposed to the desktop shell and nothing reaches the cloud path.
+
+| Test | Evidence |
+|---|---|
+| `workflows_need_tools_run_read_only_steps_in_order_stop_on_a_refusal_and_cancel_on_emergency` (real core, socket and database) | refused while tools are off and nothing stored; eight bad definitions refused and still nothing stored; a two-step run succeeds in order and the first result contains the listed file names; a run with a step outside the folders fails at that step, keeps the earlier result and never runs the step after it; the audit trail has the refused outside call and at least three allowed calls; a retrying step keeps its run alive, the emergency stop turns it to CANCELLED, a new start is refused in safe mode and resume re-admits work |
+| `a_run_left_queued_by_a_restart_is_found_again_and_finished` | a run stored by one core is finished by the next; nothing is resumed while tools are off; resuming once resumes exactly one run and a finished run is not resumed again |
+| store migration tests (existing) | up and down through version 39 pass |
+
+### Commands run
+Locally: `cargo test -q -p jarvis-store` (22 pass) and `cargo fmt --all -- --check` (clean). Everything else in CI on macOS. The first run on this commit (`b2bb9b1`) failed in `reduced_level_keeps_a_slot_for_interactive_work` (`performance.rs`, "interactive work must not queue behind background work: 484 ms"), a wall-clock test in a path this slice does not touch; CI on the previous commit had passed. It was re-run once, as the rules allow, and the whole gate passed, including both new tests.
+
+### Gaps
+- That performance test has a timing threshold that a loaded runner can exceed; it passed on the re-run and is not changed here, but it should be made less sensitive to runner load (owner's call, since it is a performance gate).
+- No pause, resume or cancel for a single run is exposed (only the emergency stop cancels); no screen in the Control Center; steps cannot yet pass a result to the next step as an argument.
