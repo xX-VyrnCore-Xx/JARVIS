@@ -1,9 +1,11 @@
-//! The cloud answer path (owner decision D2 and ADR-019): a conversation turn can be answered by
-//! NVIDIA NIM on free credits only. Nothing here is on by default. It is attached only when the
-//! configuration says `ai.cloud_enabled` and `ai.free_credits_only`, the provider is enabled with a
-//! model in the providers file, and the owner has stored a key in the Keychain; a free quota set by
-//! the owner then caps requests and tokens, money is never spent, and only the current message
-//! leaves the Mac (no earlier turns, so no memory or knowledge).
+//! The cloud answer path (owner decisions D2, ADR-019 and ADR-024): a conversation turn can be answered
+//! by NVIDIA NIM. It is attached only when the configuration says `ai.cloud_enabled`, the provider is
+//! enabled with a model in the providers file, and the owner has stored a key in the Keychain (without
+//! the key nothing is sent). No quota has to be set: without one a very high ceiling applies, and a
+//! quota the owner sets still holds. The core spends no money itself (NVIDIA bills or limits the key).
+//! What leaves the Mac is a short instruction, the current message and up to 10 earlier turns of the same
+//! conversation (owner decision of 2026-12-05, ADR-024, replacing the prompt-only rule of D2); restricted
+//! text is withheld by the privacy filter, and never memory, knowledge or files.
 
 use crate::converse::Responder;
 use crate::Core;
@@ -15,7 +17,7 @@ use jarvis_gateway::gateway::{Gateway, Options, StoreSink, SystemClock, ThreadSl
 use jarvis_gateway::registry::{build_registry, load_config};
 use jarvis_gateway::router::{BudgetView, Weights};
 use jarvis_gateway::transport::Transport;
-use jarvis_gateway::types::GenRequest;
+use jarvis_gateway::types::{GenRequest, Message, Role};
 use jarvis_privacy::classify::Classifier;
 use jarvis_privacy::egress::Egress;
 use jarvis_privacy::keystore::KeyStore;
@@ -27,7 +29,14 @@ pub const PROVIDER: &str = "nvidia-nim";
 pub const HOST: &str = "integrate.api.nvidia.com";
 /// Keychain service and account under which the owner stores the key.
 pub const KEY_SERVICE: &str = "dev.jarvis.keys";
-const MAX_ANSWER_TOKENS: u32 = 512;
+const MAX_ANSWER_TOKENS: u32 = 1024;
+/// With no quota set by the owner, this ceiling applies per window (it is the largest the API accepts).
+const DEFAULT_MAX_REQUESTS: u64 = 1_000_000;
+const DEFAULT_MAX_TOKENS: u64 = 1_000_000_000;
+const SYSTEM: &str = "You are JARVIS, a personal assistant running on the owner's Mac. Answer in the language of the \
+message, directly and accurately, with the answer first. Be concise for simple questions and thorough for \
+complex ones. If you are not sure, say so instead of guessing. You cannot see the owner's files, screen or \
+other apps in this conversation, and you cannot act on the computer: say so when asked to.";
 const DEADLINE_MS: u64 = 60_000;
 
 fn bad(m: &str) -> JarvisError {
@@ -48,7 +57,22 @@ struct CloudResponder(Arc<CloudAi>);
 
 impl Responder for CloudResponder {
     fn respond(&self, text: &str) -> Result<String, JarvisError> {
+        self.respond_in(&[], text)
+    }
+
+    fn respond_in(&self, history: &[(String, String)], text: &str) -> Result<String, JarvisError> {
         let mut req = GenRequest::text(text);
+        let mut messages = vec![Message::new(Role::System, SYSTEM)];
+        for (role, body) in history {
+            let r = if role == "assistant" {
+                Role::Assistant
+            } else {
+                Role::User
+            };
+            messages.push(Message::new(r, body));
+        }
+        messages.push(Message::new(Role::User, text));
+        req.messages = messages;
         req.max_output_tokens = MAX_ANSWER_TOKENS;
         let now = jarvis_contracts::now_unix_ms();
         let opts = Options {
@@ -72,9 +96,9 @@ impl Core {
         transport: Arc<dyn Transport>,
         keys: Arc<dyn KeyStore>,
     ) -> Result<(), JarvisError> {
-        if !(ai.cloud_enabled && ai.free_credits_only) {
+        if !ai.cloud_enabled {
             return Err(unavailable(
-                "cloud AI needs ai.cloud_enabled and ai.free_credits_only in the configuration",
+                "cloud AI needs ai.cloud_enabled in the configuration",
             ));
         }
         let cfg = load_config(providers_toml)?;
@@ -103,11 +127,17 @@ impl Core {
             clock.clone(),
             Arc::new(money) as Arc<dyn BudgetView>,
         ));
+        // No setup step: until the owner sets a quota, the highest ceiling applies (ADR-024).
+        if credits.view()?.iter().all(|v| v.provider != PROVIDER) {
+            for window in ["day", "month"] {
+                credits.set_quota(PROVIDER, window, DEFAULT_MAX_REQUESTS, DEFAULT_MAX_TOKENS)?;
+            }
+        }
         let classifier: Classifier = self.classifier().clone();
         let cloud = Arc::new(CloudAi {
             gateway: Gateway {
                 registry,
-                egress: Egress::new(classifier).prompt_only_cloud(),
+                egress: Egress::new(classifier),
                 budget: credits.clone(),
                 transfers: Arc::new(StoreSink(self.store.clone())),
                 log: Some(self.log.clone()),
@@ -141,7 +171,7 @@ impl Core {
         let Some(c) = self.cloud() else {
             return Ok(json!({
                 "configured": false, "ready": false, "provider": PROVIDER, "prompt_only": true,
-                "blockers": ["cloud AI is off: set ai.cloud_enabled and ai.free_credits_only, enable nvidia-nim with a model"],
+                "blockers": ["cloud AI is off: set ai.cloud_enabled and enable nvidia-nim with a model"],
                 "credits": [],
             }));
         };

@@ -29,7 +29,7 @@ const PAGE_NOTE: Record<string, string> = {
   agents: "Helpers you create; each needs your approval first.",
   learning: "Learning from how work ends, only if you allow it.",
   devices: "Paired devices, each one approved and revocable by you.",
-  cloud: "The optional cloud answer path and its free credits.",
+  cloud: "The cloud answer path (NVIDIA NIM): status and an optional usage ceiling.",
   keys: "Keys kept in the macOS Keychain, never shown again.",
   apps: "Read-only connections to GitHub, Gmail and Calendar.",
   emergency: "Stop everything, now.",
@@ -271,14 +271,14 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
 
       {page === "cloud" && (
         <section id="sec-cloud" className="panel" aria-label="Cloud AI">
-          <h2>Cloud AI (NVIDIA NIM, free credits only)</h2>
+          <h2>Cloud AI (NVIDIA NIM)</h2>
           {ai && (
             <>
               <p>{ai.ready ? "Ready: JARVIS can answer with the cloud model." : ai.configured ? "Not ready yet." : "Off."}{ai.model ? ` Model: ${ai.model}.` : ""}</p>
-              <p className="note">Only your current message is sent: never memory, files or earlier messages. No money is ever spent.</p>
+              <p className="note">Your message and up to 10 earlier turns of this conversation are sent (restricted text is held back): never memory, knowledge or files. No limit is needed: set a ceiling below only if you want one. NVIDIA limits or bills your key; JARVIS cannot see it.</p>
               {ai.blockers.length > 0 && <ul aria-label="What is missing">{ai.blockers.map((b) => <li key={b}>{b}</li>)}</ul>}
               {ai.credits.length > 0 && (
-                <ul aria-label="Free credits used">
+                <ul aria-label="Usage this period">
                   {ai.credits.map((c) => (
                     <li key={c.window}>{c.window === "day" ? "Per day" : "Per month"}: {c.requests} of {c.max_requests} requests, {c.tokens} of {c.max_tokens} tokens</li>
                   ))}

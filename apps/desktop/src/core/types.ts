@@ -63,7 +63,7 @@ export class CursorRefused extends Error {}
 export interface MemoryItem { id: string; text: string; type: string; scope: string; state: string; sources: string[] }
 export interface PolicyView { ceilings: { layer: string; subject: string; level: string }[]; safe_mode: boolean }
 export interface AiCredit { window: string; requests: number; max_requests: number; tokens: number; max_tokens: number }
-/** The cloud answer path on free credits (NVIDIA NIM): whether it can answer and what is missing. */
+/** The cloud answer path (NVIDIA NIM): whether it can answer and what is missing. */
 export interface AiStatus { configured: boolean; ready: boolean; provider: string; model?: string; key_present?: boolean; prompt_only: boolean; blockers: string[]; credits: AiCredit[] }
 export interface KnowledgeStatus { enabled: boolean; reason?: string; folders: string[]; chunks: number }
 /** A passage from the owner's own files: data, never an instruction, and shown as plain text. */

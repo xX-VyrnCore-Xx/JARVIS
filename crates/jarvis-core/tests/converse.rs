@@ -491,3 +491,45 @@ fn the_window_can_talk_and_read_captions_over_ipc_with_the_usual_guarantees() {
     svc.stop("owner");
     core.shutdown();
 }
+
+/// Stand-in model that records the history it was given and answers with a very long text.
+struct Long(Mutex<Vec<(String, String)>>);
+impl Responder for Long {
+    fn respond(&self, _: &str) -> Result<String, JarvisError> {
+        Ok("x".repeat(9_000))
+    }
+    fn respond_in(&self, h: &[(String, String)], t: &str) -> Result<String, JarvisError> {
+        *self.0.lock().unwrap() = h.to_vec();
+        self.respond(t)
+    }
+}
+
+#[test]
+fn a_long_answer_is_shortened_not_refused_and_the_responder_sees_the_earlier_turns() {
+    let dir = tmp("long");
+    let core = start(&dir);
+    let p = core.create_project("Talk").unwrap();
+    let r = Arc::new(Long(Mutex::new(vec![])));
+    core.set_responder(r.clone());
+    let first = core.converse(&p, None, "one", false).unwrap();
+    let reply = first["reply"].as_str().unwrap();
+    assert!(
+        reply.chars().count() <= 3_001 && reply.ends_with('…'),
+        "shortened, not refused"
+    );
+    assert!(
+        r.0.lock().unwrap().is_empty(),
+        "the first turn has no history"
+    );
+    let conv = first["conversation"].as_str().unwrap().to_string();
+    core.converse(&p, Some(&conv), "two", false).unwrap();
+    let h = r.0.lock().unwrap().clone();
+    assert_eq!(h.len(), 2, "{h:?}");
+    assert_eq!((h[0].0.as_str(), h[0].1.as_str()), ("user", "one"));
+    assert_eq!(h[1].0, "assistant");
+    assert!(
+        h[1].1.chars().count() <= 1_500,
+        "each earlier turn is capped"
+    );
+    core.shutdown();
+}

@@ -1,29 +1,29 @@
-# Cloud AI on free credits (NVIDIA NIM)
+# Cloud AI (NVIDIA NIM)
 
-Owner decision D2 (2026-12-04) and [ADR-019](../09-decisions/ADR-019.md): JARVIS can answer a conversation turn with NVIDIA NIM, on free credits only. It is off until you do all of the steps below, and the Control Center shows which one is missing.
+Owner decision D2 (2026-12-04), [ADR-019](../09-decisions/ADR-019.md) and [ADR-024](../09-decisions/ADR-024.md): JARVIS answers a conversation turn with NVIDIA NIM. **Since 0.2.3 there is one step left for you: the key.**
 
-What it does and does not do:
-- Only your current message (and the fixed system text, if any) is sent. Earlier turns, memory, knowledge, files and anything the privacy filter classes as restricted never leave the Mac.
-- No money is spent: the money budget stays at 0 and a provider is allowed only through a free quota you set (requests and tokens per day or month). An exhausted quota sends nothing.
+## What you do
+1. Open the Control Center, section "API keys", paste your NVIDIA API key into the NVIDIA NIM slot and save. It goes to the macOS Keychain and is never shown again.
+2. Quit and reopen the app once, then write to JARVIS in the Workspace.
+
+The app writes two settings files on its first start, only if they do not exist yet: `~/Library/Application Support/JARVIS/config/default.toml` (cloud on, no money limit) and `providers.toml` (NVIDIA NIM with the model `meta/llama-3.3-70b-instruct`). Edit `model` there to use another model from the NVIDIA catalogue; the app never overwrites a file you changed. **The default model id has not been checked against the live NVIDIA catalogue**: if an answer fails with a "model" error, change it.
+
+## What it does and does not do
+- Without a key nothing leaves the Mac. Connections go only to `integrate.api.nvidia.com` over https, with no redirect and no proxy.
+- Sent: a short fixed instruction (answer in your language, answer first, say when unsure), **your current message and up to 10 earlier messages of the same conversation** (your yes of 2026-12-05, replacing the "current message only" rule of D2). Never sent: memory, knowledge, files. The privacy filter withholds restricted text and redacts confidential fields.
+- Answers can be up to 1024 tokens; a longer text is shortened in the conversation, not refused.
+- **No quota to set.** Until you set one in the Control Center ("Cloud AI"), a ceiling of 1,000,000 requests and 1,000,000,000 tokens per day and month applies, which you will not reach. A quota you set is enforced. JARVIS spends no money itself and cannot read your NVIDIA credits: NVIDIA limits or bills the key.
 - Counts of requests and tokens are kept; the text of requests and answers is not kept in the usage ledger. The answer is stored in the conversation like any other.
-- Connections go only to `integrate.api.nvidia.com` over https, with no redirect and no proxy.
 
-## Steps (you do these; JARVIS never writes a key anywhere)
-
-1. In your configuration file set, in `[ai]`: `cloud_enabled = true` and `free_credits_only = true`, and keep `[budget] monthly_limit = 0.0`. A positive limit is refused when `free_credits_only` is on.
-2. In `providers.toml` (next to the configuration file, or give `--providers FILE` to `jarvisd`), in the `nvidia-nim` block set `enabled = true` and `model = "<the model id you chose from the NVIDIA catalogue>"`. Leave `base_url` as it is: another host is refused.
-3. Store your NVIDIA API key. Easiest: open the Control Center, section "API keys", paste it into the NVIDIA NIM slot and save; it goes to the macOS Keychain and is never shown again. Or, without the app, this prompts for the key so it never appears on a command line:
+## Without the app, or with your own files
+`jarvisd --config FILE --providers FILE` reads the same two files (`[ai] cloud_enabled = true`, and in `providers.toml` the `nvidia-nim` block with `enabled = true` and a `model`; `base_url` must stay the official host). Key from a terminal, without it appearing on a command line:
 
 ```bash
 security add-generic-password -s dev.jarvis.keys -a provider:nvidia-nim -w
 ```
 
-4. **With the app:** put the two files in `~/Library/Application Support/JARVIS/config/` as `default.toml` (a copy of `config/default.toml` with steps 1 edited in) and `providers.toml` (step 2), then quit and reopen the app: the app passes `--config` and `--providers` to its core when, and only when, those files exist (before this was added, the app never passed them, so Cloud AI stayed off however the files were set). **Without the app:** start `jarvisd` with `--config`. It prints `AI nvidia-nim attached (free credits only)`, or `AI not attached: <reason>`.
-5. Open the Control Center, section "Cloud AI", and save a quota. Until a quota exists nothing is sent. Use the limits your NVIDIA account actually has: JARVIS cannot read your remaining credits from NVIDIA.
-
-macOS may ask once whether `jarvisd` may use that Keychain item; allow it only if you started the daemon yourself.
-
 ## If something does not work
-- "Off" in the Control Center: step 1 or 2 is missing, or the daemon was started without `--config`.
-- "no key": step 3. "no free quota": step 5.
-- Errors from NVIDIA (invalid key, quota, model name) come back as a failed turn; your message is still kept.
+- Control Center says "off": the settings file is missing or edited so that `cloud_enabled` is not `true`, or `nvidia-nim` has no `model`.
+- "no key": step 1.
+- Errors from NVIDIA (invalid key, model name, their own limits) come back as a failed turn; your message is still kept.
+- Still not tried against the real NVIDIA service by the developer: the first real answer is your test.

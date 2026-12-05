@@ -319,14 +319,8 @@ pub fn validate(c: &Config) -> Result<(), JarvisError> {
     if c.security.proactive_enabled {
         return Err(bad("security.proactive_enabled must be false by default"));
     }
-    if c.ai.free_credits_only {
-        if c.budget.monthly_limit != 0.0 {
-            return Err(bad("free_credits_only requires budget.monthly_limit = 0"));
-        }
-    } else if c.ai.cloud_enabled && c.budget.monthly_limit <= 0.0 {
-        return Err(bad(
-            "cloud_enabled requires a positive budget.monthly_limit",
-        ));
+    if c.ai.free_credits_only && c.budget.monthly_limit != 0.0 {
+        return Err(bad("free_credits_only requires budget.monthly_limit = 0"));
     }
     if !c.budget.monthly_limit.is_finite() || c.budget.monthly_limit < 0.0 {
         return Err(bad("budget.monthly_limit must be finite and >= 0"));
@@ -528,9 +522,12 @@ wal = true
     }
 
     #[test]
-    fn cloud_requires_budget() {
+    fn cloud_may_be_enabled_without_a_money_limit_because_the_money_budget_stays_closed() {
+        // ADR-024: the NIM path needs only `cloud_enabled`; any priced provider is still blocked by the
+        // zero money budget (default.toml keeps it at 0).
         let t = DEFAULT.replace("cloud_enabled = false", "cloud_enabled = true");
-        assert!(load(&t).is_err());
+        let c = load(&t).unwrap();
+        assert!(c.ai.cloud_enabled && c.budget.monthly_limit == 0.0);
     }
 
     #[test]
@@ -575,7 +572,7 @@ wal = true
         let mixed = on.replace("monthly_limit = 0.0", "monthly_limit = 5.0");
         assert_ne!(mixed, on, "the fixture must contain the default limit");
         assert!(load(&mixed).is_err());
-        // Without the flag a positive limit still enables cloud, and zero still does not.
+        // Without the flag cloud may be enabled too (ADR-024); a positive money limit is still allowed.
         let paid = DEFAULT
             .replace("cloud_enabled = false", "cloud_enabled = true")
             .replace("monthly_limit = 0.0", "monthly_limit = 5.0");

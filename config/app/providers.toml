@@ -1,0 +1,26 @@
+# Written by the app on first start when the owner has no providers file (ADR-024): the local mock and
+# NVIDIA NIM with one model. The key lives only in the Keychain. Change `model` here to use another.
+
+[[provider]]
+id = "local-mock"
+kind = "local"
+enabled = true
+modalities = ["text"]
+tools = false
+context_tokens = 8192
+eval_score = 0.5
+latency_ms = 80
+
+[[provider]]
+id = "nvidia-nim"
+kind = "cloud"
+api = "openai"
+base_url = "https://integrate.api.nvidia.com/v1"
+model = "meta/llama-3.3-70b-instruct"
+enabled = true
+modalities = ["text"]
+tools = true
+context_tokens = 32768
+eval_score = 0.5
+latency_ms = 500
+

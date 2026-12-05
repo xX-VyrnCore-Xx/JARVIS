@@ -1,6 +1,6 @@
-//! The NVIDIA NIM answer path on free credits (owner decision D2, ADR-019): fails closed until it is
-//! configured, then answers a conversation turn through the gateway with only the current message,
-//! counted against the owner's free quota. The network is a recorded fixture; no host is contacted.
+//! The NVIDIA NIM answer path (owner decision D2, ADR-019, ADR-024): fails closed until it is
+//! configured, then answers a conversation turn through the gateway with the system prompt, the current
+//! message and the earlier turns of that conversation, counted against the quota (a very high default, or the owner's own). The network is a recorded fixture; no host is contacted.
 
 use jarvis_core::policy::Gate;
 use jarvis_core::{Core, CoreConfig};
@@ -96,7 +96,7 @@ fn the_cloud_answer_path_fails_closed_then_answers_with_only_the_current_message
         .contains("No language model"));
 
     // Configuration must ask for it, and the provider must be enabled with a model on the official host.
-    for (c, f) in [(false, false), (true, false), (false, true)] {
+    for (c, f) in [(false, false), (false, true)] {
         assert!(core
             .attach_cloud_ai(&ai(c, f), PROVIDERS, net.clone(), keys.clone())
             .is_err());
@@ -108,15 +108,15 @@ fn the_cloud_answer_path_fails_closed_then_answers_with_only_the_current_message
         PROVIDERS.replace("nvidia-nim", "other"),
     ] {
         assert!(
-            core.attach_cloud_ai(&ai(true, true), &bad, net.clone(), keys.clone())
+            core.attach_cloud_ai(&ai(true, false), &bad, net.clone(), keys.clone())
                 .is_err(),
             "{bad}"
         );
     }
     assert_eq!(net.total_calls(), 0);
 
-    // Attached, but with no key and no quota it is not ready and sends nothing.
-    core.attach_cloud_ai(&ai(true, true), PROVIDERS, net.clone(), keys.clone())
+    // Attached with no key it is not ready and sends nothing; no quota has to be set (ADR-024).
+    core.attach_cloud_ai(&ai(true, false), PROVIDERS, net.clone(), keys.clone())
         .unwrap();
     let v: Value = serde_json::from_str(&call(&mut cl, "get.ai", &json!("")).1).unwrap();
     assert_eq!(
@@ -127,7 +127,11 @@ fn the_cloud_answer_path_fails_closed_then_answers_with_only_the_current_message
         ),
         (json!(true), json!(false), json!(false))
     );
-    assert_eq!(v["blockers"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        v["blockers"].as_array().unwrap().len(),
+        1,
+        "only the key is missing: {v}"
+    );
     assert!(
         !v.to_string().contains("test-key"),
         "the status never carries a key"
@@ -141,7 +145,7 @@ fn the_cloud_answer_path_fails_closed_then_answers_with_only_the_current_message
         call(
             &mut cl,
             "set.ai.quota",
-            &json!({"window": "year", "max_requests": 2, "max_tokens": 1000})
+            &json!({"window": "year", "max_requests": 2, "max_tokens": 5000})
         )
         .0,
         "OK"
@@ -158,7 +162,7 @@ fn the_cloud_answer_path_fails_closed_then_answers_with_only_the_current_message
     let (st, body) = call(
         &mut cl,
         "set.ai.quota",
-        &json!({"window": "day", "max_requests": 2, "max_tokens": 1000}),
+        &json!({"window": "day", "max_requests": 2, "max_tokens": 5000}),
     );
     assert_eq!(st, "OK", "{body}");
     let v: Value = serde_json::from_str(&body).unwrap();
@@ -167,7 +171,7 @@ fn the_cloud_answer_path_fails_closed_then_answers_with_only_the_current_message
         (json!(true), json!("test/model"))
     );
 
-    // Two turns of one conversation: each leaves with the current message alone.
+    // Two turns of one conversation: the second carries the first as history (owner decision, ADR-024), and nothing else.
     let r1 = core.converse(&p, None, "first question", false).unwrap();
     assert_eq!(r1["reply"], "Hello from the synthetic fixture.");
     let conv = r1["conversation"].as_str().unwrap().to_string();
@@ -180,9 +184,11 @@ fn the_cloud_answer_path_fails_closed_then_answers_with_only_the_current_message
     assert!(b0.contains("first question") && b0.contains("test/model"));
     assert!(
         b1.contains("second question")
-            && !b1.contains("first question")
-            && !b1.contains("Hello from"),
-        "earlier turns never leave: {b1}"
+            && b1.contains("first question")
+            && b1.contains("Hello from")
+            && b1.contains("You are JARVIS")
+            && !b1.contains("test-key"),
+        "the second turn carries the conversation and no key: {b1}"
     );
 
     // The quota counts them (real usage from the provider: 19 tokens each) and the third is refused.
@@ -203,5 +209,28 @@ fn the_cloud_answer_path_fails_closed_then_answers_with_only_the_current_message
         .add_message(&p, Some(&conv), "user", "text", "kept")
         .is_ok());
     svc.stop("owner");
+    core.shutdown();
+}
+
+#[test]
+fn the_settings_the_app_writes_on_first_start_load_and_attach_the_answer_path() {
+    let cfg = jarvis_config::load(include_str!("../../../config/app/default.toml")).unwrap();
+    assert!(cfg.ai.cloud_enabled && cfg.budget.monthly_limit == 0.0);
+    let dir = tmp("defaults");
+    let core = start(&dir.join("d"));
+    let net = Arc::new(FixtureTransport::default());
+    let keys = Arc::new(MemoryKeyStore::default());
+    core.attach_cloud_ai(
+        &cfg.ai,
+        include_str!("../../../config/app/providers.toml"),
+        net.clone(),
+        keys,
+    )
+    .unwrap();
+    // Without a key it is not ready, and only the key is missing: no quota or other step.
+    let v = core.ai_status().unwrap();
+    assert_eq!(v["ready"], json!(false));
+    assert_eq!(v["blockers"].as_array().unwrap().len(), 1, "{v}");
+    assert_eq!(net.total_calls(), 0);
     core.shutdown();
 }
