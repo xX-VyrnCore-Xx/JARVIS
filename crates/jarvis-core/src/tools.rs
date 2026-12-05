@@ -99,13 +99,15 @@ impl Core {
         match &result {
             Ok(_) => self.audit_tool(tool, target, "allowed", "OK"),
             Err(e) => {
-                let outcome = if e.code == ErrorCode::CapabilityUnavailable
-                    || e.code == ErrorCode::DeadlineExceeded
-                {
-                    "failed"
-                } else {
-                    "refused"
-                };
+                // "failed" means the tool ran (or was about to) and could not finish; everything the
+                // registry or the policy turned away before running is "refused".
+                let ran = matches!(
+                    e.code,
+                    ErrorCode::DeadlineExceeded | ErrorCode::ResourceExhausted
+                ) || (e.code == ErrorCode::CapabilityUnavailable
+                    && (e.message.starts_with("tool failed")
+                        || e.message.starts_with("result broke")));
+                let outcome = if ran { "failed" } else { "refused" };
                 self.audit_tool(tool, target, outcome, e.code.as_str());
             }
         }

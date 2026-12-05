@@ -124,7 +124,7 @@ The tray on the main screen is a glass panel with a "Recent work" heading; each 
 | store migration tests (existing) | up and down through version 38 pass, including "down migrations remove everything they created" |
 
 ### Commands run
-Locally (the container cannot build `jarvis-core`, see above): `cargo test -q -p jarvis-store -p jarvis-tools -p jarvis-config` (all pass, store 22, tools 5, config 11), `cargo clippy -q -p jarvis-config --all-targets -- -D warnings` (clean), `cargo fmt --all -- --check` (clean). The core test runs in CI on macOS (result recorded below once it has run).
+Locally (the container cannot build `jarvis-core`, see above): `cargo test -q -p jarvis-store -p jarvis-tools -p jarvis-config` (all pass, store 22, tools 5, config 11), `cargo clippy -q -p jarvis-config --all-targets -- -D warnings` (clean), `cargo fmt --all -- --check` (clean). The core test runs in CI on macOS: the first run (commit `efa786c`) compiled and passed every check except the audit count, because an unimplemented tool was classed `failed` instead of `refused`; fixed so that `failed` means the tool ran or was about to run and could not finish.
 
 ### Gaps
 - Only `fs.list` exists; every other category is declared and refuses with its status. Running anything with side effects needs an approval path for tools, a sandbox around tool code and the owner's decision: not built.
