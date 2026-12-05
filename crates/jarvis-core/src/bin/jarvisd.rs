@@ -181,12 +181,9 @@ fn main() {
             Err(e) => eprintln!("tools not attached: {e}"),
         }
     }
-    // NVIDIA NIM on free credits (ADR-019): attached only when the configuration asks for it. The key
+    // NVIDIA NIM (ADR-019, ADR-024): attached only when the configuration asks for it. The key
     // is read from the Keychain at call time; without it, a model or a quota the owner sees why.
-    if let Some(c) = loaded
-        .as_ref()
-        .filter(|c| c.ai.cloud_enabled && c.ai.free_credits_only)
-    {
+    if let Some(c) = loaded.as_ref().filter(|c| c.ai.cloud_enabled) {
         let providers = arg("--providers").map(PathBuf::from).or_else(|| {
             config_path
                 .as_ref()
@@ -204,7 +201,7 @@ fn main() {
                     .map_err(|e| e.to_string())
             });
         match attached {
-            Ok(()) => println!("AI nvidia-nim attached (free credits only)"),
+            Ok(()) => println!("AI nvidia-nim attached"),
             Err(e) => eprintln!("AI not attached: {e}"),
         }
     }

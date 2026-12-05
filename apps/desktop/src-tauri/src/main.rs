@@ -75,6 +75,25 @@ fn bundled_core(exe: &Path, support: &Path) -> Option<(PathBuf, Vec<String>)> {
     Some((daemon, args))
 }
 
+/// The settings the app starts with (ADR-024): cloud answers on, one NVIDIA model, no key. They are
+/// written only where the owner has no file of their own, and a file the owner edited is never touched.
+/// Nothing leaves the Mac until the owner stores a key in the Control Center.
+const DEFAULT_CONFIG: &str = include_str!("../../../../config/app/default.toml");
+const DEFAULT_PROVIDERS: &str = include_str!("../../../../config/app/providers.toml");
+
+fn write_default_settings(support: &Path) {
+    let dir = support.join("config");
+    if std::fs::create_dir_all(&dir).is_err() {
+        return;
+    }
+    for (file, text) in [("default.toml", DEFAULT_CONFIG), ("providers.toml", DEFAULT_PROVIDERS)] {
+        let p = dir.join(file);
+        if !p.exists() {
+            let _ = std::fs::write(&p, text);
+        }
+    }
+}
+
 /// Start the bundled core unless one already answers on the socket. The returned child is stopped when
 /// the app quits; a core the owner runs themselves (or as a launchd agent) is left alone.
 fn ensure_core(dir: &Path) -> Option<Child> {
@@ -82,6 +101,7 @@ fn ensure_core(dir: &Path) -> Option<Child> {
         return None;
     }
     let exe = std::env::current_exe().ok()?;
+    write_default_settings(&support_dir());
     let (daemon, args) = bundled_core(&exe, &support_dir())?;
     std::fs::create_dir_all(support_dir().join("data")).ok()?;
     Command::new(daemon).args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().ok()
@@ -317,6 +337,20 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn first_start_writes_the_default_settings_and_never_overwrites_the_owners_own() {
+        let d = std::env::temp_dir().join(format!("jarvis-defaults-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        write_default_settings(&d);
+        let cfg = std::fs::read_to_string(d.join("config/default.toml")).unwrap();
+        assert!(cfg.contains("cloud_enabled = true"));
+        assert!(std::fs::read_to_string(d.join("config/providers.toml")).unwrap().contains("nvidia-nim"));
+        std::fs::write(d.join("config/default.toml"), "mine").unwrap();
+        write_default_settings(&d);
+        assert_eq!(std::fs::read_to_string(d.join("config/default.toml")).unwrap(), "mine");
+        let _ = std::fs::remove_dir_all(&d);
+    }
 
     #[test]
     fn the_key_tells_the_core_down_and_up_and_both_are_allowed_to_the_window_process() {

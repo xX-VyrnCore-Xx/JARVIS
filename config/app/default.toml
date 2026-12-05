@@ -1,0 +1,38 @@
+# What the app writes on first start when the owner has no file of their own (ADR-024). Cloud answers
+# are on, but nothing leaves the Mac until the owner stores a NVIDIA key in the Control Center.
+# No secrets.
+schema_version = 2
+[core]
+max_active_tasks = 2
+max_queue_depth = 64
+[security]
+default_deny = true
+remote_enabled = false
+proactive_enabled = false
+[ai]
+cloud_enabled = true
+# Kept for older files; the answer path no longer needs it (ADR-024).
+free_credits_only = false
+max_local_generation_models = 1
+[budget]
+# Zero until explicitly configured; currency EUR.
+monthly_limit = 0.0
+currency = "EUR"
+[privacy]
+retain_raw_audio = false
+screen_capture_enabled = false
+[knowledge]
+# Folders JARVIS may index and search (absolute paths). Empty: off.
+roots = []
+[tools]
+# Folders the read-only tools (today: list a folder) may touch; absolute paths. Empty: off.
+roots = []
+[storage]
+backend = "sqlite"
+wal = true
+[worker]
+# The cognitive worker runs inside the OS sandbox or not at all.
+sandbox = true
+max_rss_mib = 512
+max_cpu_seconds = 3600
+default_deadline_ms = 60000

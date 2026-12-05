@@ -84,7 +84,7 @@ export function Overview(props: { view: View; policy: PolicyView; ai: AiStatus |
             <text x="18" y="21" textAnchor="middle" className="gauge-text" fontSize={8}>{used}%</text>
           </svg>
           <p>
-            <label>Free credits used <progress max={100} value={used} aria-valuetext={`${used} percent`} /></label>{" "}
+            <label>Usage used <progress max={100} value={used} aria-valuetext={`${used} percent`} /></label>{" "}
             <span className="note">{used}% of the tightest window{used >= 90 ? ": almost used up" : ""}</span>
           </p>
         </div>

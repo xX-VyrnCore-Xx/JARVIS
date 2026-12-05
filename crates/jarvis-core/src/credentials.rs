@@ -27,8 +27,8 @@ static SLOTS: [Slot; 10] = [
         id: "provider:nvidia-nim",
         label: "NVIDIA NIM",
         group: "ai",
-        used_by: Some("Cloud answers on free credits"),
-        note: "Free credits only; only the current message is sent",
+        used_by: Some("Cloud answers"),
+        note: "Only the current message is sent",
     },
     Slot {
         id: "connector:github",
