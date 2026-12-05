@@ -170,3 +170,20 @@ Locally: `cargo test -q -p jarvis-store` (22 pass) and `cargo fmt --all -- --che
 ### Gaps
 - That performance test has a timing threshold that a loaded runner can exceed; it passed on the re-run and is not changed here, but it should be made less sensitive to runner load (owner's call, since it is a performance gate).
 - No pause, resume or cancel for a single run is exposed (only the emergency stop cancels); no screen in the Control Center; steps cannot yet pass a result to the next step as an argument.
+
+## Knowledge in the local conversation
+
+Behaviour: when knowledge is attached and synced, a question that the files clearly answer is answered locally from the files. The reply is extractive (quoted passages, at most three of 300 characters, control characters replaced, file names only, never full paths), says it is quoted and not instructions, and names a disagreement when two sources give different values for the same subject. A passage counts only when it matches at least two question terms and at least 60 % of them; otherwise the question goes to the responder exactly as before.
+
+- No model is involved in the local answer. The responder (and so the cloud path) receives only the current prompt: nothing from the files is added to it. When knowledge is off, not synced or unrelated, behaviour is unchanged.
+
+| Test | Evidence |
+|---|---|
+| `a_grounded_answer_needs_enough_of_the_question_and_never_guesses` (jarvis-knowledge) | weak or partial matches return no answer; strong ones return only cited strong passages and facts |
+| `files_answer_locally_when_they_clearly_do_and_the_model_path_never_sees_them` (jarvis-core) | off and attached-not-synced go to the responder; synced answers from files without calling the responder; conflicting facts name the disagreement; an unrelated question reaches the responder as exactly the question |
+
+### Commands run
+Locally: `cargo fmt --all -- --check` (clean). The knowledge and core crates cannot be compiled in this Linux container (macOS-only dependency in `jarvis-privacy`), so the two tests above are verified only by the macOS CI run of the commit that adds this section.
+
+### Gaps
+- The match threshold is a first rule, not tuned on real data. Answers are quotations, not summaries.

@@ -220,3 +220,46 @@ fn the_ontology_is_versioned_and_deleting_a_source_removes_its_facts() {
     k.sync(2).unwrap();
     assert_eq!(n(&s, "kn_facts"), 0, "a fact whose source is gone is gone");
 }
+
+#[test]
+fn a_grounded_answer_needs_enough_of_the_question_and_never_guesses() {
+    let (s, d) = setup("grounded");
+    w(
+        &d.join("docs/launch.md"),
+        "The Falcon launch review is led by Maria.",
+    );
+    w(
+        &d.join("docs/other.md"),
+        "Falcon coffee lunch menu for the week.",
+    );
+    w(&d.join("docs/rain.md"), "Rain is expected in April.");
+    let k = Knowledge::new(&s, &[d.join("docs")]);
+    k.sync(10).unwrap();
+
+    // Most of the question's terms are in one passage: grounded, with that file as its source and
+    // without the weaker passage that only shares one word.
+    let a = k
+        .grounded_answer("who leads the Falcon launch review", 20, 10_000)
+        .unwrap()
+        .expect("grounded");
+    assert_eq!(a.passages.len(), 1);
+    assert!(a.passages[0].contains("Maria"));
+    assert!(a.citations.iter().all(|c| c.path.ends_with("launch.md")));
+
+    // Not grounded: a single matching word, a question about something that is not there, a
+    // one-word question and a question whose words only partly match.
+    for q in [
+        "Falcon schedule please",
+        "tell me about quantum chromodynamics",
+        "Falcon",
+        "Falcon budget quarterly forecast",
+        "what is the weather",
+    ] {
+        assert!(
+            k.grounded_answer(q, 20, 10_000).unwrap().is_none(),
+            "{q} must not be grounded"
+        );
+    }
+    // A bad question is still an error, not silence.
+    assert!(k.grounded_answer("", 20, 10_000).is_err());
+}

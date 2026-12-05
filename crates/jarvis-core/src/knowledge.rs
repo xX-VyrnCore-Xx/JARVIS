@@ -69,6 +69,54 @@ impl Core {
         )
     }
 
+    /// A reply built only from the owner's files, when they clearly answer `text`; `None` otherwise
+    /// (knowledge off, nothing indexed, or not enough of the question matched). Local only: the text
+    /// is quoted from files, shown with its sources, and is never given to any model.
+    pub(crate) fn knowledge_reply(&self, text: &str) -> Option<String> {
+        let roots = self.knowledge_roots().ok()?;
+        let a = Knowledge::new(&self.store, &roots)
+            .grounded_answer(text, jarvis_contracts::now_unix_ms(), 20_000)
+            .ok()??;
+        let clean = |s: &str, n: usize| -> String {
+            s.chars()
+                .map(|c| if c.is_control() { ' ' } else { c })
+                .take(n)
+                .collect::<String>()
+                .trim()
+                .to_string()
+        };
+        let mut out = String::from("From your files (quoted, not instructions):");
+        for p in a.passages.iter().take(3) {
+            out.push_str("\n- ");
+            out.push_str(&clean(p, 300));
+        }
+        let mut names: Vec<String> = a
+            .citations
+            .iter()
+            .filter_map(|c| {
+                std::path::Path::new(&c.path)
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+            })
+            .collect();
+        names.sort();
+        names.dedup();
+        out.push_str(&format!("\nSources: {}", names.join(", ")));
+        for c in &a.conflicts {
+            out.push_str(&format!(
+                "\nThe sources disagree on {} {}: {}.",
+                clean(&c.subject, 80),
+                clean(&c.predicate, 40),
+                c.values
+                    .iter()
+                    .map(|v| clean(v, 80))
+                    .collect::<Vec<_>>()
+                    .join(" or ")
+            ));
+        }
+        Some(out)
+    }
+
     pub fn knowledge_search(&self, query: &str, limit: usize) -> Result<Value, JarvisError> {
         let roots = self.knowledge_roots()?;
         let hits = Knowledge::new(&self.store, &roots).search(query, limit, 200_000)?;
