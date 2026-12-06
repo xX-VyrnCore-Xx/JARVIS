@@ -6,6 +6,13 @@ Every build so far is an **unsigned, not notarized preview** (macOS only; there 
 
 A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/SECURITY.md)): see [BUILD.md](BUILD.md).
 
+## Release 0.4.8: Windows worker isolation, step 3 (folders, Administrators group)
+
+Tag `v0.4.8` is created by `auto-tag.yml` after CI passes on main.
+- `jarvis-winsandbox`: the Administrators group is deny-only in the worker's token, and `grant_folder` labels one folder "low integrity" so the worker can write there and nowhere else the user owns.
+- Still not wired into the core; tools and plugins stay off on Windows. Network confinement (AppContainer) is not done: the worker can still reach the network, and read what the user can read.
+- Verified only by the Windows CI job (write denied outside, allowed inside a granted folder), not on a real Windows machine.
+
 ## Release 0.4.7: Windows worker isolation, step 2 (restricted token, low integrity)
 
 Tag `v0.4.7` is created by `auto-tag.yml` after CI passes on main.
