@@ -173,6 +173,8 @@ const SE_GROUP_INTEGRITY: u32 = 0x20;
 const STILL_ACTIVE: u32 = 259;
 /// SID of the "Low Mandatory Level" integrity group.
 const LOW_INTEGRITY_SID: &str = "S-1-16-4096";
+/// SID of the built-in Administrators group.
+const ADMINISTRATORS_SID: &str = "S-1-5-32-544";
 
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
@@ -254,14 +256,28 @@ fn restricted_low_token() -> io::Result<HANDLE> {
     if ok == 0 {
         return Err(io::Error::last_os_error());
     }
+    let admins_text = wide(ADMINISTRATORS_SID);
+    let mut admins = std::ptr::null_mut();
+    // SAFETY: `admins_text` is a NUL-terminated string; `admins` receives a buffer freed with LocalFree below.
+    if unsafe { ConvertStringSidToSidW(admins_text.as_ptr(), &mut admins) } == 0 {
+        let e = io::Error::last_os_error();
+        // SAFETY: `base` is valid and not used again.
+        unsafe { CloseHandle(base) };
+        return Err(e);
+    }
+    let disable = [SID_AND_ATTRIBUTES {
+        Sid: admins,
+        Attributes: 0,
+    }];
     let mut restricted: HANDLE = std::ptr::null_mut();
-    // SAFETY: `base` is a valid token; no SIDs or privileges are listed, `restricted` is an out pointer.
+    // SAFETY: `base` is a valid token; `disable` holds one valid SID (the Administrators group becomes
+    // deny-only, so the worker cannot use it to gain access); `restricted` is an out pointer.
     let ok = unsafe {
         CreateRestrictedToken(
             base,
             DISABLE_MAX_PRIVILEGE,
-            0,
-            std::ptr::null(),
+            1,
+            disable.as_ptr(),
             0,
             std::ptr::null(),
             0,
@@ -270,8 +286,11 @@ fn restricted_low_token() -> io::Result<HANDLE> {
         )
     };
     let err = io::Error::last_os_error();
-    // SAFETY: `base` is valid and not used again.
-    unsafe { CloseHandle(base) };
+    // SAFETY: `base` is valid and not used again; `admins` was allocated by ConvertStringSidToSidW.
+    unsafe {
+        CloseHandle(base);
+        LocalFree(admins as _);
+    }
     if ok == 0 {
         return Err(err);
     }
@@ -388,6 +407,61 @@ pub fn spawn_restricted(
     Ok(r)
 }
 
+/// Let a low-integrity worker write inside `dir` (and below): label the folder "low" with the
+/// no-write-up policy (ADR-031). Everything else the user owns stays unwritable to the worker.
+pub fn grant_folder(dir: &Path) -> io::Result<()> {
+    use windows_sys::Win32::Security::Authorization::{
+        ConvertStringSecurityDescriptorToSecurityDescriptorW, SetNamedSecurityInfoW,
+        SDDL_REVISION_1, SE_FILE_OBJECT,
+    };
+    use windows_sys::Win32::Security::{GetSecurityDescriptorSacl, LABEL_SECURITY_INFORMATION};
+    let sddl = wide("S:(ML;OICI;NW;;;LW)");
+    let mut sd = std::ptr::null_mut();
+    // SAFETY: `sddl` is a NUL-terminated string; `sd` receives a buffer freed with LocalFree below.
+    let ok = unsafe {
+        ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            sddl.as_ptr(),
+            SDDL_REVISION_1,
+            &mut sd,
+            std::ptr::null_mut(),
+        )
+    };
+    if ok == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let mut present = 0i32;
+    let mut defaulted = 0i32;
+    let mut sacl = std::ptr::null_mut();
+    // SAFETY: `sd` is the valid descriptor from above; the out pointers are valid.
+    let ok = unsafe { GetSecurityDescriptorSacl(sd, &mut present, &mut sacl, &mut defaulted) };
+    let mut result = if ok == 0 || present == 0 {
+        Err(io::Error::other("no label in the descriptor"))
+    } else {
+        Ok(())
+    };
+    if result.is_ok() {
+        let path = wide(&dir.to_string_lossy());
+        // SAFETY: `path` is NUL-terminated and `sacl` points into `sd`, which is still alive.
+        let rc = unsafe {
+            SetNamedSecurityInfoW(
+                path.as_ptr() as _,
+                SE_FILE_OBJECT,
+                LABEL_SECURITY_INFORMATION,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null(),
+                sacl,
+            )
+        };
+        if rc != 0 {
+            result = Err(io::Error::from_raw_os_error(rc as i32));
+        }
+    }
+    // SAFETY: `sd` was allocated by the conversion call and is freed once.
+    unsafe { LocalFree(sd as _) };
+    result
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -475,5 +549,94 @@ mod tests {
         assert_eq!(quote_arg("a b"), "\"a b\"");
         assert_eq!(quote_arg("say \"hi\""), "\"say \\\"hi\\\"\"");
         assert_eq!(quote_arg(""), "\"\"");
+    }
+
+    fn scratch(name: &str) -> std::path::PathBuf {
+        let d =
+            std::env::temp_dir().join(format!("jarvis-winsandbox-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).expect("mkdir");
+        d
+    }
+
+    fn run_write(dir: &Path) -> Option<u32> {
+        let exe = std::path::PathBuf::from(
+            std::env::var("COMSPEC").unwrap_or_else(|_| r"C:\Windows\System32\cmd.exe".into()),
+        );
+        let target = dir.join("out.txt");
+        let args = [
+            "/c".to_string(),
+            format!("echo hi > {}", quote_arg(&target.to_string_lossy())),
+        ];
+        let r = spawn_restricted(&exe, &args, None, Limits::default()).expect("spawn");
+        r.wait(Duration::from_secs(20)).expect("wait")
+    }
+
+    #[test]
+    fn the_worker_cannot_write_outside_a_granted_folder() {
+        let d = scratch("denied");
+        let code = run_write(&d);
+        assert_ne!(code, Some(0), "write must fail");
+        assert!(!d.join("out.txt").exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn the_worker_can_write_inside_a_granted_folder() {
+        let d = scratch("granted");
+        grant_folder(&d).expect("grant");
+        let code = run_write(&d);
+        assert_eq!(code, Some(0));
+        assert!(d.join("out.txt").exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn the_administrators_group_is_deny_only_in_the_restricted_token() {
+        use windows_sys::Win32::Security::Authorization::ConvertSidToStringSidW;
+        const SE_GROUP_USE_FOR_DENY_ONLY: u32 = 0x10;
+        use windows_sys::Win32::Security::{GetTokenInformation, TokenGroups, TOKEN_GROUPS};
+        let token = restricted_low_token().expect("token");
+        let mut buf = vec![0u8; 8192];
+        let mut got = 0u32;
+        // SAFETY: `token` is valid; `buf` is writable with the stated size; `got` is an out pointer.
+        let ok = unsafe {
+            GetTokenInformation(
+                token,
+                TokenGroups,
+                buf.as_mut_ptr().cast(),
+                buf.len() as u32,
+                &mut got,
+            )
+        };
+        assert_ne!(ok, 0, "{}", io::Error::last_os_error());
+        let mut found = false;
+        // SAFETY: the buffer holds a TOKEN_GROUPS whose entries and SIDs live inside it.
+        unsafe {
+            let g = &*(buf.as_ptr() as *const TOKEN_GROUPS);
+            for i in 0..g.GroupCount as usize {
+                let e = &*g.Groups.as_ptr().add(i);
+                let mut text = std::ptr::null_mut();
+                if ConvertSidToStringSidW(e.Sid, &mut text) != 0 {
+                    let mut n = 0;
+                    while *text.add(n) != 0 {
+                        n += 1;
+                    }
+                    let name = String::from_utf16_lossy(std::slice::from_raw_parts(text, n));
+                    LocalFree(text as _);
+                    if name == ADMINISTRATORS_SID {
+                        found = true;
+                        assert_ne!(
+                            e.Attributes & SE_GROUP_USE_FOR_DENY_ONLY,
+                            0,
+                            "must be deny-only"
+                        );
+                    }
+                }
+            }
+            CloseHandle(token);
+        }
+        // A non-administrator account has no such group at all; then there is nothing to deny.
+        let _ = found;
     }
 }

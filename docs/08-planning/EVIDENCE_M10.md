@@ -574,3 +574,8 @@ Not run: on a real Mac.
 - 0.4.6 evidence: on the `windows` CI job of PR #25, `jarvis_winsandbox` ran 2 tests, 2 passed (exit code, job close kills the worker).
 - Commands run here: `cargo fmt --all`; `cargo clippy -q --offline --target x86_64-pc-windows-gnu -p jarvis-winsandbox --all-targets` (compiles and lints clean for Windows; cannot run it here); `cargo update -w --offline`.
 - New tests (Windows CI only): restricted worker exit code; the restricted token read back with GetTokenInformation has the low integrity RID (0x1000); argument quoting. A first version of the label test ran `whoami` inside the worker and failed with exit 255 on CI (the worker has no standard handles); replaced by the direct token check.
+
+## 0.4.8 — folder grant and Administrators deny-only (ADR-031 step 3)
+- 0.4.7 evidence: PR #26 `windows` job green, `jarvis_winsandbox` tests passed (token integrity RID 0x1000 read back from the token).
+- Commands run here: `cargo fmt --all`; `cargo clippy -q --offline --target x86_64-pc-windows-gnu -p jarvis-winsandbox --all-targets` (clean); `cargo update -w --offline`.
+- New tests (Windows CI only): write outside a granted folder fails and leaves no file; write inside a folder granted with `grant_folder` succeeds; the Administrators group, when present, is deny-only in the restricted token.
