@@ -4,14 +4,22 @@
 //! (or dropping `Confined`) kills the worker, so it cannot outlive the core. If any step fails the
 //! worker is killed and an error is returned: there is no unconfined fallback. `unsafe` is allowed
 //! only in this crate; every block has a `// SAFETY:` comment (enforced by clippy).
-//! Not yet here: the restricted token and low integrity level (ADR-031 step 2), AppContainer (step C).
+//! Step 2 (`spawn_restricted`): the worker also runs under a restricted token (privileges removed)
+//! at low integrity. Not yet here: AppContainer (step C) and folder grants.
 #![cfg(windows)]
 
 use std::io;
 use std::os::windows::io::AsRawHandle;
 use std::os::windows::process::CommandExt;
+use std::path::Path;
 use std::process::{Child, Command};
-use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE};
+use windows_sys::Win32::Foundation::{CloseHandle, LocalFree, HANDLE, INVALID_HANDLE_VALUE};
+use windows_sys::Win32::Security::Authorization::ConvertStringSidToSidW;
+use windows_sys::Win32::Security::{
+    CreateRestrictedToken, GetLengthSid, SetTokenInformation, TokenIntegrityLevel,
+    DISABLE_MAX_PRIVILEGE, SID_AND_ATTRIBUTES, TOKEN_ADJUST_DEFAULT, TOKEN_ASSIGN_PRIMARY,
+    TOKEN_DUPLICATE, TOKEN_MANDATORY_LABEL, TOKEN_QUERY,
+};
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, Thread32First, Thread32Next, TH32CS_SNAPTHREAD, THREADENTRY32,
 };
@@ -21,7 +29,9 @@ use windows_sys::Win32::System::JobObjects::{
     JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOB_OBJECT_LIMIT_PROCESS_MEMORY,
 };
 use windows_sys::Win32::System::Threading::{
-    OpenThread, ResumeThread, CREATE_NO_WINDOW, CREATE_SUSPENDED, THREAD_SUSPEND_RESUME,
+    CreateProcessAsUserW, GetCurrentProcess, GetExitCodeProcess, OpenProcessToken, OpenThread,
+    ResumeThread, TerminateProcess, WaitForSingleObject, CREATE_NO_WINDOW, CREATE_SUSPENDED,
+    PROCESS_INFORMATION, STARTUPINFOW, THREAD_SUSPEND_RESUME,
 };
 
 /// Limits applied to the worker. Zero means "no limit" for that field.
@@ -59,7 +69,7 @@ impl Drop for Confined {
 pub fn spawn_confined(cmd: &mut Command, limits: Limits) -> io::Result<Confined> {
     cmd.creation_flags(CREATE_SUSPENDED | CREATE_NO_WINDOW);
     let mut child = cmd.spawn()?;
-    match confine(&child, limits) {
+    match confine(child.as_raw_handle() as HANDLE, limits) {
         Ok(job) => {
             let mut c = Confined { child, job };
             if let Err(e) = resume(c.child.id()) {
@@ -76,7 +86,7 @@ pub fn spawn_confined(cmd: &mut Command, limits: Limits) -> io::Result<Confined>
     }
 }
 
-fn confine(child: &Child, limits: Limits) -> io::Result<HANDLE> {
+fn confine(process: HANDLE, limits: Limits) -> io::Result<HANDLE> {
     // SAFETY: no security attributes and no name; the returned handle is checked below.
     let job = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
     if job.is_null() {
@@ -108,8 +118,8 @@ fn confine(child: &Child, limits: Limits) -> io::Result<HANDLE> {
         unsafe { CloseHandle(job) };
         return Err(e);
     }
-    // SAFETY: both handles are valid; the child handle is owned by `child`, which outlives the call.
-    let ok = unsafe { AssignProcessToJobObject(job, child.as_raw_handle() as HANDLE) };
+    // SAFETY: both handles are valid; the process handle is owned by the caller, which outlives the call.
+    let ok = unsafe { AssignProcessToJobObject(job, process) };
     if ok == 0 {
         let e = io::Error::last_os_error();
         // SAFETY: `job` is valid and not used again.
@@ -158,6 +168,226 @@ fn resume(pid: u32) -> io::Result<()> {
     }
 }
 
+/// `SE_GROUP_INTEGRITY`: the attribute of the integrity label in a token.
+const SE_GROUP_INTEGRITY: u32 = 0x20;
+const STILL_ACTIVE: u32 = 259;
+/// SID of the "Low Mandatory Level" integrity group.
+const LOW_INTEGRITY_SID: &str = "S-1-16-4096";
+
+fn wide(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+/// Quote one argument by the rules of the Windows command line (CommandLineToArgvW).
+fn quote_arg(a: &str) -> String {
+    if !a.is_empty() && !a.contains([' ', '\t', '"']) {
+        return a.to_string();
+    }
+    let mut out = String::from("\"");
+    let mut backslashes = 0;
+    for c in a.chars() {
+        match c {
+            '\\' => backslashes += 1,
+            '"' => {
+                out.extend(std::iter::repeat_n('\\', backslashes * 2 + 1));
+                out.push('"');
+                backslashes = 0;
+            }
+            _ => {
+                out.extend(std::iter::repeat_n('\\', backslashes));
+                out.push(c);
+                backslashes = 0;
+            }
+        }
+    }
+    out.extend(std::iter::repeat_n('\\', backslashes * 2));
+    out.push('"');
+    out
+}
+
+/// A worker running under a restricted, low-integrity token inside a job.
+pub struct Restricted {
+    process: HANDLE,
+    job: HANDLE,
+}
+
+impl Restricted {
+    /// Wait up to `timeout`; the exit code if the worker ended, `None` if it is still running.
+    pub fn wait(&self, timeout: std::time::Duration) -> io::Result<Option<u32>> {
+        let ms = timeout.as_millis().min(u32::MAX as u128 - 1) as u32;
+        // SAFETY: `process` is a valid process handle owned by `self`.
+        unsafe { WaitForSingleObject(self.process, ms) };
+        let mut code = 0u32;
+        // SAFETY: `process` is valid and `code` is a valid out pointer.
+        if unsafe { GetExitCodeProcess(self.process, &mut code) } == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(if code == STILL_ACTIVE {
+            None
+        } else {
+            Some(code)
+        })
+    }
+}
+
+impl Drop for Restricted {
+    fn drop(&mut self) {
+        // SAFETY: both handles are valid and closed exactly once; closing the job kills the worker.
+        unsafe {
+            CloseHandle(self.job);
+            CloseHandle(self.process);
+        }
+    }
+}
+
+/// A copy of the current process token with privileges removed and the integrity level set to low.
+fn restricted_low_token() -> io::Result<HANDLE> {
+    let mut base: HANDLE = std::ptr::null_mut();
+    // SAFETY: the current process pseudo-handle is always valid; `base` is a valid out pointer.
+    let ok = unsafe {
+        OpenProcessToken(
+            GetCurrentProcess(),
+            TOKEN_DUPLICATE | TOKEN_QUERY | TOKEN_ASSIGN_PRIMARY | TOKEN_ADJUST_DEFAULT,
+            &mut base,
+        )
+    };
+    if ok == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let mut restricted: HANDLE = std::ptr::null_mut();
+    // SAFETY: `base` is a valid token; no SIDs or privileges are listed, `restricted` is an out pointer.
+    let ok = unsafe {
+        CreateRestrictedToken(
+            base,
+            DISABLE_MAX_PRIVILEGE,
+            0,
+            std::ptr::null(),
+            0,
+            std::ptr::null(),
+            0,
+            std::ptr::null(),
+            &mut restricted,
+        )
+    };
+    let err = io::Error::last_os_error();
+    // SAFETY: `base` is valid and not used again.
+    unsafe { CloseHandle(base) };
+    if ok == 0 {
+        return Err(err);
+    }
+    if let Err(e) = set_low_integrity(restricted) {
+        // SAFETY: `restricted` is valid and not used again.
+        unsafe { CloseHandle(restricted) };
+        return Err(e);
+    }
+    Ok(restricted)
+}
+
+fn set_low_integrity(token: HANDLE) -> io::Result<()> {
+    let sid_text = wide(LOW_INTEGRITY_SID);
+    let mut sid = std::ptr::null_mut();
+    // SAFETY: `sid_text` is a NUL-terminated string; `sid` receives a buffer freed with LocalFree below.
+    if unsafe { ConvertStringSidToSidW(sid_text.as_ptr(), &mut sid) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let label = TOKEN_MANDATORY_LABEL {
+        Label: SID_AND_ATTRIBUTES {
+            Sid: sid,
+            Attributes: SE_GROUP_INTEGRITY,
+        },
+    };
+    // SAFETY: `sid` is a valid SID returned above.
+    let sid_len = unsafe { GetLengthSid(sid) };
+    // SAFETY: `token` is valid and `label` outlives the call; the size covers the struct and its SID.
+    let ok = unsafe {
+        SetTokenInformation(
+            token,
+            TokenIntegrityLevel,
+            &label as *const _ as *const _,
+            std::mem::size_of::<TOKEN_MANDATORY_LABEL>() as u32 + sid_len,
+        )
+    };
+    let err = io::Error::last_os_error();
+    // SAFETY: `sid` was allocated by ConvertStringSidToSidW and is freed once.
+    unsafe { LocalFree(sid as _) };
+    if ok == 0 {
+        Err(err)
+    } else {
+        Ok(())
+    }
+}
+
+/// Start `exe` with `args` under a restricted, low-integrity token, suspended, in a job with
+/// `limits`, then let it run. Any failure kills the worker and returns an error (fail closed).
+pub fn spawn_restricted(
+    exe: &Path,
+    args: &[String],
+    cwd: Option<&Path>,
+    limits: Limits,
+) -> io::Result<Restricted> {
+    let token = restricted_low_token()?;
+    let mut cmdline = quote_arg(&exe.to_string_lossy());
+    for a in args {
+        cmdline.push(' ');
+        cmdline.push_str(&quote_arg(a));
+    }
+    let mut cmdline = wide(&cmdline);
+    let exe_w = wide(&exe.to_string_lossy());
+    let cwd_w = cwd.map(|c| wide(&c.to_string_lossy()));
+    let si = STARTUPINFOW {
+        cb: std::mem::size_of::<STARTUPINFOW>() as u32,
+        ..Default::default()
+    };
+    let mut pi = PROCESS_INFORMATION::default();
+    // SAFETY: all strings are NUL-terminated and outlive the call, `cmdline` is writable as required,
+    // handles are not inherited, and `si` and `pi` are properly sized.
+    let ok = unsafe {
+        CreateProcessAsUserW(
+            token,
+            exe_w.as_ptr(),
+            cmdline.as_mut_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            0,
+            CREATE_SUSPENDED | CREATE_NO_WINDOW,
+            std::ptr::null(),
+            cwd_w.as_ref().map_or(std::ptr::null(), |c| c.as_ptr()),
+            &si,
+            &mut pi,
+        )
+    };
+    let err = io::Error::last_os_error();
+    // SAFETY: `token` is valid and not used again.
+    unsafe { CloseHandle(token) };
+    if ok == 0 {
+        return Err(err);
+    }
+    let job = match confine(pi.hProcess, limits) {
+        Ok(j) => j,
+        Err(e) => {
+            // SAFETY: the handles come from CreateProcessAsUserW and are closed once; the process is killed.
+            unsafe {
+                TerminateProcess(pi.hProcess, 1);
+                CloseHandle(pi.hThread);
+                CloseHandle(pi.hProcess);
+            }
+            return Err(e);
+        }
+    };
+    let r = Restricted {
+        process: pi.hProcess,
+        job,
+    };
+    // SAFETY: `hThread` is the suspended main thread returned above.
+    let resumed = unsafe { ResumeThread(pi.hThread) };
+    // SAFETY: `hThread` is valid and closed exactly once.
+    unsafe { CloseHandle(pi.hThread) };
+    if resumed == u32::MAX {
+        return Err(io::Error::last_os_error()); // dropping `r` closes the job and kills the worker
+    }
+    Ok(r)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -196,5 +426,38 @@ mod tests {
             );
             std::thread::sleep(Duration::from_millis(50));
         }
+    }
+
+    #[test]
+    fn a_restricted_worker_runs_at_low_integrity_and_reports_its_exit_code() {
+        let args = ["/c".to_string(), "exit 5".to_string()];
+        let exe = std::path::PathBuf::from(
+            std::env::var("COMSPEC").unwrap_or_else(|_| r"C:\Windows\System32\cmd.exe".into()),
+        );
+        let r = spawn_restricted(&exe, &args, None, Limits::default()).expect("spawn");
+        let code = r.wait(Duration::from_secs(10)).expect("wait");
+        assert_eq!(code, Some(5));
+    }
+
+    #[test]
+    fn a_restricted_worker_really_has_the_low_integrity_label() {
+        // findstr exits 0 only when the token lists the Low Mandatory Level group.
+        let args = [
+            "/c".to_string(),
+            "whoami /groups | findstr /c:\"Low Mandatory Level\"".to_string(),
+        ];
+        let exe = std::path::PathBuf::from(
+            std::env::var("COMSPEC").unwrap_or_else(|_| r"C:\Windows\System32\cmd.exe".into()),
+        );
+        let r = spawn_restricted(&exe, &args, None, Limits::default()).expect("spawn");
+        assert_eq!(r.wait(Duration::from_secs(20)).expect("wait"), Some(0));
+    }
+
+    #[test]
+    fn arguments_are_quoted_for_the_windows_command_line() {
+        assert_eq!(quote_arg("plain"), "plain");
+        assert_eq!(quote_arg("a b"), "\"a b\"");
+        assert_eq!(quote_arg("say \"hi\""), "\"say \\\"hi\\\"\"");
+        assert_eq!(quote_arg(""), "\"\"");
     }
 }

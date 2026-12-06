@@ -6,6 +6,13 @@ Every build so far is an **unsigned, not notarized preview** (macOS only; there 
 
 A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/SECURITY.md)): see [BUILD.md](BUILD.md).
 
+## Release 0.4.7: Windows worker isolation, step 2 (restricted token, low integrity)
+
+Tag `v0.4.7` is created by `auto-tag.yml` after CI passes on main.
+- `jarvis-winsandbox::spawn_restricted`: the worker starts suspended under a copy of the user's token with all privileges removed and the integrity level set to low, inside the job object of 0.4.6, then runs. Any failure kills it and returns an error (no unconfined fallback).
+- Not yet wired into the core (tools and plugins stay off on Windows). Not done: disabling the Administrators group, folder grants, AppContainer/network (step C).
+- The job-object tests of 0.4.6 passed on the Windows CI job. The new tests are verified only by the Windows CI job of this release, not on a real Windows machine.
+
 ## Release 0.4.6: Windows worker isolation, step 1 (job object)
 
 Tag `v0.4.6` is created by `auto-tag.yml` after CI passes on main.

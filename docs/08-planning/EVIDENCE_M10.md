@@ -569,3 +569,8 @@ Not run: on a real Mac.
 - New crate `crates/jarvis-winsandbox` (`unsafe` allowed only here and in `jarvis-winpipe`; `undocumented_unsafe_blocks` denied). Windows-only code; this Linux session cannot compile or run it.
 - Commands run here: `cargo fmt --all`, `cargo clippy -q -p jarvis-winsandbox` (compiles as an empty crate off Windows), `cargo update -w --offline`.
 - Tests (run only by the `windows` CI job, added to its test line): exit code of a confined worker; closing the job kills the worker. Result: see the PR checks.
+
+## 0.4.7 — restricted token + low integrity (ADR-031 step 2)
+- 0.4.6 evidence: on the `windows` CI job of PR #25, `jarvis_winsandbox` ran 2 tests, 2 passed (exit code, job close kills the worker).
+- Commands run here: `cargo fmt --all`; `cargo clippy -q --offline --target x86_64-pc-windows-gnu -p jarvis-winsandbox --all-targets` (compiles and lints clean for Windows; cannot run it here); `cargo update -w --offline`.
+- New tests (Windows CI only): restricted worker exit code; the worker's token lists "Low Mandatory Level" (`whoami /groups | findstr`); argument quoting.
