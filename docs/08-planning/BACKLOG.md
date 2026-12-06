@@ -788,8 +788,8 @@ Dependency: M9 accepted. Exit: all listed checks pass; security and regression c
 
 ### TASK-M10-03 — Responsive Control Center
 
-- Priority: P1; status: delivered locally 2026-12-06; owner visual review pending.
+- Priority: P1; status: delivered and pushed 2026-12-06; D7 visual review approved.
 
-- Scope: Owner-requested responsive refinement of the existing Control Center; no design-system requirement is claimed complete.
+- Scope: Owner-requested responsive refinement of the existing Control Center. With D7 approved, REQ-DESIGN-SYSTEM-001 is implemented; the accessibility requirement remains partial.
 
-- Completion: At compact widths, the Control Center moves its section navigation above the content without causing document-level horizontal overflow, including at 200% text scaling. Evidence: browser checks and UI tests in [EVIDENCE_M10.md](EVIDENCE_M10.md). D7 remains open; this does not accept the visual identity.
+- Completion: At compact widths, the Control Center moves its section navigation above the content without causing document-level horizontal overflow, including at 200% text scaling. Evidence: browser checks and UI tests in [EVIDENCE_M10.md](EVIDENCE_M10.md).

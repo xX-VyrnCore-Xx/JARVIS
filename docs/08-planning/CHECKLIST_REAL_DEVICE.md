@@ -13,7 +13,7 @@ Prepare once: `JARVIS_PACKAGE_ALL=1 scripts/build.sh` builds the app bundle (see
 | 5 | VOICE-001/003, AMBIENT-ASSISTANT-001 (D13) | Grant the microphone permission only when macOS asks; try the push-to-talk shortcut (Control+Option) | whether a permission prompt appeared, and whether the shortcut did anything |
 | 6 | AMBIENT-ASSISTANT-002 (D13) | Only if you want to: grant screen recording when asked, and confirm the app shows that it is capturing | whether the indicator was visible; deny it if unsure |
 | 7 | RECOVERY-001 | Quit the core from Activity Monitor (jarvisd) while the app is open | whether a notification banner appeared and whether the core came back |
-| 8 | DESIGN-SYSTEM-001/002 (D7) | Look at the palette, type and motion in light and dark mode | what you would change; it is a taste review, not a pass or fail |
+| 8 | DESIGN-SYSTEM-001 (D7, complete) | Owner approved the current navy/cyan visual identity on 2026-12-06; no further review needed | D7 is recorded in [EVIDENCE_M3.md](EVIDENCE_M3.md); DESIGN-SYSTEM-002 still needs the keyboard and VoiceOver run in step 3 |
 | 9 | COGNITIVE-003 (D4) | Read `config/identity.toml` | approve the wording, or the edits you want |
 
 Skip any row you do not want to do; a skipped row stays `partial` and is carried forward.

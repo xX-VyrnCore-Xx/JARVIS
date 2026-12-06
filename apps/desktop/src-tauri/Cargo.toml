@@ -4,10 +4,10 @@
 
 [package]
 name = "jarvis-desktop"
-version = "0.4.9"
+version = "0.4.10"
 edition = "2021"
 publish = false
-license = "LicenseRef-Proprietary-Undecided"
+license = "LicenseRef-Proprietary"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

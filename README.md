@@ -27,4 +27,4 @@ Milestones M0 to M9 are delivered; M10 (connecting the engines to the daemon, sp
 4. Build and check with the [build instructions](docs/07-engineering/BUILD.md).
 
 ## Technology
-macOS first. Rust and Tokio core, Python cognition, Tauri and React interface. The public repository is temporary: never commit personal data or credentials. No open-source license is granted by this baseline; the owner must choose distribution terms before publishing.
+macOS first. Rust and Tokio core, Python cognition, Tauri and React interface. The public repository is temporary: never commit personal data or credentials. Distribution is proprietary; all rights reserved, with no open-source license granted.
