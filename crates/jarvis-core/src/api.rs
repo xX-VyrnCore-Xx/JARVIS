@@ -177,21 +177,29 @@ pub fn host(core: &Core) -> serde_json::Value {
     })
 }
 
-/// The latest processor, disk and graphics readings. Taking them costs about a second, so one background
-/// thread refreshes them every 5 s and callers only read the last result.
+/// The latest processor, disk and graphics readings. Taking them costs about a second of `top`, so one
+/// background thread refreshes them every 5 s, and only while a window has asked in the last 30 s: with no
+/// window open the core does no measuring at all.
 fn current_load() -> jarvis_host::Load {
+    use std::sync::atomic::{AtomicU64, Ordering};
     use std::sync::{Arc, Mutex, OnceLock};
     static LOAD: OnceLock<Arc<Mutex<jarvis_host::Load>>> = OnceLock::new();
+    static ASKED: AtomicU64 = AtomicU64::new(0);
+    const IDLE_AFTER_MS: u64 = 30_000;
+    let now = || u64::try_from(jarvis_contracts::now_unix_ms()).unwrap_or(0);
+    ASKED.store(now(), Ordering::Relaxed);
     let cell = LOAD.get_or_init(|| {
         let cell = Arc::new(Mutex::new(jarvis_host::Load::default()));
         let writer = cell.clone();
         std::thread::Builder::new()
             .name("jarvis-load".into())
             .spawn(move || loop {
-                let l = jarvis_host::read_load();
-                *writer
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner) = l;
+                if now().saturating_sub(ASKED.load(Ordering::Relaxed)) < IDLE_AFTER_MS {
+                    let l = jarvis_host::read_load();
+                    *writer
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner) = l;
+                }
                 std::thread::sleep(Duration::from_secs(5));
             })
             .ok();

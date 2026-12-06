@@ -6,6 +6,12 @@ Every build so far is an **unsigned, not notarized preview** (macOS only; there 
 
 A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/SECURITY.md)): see [BUILD.md](BUILD.md).
 
+## Release 0.4.1: steadier tests, idle core measures nothing
+
+Tag `v0.4.1` is created by `auto-tag.yml` after CI passes on main.
+- The core measures CPU, RAM, SSD and GPU only while a window has asked in the last 30 s.
+- Two timing tests that failed at random on shared CI runners (versions 0.3.0 and 0.3.2 were never tagged because of them; their changes are part of 0.4.0) now depend on events and wider margins, not on tight clocks.
+
 ## Release 0.4.0: Windows installer (preview), measured system load
 
 Tag `v0.4.0` is created by `auto-tag.yml` after CI passes on main.

@@ -30,6 +30,14 @@ fn cfg_at(data: &Path) -> CoreConfig {
     c
 }
 
+/// For tests whose subject is not heartbeat detection: a shared CI runner can stall the worker for longer than
+/// 700 ms, and a worker restarted for that reason delays the task under test (seen on main, 2026-12-06).
+fn cfg_tolerant(data: &Path) -> CoreConfig {
+    let mut c = cfg_at(data);
+    c.hb_timeout_ms = 5_000;
+    c
+}
+
 fn wait(timeout_s: u64, mut f: impl FnMut() -> bool) -> bool {
     let t = Instant::now();
     while t.elapsed() < Duration::from_secs(timeout_s) {
@@ -167,7 +175,7 @@ fn test_system_core_002_core_crash_after_effect_dispatch_is_reconciled_not_repea
     let _ = child.wait();
 
     let (gate, executed) = gate_count(false);
-    let core = Core::start(cfg_at(&dir.join("data")), gate).unwrap();
+    let core = Core::start(cfg_tolerant(&dir.join("data")), gate).unwrap();
     let effectful = task_by_payload(&core, "propose:tool.echo");
     let pure = task_by_payload(&core, "2500");
     // The ambiguous task is parked, not replayed.
@@ -178,8 +186,9 @@ fn test_system_core_002_core_crash_after_effect_dispatch_is_reconciled_not_repea
     assert_eq!(effect_status(&core, &effectful).as_deref(), Some("INTENT"));
     // The task with no effect record is safe and is replayed to completion exactly once.
     assert!(
-        wait(15, || state(&core, &pure) == "DONE"),
-        "pure interrupted task must be replayed"
+        wait(30, || state(&core, &pure) == "DONE"),
+        "pure interrupted task must be replayed (state: {})",
+        state(&core, &pure)
     );
     assert_eq!(core.done_events(&pure), 1);
     std::thread::sleep(Duration::from_millis(800));
