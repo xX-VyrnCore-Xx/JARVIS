@@ -6,6 +6,12 @@ Every build so far is an **unsigned, not notarized preview** (macOS only; there 
 
 A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/SECURITY.md)): see [BUILD.md](BUILD.md).
 
+## Release 0.3.2 (macOS, Apple silicon): cloud link status
+
+Tag `v0.3.2` is created by `auto-tag.yml` after CI passes on main.
+- The core remembers the last working cloud answer (time, speed) and the last problem (time, reason, never a key or reply text) and counts both since the link was attached. Control Center > Cloud AI shows them; the top strip of the core screen has a cloud icon (answered / had a problem / not tried / off).
+- Not tried: the real NVIDIA service.
+
 ## Release 0.3.1 (macOS, Apple silicon): motion polish
 
 Tag `v0.3.1` is created by `auto-tag.yml` after CI passes on main.

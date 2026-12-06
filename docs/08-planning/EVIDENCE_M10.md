@@ -516,3 +516,8 @@ Not run: real macOS notifications, the layout on the owner's screen, the shell a
 Built: CSS-only motion for the panels, gauge, bars, goals, notices and surfaces; reduced motion switches all of it off (both the owner setting and the system preference). Core and its code untouched.
 Run on Linux: `npx tsc --noEmit`, `npx vitest run` in `apps/desktop` (174 passed; the stylesheet test caught a hex colour and a unit rule, fixed), screenshot at 1672x941 in demo mode.
 Not run: a real GPU and screen, frame rate measurement.
+
+## Cloud link status (0.3.2, 2026-12-06)
+Built: `Link` record in `crates/jarvis-core/src/ai.rs` (counts, last ok time and latency, last error time and reason), exposed in `ai.status` as `link`; Control Center line; cloud icon in the core screen's top strip.
+Run on Linux: `cargo test --offline -p jarvis-core --test cloud_ai` (4 passed; new test checks empty history, a 401 reason without the echoed key, and a later success), `cargo clippy --offline --workspace --all-targets -- -D warnings`, `cargo fmt --all`, `npx vitest run` in `apps/desktop` (176 passed).
+Not run: the real NVIDIA service. The status refreshes every 10 s with the other panels.
