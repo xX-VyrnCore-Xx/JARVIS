@@ -3,7 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { CoreScreen } from "../screens/CoreScreen";
-import { cloudState, GoalsPanel, healthOf, noticesOf } from "../screens/Hud";
+import { cloudState, GoalsPanel, SystemPanel, healthOf, noticesOf } from "../screens/Hud";
 import { EMPTY, fromSnapshot } from "../core/state";
 import { eventsBetween } from "../avatar/fromCore";
 import { run } from "../avatar/machine";
@@ -27,6 +27,15 @@ describe("the panels around the core", () => {
     expect(cloudState(ai({ ok: 1, failed: 0, last_ok_at: 5, last_latency_ms: 9, last_error: null }))).toBe("ok");
     expect(cloudState(ai({ ok: 1, failed: 1, last_ok_at: 5, last_latency_ms: 9, last_error: { at: 6, reason: "x" } }))).toBe("problem");
     expect(cloudState(ai({ ok: 2, failed: 1, last_ok_at: 9, last_latency_ms: 9, last_error: { at: 6, reason: "x" } }))).toBe("ok");
+  });
+
+  it("shows measured CPU, RAM, SSD and GPU when the core reports them and a dash for one it could not read", () => {
+    const view = fromSnapshot(snapshot());
+    const host = { level: "NORMAL", pressure: "Normal", thermal: "Nominal", swap_used_mib: 0, cpu_percent: 28, ram_used_percent: 46, ssd_used_percent: 58, gpu_percent: null };
+    const { container } = render(<SystemPanel host={host} view={view} />);
+    const text = container.textContent ?? "";
+    expect(text).toMatch(/CPU28%/); expect(text).toMatch(/RAM46%/); expect(text).toMatch(/SSD58%/); expect(text).toMatch(/GPU–/);
+    expect(text).not.toMatch(/Swap/);
   });
 
   it("lists decisions, problems and finished work as notices, at most five", () => {

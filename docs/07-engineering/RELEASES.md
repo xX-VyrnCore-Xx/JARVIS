@@ -6,6 +6,12 @@ Every build so far is an **unsigned, not notarized preview** (macOS only; there 
 
 A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/SECURITY.md)): see [BUILD.md](BUILD.md).
 
+## Release 0.3.3 (macOS, Apple silicon): measured CPU, RAM, SSD and GPU
+
+Tag `v0.3.3` is created by `auto-tag.yml` after CI passes on main.
+- The System status panel now shows measured CPU, RAM, SSD (data volume) and GPU use as percentages, read from `top`, the memory level, `df` and `ioreg` every 5 s. A reading the Mac cannot give shows a dash, never a guess; with none at all the panel keeps the earlier signals (memory pressure, heat, swap, work).
+- Not tried: the readings on a real Mac (the parsers are tested against the documented output formats only; the `ioreg` GPU key exists on Apple silicon and may be absent elsewhere).
+
 ## Release 0.3.2 (macOS, Apple silicon): cloud link status
 
 Tag `v0.3.2` is created by `auto-tag.yml` after CI passes on main.

@@ -163,7 +163,43 @@ pub fn host(core: &Core) -> serde_json::Value {
                     s.swap_used_mib,
                 )
             });
-    serde_json::json!({"level": h.level.as_str(), "pressure": pressure, "thermal": thermal, "swap_used_mib": swap})
+    // Readings the dashboard shows as percentages; null when this Mac could not give one.
+    let ram = h
+        .signals
+        .as_ref()
+        .and_then(|s| s.mem_available_percent)
+        .map(|a| 100u8.saturating_sub(a.min(100)));
+    let load = current_load();
+    serde_json::json!({
+        "level": h.level.as_str(), "pressure": pressure, "thermal": thermal, "swap_used_mib": swap,
+        "cpu_percent": load.cpu_percent, "ram_used_percent": ram,
+        "ssd_used_percent": load.ssd_used_percent, "gpu_percent": load.gpu_percent,
+    })
+}
+
+/// The latest processor, disk and graphics readings. Taking them costs about a second, so one background
+/// thread refreshes them every 5 s and callers only read the last result.
+fn current_load() -> jarvis_host::Load {
+    use std::sync::{Arc, Mutex, OnceLock};
+    static LOAD: OnceLock<Arc<Mutex<jarvis_host::Load>>> = OnceLock::new();
+    let cell = LOAD.get_or_init(|| {
+        let cell = Arc::new(Mutex::new(jarvis_host::Load::default()));
+        let writer = cell.clone();
+        std::thread::Builder::new()
+            .name("jarvis-load".into())
+            .spawn(move || loop {
+                let l = jarvis_host::read_load();
+                *writer
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner) = l;
+                std::thread::sleep(Duration::from_secs(5));
+            })
+            .ok();
+        cell
+    });
+    *cell
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// Everything a client needs to draw the current state, read in one transaction so that `cursor`

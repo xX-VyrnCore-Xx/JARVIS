@@ -521,3 +521,8 @@ Not run: a real GPU and screen, frame rate measurement.
 Built: `Link` record in `crates/jarvis-core/src/ai.rs` (counts, last ok time and latency, last error time and reason), exposed in `ai.status` as `link`; Control Center line; cloud icon in the core screen's top strip.
 Run on Linux: `cargo test --offline -p jarvis-core --test cloud_ai` (4 passed; new test checks empty history, a 401 reason without the echoed key, and a later success), `cargo clippy --offline --workspace --all-targets -- -D warnings`, `cargo fmt --all`, `npx vitest run` in `apps/desktop` (176 passed).
 Not run: the real NVIDIA service. The status refreshes every 10 s with the other panels.
+
+## Measured system load (0.3.3, 2026-12-06)
+Built: `jarvis_host::{Load, read_load, parse_top_cpu, parse_df_used, parse_gpu_utilization}`; `get.host` adds `cpu_percent`, `ram_used_percent` (100 minus the kernel's available-memory level), `ssd_used_percent`, `gpu_percent`; a background thread refreshes the load every 5 s; System status panel shows them.
+Run on Linux: `cargo test --offline -p jarvis-host load_parsers`, `-p jarvis-core --test performance host_report`, clippy and fmt clean, `npx vitest run` (177 passed). `jarvis-host`'s own `the_real_probe_returns_sane_values_on_this_machine` fails here as before (needs macOS `sysctl hw.memsize`).
+Not run: any of the commands on a real Mac, so the formats are as documented, not captured; the figures are unverified against Activity Monitor.

@@ -270,6 +270,72 @@ pub fn total_memory_bytes() -> Option<u64> {
         .ok()
 }
 
+// ---- load readings for the dashboard (not used by the governor) ----
+
+/// What the dashboard shows beside memory: processor, disk and graphics use, each only when it could
+/// be read (a missing reading is `None`, never a guess).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Load {
+    pub cpu_percent: Option<u8>,
+    pub ssd_used_percent: Option<u8>,
+    pub gpu_percent: Option<u8>,
+}
+
+fn pct(v: f64) -> Option<u8> {
+    (v.is_finite() && (0.0..=100.5).contains(&v)).then(|| v.round().min(100.0) as u8)
+}
+
+/// `top -l 2 -n 0` prints `CPU usage: 5.26% user, 8.77% sys, 85.96% idle`; the last such line is the
+/// sample over the interval (the first one is the average since boot).
+pub fn parse_top_cpu(text: &str) -> Option<u8> {
+    let line = text.lines().rev().find(|l| l.contains("CPU usage:"))?;
+    let idle = line
+        .split(',')
+        .find(|p| p.contains("idle"))?
+        .trim()
+        .trim_end_matches("idle")
+        .trim()
+        .trim_end_matches('%')
+        .parse::<f64>()
+        .ok()?;
+    pct(100.0 - idle)
+}
+
+/// `df -k <path>`: the second line is `device 1K-blocks used available capacity ...`.
+pub fn parse_df_used(text: &str) -> Option<u8> {
+    let f: Vec<&str> = text.lines().nth(1)?.split_whitespace().collect();
+    let used = f.get(2)?.parse::<f64>().ok()?;
+    let avail = f.get(3)?.parse::<f64>().ok()?;
+    if used + avail <= 0.0 {
+        return None;
+    }
+    pct(used / (used + avail) * 100.0)
+}
+
+/// `ioreg -r -d 1 -w0 -c IOAccelerator` carries `"Device Utilization %"=NN` on Apple silicon.
+pub fn parse_gpu_utilization(text: &str) -> Option<u8> {
+    let key = "\"Device Utilization %\"=";
+    let i = text.find(key)? + key.len();
+    let n: String = text[i..].chars().take_while(char::is_ascii_digit).collect();
+    pct(n.parse::<f64>().ok()?)
+}
+
+/// Take the readings (about one second, because the processor figure needs two samples).
+pub fn read_load() -> Load {
+    let disk =
+        run("/bin/df", &["-k", "/System/Volumes/Data"]).or_else(|| run("/bin/df", &["-k", "/"]));
+    Load {
+        cpu_percent: run("/usr/bin/top", &["-l", "2", "-s", "1", "-n", "0"])
+            .and_then(|t| parse_top_cpu(&t)),
+        ssd_used_percent: disk.and_then(|t| parse_df_used(&t)),
+        gpu_percent: run(
+            "/usr/sbin/ioreg",
+            &["-r", "-d", "1", "-w0", "-c", "IOAccelerator"],
+        )
+        .and_then(|t| parse_gpu_utilization(&t)),
+    }
+}
+
 // ---- governor ----
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
@@ -404,6 +470,22 @@ mod tests {
         "CPU_Scheduler_Limit = 100\nCPU_Available_CPUs = 10\nCPU_Speed_Limit = 70\n";
     const BATT: &str = "Now drawing from 'Battery Power'\n -InternalBattery-0 (id=23658595)\t60%; discharging; 6:45 remaining present: true\n";
     const BATT_AC: &str = "Now drawing from 'AC Power'\n -InternalBattery-0 (id=1)\t100%; charged; 0:00 remaining present: true\n";
+
+    #[test]
+    fn load_parsers_read_the_documented_formats_and_refuse_nonsense() {
+        let top = "Processes: 400 total\nCPU usage: 40.00% user, 20.00% sys, 40.00% idle\nPhysMem: 1G\nProcesses: 400\nCPU usage: 5.26% user, 8.77% sys, 85.96% idle\n";
+        assert_eq!(parse_top_cpu(top), Some(14)); // the last sample, not the first
+        assert_eq!(parse_top_cpu("nothing"), None);
+        assert_eq!(parse_top_cpu("CPU usage: a, b, x% idle"), None);
+        let df = "Filesystem 1024-blocks Used Available Capacity iused ifree %iused Mounted on\n/dev/disk3s1 971350180 600000000 400000000 60% 1 2 1% /System/Volumes/Data\n";
+        assert_eq!(parse_df_used(df), Some(60));
+        assert_eq!(parse_df_used("header only\n"), None);
+        assert_eq!(parse_df_used("h\n/dev x 0 0 0%\n"), None);
+        let io = "  | {\"PerformanceStatistics\" = {\"Device Utilization %\"=37,\"Renderer Utilization %\"=30}}";
+        assert_eq!(parse_gpu_utilization(io), Some(37));
+        assert_eq!(parse_gpu_utilization("no gpu here"), None);
+        assert_eq!(parse_gpu_utilization("\"Device Utilization %\"=250"), None);
+    }
 
     #[test]
     fn parsers_handle_real_macos_output() {
