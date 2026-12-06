@@ -227,6 +227,8 @@ fn main() {
     ));
     core.set_speaker(speech.clone());
     let _speech = speech;
+    // JARVIS speaks up (ADR-029): reminders for waiting decisions, finished tasks, and a briefing once.
+    let _attention = core.run_attention(jarvis_core::attention::system_lang());
     // The experimental wake word (ADR-025): the helper runs only while the owner has it switched on.
     let _wake = arg("--wake-helper")
         .map(PathBuf::from)

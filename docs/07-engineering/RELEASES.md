@@ -6,6 +6,13 @@ Every build so far is an **unsigned, not notarized preview** (macOS only; there 
 
 A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/SECURITY.md)): see [BUILD.md](BUILD.md).
 
+## Release 0.3.0 (macOS, Apple silicon): dashboard panels, proactive notices
+
+Tag `v0.3.0` is created by `auto-tag.yml` after CI passes on main.
+- Core screen: the core is unchanged; around it, as in the mock-up, System health, Agents, Activity, Goals (your own daily list, kept only on this Mac), Projects and Notices, plus a top strip with clock, microphone, speaking and a notices badge ([ADR-029](../09-decisions/ADR-029.md)).
+- Proactive: JARVIS reminds you of an approval still waiting (after 5 minutes, then every 15), tells you when a task finishes or fails, and, with the proactive switch on, greets you once at start with what needs attention (Italian or English).
+- Not tried: macOS notifications on a real Mac, the layout on your screen.
+
 ## Release 0.2.7 (macOS, Apple silicon): console layout, livelier core, visible chat errors
 
 Tag `v0.2.7` is created by `auto-tag.yml` after CI passes on main.

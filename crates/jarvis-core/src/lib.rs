@@ -7,6 +7,7 @@ pub mod agents;
 pub mod ai;
 pub mod api;
 pub mod approvals;
+pub mod attention;
 pub mod audio;
 pub mod capture;
 pub mod control;
