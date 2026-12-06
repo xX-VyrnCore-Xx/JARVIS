@@ -562,3 +562,5 @@ Not run: on a real Mac.
 ## ADR-031 proposal (Windows worker isolation) — documentation only
 - Added `docs/09-decisions/ADR-031.md`, Status: Proposed. No code. Not part of the ADR lock until the owner approves.
 - Command run: `cargo run -q -p jarvis-check -- adr` → PASS adr.
+
+- Owner approved ADR-031 (B then C, unsafe only in jarvis-winsandbox); status Accepted; `jarvis-check adr-lock` run, `jarvis-check adr` PASS. Still no code.
