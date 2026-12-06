@@ -54,7 +54,7 @@ jobs:
           cat > notes.md <<TXT
           JARVIS $TAG for macOS on Apple silicon. One installation file: open the disk image and drag JARVIS to Applications.
 
-          Signed with the project's release key (public key $TRUST). Verify with \`jarvis-check verify\` or compare the image with SHA256SUMS. **Not notarized by Apple**: macOS will still ask you to allow the app (see READ ME FIRST inside the image). No Windows installer exists yet.
+          Signed with the project's release key (public key $TRUST). Verify with \`jarvis-check verify\` or compare the image with SHA256SUMS. **Not notarized by Apple**: macOS will still ask you to allow the app (see READ ME FIRST inside the image). A Windows installer (unsigned preview, interface and core only) is attached separately when its build succeeds.
           TXT
           gh release create "$TAG" --verify-tag --title "JARVIS $TAG" --notes-file notes.md dist/*.dmg dist/SHA256SUMS dist/SHA256SUMS.sig dist/RELEASE dist/sbom.json
       # At least two releases are always kept; older ones and their tags are deleted to free space.

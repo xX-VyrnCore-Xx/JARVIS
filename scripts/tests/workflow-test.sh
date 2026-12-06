@@ -23,4 +23,9 @@ grep -q "startsWith(github.ref, 'refs/tags/v')" "$rel" || fail "publishing must 
 grep -q "KEEP=2 scripts/prune-releases.sh --yes" "$rel" || fail "the release workflow must prune to the newest two"
 grep -qE "KEEP=[01]( |$)" "$rel" && fail "the release workflow must keep at least two"
 grep -q 'GH_TOKEN: ${{ github.token }}' "$rel" || fail "the release token must be the workflow token"
+# The Windows installer is attached by its own workflow: only after a successful release run of a version tag.
+win=.github/workflows/windows-release.yml
+grep -q "pull_request" "$win" && fail "the Windows release workflow must not run on pull requests"
+grep -q "startsWith(github.event.workflow_run.head_branch, 'v')" "$win" || fail "the Windows release must be limited to version tags"
+grep -q "secrets\." "$win" && fail "the Windows release must not use secrets"
 echo "PASS workflows"

@@ -1,0 +1,36 @@
+name: windows-release
+# After the signed macOS release is published, build the Windows installer (unsigned preview, ADR-030) from the
+# same tag and attach it to that release. It is a separate workflow so that the release workflow keeps its single
+# write permission, and a failure here never withdraws the macOS release.
+on:
+  workflow_run:
+    workflows: [release]
+    types: [completed]
+permissions:
+  contents: read
+jobs:
+  installer:
+    if: github.event.workflow_run.conclusion == 'success' && startsWith(github.event.workflow_run.head_branch, 'v')
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: checkout the release tag (sha256 repo)
+        env:
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --no-tags origin "+refs/heads/*:refs/remotes/origin/*" "+refs/tags/*:refs/tags/*"
+          git checkout --detach "$SHA"
+      - run: npm install -g pnpm
+      - run: scripts/build-windows.sh
+      - name: attach the installer to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.workflow_run.head_branch }}
+        run: gh release upload "$TAG" dist-windows/* --clobber

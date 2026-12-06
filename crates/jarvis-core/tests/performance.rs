@@ -349,3 +349,26 @@ fn the_shipped_profile_configures_the_core() {
     );
     assert!(c.throttle.pause_on_pressure && c.throttle.pause_on_thermal);
 }
+
+#[test]
+fn the_host_report_gives_ram_use_from_the_probe_and_load_fields_that_are_numbers_or_null() {
+    let _one = exclusive();
+    let fake = Arc::new(FakeProbe::default());
+    let core = Core::start(cfg(&tmp("hostrep").join("data"), &fake), Gate::default()).unwrap();
+    fake.update(|s| s.mem_available_percent = Some(54));
+    assert!(wait(2, || core
+        .health()
+        .signals
+        .and_then(|s| s.mem_available_percent)
+        == Some(54)));
+    let h = jarvis_core::api::host(&core);
+    assert_eq!(h["ram_used_percent"], serde_json::json!(46));
+    for k in ["cpu_percent", "ssd_used_percent", "gpu_percent"] {
+        assert!(
+            h[k].is_null() || h[k].as_u64().is_some_and(|n| n <= 100),
+            "{k} must be a percentage or null: {}",
+            h[k]
+        );
+    }
+    core.shutdown();
+}

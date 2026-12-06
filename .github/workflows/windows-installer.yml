@@ -1,0 +1,31 @@
+name: windows-installer
+# Builds the Windows installer (unsigned preview) and keeps it as a workflow artifact. Informational while the
+# Windows port is young: it never gates a merge. The release workflow builds and publishes the same file.
+on:
+  pull_request:
+    paths: ["scripts/build-windows.sh", ".github/workflows/windows-installer.yml", "apps/desktop/src-tauri/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  installer:
+    runs-on: windows-latest
+    continue-on-error: true
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: checkout (sha256 repo)
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --no-tags origin "+refs/heads/*:refs/remotes/origin/*" "+refs/pull/*:refs/remotes/pull/*"
+          git checkout --detach "${GITHUB_SHA}"
+      - run: npm install -g pnpm
+      - run: scripts/build-windows.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jarvis-windows-installer
+          path: dist-windows/*
+          if-no-files-found: error
+          retention-days: 7

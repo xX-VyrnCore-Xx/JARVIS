@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { View } from "../core/state";
 import type { AgentsView, AiStatus, CoreBridge, ProjectSummary } from "../core/types";
 import type { HostState } from "../avatar/quality";
-type Host = HostState & { swap_used_mib?: number };
+type Host = HostState & { swap_used_mib?: number; cpu_percent?: number | null; ram_used_percent?: number | null; ssd_used_percent?: number | null; gpu_percent?: number | null };
 import { Icon } from "../ui/Icon";
 import { STATE_WORDS } from "./format";
 
@@ -44,6 +44,7 @@ export function SystemPanel({ host, view }: { host: Host | null; view: View }) {
   const pressure = ({ Normal: 20, Warn: 60, Critical: 95 } as Record<string, number>)[host?.pressure ?? ""] ?? 0;
   const heat = ({ Nominal: 15, Fair: 40, Serious: 75, Critical: 95 } as Record<string, number>)[host?.thermal ?? ""] ?? 0;
   const swap = host ? Math.min(100, Math.round(((host.swap_used_mib ?? 0) / 4096) * 100)) : 0;
+  const measured = [host?.cpu_percent, host?.ram_used_percent, host?.ssd_used_percent, host?.gpu_percent].some((v) => v != null);
   const C = 2 * Math.PI * 15.9;
   return (
     <Panel title="System status" icon="mac">
@@ -55,12 +56,20 @@ export function SystemPanel({ host, view }: { host: Host | null; view: View }) {
           </svg>
           <figcaption><strong>{host ? `${score}%` : "–"}</strong><span>Health</span></figcaption>
         </figure>
-        <ul className="hud-bars" aria-label="Signals from this Mac">
-          <Bar label="Memory" pct={pressure} text={host?.pressure ?? "–"} />
-          <Bar label="Heat" pct={heat} text={host?.thermal ?? "–"} />
-          <Bar label="Swap" pct={swap} text={host && host.swap_used_mib !== undefined ? `${host.swap_used_mib} MiB` : "–"} />
-          <Bar label="Work" pct={running * 25} text={String(running)} />
-        </ul>
+        {measured ? (
+          <ul className="hud-bars" aria-label="Measured load of this Mac">
+            {([["CPU", host?.cpu_percent], ["RAM", host?.ram_used_percent], ["SSD", host?.ssd_used_percent], ["GPU", host?.gpu_percent]] as [string, number | null | undefined][]).map(([name, v]) => (
+              <Bar key={name} label={name} pct={v ?? 0} text={v == null ? "–" : `${v}%`} />
+            ))}
+          </ul>
+        ) : (
+          <ul className="hud-bars" aria-label="Signals from this Mac">
+            <Bar label="Memory" pct={pressure} text={host?.pressure ?? "–"} />
+            <Bar label="Heat" pct={heat} text={host?.thermal ?? "–"} />
+            <Bar label="Swap" pct={swap} text={host && host.swap_used_mib !== undefined ? `${host.swap_used_mib} MiB` : "–"} />
+            <Bar label="Work" pct={running * 25} text={String(running)} />
+          </ul>
+        )}
       </div>
     </Panel>
   );

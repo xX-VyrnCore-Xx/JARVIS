@@ -18,7 +18,7 @@ export interface Snapshot {
 export interface EventRow { gseq: number; aggregate: string; seq: number; kind: string; payload: string; at: number }
 export interface Frame { cursor: number; events: EventRow[] }
 
-export interface Host { level: string; pressure: string; thermal: string; swap_used_mib: number }
+export interface Host { level: string; pressure: string; thermal: string; swap_used_mib: number; cpu_percent?: number | null; ram_used_percent?: number | null; ssd_used_percent?: number | null; gpu_percent?: number | null }
 
 /** Everything the UI may ask of the core. The desktop shell implements it over the local socket. */
 export interface CoreBridge extends WorkspaceBridge, ControlBridge {
