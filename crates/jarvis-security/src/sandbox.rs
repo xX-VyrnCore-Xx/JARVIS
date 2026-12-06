@@ -249,10 +249,15 @@ impl Sandbox {
         use jarvis_winsandbox::{grant_folder, run_captured, Limits};
         let unavailable =
             |_| JarvisError::new(ErrorCode::CapabilityUnavailable, "sandbox could not start");
-        let scratch = canon(&spec.scratch)?;
+        // `canonicalize` gives `\\?\C:\...` on Windows; many programs (cmd.exe among them) reject it.
+        let plain = |p: PathBuf| -> PathBuf {
+            let t = p.to_string_lossy().into_owned();
+            t.strip_prefix(r"\\?\").map_or(p, PathBuf::from)
+        };
+        let scratch = plain(canon(&spec.scratch)?);
         grant_folder(&scratch).map_err(unavailable)?;
         let c = run_captured(
-            &canon(&spec.exe)?,
+            &plain(canon(&spec.exe)?),
             &spec.args,
             Some(&scratch),
             Limits::default(),
