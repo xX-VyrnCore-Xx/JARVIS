@@ -16,6 +16,8 @@ use std::time::Duration;
 
 pub const PROJECT: &str = "Voice";
 const POLL: Duration = Duration::from_millis(300);
+/// After JARVIS stops speaking, what the microphone still hears is its own voice fading out: ignored for this long.
+const ECHO_GUARD: Duration = Duration::from_millis(2_500);
 
 /// What the helper said, as a clean turn, or `None` when the line is not a `HEARD` line or is empty.
 pub fn parse_heard(line: &str) -> Option<String> {
@@ -55,6 +57,7 @@ impl Core {
         std::thread::spawn(move || {
             let mut child: Option<Child> = None;
             let mut turns: Option<std::sync::mpsc::Receiver<String>> = None;
+            let mut quiet_until = std::time::Instant::now();
             while !flag.load(Ordering::SeqCst) {
                 let on = core.voice_settings().wake_enabled;
                 if !on {
@@ -82,8 +85,12 @@ impl Core {
                         }
                     }
                     if let Some(rx) = &turns {
+                        // JARVIS must not answer its own voice: while it speaks, and just after, lines are dropped.
+                        if core.speaking() {
+                            quiet_until = std::time::Instant::now() + ECHO_GUARD;
+                        }
                         while let Ok(text) = rx.try_recv() {
-                            if core.thinking() {
+                            if core.thinking() || std::time::Instant::now() < quiet_until {
                                 continue; // one answer at a time
                             }
                             if let Some(project) = core.voice_project() {
