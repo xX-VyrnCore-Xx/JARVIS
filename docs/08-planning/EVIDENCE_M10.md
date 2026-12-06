@@ -537,3 +537,9 @@ Found: CI on main failed at random on two timing tests (`performance::reduced_le
 Changed: the first test now uses 2 s background tasks, a 1 s bound and an ordering check (the interactive task must finish before the background task already running); the second uses a 5 s heartbeat limit for this test only, a 30 s wait and prints the state on failure. The guarantees tested are unchanged. The load thread measures only while asked.
 Run on Linux: both tests and the whole `recovery` file pass; clippy and fmt clean. Not run: repeated runs on a loaded macOS runner (the real proof is main staying green).
 Measured on Linux: `jarvisd` start to socket in 73 ms; `jarvis-bench` core idle RSS 8.9 MiB, worker 2.1 MiB, paced p95 26 ms (not macOS figures).
+
+## Provider key shapes, Windows release hand-over (0.4.2, 2026-12-06)
+Found by reading the code: `secret_spans` knew AWS, GitHub, `sk-`, Google and Slack shapes but not NVIDIA `nvapi-` keys (the provider this app uses), Hugging Face tokens or Bearer credentials; the stored provider key is not registered as a canary, so a key echoed into a log line would have been written as is. Also found on the first real release: `windows-release` never ran, because `workflow_run` does not fire after a run started with the workflow token.
+Changed: three new shapes with tests (`patterns.rs`, and an end-to-end log test); `windows-release.yml` is `workflow_dispatch` with a tag input, started by the release job (`actions: write`, still one `contents: write`), with a workflow invariant test.
+Run on Linux: `cargo test -p jarvis-privacy` (all pass), `jarvis-check secrets` (PASS: the repository holds none of the new shapes), workflow test PASS, full workspace tests (only the known macOS-sandbox failure).
+Not run: the hand-over itself; `v0.4.0` needs one manual start after this merges.

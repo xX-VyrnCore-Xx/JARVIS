@@ -6,6 +6,12 @@ Every build so far is an **unsigned, not notarized preview** (macOS only; there 
 
 A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/SECURITY.md)): see [BUILD.md](BUILD.md).
 
+## Release 0.4.2: provider keys are redacted by shape; Windows installer is started by name
+
+Tag `v0.4.2` is created by `auto-tag.yml` after CI passes on main.
+- Logs and the privacy filter now recognise NVIDIA (`nvapi-`) keys, Hugging Face (`hf_`) tokens and the credential after `Bearer`, besides the shapes already covered. Before, such a key reaching a log line or a cloud-bound text would only have been caught if it was a registered secret.
+- The Windows installer for `v0.4.0` was not attached: a run started by the workflow token does not trigger `workflow_run`. The release workflow now starts `windows-release.yml` by name, and it can be started by hand for any tag.
+
 ## Release 0.4.1: steadier tests, idle core measures nothing
 
 Tag `v0.4.1` is created by `auto-tag.yml` after CI passes on main.

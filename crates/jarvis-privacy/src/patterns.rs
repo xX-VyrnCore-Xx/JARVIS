@@ -62,6 +62,20 @@ pub fn secret_spans(text: &str) -> Vec<Span> {
             if rest.starts_with(b"sk-") && run_len(b, i + 3) >= 20 {
                 hit("api secret key (sk-)", 3 + run_len(b, i + 3));
             }
+            // NVIDIA NIM keys (the provider this app uses) and Hugging Face tokens (model downloads).
+            if rest.starts_with(b"nvapi-") && run_len(b, i + 6) >= 20 {
+                hit("nvidia api key", 6 + run_len(b, i + 6));
+            }
+            if rest.starts_with(b"hf_") && run_len(b, i + 3) >= 30 {
+                hit("hugging face token", 3 + run_len(b, i + 3));
+            }
+            // The credential half of an `Authorization: Bearer <token>` header, whatever the token's shape.
+            if rest.len() > 7
+                && rest[..7].eq_ignore_ascii_case(b"bearer ")
+                && run_len(b, i + 7) >= 20
+            {
+                hit("bearer token", 7 + run_len(b, i + 7));
+            }
             if rest.starts_with(b"AIza") && run_len(b, i + 4) >= 35 {
                 hit("google api key", 4 + run_len(b, i + 4));
             }
@@ -122,6 +136,23 @@ mod tests {
             &gh[secret_spans(&gh)[0].start..secret_spans(&gh)[0].end]
         );
         assert!(secret_spans("task-list sk-short AKIA123 ghp_short normal prose é").is_empty());
+    }
+
+    #[test]
+    fn provider_keys_and_bearer_headers_are_secrets_and_short_words_are_not() {
+        let nv = format!("{}{}", "nvapi-", "Ab1_".repeat(10));
+        let hf = format!("{}{}", "hf_", "a".repeat(34));
+        let bearer = format!("Authorization: {} {}", "Bearer", "z9".repeat(15));
+        for t in [&nv, &hf, &bearer] {
+            let text = format!("failed with {t} in the request");
+            let s = secret_spans(&text);
+            assert_eq!(s.len(), 1, "{text}");
+            let hidden = &text[s[0].start..s[0].end];
+            assert!(t.ends_with(hidden), "{hidden}");
+        }
+        assert!(
+            secret_spans("nvapi-short hf_short Bearer abc the bearer of news is here").is_empty()
+        );
     }
 
     #[test]
