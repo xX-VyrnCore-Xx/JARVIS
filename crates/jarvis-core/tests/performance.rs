@@ -167,7 +167,7 @@ fn reduced_level_keeps_a_slot_for_interactive_work() {
     assert!(wait(2, || core.health().level == Level::Reduced));
     let bg: Vec<_> = (0..3)
         .map(|i| {
-            core.submit_background("500", &format!("bg{i}"), 60_000)
+            core.submit_background("2000", &format!("bg{i}"), 60_000)
                 .unwrap()
         })
         .collect();
@@ -179,13 +179,19 @@ fn reduced_level_keeps_a_slot_for_interactive_work() {
         max_bg = max_bg.max(core.health().background_inflight);
         std::thread::sleep(Duration::from_millis(5));
     }
+    // Background tasks last 2 s each: finishing well inside one of them (and before the first one) is only
+    // possible if the interactive task did not wait for a slot, whatever the load on the machine.
     assert!(done(&core, &interactive));
     assert!(
-        t.elapsed() < Duration::from_millis(450),
+        !done(&core, &bg[0]),
+        "the interactive task must finish before the background task already running"
+    );
+    assert!(
+        t.elapsed() < Duration::from_millis(1_000),
         "interactive work must not queue behind background work: {:?}",
         t.elapsed()
     );
-    for _ in 0..40 {
+    for _ in 0..80 {
         max_bg = max_bg.max(core.health().background_inflight);
         std::thread::sleep(Duration::from_millis(25));
     }
@@ -193,7 +199,7 @@ fn reduced_level_keeps_a_slot_for_interactive_work() {
         max_bg <= 1,
         "at most one background task at REDUCED, saw {max_bg}"
     );
-    assert!(wait(15, || bg.iter().all(|id| done(&core, id))));
+    assert!(wait(40, || bg.iter().all(|id| done(&core, id))));
     core.shutdown();
 }
 

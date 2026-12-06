@@ -531,3 +531,9 @@ Not run: any of the commands on a real Mac, so the formats are as documented, no
 Built: `scripts/build-windows.sh` (NSIS, sidecars `jarvisd`, `jarvis-worker`), `windows-installer.yml` (pull request, informational), a `windows` job in `release.yml`, `icons/icon.ico`, shell changes for `%APPDATA%`, `.exe` names, stop path and a macOS-only `Reopen` arm, unit test for both folder layouts, ADR-030.
 Run on Linux: `jarvis-check adr-lock` (29), workflow YAML parses. The shell is compiled only by CI (its dependencies are not available offline here).
 Not run: the installer build itself, the shell on Windows, installation and start-up on a real Windows machine.
+
+## Steadier tests and idle measuring (0.4.1, 2026-12-06)
+Found: CI on main failed at random on two timing tests (`performance::reduced_level_keeps_a_slot_for_interactive_work`, a 450 ms bound; `recovery::test_system_core_002_core_crash_after_effect_dispatch_is_reconciled_not_repeated`, a worker restarted by a 700 ms heartbeat limit); the same tests passed on the pull-request runs and on the next main run. Cause (probable, not proven): contention on the shared runner.
+Changed: the first test now uses 2 s background tasks, a 1 s bound and an ordering check (the interactive task must finish before the background task already running); the second uses a 5 s heartbeat limit for this test only, a 30 s wait and prints the state on failure. The guarantees tested are unchanged. The load thread measures only while asked.
+Run on Linux: both tests and the whole `recovery` file pass; clippy and fmt clean. Not run: repeated runs on a loaded macOS runner (the real proof is main staying green).
+Measured on Linux: `jarvisd` start to socket in 73 ms; `jarvis-bench` core idle RSS 8.9 MiB, worker 2.1 MiB, paced p95 26 ms (not macOS figures).
