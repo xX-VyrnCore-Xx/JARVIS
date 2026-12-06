@@ -440,17 +440,33 @@ mod tests {
     }
 
     #[test]
-    fn a_restricted_worker_really_has_the_low_integrity_label() {
-        // findstr exits 0 only when the token lists the Low Mandatory Level group.
-        let args = [
-            "/c".to_string(),
-            "whoami /groups | findstr /c:\"Low Mandatory Level\" >NUL".to_string(),
-        ];
-        let exe = std::path::PathBuf::from(
-            std::env::var("COMSPEC").unwrap_or_else(|_| r"C:\Windows\System32\cmd.exe".into()),
-        );
-        let r = spawn_restricted(&exe, &args, None, Limits::default()).expect("spawn");
-        assert_eq!(r.wait(Duration::from_secs(20)).expect("wait"), Some(0));
+    fn the_restricted_token_really_has_the_low_integrity_label() {
+        use windows_sys::Win32::Security::{
+            GetSidSubAuthority, GetSidSubAuthorityCount, GetTokenInformation,
+        };
+        let token = restricted_low_token().expect("token");
+        let mut buf = vec![0u8; 256];
+        let mut got = 0u32;
+        // SAFETY: `token` is valid; `buf` is a writable buffer of the stated size; `got` is an out pointer.
+        let ok = unsafe {
+            GetTokenInformation(
+                token,
+                TokenIntegrityLevel,
+                buf.as_mut_ptr().cast(),
+                buf.len() as u32,
+                &mut got,
+            )
+        };
+        assert_ne!(ok, 0, "GetTokenInformation: {}", io::Error::last_os_error());
+        // SAFETY: the buffer now holds a TOKEN_MANDATORY_LABEL whose SID points inside the buffer.
+        let rid = unsafe {
+            let label = &*(buf.as_ptr() as *const TOKEN_MANDATORY_LABEL);
+            let n = *GetSidSubAuthorityCount(label.Label.Sid);
+            *GetSidSubAuthority(label.Label.Sid, u32::from(n) - 1)
+        };
+        // SAFETY: `token` is valid and not used again.
+        unsafe { CloseHandle(token) };
+        assert_eq!(rid, 0x1000, "SECURITY_MANDATORY_LOW_RID");
     }
 
     #[test]

@@ -573,4 +573,4 @@ Not run: on a real Mac.
 ## 0.4.7 — restricted token + low integrity (ADR-031 step 2)
 - 0.4.6 evidence: on the `windows` CI job of PR #25, `jarvis_winsandbox` ran 2 tests, 2 passed (exit code, job close kills the worker).
 - Commands run here: `cargo fmt --all`; `cargo clippy -q --offline --target x86_64-pc-windows-gnu -p jarvis-winsandbox --all-targets` (compiles and lints clean for Windows; cannot run it here); `cargo update -w --offline`.
-- New tests (Windows CI only): restricted worker exit code; the worker's token lists "Low Mandatory Level" (`whoami /groups | findstr`); argument quoting.
+- New tests (Windows CI only): restricted worker exit code; the restricted token read back with GetTokenInformation has the low integrity RID (0x1000); argument quoting. A first version of the label test ran `whoami` inside the worker and failed with exit 255 on CI (the worker has no standard handles); replaced by the direct token check.
