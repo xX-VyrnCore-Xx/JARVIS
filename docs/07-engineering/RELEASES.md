@@ -6,6 +6,13 @@ Every build so far is an **unsigned, not notarized preview** (macOS only; there 
 
 A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/SECURITY.md)): see [BUILD.md](BUILD.md).
 
+## Release 0.4.0: Windows installer (preview), measured system load
+
+Tag `v0.4.0` is created by `auto-tag.yml` after CI passes on main.
+- A Windows x64 installer (`JARVIS-0.4.0-x64-setup.exe`, per-user, with a `.sha256` file) is attached to the release by its own job ([ADR-030](../09-decisions/ADR-030.md)). It holds the interface and the core. **Unsigned**: SmartScreen will warn. Not available on Windows: sandboxed tools, wake word, screen capture, Piper voice playback, system notifications. If the Windows job fails the macOS release is unaffected and has no Windows file.
+- Includes 0.3.3: measured CPU, RAM, SSD and GPU in System status.
+- Not tried: anything on a real Windows machine.
+
 ## Release 0.3.3 (macOS, Apple silicon): measured CPU, RAM, SSD and GPU
 
 Tag `v0.3.3` is created by `auto-tag.yml` after CI passes on main.

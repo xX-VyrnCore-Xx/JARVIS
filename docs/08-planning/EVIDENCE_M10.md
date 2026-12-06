@@ -526,3 +526,8 @@ Not run: the real NVIDIA service. The status refreshes every 10 s with the other
 Built: `jarvis_host::{Load, read_load, parse_top_cpu, parse_df_used, parse_gpu_utilization}`; `get.host` adds `cpu_percent`, `ram_used_percent` (100 minus the kernel's available-memory level), `ssd_used_percent`, `gpu_percent`; a background thread refreshes the load every 5 s; System status panel shows them.
 Run on Linux: `cargo test --offline -p jarvis-host load_parsers`, `-p jarvis-core --test performance host_report`, clippy and fmt clean, `npx vitest run` (177 passed). `jarvis-host`'s own `the_real_probe_returns_sane_values_on_this_machine` fails here as before (needs macOS `sysctl hw.memsize`).
 Not run: any of the commands on a real Mac, so the formats are as documented, not captured; the figures are unverified against Activity Monitor.
+
+## Windows installer pipeline (ADR-030, 0.4.0, 2026-12-06)
+Built: `scripts/build-windows.sh` (NSIS, sidecars `jarvisd`, `jarvis-worker`), `windows-installer.yml` (pull request, informational), a `windows` job in `release.yml`, `icons/icon.ico`, shell changes for `%APPDATA%`, `.exe` names, stop path and a macOS-only `Reopen` arm, unit test for both folder layouts, ADR-030.
+Run on Linux: `jarvis-check adr-lock` (29), workflow YAML parses. The shell is compiled only by CI (its dependencies are not available offline here).
+Not run: the installer build itself, the shell on Windows, installation and start-up on a real Windows machine.

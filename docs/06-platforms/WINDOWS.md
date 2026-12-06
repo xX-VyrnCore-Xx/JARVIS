@@ -1,6 +1,6 @@
 # Windows build
 
-Status: **started, nothing installable yet.** There is no Windows installer. This page lists what blocks one and the order in which to remove the blockers. Owner request of 2026-12-05: "start creating the Windows build".
+Status: **an unsigned installer preview is built by CI from 0.4.0 (ADR-030); never run by this project on a real Windows machine.** This page lists what blocks one and the order in which to remove the blockers. Owner request of 2026-12-05: "start creating the Windows build".
 
 ## What is already portable (checked by the `windows` job in `ci.yml`, which does not gate merges)
 - The interface (React, Vite, Vitest): typecheck and tests run on `windows-latest`.

@@ -431,7 +431,7 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 
 [[package]]
 name = "jarvis-agents"
-version = "0.3.3"
+version = "0.4.0"
 dependencies = [
  "jarvis-contracts",
  "jarvis-security",
@@ -443,7 +443,7 @@ dependencies = [
 
 [[package]]
 name = "jarvis-bench"
-version = "0.3.3"
+version = "0.4.0"
 dependencies = [
  "jarvis-companion",
  "jarvis-config",
@@ -454,7 +454,7 @@ dependencies = [
 
 [[package]]
 name = "jarvis-check"
-version = "0.3.3"
+version = "0.4.0"
 dependencies = [
  "jarvis-contracts",
  "jarvis-privacy",
@@ -466,7 +466,7 @@ dependencies = [
 
 [[package]]
 name = "jarvis-cli"
-version = "0.3.3"
+version = "0.4.0"
 dependencies = [
  "jarvis-companion",
  "jarvis-config",
@@ -476,7 +476,7 @@ dependencies = [
 
 [[package]]
 name = "jarvis-cognition"
-version = "0.3.3"
+version = "0.4.0"
 dependencies = [
  "jarvis-contracts",
  "jarvis-core",
@@ -490,7 +490,7 @@ dependencies = [
 
 [[package]]
 name = "jarvis-companion"
-version = "0.3.3"
+version = "0.4.0"
 dependencies = [
  "jarvis-contracts",
  "jarvis-privacy",
@@ -498,7 +498,7 @@ dependencies = [
 
 [[package]]
 name = "jarvis-config"
-version = "0.3.3"
+version = "0.4.0"
 dependencies = [
  "jarvis-contracts",
  "serde",
@@ -507,14 +507,14 @@ dependencies = [
 
 [[package]]
 name = "jarvis-contracts"
-version = "0.3.3"
+version = "0.4.0"
 dependencies = [
  "jarvis-winpipe",
 ]
 
 [[package]]
 name = "jarvis-core"
-version = "0.3.3"
+version = "0.4.0"
 dependencies = [
  "jarvis-agents",
  "jarvis-config",
@@ -541,7 +541,7 @@ dependencies = [
 
 [[package]]
 name = "jarvis-devices"
-version = "0.3.3"
+version = "0.4.0"
 dependencies = [
  "jarvis-contracts",
  "jarvis-privacy",
@@ -554,7 +554,7 @@ dependencies = [
 
 [[package]]
 name = "jarvis-gateway"
-version = "0.3.3"
+version = "0.4.0"
 dependencies = [
  "jarvis-config",
  "jarvis-contracts",
@@ -569,7 +569,7 @@ dependencies = [
 
 [[package]]
 name = "jarvis-governance"
-version = "0.3.3"
+version = "0.4.0"
 dependencies = [
  "jarvis-contracts",
  "jarvis-privacy",
@@ -580,11 +580,11 @@ dependencies = [
 
 [[package]]
 name = "jarvis-host"
-version = "0.3.3"
+version = "0.4.0"
 
 [[package]]
 name = "jarvis-integrations"
-version = "0.3.3"
+version = "0.4.0"
 dependencies = [
  "jarvis-contracts",
  "jarvis-privacy",
@@ -598,7 +598,7 @@ dependencies = [
 
 [[package]]
 name = "jarvis-ipc"
-version = "0.3.3"
+version = "0.4.0"
 dependencies = [
  "jarvis-contracts",
  "jarvis-winpipe",
@@ -609,7 +609,7 @@ dependencies = [
 
 [[package]]
 name = "jarvis-knowledge"
-version = "0.3.3"
+version = "0.4.0"
 dependencies = [
  "jarvis-contracts",
  "jarvis-privacy",
@@ -620,7 +620,7 @@ dependencies = [
 
 [[package]]
 name = "jarvis-learning"
-version = "0.3.3"
+version = "0.4.0"
 dependencies = [
  "jarvis-contracts",
  "jarvis-privacy",
@@ -631,7 +631,7 @@ dependencies = [
 
 [[package]]
 name = "jarvis-memory"
-version = "0.3.3"
+version = "0.4.0"
 dependencies = [
  "jarvis-contracts",
  "jarvis-privacy",
@@ -642,14 +642,14 @@ dependencies = [
 
 [[package]]
 name = "jarvis-platform"
-version = "0.3.3"
+version = "0.4.0"
 dependencies = [
  "jarvis-contracts",
 ]
 
 [[package]]
 name = "jarvis-privacy"
-version = "0.3.3"
+version = "0.4.0"
 dependencies = [
  "chacha20poly1305",
  "jarvis-contracts",
@@ -661,7 +661,7 @@ dependencies = [
 
 [[package]]
 name = "jarvis-security"
-version = "0.3.3"
+version = "0.4.0"
 dependencies = [
  "ed25519-dalek",
  "jarvis-contracts",
@@ -674,7 +674,7 @@ dependencies = [
 
 [[package]]
 name = "jarvis-skills"
-version = "0.3.3"
+version = "0.4.0"
 dependencies = [
  "jarvis-contracts",
  "jarvis-privacy",
@@ -687,7 +687,7 @@ dependencies = [
 
 [[package]]
 name = "jarvis-store"
-version = "0.3.3"
+version = "0.4.0"
 dependencies = [
  "jarvis-contracts",
  "rusqlite",
@@ -696,7 +696,7 @@ dependencies = [
 
 [[package]]
 name = "jarvis-tools"
-version = "0.3.3"
+version = "0.4.0"
 dependencies = [
  "jarvis-contracts",
  "jarvis-security",
@@ -705,14 +705,14 @@ dependencies = [
 
 [[package]]
 name = "jarvis-winpipe"
-version = "0.3.3"
+version = "0.4.0"
 dependencies = [
  "windows-sys 0.61.2",
 ]
 
 [[package]]
 name = "jarvis-workflow"
-version = "0.3.3"
+version = "0.4.0"
 dependencies = [
  "jarvis-contracts",
  "jarvis-store",

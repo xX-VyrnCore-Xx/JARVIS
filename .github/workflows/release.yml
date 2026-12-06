@@ -54,7 +54,7 @@ jobs:
           cat > notes.md <<TXT
           JARVIS $TAG for macOS on Apple silicon. One installation file: open the disk image and drag JARVIS to Applications.
 
-          Signed with the project's release key (public key $TRUST). Verify with \`jarvis-check verify\` or compare the image with SHA256SUMS. **Not notarized by Apple**: macOS will still ask you to allow the app (see READ ME FIRST inside the image). No Windows installer exists yet.
+          Signed with the project's release key (public key $TRUST). Verify with \`jarvis-check verify\` or compare the image with SHA256SUMS. **Not notarized by Apple**: macOS will still ask you to allow the app (see READ ME FIRST inside the image). A Windows installer (unsigned preview, interface and core only) is attached separately when its build succeeds.
           TXT
           gh release create "$TAG" --verify-tag --title "JARVIS $TAG" --notes-file notes.md dist/*.dmg dist/SHA256SUMS dist/SHA256SUMS.sig dist/RELEASE dist/sbom.json
       # At least two releases are always kept; older ones and their tags are deleted to free space.
@@ -64,3 +64,30 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: KEEP=2 scripts/prune-releases.sh --yes
+
+  # The Windows installer is a separate job: if it fails, the macOS release above stays published.
+  windows:
+    needs: release
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: windows-latest
+    continue-on-error: true
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: checkout (sha256 repo)
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --no-tags origin "+refs/heads/*:refs/remotes/origin/*" "+refs/tags/*:refs/tags/*"
+          git checkout --detach "${GITHUB_SHA}"
+      - run: npm install -g pnpm
+      - run: scripts/build-windows.sh
+      - name: attach the installer to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: gh release upload "$TAG" dist-windows/* --clobber

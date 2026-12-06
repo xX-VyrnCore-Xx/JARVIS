@@ -23,20 +23,22 @@ struct Shell {
     streams: Mutex<HashMap<String, Client>>,
 }
 
-fn ipc_dir() -> PathBuf {
-    std::env::var_os("JARVIS_IPC_DIR").map_or_else(
-        || {
-            let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
-            home.join("Library/Application Support/JARVIS/ipc")
-        },
-        PathBuf::from,
-    )
+/// Where the app keeps the core's data and socket: the macOS support folder, or `%APPDATA%\JARVIS` on
+/// Windows. Pure so that both layouts are tested on any machine.
+fn support_dir_for(home: Option<&std::ffi::OsStr>, appdata: Option<&std::ffi::OsStr>, windows: bool) -> PathBuf {
+    if windows {
+        PathBuf::from(appdata.unwrap_or_default()).join("JARVIS")
+    } else {
+        PathBuf::from(home.unwrap_or_default()).join("Library/Application Support/JARVIS")
+    }
 }
 
-/// Where the app keeps the core's data and socket.
 fn support_dir() -> PathBuf {
-    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
-    home.join("Library/Application Support/JARVIS")
+    support_dir_for(std::env::var_os("HOME").as_deref(), std::env::var_os("APPDATA").as_deref(), cfg!(windows))
+}
+
+fn ipc_dir() -> PathBuf {
+    std::env::var_os("JARVIS_IPC_DIR").map_or_else(|| support_dir().join("ipc"), PathBuf::from)
 }
 
 /// The command that starts the core bundled inside this app: `jarvisd` and its helpers sit next to the
@@ -44,7 +46,8 @@ fn support_dir() -> PathBuf {
 /// `None` when they are not there (a development run, which uses `JARVIS_IPC_DIR` instead).
 fn bundled_core(exe: &Path, support: &Path) -> Option<(PathBuf, Vec<String>)> {
     let bin = exe.parent()?;
-    let (daemon, worker, thermal) = (bin.join("jarvisd"), bin.join("jarvis-worker"), bin.join("jarvis-thermal"));
+    let exe_name = |n: &str| bin.join(format!("{n}{}", std::env::consts::EXE_SUFFIX));
+    let (daemon, worker, thermal) = (exe_name("jarvisd"), exe_name("jarvis-worker"), exe_name("jarvis-thermal"));
     if !daemon.is_file() || !worker.is_file() {
         return None;
     }
@@ -64,7 +67,7 @@ fn bundled_core(exe: &Path, support: &Path) -> Option<(PathBuf, Vec<String>)> {
     }
     // The experimental wake word (ADR-025): the core runs this helper only while the owner has switched
     // the wake word on in the Control Center.
-    let wake = bin.join("jarvis-wake");
+    let wake = exe_name("jarvis-wake");
     if wake.is_file() {
         args.push("--wake-helper".to_string());
         args.push(wake.display().to_string());
@@ -172,6 +175,8 @@ struct CoreChild(Mutex<Option<Child>>);
 /// Ask the core to finish (SIGTERM, which it handles by shutting down cleanly) and kill it only if it
 /// has not exited after three seconds.
 fn stop_core(child: &mut Child) {
+    // Windows has no SIGTERM: the core is ended directly (its store is crash-safe) until it gets a stop request.
+    #[cfg(unix)]
     let _ = Command::new("/bin/kill").args(["-TERM", &child.id().to_string()]).status();
     for _ in 0..30 {
         if matches!(child.try_wait(), Ok(Some(_))) {
@@ -334,6 +339,7 @@ fn main() {
         .expect("the desktop shell failed to start");
     app.run(|handle, event| match event {
         // Clicking the Dock icon brings the hidden window back.
+        #[cfg(target_os = "macos")]
         tauri::RunEvent::Reopen { .. } => show_window(handle),
         tauri::RunEvent::Exit => {
             if let Some(c) = handle.try_state::<CoreChild>() {
@@ -364,6 +370,16 @@ mod tests {
         write_default_settings(&d);
         assert_eq!(std::fs::read_to_string(d.join("config/default.toml")).unwrap(), "mine");
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn the_app_folder_is_under_application_support_on_a_mac_and_appdata_on_windows() {
+        use std::ffi::OsStr;
+        let mac = support_dir_for(Some(OsStr::new("/Users/me")), None, false);
+        assert_eq!(mac, PathBuf::from("/Users/me/Library/Application Support/JARVIS"));
+        let win = support_dir_for(None, Some(OsStr::new("C:\\Users\\me\\AppData\\Roaming")), true);
+        let w = win.to_string_lossy();
+        assert!(w.starts_with("C:\\Users\\me") && w.ends_with("JARVIS"), "{w}");
     }
 
     #[test]
@@ -413,23 +429,23 @@ mod tests {
         std::fs::create_dir_all(&d).unwrap();
         let exe = d.join("jarvis-desktop");
         assert!(bundled_core(&exe, Path::new("/s")).is_none(), "nothing bundled: a development run");
-        std::fs::write(d.join("jarvisd"), b"x").unwrap();
+        std::fs::write(d.join(format!("{}{}", "jarvisd", std::env::consts::EXE_SUFFIX)), b"x").unwrap();
         assert!(bundled_core(&exe, Path::new("/s")).is_none(), "the worker is needed too");
-        std::fs::write(d.join("jarvis-worker"), b"x").unwrap();
+        std::fs::write(d.join(format!("{}{}", "jarvis-worker", std::env::consts::EXE_SUFFIX)), b"x").unwrap();
         let (cmd, args) = bundled_core(&exe, Path::new("/s")).unwrap();
-        assert_eq!(cmd, d.join("jarvisd"));
+        assert_eq!(cmd, d.join(format!("{}{}", "jarvisd", std::env::consts::EXE_SUFFIX)));
         assert_eq!(&args[..4], ["--data", "/s/data", "--ipc", "/s/ipc"]);
         assert!(args.contains(&"--exit-with-parent".to_string()));
         assert!(!args.contains(&"--thermal-helper".to_string()));
-        std::fs::write(d.join("jarvis-thermal"), b"x").unwrap();
+        std::fs::write(d.join(format!("{}{}", "jarvis-thermal", std::env::consts::EXE_SUFFIX)), b"x").unwrap();
         assert!(bundled_core(&exe, Path::new("/s")).unwrap().1.contains(&"--thermal-helper".to_string()));
         assert!(args.iter().all(|a| !a.contains("..")), "{args:?}");
         // The wake-word helper is passed only when it is bundled.
         assert!(!args.contains(&"--wake-helper".to_string()));
-        std::fs::write(d.join("jarvis-wake"), b"x").unwrap();
+        std::fs::write(d.join(format!("{}{}", "jarvis-wake", std::env::consts::EXE_SUFFIX)), b"x").unwrap();
         let w = bundled_core(&exe, Path::new("/s")).unwrap().1;
         let at = w.iter().position(|a| a == "--wake-helper").unwrap();
-        assert_eq!(w[at + 1], d.join("jarvis-wake").display().to_string());
+        assert_eq!(w[at + 1], d.join(format!("{}{}", "jarvis-wake", std::env::consts::EXE_SUFFIX)).display().to_string());
         assert!(!ALLOWED.contains(&"set.voice"), "the window can never switch the microphone on by itself");
         assert!(ALLOWED.contains(&"voice.wake.request") && ALLOWED.contains(&"get.voice"));
         // The owner's settings are passed only when the files exist.
