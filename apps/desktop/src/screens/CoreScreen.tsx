@@ -11,6 +11,8 @@ import { Captions } from "../ui/Captions";
 import { Live } from "../ui/Live";
 import { Logo } from "../ui/Brand";
 import { Icon } from "../ui/Icon";
+import { ActivityPanel, AgentsPanel, GoalsPanel, MicDock, noticesOf, NoticesPanel, ProjectsPanel, SystemPanel, TopStatus, useDashboard } from "./Hud";
+import type { CoreBridge } from "../core/types";
 import { riskWords, STATE_WORDS, timeLeft } from "./format";
 import type { View } from "../core/state";
 
@@ -22,10 +24,11 @@ const MOOD_TEXT: Record<Mood, string> = {
  *  activity tray opens on request; decisions arrive as a dialog. There is no sidebar. */
 export function CoreScreen(props: {
   view: View; link: Link; now: number; facts: Facts; host: HostState | null; reducedMotion: boolean;
-  captions?: string[];
+  captions?: string[]; bridge?: CoreBridge;
   onDecide: (id: string, grant: boolean) => void; onCancel: (id: string) => void; onWorkspace?: () => void; onControl?: () => void;
 }) {
   const { view, link } = props;
+  const dash = useDashboard(props.bridge, view.cursor);
   const mood = moodOf(view);
   const [tray, setTray] = useState(false);
   const active = view.tasks.filter((t) => t.state === "RUNNING" || t.state === "QUEUED" || t.state === "CANCEL_REQUESTED");
@@ -35,37 +38,10 @@ export function CoreScreen(props: {
     <main className="core" aria-label="JARVIS">
       <Live text={status} />
       <header className="core-top">
+        <TopStatus now={props.now} listening={view.listening} speaking={view.speaking} wake={dash.wake} notices={noticesOf(view).length} live={link === "live"} />
         <span className="brand"><Logo size={30} /><span className="brand-word">JARVIS</span></span>
         <span className={`chip chip-${mood}`} aria-hidden="true"><span className="dot" />{status}</span>
       </header>
-      <div className={tray ? "hud hud-open" : "hud"}>
-        <section className="rail" aria-label="System readouts">
-          <h2 className="rail-title">Systems</h2>
-          <ul className="readouts">
-            <Readout icon="core" label="Core" value={link === "live" ? MOOD_TEXT[mood] : "Not connected"} tone={link === "live" ? "ok" : "warn"} />
-            <Readout icon="work" label="Work" value={active.length === 0 ? "Nothing running" : `${active.length} running or waiting`} tone={active.length ? "warn" : "idle"} />
-            <Readout icon="decisions" label="Decisions" value={view.approvals.length === 0 ? "None pending" : `${view.approvals.length} waiting`} tone={view.approvals.length ? "warn" : "ok"} />
-            <Readout icon="problems" label="Problems" value={view.incidents.length === 0 ? "None" : String(view.incidents.length)} tone={view.incidents.length ? "bad" : "ok"} />
-            <Readout icon="mac" label="This Mac" value={props.host ? hostWords(props.host) : "Reading…"} tone={props.host && props.host.level !== "NORMAL" ? "warn" : "ok"} />
-          </ul>
-        </section>
-        <div className="stage">
-          <Avatar facts={props.facts} host={props.host} reducedMotion={props.reducedMotion} />
-          <p className="status" aria-hidden="true">{status}</p>
-          <Captions lines={props.captions ?? []} />
-          {view.incidents.length > 0 && (
-            <p className="problem" role="alert">{view.incidents.length === 1 ? "1 problem needs attention" : `${view.incidents.length} problems need attention`}</p>
-          )}
-        </div>
-        <section className="rail rail-right" aria-label="Assistant readouts">
-          <h2 className="rail-title">Assistant</h2>
-          <ul className="readouts">
-            <Readout icon="spark" label="Hearing" value={view.listening ? "Microphone open" : "Not listening"} tone={view.listening ? "warn" : "idle"} />
-            <Readout icon="chat" label="Thinking" value={view.thinking ? "Working out an answer" : "Idle"} tone={view.thinking ? "warn" : "idle"} />
-            <Readout icon="book" label="Speaking" value={view.speaking ? "Talking now" : "Quiet"} tone={view.speaking ? "warn" : "idle"} />
-          </ul>
-        </section>
-      </div>
       <div className="bar">
         <Button aria-expanded={tray} aria-controls="activity" onClick={() => setTray(!tray)}>
           <Icon name="work" size={16} /> Activity{active.length > 0 ? ` (${active.length})` : ""}
@@ -80,29 +56,33 @@ export function CoreScreen(props: {
             )}
           </section>
         )}
-
         {props.onWorkspace && <Button onClick={props.onWorkspace}><Icon name="chat" size={16} /> Workspace</Button>}
         {props.onControl && <Button onClick={props.onControl}><Icon name="shield" size={16} /> Control Center</Button>}
+      </div>
+      <div className="hud">
+        <div className="hud-col">
+          <SystemPanel host={props.host} view={view} />
+          <AgentsPanel agents={dash.agents} />
+          <ActivityPanel view={view} />
+        </div>
+        <div className="stage">
+          <Avatar facts={props.facts} host={props.host} reducedMotion={props.reducedMotion} />
+          <p className="status" aria-hidden="true">{status}</p>
+          <Captions lines={props.captions ?? []} />
+          {view.incidents.length > 0 && (
+            <p className="problem" role="alert">{view.incidents.length === 1 ? "1 problem needs attention" : `${view.incidents.length} problems need attention`}</p>
+          )}
+          <MicDock listening={view.listening} speaking={view.speaking} wake={dash.wake} />
+        </div>
+        <div className="hud-col">
+          <GoalsPanel />
+          <ProjectsPanel projects={dash.projects} />
+          <NoticesPanel view={view} />
+        </div>
       </div>
       {approval && <ApprovalDialog key={approval.id} a={approval} now={props.now} onDecide={props.onDecide} />}
     </main>
   );
-}
-
-/** One line of the left rail: what it is, what it says, and a tone that is also written in the words. */
-function Readout({ icon, label, value, tone }: { icon: string; label: string; value: string; tone: "ok" | "warn" | "bad" | "idle" }) {
-  return (
-    <li className={`readout readout-${tone}`}>
-      <span className="readout-icon"><Icon name={icon} size={18} /></span>
-      <span className="readout-text"><span className="readout-label">{label}</span><span className="readout-value">{value}</span></span>
-    </li>
-  );
-}
-
-function hostWords(h: HostState): string {
-  if (h.level === "PAUSED") return "Paused to protect the Mac";
-  if (h.level === "REDUCED" || h.pressure !== "Normal" || h.thermal === "Serious" || h.thermal === "Critical") return "Under load, JARVIS eases off";
-  return "Running well";
 }
 
 const TASK_TONE: Record<string, string> = { DONE: "ok", RUNNING: "warn", QUEUED: "warn", CANCEL_REQUESTED: "warn", CANCELLED: "idle", DEADLINE_EXCEEDED: "bad" };

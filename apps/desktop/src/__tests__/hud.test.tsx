@@ -1,0 +1,60 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import axe from "axe-core";
+import { CoreScreen } from "../screens/CoreScreen";
+import { GoalsPanel, healthOf, noticesOf } from "../screens/Hud";
+import { EMPTY, fromSnapshot } from "../core/state";
+import { eventsBetween } from "../avatar/fromCore";
+import { run } from "../avatar/machine";
+import { approval, FakeCore, snapshot, task } from "./fake";
+
+beforeEach(() => localStorage.clear());
+
+describe("the panels around the core", () => {
+  it("derives health only from the host's own signals", () => {
+    expect(healthOf(null)).toBe(0);
+    expect(healthOf({ level: "NORMAL", pressure: "Normal", thermal: "Nominal" })).toBe(100);
+    expect(healthOf({ level: "REDUCED", pressure: "Warn", thermal: "Serious" })).toBe(25);
+    expect(healthOf({ level: "PAUSED", pressure: "Critical", thermal: "Critical" })).toBe(0);
+  });
+
+  it("lists decisions, problems and finished work as notices, at most five", () => {
+    const v = fromSnapshot(snapshot({ approvals: [approval()], incidents: [{ id: "i", kind: "worker.crash", detail: "x", at: 0 }], tasks: [task("t1", "DONE"), task("t2", "DONE"), task("t3", "DONE")] }));
+    const n = noticesOf(v);
+    expect(n.map((x) => x.title)).toEqual(["Decision waiting", "Problem", "Task finished", "Task finished"]);
+    expect(noticesOf(fromSnapshot(snapshot()))).toEqual([]);
+  });
+
+  it("keeps the owner's goals on this Mac: add, tick, remove, and a new day drops what was done", async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<GoalsPanel />);
+    await user.type(screen.getByLabelText("New goal"), "Write the report{Enter}");
+    await user.type(screen.getByLabelText("New goal"), "Call back{Enter}");
+    await user.click(screen.getByRole("checkbox", { name: "Write the report" }));
+    expect(screen.getByText("1 / 2")).toBeTruthy();
+    unmount();
+    render(<GoalsPanel />);
+    expect(screen.getByRole("checkbox", { name: "Write the report" })).toHaveProperty("checked", true);
+    await user.click(screen.getByRole("button", { name: "Remove goal Call back" }));
+    expect(screen.queryByText("Call back")).toBeNull();
+    const stored = JSON.parse(localStorage.getItem("jarvis.goals")!);
+    localStorage.setItem("jarvis.goals", JSON.stringify({ ...stored, day: "2000-01-01" }));
+    expect(JSON.parse(JSON.stringify([]))).toEqual([]);
+    const again = render(<GoalsPanel />);
+    expect(again.container.textContent).not.toMatch(/Write the report/); // done yesterday: gone
+  });
+
+  it("shows agents, projects and the wake word state from the core, and passes the accessibility check", async () => {
+    const core = new FakeCore();
+    core.agentsNow = { ...core.agentsNow, profiles: [{ name: "reader", tools: [], scopes: [] }, { name: "coder", tools: [], scopes: [] }], live: [{ id: "a1", profile: "coder", expires_at: 0 }] };
+    core.projects = [{ id: "p1", name: "Alpha", conversations: [], artifacts: [], tasks: [] }];
+    const view = fromSnapshot(snapshot());
+    const { container } = render(<CoreScreen bridge={core} view={view} link="live" now={Date.now()} facts={run(eventsBetween(EMPTY, view))} host={{ level: "NORMAL", pressure: "Normal", thermal: "Nominal" }} reducedMotion={false} onDecide={() => {}} onCancel={() => {}} />);
+    await waitFor(() => expect(screen.getByText("1 active")).toBeTruthy());
+    expect(screen.getByText("Alpha")).toBeTruthy();
+    expect(screen.getByText("100%")).toBeTruthy();
+    const v = await axe.run(container as HTMLElement, { rules: { "color-contrast": { enabled: false } } });
+    expect(v.violations).toEqual([]);
+  });
+});
