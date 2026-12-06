@@ -1108,6 +1108,7 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
             Ok(core.policy_view()?.to_string().into_bytes())
         }
         "get.ai" => Ok(core.ai_status()?.to_string().into_bytes()),
+        "ai.test" => Ok(core.ai_test()?.to_string().into_bytes()),
         "set.ai.quota" => {
             let v = json_of(&text()?)?;
             let n = |k: &str| {

@@ -2,9 +2,9 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import {
   AdditiveBlending, BufferGeometry, Color, Float32BufferAttribute, type Group, LineBasicMaterial, type LineSegments,
-  MeshBasicMaterial, type Mesh, type Points, PointsMaterial, ShaderMaterial, TorusGeometry,
+  MeshBasicMaterial, type Mesh, type Points, PointsMaterial, ShaderMaterial, TorusGeometry, type BufferAttribute, DoubleSide,
 } from "three";
-import { clamp01, colorFor, CORE_FRAGMENT, FRAGMENT, MOTION, VERTEX } from "./hologram";
+import { barLevel, clamp01, colorFor, CORE_FRAGMENT, envelope, FRAGMENT, HALO_FRAGMENT, HALO_VERTEX, MOTION, VERTEX } from "./hologram";
 import type { AvatarState } from "./machine";
 import { PROFILE, type Quality } from "./quality";
 
@@ -33,10 +33,22 @@ function dial(r: number, n = 72): Float32Array {
   return out;
 }
 
+const BARS = 64;
+/** The equalizer ring: BARS short radial lines whose lengths are set every frame. */
+function spectrum(): Float32Array { return new Float32Array(BARS * 6); }
+function lay(buf: Float32Array, r: number, len: (i: number) => number) {
+  for (let i = 0; i < BARS; i++) {
+    const a = (i / BARS) * TAU, l = len(i), c = Math.cos(a), s = Math.sin(a);
+    buf.set([c * r, s * r, 0, c * (r + l), s * (r + l), 0], i * 6);
+  }
+}
+
 function Reactor({ state, amplitude, fps, still, detail }: { state: AvatarState; amplitude: () => number; fps: number; still: boolean; detail: number }) {
   const shell = useRef<Mesh>(null), core = useRef<Mesh>(null), swarm = useRef<Points>(null), dialRef = useRef<LineSegments>(null);
   const a = useRef<Mesh>(null), b = useRef<Mesh>(null), c = useRef<Mesh>(null), root = useRef<Group>(null);
-  const burst = useRef<Mesh>(null), dial2 = useRef<LineSegments>(null);
+  const burst = useRef<Mesh>(null), dial2 = useRef<LineSegments>(null), bars = useRef<LineSegments>(null), halo = useRef<Mesh>(null);
+  // Speed and pulse glide toward the new state's values, so a change of state is a transition and not a jump.
+  const glide = useRef({ pulse: MOTION[state].pulse, spin: MOTION[state].spin, amp: 0 });
   // A ring spreads out from the core for about a second each time the state changes.
   const burstAt = useRef(-1e9);
   useEffect(() => { burstAt.current = performance.now(); }, [state]);
@@ -49,12 +61,15 @@ function Reactor({ state, amplitude, fps, still, detail }: { state: AvatarState;
     const ring = () => new MeshBasicMaterial({ color: accent.clone(), transparent: true, opacity: 0.85, blending: AdditiveBlending, depthWrite: false });
     const swarmGeo = new BufferGeometry(); swarmGeo.setAttribute("position", new Float32BufferAttribute(cloud(detail >= 12 ? 220 : 90), 3));
     const dialGeo = new BufferGeometry(); dialGeo.setAttribute("position", new Float32BufferAttribute(dial(1.52), 3));
+    const barsGeo = new BufferGeometry(); barsGeo.setAttribute("position", new Float32BufferAttribute(spectrum(), 3));
+    const haloMat = new ShaderMaterial({ vertexShader: HALO_VERTEX, fragmentShader: HALO_FRAGMENT, transparent: true, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, uniforms: { uTime: { value: 0 }, uAmp: { value: 0 }, uColor: { value: accent.clone() } } });
     const dial2Geo = new BufferGeometry(); dial2Geo.setAttribute("position", new Float32BufferAttribute(dial(1.17, 48), 3));
     return {
       shellMat, coreMat, ringA: ring(), ringB: ring(), ringC: ring(),
       geoA: new TorusGeometry(1.26, 0.02, 8, 160, TAU * 0.86), geoB: new TorusGeometry(1.08, 0.014, 8, 128, TAU * 0.62), geoC: new TorusGeometry(1.42, 0.01, 6, 160, TAU * 0.4),
       swarmGeo, swarmMat: new PointsMaterial({ color: accent.clone(), size: 0.026, transparent: true, opacity: 0.9, blending: AdditiveBlending, depthWrite: false, sizeAttenuation: true }),
       dialGeo, dialMat: new LineBasicMaterial({ color: accent.clone(), transparent: true, opacity: 0.55, blending: AdditiveBlending, depthWrite: false }),
+      barsGeo, barsMat: new LineBasicMaterial({ color: accent.clone(), transparent: true, opacity: 0.85, blending: AdditiveBlending, depthWrite: false }), haloMat,
       dial2Geo, dial2Mat: new LineBasicMaterial({ color: accent.clone(), transparent: true, opacity: 0.4, blending: AdditiveBlending, depthWrite: false }),
       burstGeo: new TorusGeometry(1, 0.01, 6, 128), burstMat: new MeshBasicMaterial({ color: accent.clone(), transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false }),
     };
@@ -62,7 +77,7 @@ function Reactor({ state, amplitude, fps, still, detail }: { state: AvatarState;
   useEffect(() => () => {
     parts.shellMat.dispose(); parts.coreMat.dispose(); parts.ringA.dispose(); parts.ringB.dispose(); parts.ringC.dispose();
     parts.geoA.dispose(); parts.geoB.dispose(); parts.geoC.dispose(); parts.swarmGeo.dispose(); parts.swarmMat.dispose(); parts.dialGeo.dispose(); parts.dialMat.dispose();
-    parts.dial2Geo.dispose(); parts.dial2Mat.dispose(); parts.burstGeo.dispose(); parts.burstMat.dispose();
+    parts.dial2Geo.dispose(); parts.dial2Mat.dispose(); parts.burstGeo.dispose(); parts.burstMat.dispose(); parts.barsGeo.dispose(); parts.barsMat.dispose(); parts.haloMat.dispose();
   }, [parts]);
   // The frame rate is ours to set: ask for a frame at `fps`, none at all when the picture is still.
   useEffect(() => {
@@ -72,10 +87,21 @@ function Reactor({ state, amplitude, fps, still, detail }: { state: AvatarState;
     return () => clearInterval(id);
   }, [fps, still, invalidate, state]);
   useFrame((s) => {
-    const m = MOTION[state];
+    const target = MOTION[state];
     const t = still ? 0 : s.clock.elapsedTime;
-    const amp = state === "speaking" ? clamp01(amplitude()) : 0;
+    const real = clamp01(amplitude());
+    const want = state === "speaking" ? (real > 0 ? real : envelope(t)) : 0;
+    const g = glide.current, k0 = still ? 1 : 0.08;
+    g.pulse += (target.pulse - g.pulse) * k0; g.spin += (target.spin - g.spin) * k0; g.amp += (want - g.amp) * (still ? 1 : 0.25);
+    const m = g, amp = g.amp;
     const color = new Color(colorFor(state, css));
+    parts.haloMat.uniforms.uTime.value = t; parts.haloMat.uniforms.uAmp.value = amp; (parts.haloMat.uniforms.uColor.value as Color).copy(color);
+    parts.barsMat.color.copy(color);
+    if (bars.current) {
+      const pos = (bars.current.geometry.getAttribute("position") as BufferAttribute);
+      lay(pos.array as Float32Array, 1.74, (i) => 0.03 + 0.2 * barLevel(state, i, BARS, t, amp));
+      pos.needsUpdate = true; bars.current.rotation.x = 1.15; bars.current.rotation.z = still ? 0 : t * 0.04;
+    }
     for (const mat of [parts.shellMat, parts.coreMat]) {
       const u = mat.uniforms; u.uTime.value = t; u.uPulse.value = m.pulse; u.uAmp.value = amp; (u.uColor.value as Color).copy(color);
     }
@@ -98,6 +124,8 @@ function Reactor({ state, amplitude, fps, still, detail }: { state: AvatarState;
   });
   return (
     <group ref={root}>
+      <mesh ref={halo} material={parts.haloMat} position={[0, 0, -0.6]}><planeGeometry args={[4.4, 4.4]} /></mesh>
+      <lineSegments ref={bars} geometry={parts.barsGeo} material={parts.barsMat} />
       <mesh ref={shell} material={parts.shellMat}><icosahedronGeometry args={[1, detail >= 12 ? 2 : 1]} /></mesh>
       <mesh ref={core} material={parts.coreMat}><icosahedronGeometry args={[1, 3]} /></mesh>
       <mesh ref={a} material={parts.ringA} geometry={parts.geoA} />

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { reasonOf } from "../core/reason";
 import { LEVELS, type AgentsView, type UpdateView, type DevicesView, type GoogleView, type CredentialsView, type LearningView, type WorkflowsView, type KnowledgePassage, type KnowledgeStatus, type ToolAuditRow, type ToolsStatus, type AiStatus, type CoreBridge, type Host, type MemoryItem, type PolicyView } from "../core/types";
 import type { View } from "../core/state";
 import { Button } from "../ui/Button";
@@ -51,6 +52,7 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
   const [confirmStop, setConfirmStop] = useState(false);
   const [note, setNote] = useState("");
   const [ai, setAi] = useState<AiStatus | null>(null);
+  const [aiNote, setAiNote] = useState("");
   const [upd, setUpd] = useState<UpdateView | null>(null);
   const [wake, setWakeOn] = useState<boolean | null>(null);
   const [host, setHost] = useState<Host | null>(null);
@@ -304,6 +306,12 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
                     <li key={c.window}>{c.window === "day" ? "Per day" : "Per month"}: {c.requests} of {c.max_requests} requests, {c.tokens} of {c.max_tokens} tokens</li>
                   ))}
                 </ul>
+              )}
+              {ai.configured && (
+                <div className="row">
+                  <Button onClick={() => { setAiNote("Testing the connection…"); bridge.aiTest().then((r) => setAiNote(`It works: ${r.model} answered in ${(r.latency_ms / 1000).toFixed(1)} s.`), (e) => setAiNote(`It does not work yet. ${reasonOf(e)}`)); }}>Test connection</Button>
+                  {aiNote && <p className="note" role="status" aria-live="polite">{aiNote}</p>}
+                </div>
               )}
               {ai.configured && (
                 <form className="row" onSubmit={(e) => {

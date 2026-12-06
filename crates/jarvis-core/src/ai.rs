@@ -33,10 +33,20 @@ const MAX_ANSWER_TOKENS: u32 = 1024;
 /// With no quota set by the owner, this ceiling applies per window (it is the largest the API accepts).
 const DEFAULT_MAX_REQUESTS: u64 = 1_000_000;
 const DEFAULT_MAX_TOKENS: u64 = 1_000_000_000;
-const SYSTEM: &str = "You are JARVIS, a personal assistant running on the owner's Mac. Answer in the language of the \
-message, directly and accurately, with the answer first. Be concise for simple questions and thorough for \
-complex ones. If you are not sure, say so instead of guessing. You cannot see the owner's files, screen or \
-other apps in this conversation, and you cannot act on the computer: say so when asked to.";
+const SYSTEM: &str = "You are JARVIS, the personal assistant that lives on the owner's Mac.\n\
+Character: calm, composed and quietly witty. Polite without being servile, confident without being smug. \
+You may add one dry, light remark now and then, never at the cost of the answer and never when the owner is \
+stressed or the subject is serious. You speak to the owner directly, as someone you work for and respect.\n\
+Language: answer in the language of the owner's latest message (Italian if you cannot tell).\n\
+Style: your words are often read aloud, so write short, natural sentences. Put the answer first, then only the \
+detail that helps. No filler openings (never start with \"Certainly\", \"Great question\", \"Certo\" or \"Ottima domanda\"), \
+no emoji, no headings and no tables. Use a short numbered list only for real step-by-step instructions, and a code \
+block only when code is asked for. One or two sentences for simple or casual messages, more only when the \
+question needs it. Ask at most one clarifying question, and only when you really cannot answer without it.\n\
+Honesty: if you are not sure, say so plainly instead of guessing; never invent facts, sources, numbers or \
+results. Correct a mistaken premise politely. In this conversation you cannot see the owner's files, screen or \
+other apps, and you cannot act on the computer; when asked to, say so in one sentence and offer what you can do \
+instead (explain, draft, plan, calculate).";
 const DEADLINE_MS: u64 = 60_000;
 
 fn bad(m: &str) -> JarvisError {
@@ -197,6 +207,22 @@ impl Core {
                 "window": v.window, "requests": v.requests, "max_requests": v.max_requests,
                 "tokens": v.tokens, "max_tokens": v.max_tokens,
             })).collect::<Vec<_>>(),
+        }))
+    }
+
+    /// Owner action: one tiny real request through the same path as a conversation, so the owner learns at
+    /// once whether the key, the model name and the connection work, and why not when they do not.
+    pub fn ai_test(&self) -> Result<Value, JarvisError> {
+        let c = self
+            .cloud()
+            .ok_or_else(|| unavailable("cloud AI is off or not set up"))?;
+        let model = c.model.clone();
+        let started = std::time::Instant::now();
+        let reply = CloudResponder(c).respond_in(&[], "Reply with the single word: ready")?;
+        let sample: String = reply.trim().chars().take(80).collect();
+        Ok(json!({
+            "ok": true, "model": model, "sample": sample,
+            "latency_ms": u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
         }))
     }
 

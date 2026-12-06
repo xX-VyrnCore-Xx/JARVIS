@@ -43,8 +43,10 @@ export class FakeCore implements CoreBridge {
     p.conversations[0].messages.push({ id: `m${this.sent.length}`, role, format, body, at: 0 });
   }
   said: { project: string; conversation: string | null; text: string }[] = [];
+  sayError = "";
   async say(project: string, conversation: string | null, text: string) {
     this.said.push({ project, conversation, text });
+    if (this.sayError) throw this.sayError;
     const p = this.projects.find((x) => x.id === project)!;
     if (!p.conversations.length) p.conversations.push({ id: "c1", title: "Conversation 1", messages: [] });
     const m = p.conversations[0].messages;
@@ -148,6 +150,9 @@ export class FakeCore implements CoreBridge {
   deleteCalls = 0;
   async deleteLearning() { this.deleteCalls += 1; this.learningNow.outcomes.count = 0; return structuredClone(this.learningNow); }
   async learning() { return structuredClone(this.learningNow); }
+  aiTestError = "";
+  aiTestCalls = 0;
+  async aiTest() { this.aiTestCalls += 1; if (this.aiTestError) throw new Error(this.aiTestError); return { ok: true, model: "m/x", sample: "ready", latency_ms: 321 }; }
   async ai() { return structuredClone(this.aiNow); }
   async setAiQuota(window: "day" | "month", maxRequests: number, maxTokens: number) {
     this.quotaCalls.push([window, maxRequests, maxTokens]);

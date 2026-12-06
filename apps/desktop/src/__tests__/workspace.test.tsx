@@ -131,6 +131,19 @@ describe("the open project", () => {
     expect(core.said).toHaveLength(1); // an empty message is not sent
   });
 
+  it("when the core cannot answer, the reason is shown in words and the message stays in the box", async () => {
+    const { user, core } = await open();
+    core.sayError = "CAPABILITY_UNAVAILABLE: all eligible providers failed (tried nvidia-nim); last reason, nvidia-nim: the provider rejected the key";
+    await user.click(screen.getByLabelText("Message"));
+    await user.keyboard("Hello there");
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toMatch(/JARVIS could not answer\. All eligible providers failed/);
+    expect(alert.textContent).toMatch(/rejected the key/);
+    expect(alert.textContent).not.toMatch(/CAPABILITY_UNAVAILABLE/);
+    expect((screen.getByLabelText("Message") as HTMLTextAreaElement).value).toBe("Hello there");
+  });
+
   it("an accessibility audit finds no violations on a busy project", async () => {
     const { container, user } = await open();
     await user.click(screen.getByRole("button", { name: "Preview dot.png" }));

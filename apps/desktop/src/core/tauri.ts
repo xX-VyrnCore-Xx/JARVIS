@@ -1,4 +1,4 @@
-import { CursorRefused, type DevicesView, type VoiceView, type UpdateView, type GoogleView, type MailItem, type CalendarItem, type GithubRepo, type AgentsView, type CredentialsView, type LearningView, type WorkflowsView, type KnowledgePassage, type KnowledgeStatus, type SyncReport, type ToolAuditRow, type ToolsStatus, type AiStatus, type ArtifactContent, type CaptionList, type CoreBridge, type Frame, type Host, type ProjectSummary, type ProjectView, type MemoryItem, type PolicyView, type Snapshot } from "./types";
+import { CursorRefused, type DevicesView, type VoiceView, type UpdateView, type GoogleView, type MailItem, type CalendarItem, type GithubRepo, type AgentsView, type CredentialsView, type LearningView, type WorkflowsView, type KnowledgePassage, type KnowledgeStatus, type SyncReport, type ToolAuditRow, type ToolsStatus, type AiStatus, type ArtifactContent, type CaptionList, type CoreBridge, type Frame, type Host, type ProjectSummary, type ProjectView, type MemoryItem, type PolicyView, type Snapshot, type AiTest } from "./types";
 
 /** The only way the UI reaches the core: Tauri commands of the desktop shell, which talk to the local
  *  socket. The webview itself has no network access (see the content security policy). */
@@ -36,6 +36,7 @@ export function tauriBridge(): CoreBridge {
     async setPolicy(layer, subject, level) { return JSON.parse(await call("set.policy", JSON.stringify({ layer, subject, level }), crypto.randomUUID())) as PolicyView; },
     async emergencyStop(reason) { await call("emergency.trip", reason, crypto.randomUUID()); },
     async resume() { await call("emergency.resume", "", crypto.randomUUID()); },
+    async aiTest() { return JSON.parse(await call("ai.test", "{}", crypto.randomUUID())) as AiTest; },
     async ai() { return JSON.parse(await call("get.ai")) as AiStatus; },
     async updateCheck() { return JSON.parse(await call("update.check", "{}", crypto.randomUUID())) as UpdateView; },
     async updateOpen() { await call("update.open", "{}", crypto.randomUUID()); },

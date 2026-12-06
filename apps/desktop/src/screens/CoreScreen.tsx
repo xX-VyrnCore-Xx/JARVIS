@@ -38,34 +38,71 @@ export function CoreScreen(props: {
         <span className="brand"><Logo size={30} /><span className="brand-word">JARVIS</span></span>
         <span className={`chip chip-${mood}`} aria-hidden="true"><span className="dot" />{status}</span>
       </header>
-      <div className="stage">
-        <Avatar facts={props.facts} host={props.host} reducedMotion={props.reducedMotion} />
-        <p className="status" aria-hidden="true">{status}</p>
-        <Captions lines={props.captions ?? []} />
-        {view.incidents.length > 0 && (
-          <p className="problem" role="alert">{view.incidents.length === 1 ? "1 problem needs attention" : `${view.incidents.length} problems need attention`}</p>
-        )}
+      <div className={tray ? "hud hud-open" : "hud"}>
+        <section className="rail" aria-label="System readouts">
+          <h2 className="rail-title">Systems</h2>
+          <ul className="readouts">
+            <Readout icon="core" label="Core" value={link === "live" ? MOOD_TEXT[mood] : "Not connected"} tone={link === "live" ? "ok" : "warn"} />
+            <Readout icon="work" label="Work" value={active.length === 0 ? "Nothing running" : `${active.length} running or waiting`} tone={active.length ? "warn" : "idle"} />
+            <Readout icon="decisions" label="Decisions" value={view.approvals.length === 0 ? "None pending" : `${view.approvals.length} waiting`} tone={view.approvals.length ? "warn" : "ok"} />
+            <Readout icon="problems" label="Problems" value={view.incidents.length === 0 ? "None" : String(view.incidents.length)} tone={view.incidents.length ? "bad" : "ok"} />
+            <Readout icon="mac" label="This Mac" value={props.host ? hostWords(props.host) : "Reading…"} tone={props.host && props.host.level !== "NORMAL" ? "warn" : "ok"} />
+          </ul>
+        </section>
+        <div className="stage">
+          <Avatar facts={props.facts} host={props.host} reducedMotion={props.reducedMotion} />
+          <p className="status" aria-hidden="true">{status}</p>
+          <Captions lines={props.captions ?? []} />
+          {view.incidents.length > 0 && (
+            <p className="problem" role="alert">{view.incidents.length === 1 ? "1 problem needs attention" : `${view.incidents.length} problems need attention`}</p>
+          )}
+        </div>
+        <section className="rail rail-right" aria-label="Assistant readouts">
+          <h2 className="rail-title">Assistant</h2>
+          <ul className="readouts">
+            <Readout icon="spark" label="Hearing" value={view.listening ? "Microphone open" : "Not listening"} tone={view.listening ? "warn" : "idle"} />
+            <Readout icon="chat" label="Thinking" value={view.thinking ? "Working out an answer" : "Idle"} tone={view.thinking ? "warn" : "idle"} />
+            <Readout icon="book" label="Speaking" value={view.speaking ? "Talking now" : "Quiet"} tone={view.speaking ? "warn" : "idle"} />
+          </ul>
+        </section>
       </div>
       <div className="bar">
         <Button aria-expanded={tray} aria-controls="activity" onClick={() => setTray(!tray)}>
-          Activity{active.length > 0 ? ` (${active.length})` : ""}
+          <Icon name="work" size={16} /> Activity{active.length > 0 ? ` (${active.length})` : ""}
         </Button>
+        {tray && (
+          <section id="activity" className="tray" aria-label="Activity">
+            <h2 className="tray-title"><Icon name="work" size={16} /> Recent work</h2>
+            {view.tasks.length === 0 ? <p>Nothing has run yet.</p> : (
+              <ul>
+                {view.tasks.slice(0, 20).map((t) => <TaskItem key={t.id} t={t} onCancel={props.onCancel} />)}
+              </ul>
+            )}
+          </section>
+        )}
+
         {props.onWorkspace && <Button onClick={props.onWorkspace}><Icon name="chat" size={16} /> Workspace</Button>}
         {props.onControl && <Button onClick={props.onControl}><Icon name="shield" size={16} /> Control Center</Button>}
       </div>
-      {tray && (
-        <section id="activity" className="tray" aria-label="Activity">
-          <h2 className="tray-title"><Icon name="work" size={16} /> Recent work</h2>
-          {view.tasks.length === 0 ? <p>Nothing has run yet.</p> : (
-            <ul>
-              {view.tasks.slice(0, 20).map((t) => <TaskItem key={t.id} t={t} onCancel={props.onCancel} />)}
-            </ul>
-          )}
-        </section>
-      )}
       {approval && <ApprovalDialog key={approval.id} a={approval} now={props.now} onDecide={props.onDecide} />}
     </main>
   );
+}
+
+/** One line of the left rail: what it is, what it says, and a tone that is also written in the words. */
+function Readout({ icon, label, value, tone }: { icon: string; label: string; value: string; tone: "ok" | "warn" | "bad" | "idle" }) {
+  return (
+    <li className={`readout readout-${tone}`}>
+      <span className="readout-icon"><Icon name={icon} size={18} /></span>
+      <span className="readout-text"><span className="readout-label">{label}</span><span className="readout-value">{value}</span></span>
+    </li>
+  );
+}
+
+function hostWords(h: HostState): string {
+  if (h.level === "PAUSED") return "Paused to protect the Mac";
+  if (h.level === "REDUCED" || h.pressure !== "Normal" || h.thermal === "Serious" || h.thermal === "Critical") return "Under load, JARVIS eases off";
+  return "Running well";
 }
 
 const TASK_TONE: Record<string, string> = { DONE: "ok", RUNNING: "warn", QUEUED: "warn", CANCEL_REQUESTED: "warn", CANCELLED: "idle", DEADLINE_EXCEEDED: "bad" };

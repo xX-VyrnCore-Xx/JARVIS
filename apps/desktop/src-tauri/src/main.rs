@@ -16,7 +16,7 @@ use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt as _, Modifiers, Shor
 
 const ACTOR: &str = "owner";
 /// What the UI may ask the core to do. Everything else (including turning proactivity on) is refused here.
-const ALLOWED: &[&str] = &["ping", "get.snapshot", "get.host", "get.approvals", "get.health", "approval.decide", "task.cancel", "task.pause", "task.resume", "get.projects", "get.project", "get.artifact", "workspace.project.create", "workspace.message.add", "get.permissions", "capture.stop", "voice.press", "voice.release", "get.captions", "conversation.say", "get.memory", "memory.forget", "get.policy", "set.policy", "emergency.trip", "emergency.resume", "get.ai", "set.ai.quota", "get.voice", "voice.wake.request", "update.check", "update.open", "get.knowledge", "get.knowledge.search", "knowledge.sync", "get.tools", "get.tools.audit", "get.workflows", "get.agents", "get.learning", "get.credentials", "credential.set", "credential.clear", "github.check", "github.repos", "learning.consent", "learning.delete", "get.devices", "device.request", "agent.request", "device.revoke", "agent.retire", "reconciliation.resolve", "get.google", "google.begin", "google.disconnect", "google.gmail", "google.calendar"];
+const ALLOWED: &[&str] = &["ping", "get.snapshot", "get.host", "get.approvals", "get.health", "approval.decide", "task.cancel", "task.pause", "task.resume", "get.projects", "get.project", "get.artifact", "workspace.project.create", "workspace.message.add", "get.permissions", "capture.stop", "voice.press", "voice.release", "get.captions", "conversation.say", "get.memory", "memory.forget", "get.policy", "set.policy", "emergency.trip", "emergency.resume", "get.ai", "set.ai.quota", "ai.test", "get.voice", "voice.wake.request", "update.check", "update.open", "get.knowledge", "get.knowledge.search", "knowledge.sync", "get.tools", "get.tools.audit", "get.workflows", "get.agents", "get.learning", "get.credentials", "credential.set", "credential.clear", "github.check", "github.repos", "learning.consent", "learning.delete", "get.devices", "device.request", "agent.request", "device.revoke", "agent.retire", "reconciliation.resolve", "get.google", "google.begin", "google.disconnect", "google.gmail", "google.calendar"];
 
 struct Shell {
     dir: PathBuf,
@@ -187,10 +187,16 @@ fn stop_core(child: &mut Child) {
 /// a sync or a connection check for the network; everything else answers at once.
 fn call_wait_ms(method: &str) -> u64 {
     match method {
-        "conversation.say" => 65_000,
+        "conversation.say" | "ai.test" => 65_000,
         "knowledge.sync" | "update.check" | "github.check" | "github.repos" | "google.gmail" | "google.calendar" => 30_000,
         _ => 10_000,
     }
+}
+
+/// What the window is told when the core refused a call: the status code and a short reason.
+fn failure_text(status: &str, message: &str) -> String {
+    let m: String = message.chars().filter(|c| !c.is_control()).take(300).collect();
+    if m.trim().is_empty() { status.to_string() } else { format!("{status}: {}", m.trim()) }
 }
 
 fn code(e: &jarvis_contracts::JarvisError) -> String {
@@ -214,7 +220,8 @@ async fn core_call(shell: State<'_, Shell>, method: String, key: String, payload
         if resp.status == "OK" {
             Ok(String::from_utf8_lossy(&resp.payload).into_owned())
         } else {
-            Err(resp.status)
+            // The code, then the core's own words about why (they never carry a provider's reply or the owner's text).
+            Err(failure_text(&resp.status, &resp.message))
         }
     })
     .await
@@ -434,6 +441,13 @@ mod tests {
         let at = with.iter().position(|a| a == "--config").unwrap();
         assert_eq!(with[at + 1], s.join("config/default.toml").display().to_string());
         assert!(!with.contains(&"--providers".to_string()));
+    }
+
+    #[test]
+    fn a_refusal_carries_its_reason_to_the_window_without_control_characters() {
+        assert_eq!(failure_text("CAPABILITY_UNAVAILABLE", ""), "CAPABILITY_UNAVAILABLE");
+        assert_eq!(failure_text("CAPABILITY_UNAVAILABLE", "the key was rejected\n"), "CAPABILITY_UNAVAILABLE: the key was rejected");
+        assert_eq!(failure_text("X", &"a".repeat(900)).chars().count(), 303);
     }
 
     #[test]

@@ -94,6 +94,18 @@ describe("TEST-UX-900 the owner can configure policy, inspect memory and cancel 
     expect((await screen.findByRole("alert")).textContent).toMatch(/whole number/);
   });
 
+  it("tests the connection and says in words whether it works or why not", async () => {
+    at("cloud");
+    const core = Object.assign(new FakeCore(), { aiNow: { configured: true, ready: true, provider: "nvidia-nim", model: "m/x", key_present: true, prompt_only: true, blockers: [], credits: [] } });
+    setup(core);
+    await userEvent.click(await screen.findByRole("button", { name: "Test connection" }));
+    expect((await screen.findByText(/It works: m\/x answered in 0\.3 s\./)).textContent).toBeTruthy();
+    core.aiTestError = "CAPABILITY_UNAVAILABLE: all eligible providers failed (tried nvidia-nim); last reason, nvidia-nim: the model or address was not found";
+    await userEvent.click(screen.getByRole("button", { name: "Test connection" }));
+    expect((await screen.findByText(/It does not work yet\. All eligible providers failed.*model or address was not found/)).textContent).toBeTruthy();
+    expect(core.aiTestCalls).toBe(2);
+  });
+
   it("saves a quota and then shows the credits left", async () => {
     at("cloud");
     const core = Object.assign(new FakeCore(), { aiNow: { configured: true, ready: false, provider: "nvidia-nim", model: "test/model", key_present: true, prompt_only: true, blockers: ["no free quota: set requests and tokens per day or month"], credits: [] } });

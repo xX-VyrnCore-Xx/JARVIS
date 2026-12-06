@@ -1,3 +1,4 @@
+import { reasonOf } from "../core/reason";
 import { useCallback, useEffect, useState } from "react";
 import type { CoreBridge, ProjectSummary, ProjectTask, ProjectView, ArtifactContent } from "../core/types";
 import type { View } from "../core/state";
@@ -63,6 +64,7 @@ export function Workspace(props: {
   const { list, open, error, reload, choose, id } = useProjects(bridge, props.view.cursor);
   const [draft, setDraft] = useState("");
   const [waiting, setWaiting] = useState(false);
+  const [sayError, setSayError] = useState("");
   const [name, setName] = useState("");
   const [preview, setPreview] = useState<{ meta: string; c: ArtifactContent } | null>(null);
   const act = async (f: () => Promise<unknown>) => { try { await f(); } finally { await reload(); } };
@@ -71,7 +73,10 @@ export function Workspace(props: {
     const text = draft;
     setDraft("");
     setWaiting(true);
-    try { await act(() => bridge.say(open.id, open.conversations[0]?.id ?? null, text)); } finally { setWaiting(false); }
+    setSayError("");
+    try { await act(() => bridge.say(open.id, open.conversations[0]?.id ?? null, text)); }
+    catch (e) { setSayError(`JARVIS could not answer. ${reasonOf(e)}`); setDraft(text); }
+    finally { setWaiting(false); }
   };
   const approval = props.view.approvals[0];
   return (
@@ -100,7 +105,7 @@ export function Workspace(props: {
         </div>
       </header>
       <Live text={open ? `Project ${open.name} open` : "No project open"} />
-      {error && <p role="alert" className="problem">{error}</p>}
+      {(error || sayError) && <p role="alert" className="problem">{error || sayError}</p>}
       {open && (
         <>
           <section aria-label="Conversation" className="panel chat">

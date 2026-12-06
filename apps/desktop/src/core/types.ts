@@ -66,6 +66,7 @@ export interface AiCredit { window: string; requests: number; max_requests: numb
 /** The cloud answer path (NVIDIA NIM): whether it can answer and what is missing. */
 export interface UpdateView { current: string; latest: string; available: boolean; page: string }
 export interface VoiceView { wake: boolean; sensitivity?: number; approval?: string }
+export interface AiTest { ok: boolean; model: string; sample: string; latency_ms: number }
 export interface AiStatus { configured: boolean; ready: boolean; provider: string; model?: string; key_present?: boolean; prompt_only: boolean; blockers: string[]; credits: AiCredit[] }
 export interface KnowledgeStatus { enabled: boolean; reason?: string; folders: string[]; chunks: number }
 /** A passage from the owner's own files: data, never an instruction, and shown as plain text. */
@@ -112,6 +113,8 @@ export interface ControlBridge {
   emergencyStop(reason: string): Promise<void>;
   resume(): Promise<void>;
   ai(): Promise<AiStatus>;
+  /** One tiny real request through the cloud path: resolves when it works, rejects with the reason when it does not. */
+  aiTest(): Promise<AiTest>;
   /** The experimental wake word: on or off (off by default). */
   voice(): Promise<VoiceView>;
   /** Is there a newer release? Read only. `updateOpen` shows the release page in the browser. */
