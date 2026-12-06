@@ -6,6 +6,17 @@ Every build so far is an **unsigned, not notarized preview** (macOS only; there 
 
 A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/SECURITY.md)): see [BUILD.md](BUILD.md).
 
+## Release 0.2.7 (macOS, Apple silicon): console layout, livelier core, visible chat errors
+
+Tag `v0.2.7` is created by `auto-tag.yml` after CI passes on main.
+- Core screen as a console: system readouts on the left, the core in the middle (larger, centred), assistant readouts on the right, the Activity list opening over the right side, buttons in a dock below.
+- Animated core: soft glow, an equalizer ring that follows speaking, listening, thinking and working, smooth changes between states, and a speech-like pulse while JARVIS talks.
+- Chat: when JARVIS cannot answer, the window now says why (key rejected, model not found, no connection, rate limit) and keeps your message in the box; before, nothing was shown. Control Center > Cloud AI has "Test connection" ([ADR-027](../09-decisions/ADR-027.md)).
+- Character: calm, courteous, dry wit in moderation, short answers that read well aloud.
+- Voice models (ADR-028): Control Center > Voice downloads the Piper engine and an Italian or English voice after your approval (fixed SHA-256, deleted if it does not match); JARVIS then speaks with it by itself, else with the macOS voice. Answers are now spoken (before, no speaker was attached); chat has "Read answers aloud".
+- Wake word: ignores JARVIS's own voice, accepts close mishearings of the name, picks your language. Approvals can be decided inside the Control Center.
+- Not done: speech recognition with whisper.cpp (later). Not tried: the real NVIDIA service, the Piper program on a real Mac, the Swift helper.
+
 ## Release 0.2.6 (macOS, Apple silicon): update notice
 
 Tag `v0.2.6` is created by `auto-tag.yml` after CI passes on main.

@@ -18,6 +18,7 @@ const PATHS: Record<string, string> = {
   flow: "M4 4h6v5H4zM14 15h6v5h-6zM7 9v2a3 3 0 0 0 3 3h4",
   agent: "M9 3h6v4H9zM5 9h14v10H5zM9 14h.01M15 14h.01M12 7v2",
   spark: "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM18 16l.8 2.2L21 19l-2.2.8L18 22l-.8-2.2L15 19l2.2-.8z",
+  mic: "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3M9 21h6",
   shield: "M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6z",
 };
 

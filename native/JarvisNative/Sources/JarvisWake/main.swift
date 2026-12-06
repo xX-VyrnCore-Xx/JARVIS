@@ -9,7 +9,7 @@ import Foundation
 import Speech
 
 let wakeWord = "jarvis"
-let quietAfterSpeechSeconds = 1.6
+let quietAfterSpeechSeconds = 1.3
 let restartAfterSeconds = 45.0
 
 func fail(_ message: String, _ code: Int32) -> Never {
@@ -17,12 +17,45 @@ func fail(_ message: String, _ code: Int32) -> Never {
     exit(code)
 }
 
-/// The words said after the wake word in `text`, or nil when the wake word was not said.
+/// How many single-letter edits turn `a` into `b` (recognisers often hear "Jarvis" as "Garvis" or "Gervis").
+func editDistance(_ a: [Character], _ b: [Character]) -> Int {
+    if a.isEmpty { return b.count }
+    if b.isEmpty { return a.count }
+    var previous = Array(0...b.count)
+    for i in 1...a.count {
+        var row = [i] + Array(repeating: 0, count: b.count)
+        for j in 1...b.count {
+            row[j] = min(previous[j] + 1, row[j - 1] + 1, previous[j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1))
+        }
+        previous = row
+    }
+    return previous[b.count]
+}
+
+/// The words said after the wake word in `text`, or nil when the wake word was not said. The wake word
+/// has to be one of the first four words, and a close mishearing of it (two letters off) counts.
 func commandAfterWakeWord(_ text: String) -> String? {
-    let lower = text.lowercased()
-    guard let range = lower.range(of: wakeWord) else { return nil }
-    let rest = lower[range.upperBound...].trimmingCharacters(in: CharacterSet(charactersIn: " ,.:;!?-"))
-    return rest
+    let separators = CharacterSet(charactersIn: " ,.:;!?-")
+    let words = text.lowercased().components(separatedBy: separators).filter { !$0.isEmpty }
+    for (i, word) in words.prefix(4).enumerated() where word.count >= 4 {
+        if editDistance(Array(word), Array(wakeWord)) <= 2 {
+            return words[(i + 1)...].joined(separator: " ")
+        }
+    }
+    return nil
+}
+
+/// The first language the owner prefers that this Mac can recognise on the device (Italian for an
+/// Italian system), then the current locale; nil when none can.
+func pickRecognizer() -> SFSpeechRecognizer? {
+    var locales = Locale.preferredLanguages.map { Locale(identifier: $0) }
+    locales.append(Locale.current)
+    for locale in locales {
+        if let recognizer = SFSpeechRecognizer(locale: locale), recognizer.supportsOnDeviceRecognition {
+            return recognizer
+        }
+    }
+    return nil
 }
 
 final class Listener {
@@ -53,6 +86,8 @@ final class Listener {
         let req = SFSpeechAudioBufferRecognitionRequest()
         req.shouldReportPartialResults = true
         req.requiresOnDeviceRecognition = true
+        req.taskHint = .dictation
+        req.contextualStrings = ["Jarvis"]
         request = req
         latest = ""
         startedAt = Date()
@@ -88,8 +123,7 @@ var keepAlive: Listener?
 SFSpeechRecognizer.requestAuthorization { status in
     DispatchQueue.main.async {
         guard status == .authorized else { fail("speech recognition is not allowed (System Settings, Privacy)", 2) }
-        guard let recognizer = SFSpeechRecognizer(locale: Locale.current) ?? SFSpeechRecognizer(),
-              recognizer.supportsOnDeviceRecognition else {
+        guard let recognizer = pickRecognizer() else {
             fail("this Mac cannot recognise speech on the device, so the wake word stays off", 3)
         }
         AVCaptureDevice.requestAccess(for: .audio) { granted in

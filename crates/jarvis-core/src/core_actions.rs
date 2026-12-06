@@ -19,6 +19,7 @@ use std::collections::BTreeSet;
 pub(crate) const TOOL_DEVICE: &str = "core.device.approve";
 pub(crate) const TOOL_AGENT: &str = "core.agent.create";
 pub(crate) const TOOL_WAKE: &str = "core.voice.wake";
+pub(crate) const TOOL_MODEL: &str = "core.models.install";
 /// What a paired device may be allowed to do. Nothing else can be granted.
 const DEVICE_CAPS: [&str; 2] = ["notify", "sync"];
 const MAX_DEVICE_DAYS: i64 = 30;
@@ -149,6 +150,53 @@ impl Core {
         Ok(json!({"wake": self.voice_settings().wake_enabled, "approval": approval}))
     }
 
+    /// Put a voice model download in front of the owner; nothing is fetched until it is approved.
+    pub fn models_request(&self, id: &str) -> Result<Value, JarvisError> {
+        self.admit()?;
+        let m = self
+            .models()
+            .ok_or_else(|| invalid("voice models are not available"))?;
+        let e = crate::models::entry(id).ok_or_else(|| invalid("unknown voice model"))?;
+        if m.installed(e) {
+            return Ok(json!({"approval": null}));
+        }
+        let mb = e.files.iter().map(|f| f.bytes).sum::<u64>() / 1_000_000;
+        let summary = format!(
+            "Download \"{}\" (about {mb} MB) from Hugging Face or GitHub and keep it on this Mac. Each file is checked against a fixed SHA-256 and deleted if it does not match. Nothing of yours is sent",
+            e.title
+        );
+        let approval = self.ask_core(TOOL_MODEL, &json!({"id": id}).to_string(), &summary)?;
+        Ok(json!({"approval": approval}))
+    }
+
+    pub fn models_remove(&self, id: &str) -> Result<(), JarvisError> {
+        self.admit()?;
+        self.models()
+            .ok_or_else(|| invalid("voice models are not available"))?
+            .remove(id)
+    }
+
+    pub fn models_view(&self) -> Value {
+        match self.models() {
+            Some(m) => m.view(),
+            None => json!({"models": [], "voice_ready": false}),
+        }
+    }
+
+    pub fn attach_models(&self, m: std::sync::Arc<crate::models::Models>) {
+        *self
+            .models
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(m);
+    }
+
+    pub(crate) fn models(&self) -> Option<std::sync::Arc<crate::models::Models>> {
+        self.models
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
     /// Ask to create a temporary agent of one of the fixed profiles.
     pub fn agent_request(&self, profile: &str, hours: i64) -> Result<Value, JarvisError> {
         self.admit()?;
@@ -230,6 +278,12 @@ impl Core {
                     return Err(invalid("nothing to switch on"));
                 }
                 self.set_voice_settings(Some(true), None)
+            }
+            TOOL_MODEL => {
+                let id = t["id"].as_str().ok_or_else(|| invalid("no model named"))?;
+                self.models()
+                    .ok_or_else(|| invalid("voice models are not available"))?
+                    .install(id)
             }
             _ => Err(invalid("unknown action")),
         }

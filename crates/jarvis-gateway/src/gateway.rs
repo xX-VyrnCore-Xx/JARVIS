@@ -202,6 +202,8 @@ impl Gateway {
             ));
         }
         let (mut attempts, mut failovers) = (0u32, 0u32);
+        // The last reason a provider gave up, so the owner is told why and not only that it failed.
+        let mut last_reason = String::new();
         let (mut text, mut usage, mut delivered) = (String::new(), None::<Usage>, false);
         for id in &ranked {
             let Some(entry) = self.registry.get(id) else {
@@ -345,6 +347,7 @@ impl Gateway {
                     Err(e) => e,
                 };
                 release(); // nothing was delivered: the reserved money goes back
+                last_reason = format!("{id}: {}", failure.message);
                 self.note(
                     "warn",
                     &format!("{id} attempt {tries} failed kind={:?}", failure.kind),
@@ -401,7 +404,10 @@ impl Gateway {
                     _ => {
                         return Err(err(
                             ErrorCode::InvalidArgument,
-                            format!("provider {id} rejected the request ({:?})", failure.kind),
+                            format!(
+                                "provider {id} rejected the request ({:?}): {}",
+                                failure.kind, failure.message
+                            ),
                         ))
                     }
                 }
@@ -409,10 +415,17 @@ impl Gateway {
         }
         Err(err(
             ErrorCode::CapabilityUnavailable,
-            format!(
-                "all eligible providers failed (tried {})",
-                ranked.join(", ")
-            ),
+            if last_reason.is_empty() {
+                format!(
+                    "all eligible providers failed (tried {})",
+                    ranked.join(", ")
+                )
+            } else {
+                format!(
+                    "all eligible providers failed (tried {}); last reason, {last_reason}",
+                    ranked.join(", ")
+                )
+            },
         ))
     }
 }

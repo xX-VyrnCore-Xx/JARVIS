@@ -89,3 +89,25 @@ fn the_https_transport_refuses_what_is_not_allowed_and_goes_out_directly_when_al
         "one direct connection, not through the proxy"
     );
 }
+
+#[test]
+fn a_download_refuses_anything_but_https_on_an_allowed_host_before_any_request() {
+    use jarvis_gateway::https::{download, DownloadError};
+    let dest = std::env::temp_dir().join(format!("dl-{}", std::process::id()));
+    let allow = |h: &str| h == "huggingface.co";
+    for url in [
+        "http://huggingface.co/a",
+        "https://evil.example/a",
+        "https://huggingface.co@evil.example/a",
+        "https://huggingface.co:444/a",
+        "https://huggingface.co/a b",
+        "file:///etc/passwd",
+    ] {
+        assert_eq!(
+            download(url, &dest, 10, &allow, &|_| {}),
+            Err(DownloadError::Refused),
+            "{url}"
+        );
+    }
+    assert!(!dest.exists());
+}

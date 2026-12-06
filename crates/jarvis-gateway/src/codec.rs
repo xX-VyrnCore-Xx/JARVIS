@@ -105,7 +105,7 @@ fn u(v: &Value) -> u64 {
 pub fn map_status(status: u16, body: &str) -> AdapterError {
     let lower = body.to_lowercase();
     match status {
-        401 | 403 => AdapterError::new(ErrKind::Auth, "provider rejected the credential"),
+        401 | 403 => AdapterError::new(ErrKind::Auth, "the provider rejected the key: check that it is complete, active and meant for this service"),
         429 if lower.contains("insufficient_quota")
             || lower.contains("billing")
             || lower.contains("credit")
@@ -116,13 +116,19 @@ pub fn map_status(status: u16, body: &str) -> AdapterError {
                 "provider quota or credit exhausted",
             )
         }
-        429 => AdapterError::new(ErrKind::RateLimited, "provider rate limit"),
+        429 => AdapterError::new(ErrKind::RateLimited, "the provider is rate limiting requests: try again in a minute"),
         408 | 500 | 502 | 503 | 504 | 529 => {
-            AdapterError::new(ErrKind::Server, "provider server error")
+            AdapterError::new(ErrKind::Server, "the provider has a server problem: try again later")
         }
-        400 | 404 | 413 | 422 => {
-            AdapterError::new(ErrKind::BadRequest, "provider rejected the request")
-        }
+        404 => AdapterError::new(
+            ErrKind::BadRequest,
+            "the model or address was not found: check the model name in the providers file",
+        ),
+        413 => AdapterError::new(ErrKind::BadRequest, "the request was too large for the model"),
+        400 | 422 => AdapterError::new(
+            ErrKind::BadRequest,
+            "the provider refused the request: the model name or a setting is not accepted",
+        ),
         _ => AdapterError::new(ErrKind::BadRequest, "unexpected provider status"),
     }
 }

@@ -206,8 +206,13 @@ impl Adapter for CloudAdapter {
             timeout_ms: self.timeout_ms,
         };
         let resp = self.transport.send(&http).map_err(|e| match e {
-            TransportError::Timeout => AdapterError::new(ErrKind::Timeout, "provider timed out"),
-            TransportError::Connect => AdapterError::new(ErrKind::Connect, "provider unreachable"),
+            TransportError::Timeout => {
+                AdapterError::new(ErrKind::Timeout, "the provider did not answer in time")
+            }
+            TransportError::Connect => AdapterError::new(
+                ErrKind::Connect,
+                "could not reach the provider: check the internet connection, a firewall or VPN",
+            ),
         })?;
         if !(200..300).contains(&resp.status) {
             let err = codec::map_status(resp.status, &resp.body);

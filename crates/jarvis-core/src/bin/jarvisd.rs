@@ -112,7 +112,7 @@ fn main() {
     };
     let mut limits = None;
     let thermal_helper = arg("--thermal-helper");
-    let mut cfg = CoreConfig::new(&PathBuf::from(data), &PathBuf::from(worker));
+    let mut cfg = CoreConfig::new(&PathBuf::from(data.clone()), &PathBuf::from(worker));
     let mut loaded: Option<jarvis_config::Config> = None;
     let mut config_path: Option<PathBuf> = None;
     if let Some(p) = arg("--config") {
@@ -210,6 +210,23 @@ fn main() {
             Err(e) => eprintln!("AI not attached: {e}"),
         }
     }
+    // Speaking (ADR-028): answers asked to be spoken use an installed Piper voice, else the macOS voice.
+    // The Control Center downloads voices into `<data>/models` after the owner approves.
+    let models = jarvis_core::models::Models::new(
+        &PathBuf::from(&data).join("models"),
+        std::sync::Arc::new(jarvis_core::models::HttpsFetch),
+    );
+    core.attach_models(models.clone());
+    let speech = std::sync::Arc::new(jarvis_core::speech::Speech::new(
+        core.clone(),
+        std::sync::Arc::new(jarvis_core::models::AutoVoice {
+            models,
+            fallback: std::sync::Arc::new(jarvis_core::speech::SystemSay { render_to: None }),
+        }),
+        None,
+    ));
+    core.set_speaker(speech.clone());
+    let _speech = speech;
     // The experimental wake word (ADR-025): the helper runs only while the owner has it switched on.
     let _wake = arg("--wake-helper")
         .map(PathBuf::from)

@@ -119,3 +119,30 @@ fn the_helper_runs_only_while_the_wake_word_is_on_and_what_it_hears_becomes_a_tu
     drop(_guard);
     core.shutdown();
 }
+
+#[test]
+fn the_wake_word_never_answers_what_the_microphone_hears_while_jarvis_speaks() {
+    let dir = tmp("echo");
+    let script = dir.join("helper.sh");
+    std::fs::write(
+        &script,
+        "#!/bin/sh\nprintf 'HEARD it is me talking\\n'\nsleep 600\n",
+    )
+    .unwrap();
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let core = start(&dir.join("d"));
+    core.set_speaking(true); // JARVIS is talking when the helper's line arrives
+    let _guard = core.run_wake(script);
+    core.set_voice_settings(Some(true), None).unwrap();
+    std::thread::sleep(Duration::from_millis(2_000));
+    assert!(
+        voice_messages(&core).is_empty(),
+        "heard while speaking is its own echo: {:?}",
+        voice_messages(&core)
+    );
+    drop(_guard);
+    core.shutdown();
+}

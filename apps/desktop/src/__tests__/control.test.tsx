@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { ControlCenter } from "../screens/ControlCenter";
 import { fromSnapshot } from "../core/state";
-import { FakeCore, snapshot, task } from "./fake";
+import { approval, FakeCore, snapshot, task } from "./fake";
 
 /** Opens the Control Center on one page (one page per section; the address names it). */
 function at(id: string) { window.location.hash = `#sec-${id}`; }
@@ -92,6 +92,42 @@ describe("TEST-UX-900 the owner can configure policy, inspect memory and cancel 
     await userEvent.type(screen.getByLabelText("Tokens"), "1000");
     await userEvent.click(save);
     expect((await screen.findByRole("alert")).textContent).toMatch(/whole number/);
+  });
+
+  it("lists the voice models, asks for a download, shows progress, and removes an installed one", async () => {
+    at("voice");
+    const core = new FakeCore();
+    setup(core);
+    expect(await screen.findByText(/No natural voice is installed yet/)).toBeTruthy();
+    const bar = screen.getByLabelText("English voice: Alan download") as HTMLProgressElement;
+    expect(bar.value).toBe(40);
+    await userEvent.click(screen.getAllByRole("button", { name: "Download" })[0]);
+    await waitFor(() => expect(core.modelRequests).toEqual(["piper-engine"]));
+    await userEvent.click(screen.getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(core.modelRemovals).toEqual(["voice-it-paola"]));
+    expect(screen.queryByRole("button", { name: "Remove" })).toBeNull();
+  });
+
+  it("shows an approval inside the Control Center so a download or the wake word can be approved there", async () => {
+    at("voice");
+    const onDecide = vi.fn();
+    const snap = snapshot();
+    snap.approvals = [approval()];
+    render(<ControlCenter bridge={new FakeCore()} view={fromSnapshot(snap)} now={Date.now()} onDecide={onDecide} onBack={() => {}} onCancel={() => {}} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Approve" }));
+    expect(onDecide).toHaveBeenCalledWith(snap.approvals[0].id, true);
+  });
+
+  it("tests the connection and says in words whether it works or why not", async () => {
+    at("cloud");
+    const core = Object.assign(new FakeCore(), { aiNow: { configured: true, ready: true, provider: "nvidia-nim", model: "m/x", key_present: true, prompt_only: true, blockers: [], credits: [] } });
+    setup(core);
+    await userEvent.click(await screen.findByRole("button", { name: "Test connection" }));
+    expect((await screen.findByText(/It works: m\/x answered in 0\.3 s\./)).textContent).toBeTruthy();
+    core.aiTestError = "CAPABILITY_UNAVAILABLE: all eligible providers failed (tried nvidia-nim); last reason, nvidia-nim: the model or address was not found";
+    await userEvent.click(screen.getByRole("button", { name: "Test connection" }));
+    expect((await screen.findByText(/It does not work yet\. All eligible providers failed.*model or address was not found/)).textContent).toBeTruthy();
+    expect(core.aiTestCalls).toBe(2);
   });
 
   it("saves a quota and then shows the credits left", async () => {

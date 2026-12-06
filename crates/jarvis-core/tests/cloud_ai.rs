@@ -234,3 +234,61 @@ fn the_settings_the_app_writes_on_first_start_load_and_attach_the_answer_path() 
     assert_eq!(net.total_calls(), 0);
     core.shutdown();
 }
+
+#[test]
+fn the_connection_test_says_why_it_failed_and_never_carries_a_key_or_a_reply_body() {
+    let dir = tmp("aitest");
+    let core = start(&dir.join("d"));
+    let keys = Arc::new(MemoryKeyStore::default());
+    keys.put("provider:nvidia-nim", b"nvapi-secret-value")
+        .unwrap();
+    let svc = core.serve_ipc(&dir.join("ipc"), "owner").unwrap();
+    let mut cl = Client::connect(svc.dir(), "owner").unwrap();
+    let fail = |status: u16, body: &str| {
+        let net = Arc::new(FixtureTransport::default());
+        net.always(
+            "integrate.api.nvidia.com",
+            Step::Respond {
+                status,
+                body: body.into(),
+            },
+        );
+        core.attach_cloud_ai(&ai(true, false), PROVIDERS, net, keys.clone())
+            .unwrap();
+        core.ai_test().unwrap_err().message
+    };
+    // Each failure names its own cause, so the owner knows what to fix.
+    assert!(fail(401, "{\"detail\":\"nvapi-secret-value\"}").contains("rejected the key"));
+    assert!(fail(404, "{}").contains("model name"));
+    assert!(fail(429, "{}").contains("rate limiting"));
+    assert!(fail(500, "{}").contains("server problem"));
+    let net = Arc::new(FixtureTransport::default());
+    net.always(
+        "integrate.api.nvidia.com",
+        Step::Fail(jarvis_gateway::transport::TransportError::Connect),
+    );
+    core.attach_cloud_ai(&ai(true, false), PROVIDERS, net, keys.clone())
+        .unwrap();
+    assert!(core
+        .ai_test()
+        .unwrap_err()
+        .message
+        .contains("internet connection"));
+    // A working path answers the test through the IPC method the window uses.
+    let net = Arc::new(FixtureTransport::default());
+    net.always(
+        "integrate.api.nvidia.com",
+        Step::Respond {
+            status: 200,
+            body: REPLY.into(),
+        },
+    );
+    core.attach_cloud_ai(&ai(true, false), PROVIDERS, net, keys.clone())
+        .unwrap();
+    let (st, body) = call(&mut cl, "ai.test", &json!(""));
+    assert_eq!(st, "OK");
+    let v: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(v["ok"], json!(true));
+    assert_eq!(v["model"], json!("test/model"));
+    assert!(!body.contains("nvapi-secret-value"));
+}
