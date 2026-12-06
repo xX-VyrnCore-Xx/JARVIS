@@ -511,3 +511,8 @@ Not run: the Piper program (this session was refused permission to execute a dow
 Built: `Hud.tsx` panels around the unchanged core (System, Agents, Activity, Goals, Projects, Notices, top status, microphone dock); `attention.rs` (waiting-approval reminders, task finished/failed notices, one proactive briefing when the proactive switch is on).
 Run on Linux: `cargo test --offline -p jarvis-core --test attention` (3 passed), `cargo clippy --offline --workspace --all-targets -- -D warnings`, `cargo fmt --all`, `npx tsc --noEmit`, `npx vitest run` in `apps/desktop` (174 passed), `jarvis-check adr-lock` (28), screenshot at 1672x941 in demo mode. Full `cargo test --offline --workspace --exclude jarvis-cognition`: all pass except tests that need the macOS sandbox (for example `approvals::granting_runs_exactly_that_action_once...`, same family as before).
 Not run: real macOS notifications, the layout on the owner's screen, the shell and Swift builds (macOS CI).
+
+## Motion polish (0.3.1, 2026-12-06)
+Built: CSS-only motion for the panels, gauge, bars, goals, notices and surfaces; reduced motion switches all of it off (both the owner setting and the system preference). Core and its code untouched.
+Run on Linux: `npx tsc --noEmit`, `npx vitest run` in `apps/desktop` (174 passed; the stylesheet test caught a hex colour and a unit rule, fixed), screenshot at 1672x941 in demo mode.
+Not run: a real GPU and screen, frame rate measurement.
