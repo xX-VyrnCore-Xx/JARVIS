@@ -6,6 +6,13 @@ Every build so far is an **unsigned, not notarized preview** (macOS only; there 
 
 A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/SECURITY.md)): see [BUILD.md](BUILD.md).
 
+## Release 0.4.6: Windows worker isolation, step 1 (job object)
+
+Tag `v0.4.6` is created by `auto-tag.yml` after CI passes on main.
+- ADR-031 (accepted by the owner): Windows worker isolation in steps. This release adds only the first building block, the crate `jarvis-winsandbox` (job object: worker started suspended, killed when the core closes the job, process and memory limits; fails closed).
+- Not yet wired into the core: tools and plugins stay off on Windows. Restricted token, low integrity and AppContainer are next steps.
+- Verified only by the Windows CI job (two tests); not tried on a real Windows machine.
+
 ## Release 0.4.5: project progress
 
 Tag `v0.4.5` is created by `auto-tag.yml` after CI passes on main.

@@ -564,3 +564,8 @@ Not run: on a real Mac.
 - Command run: `cargo run -q -p jarvis-check -- adr` → PASS adr.
 
 - Owner approved ADR-031 (B then C, unsafe only in jarvis-winsandbox); status Accepted; `jarvis-check adr-lock` run, `jarvis-check adr` PASS. Still no code.
+
+## 0.4.6 — jarvis-winsandbox, job object (ADR-031 step 1)
+- New crate `crates/jarvis-winsandbox` (`unsafe` allowed only here and in `jarvis-winpipe`; `undocumented_unsafe_blocks` denied). Windows-only code; this Linux session cannot compile or run it.
+- Commands run here: `cargo fmt --all`, `cargo clippy -q -p jarvis-winsandbox` (compiles as an empty crate off Windows), `cargo update -w --offline`.
+- Tests (run only by the `windows` CI job, added to its test line): exit code of a confined worker; closing the job kills the worker. Result: see the PR checks.
