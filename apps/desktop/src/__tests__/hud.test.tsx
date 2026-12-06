@@ -3,7 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { CoreScreen } from "../screens/CoreScreen";
-import { GoalsPanel, healthOf, noticesOf } from "../screens/Hud";
+import { cloudState, GoalsPanel, healthOf, noticesOf } from "../screens/Hud";
 import { EMPTY, fromSnapshot } from "../core/state";
 import { eventsBetween } from "../avatar/fromCore";
 import { run } from "../avatar/machine";
@@ -17,6 +17,16 @@ describe("the panels around the core", () => {
     expect(healthOf({ level: "NORMAL", pressure: "Normal", thermal: "Nominal" })).toBe(100);
     expect(healthOf({ level: "REDUCED", pressure: "Warn", thermal: "Serious" })).toBe(25);
     expect(healthOf({ level: "PAUSED", pressure: "Critical", thermal: "Critical" })).toBe(0);
+  });
+
+  it("names the cloud link from its last results: ok, problem, unknown or off", () => {
+    const ai = (link: unknown, configured = true) => ({ configured, ready: true, provider: "nvidia-nim", prompt_only: true, blockers: [], credits: [], link }) as never;
+    expect(cloudState(null)).toBe("off");
+    expect(cloudState(ai(undefined, false))).toBe("off");
+    expect(cloudState(ai({ ok: 0, failed: 0, last_ok_at: null, last_latency_ms: null, last_error: null }))).toBe("unknown");
+    expect(cloudState(ai({ ok: 1, failed: 0, last_ok_at: 5, last_latency_ms: 9, last_error: null }))).toBe("ok");
+    expect(cloudState(ai({ ok: 1, failed: 1, last_ok_at: 5, last_latency_ms: 9, last_error: { at: 6, reason: "x" } }))).toBe("problem");
+    expect(cloudState(ai({ ok: 2, failed: 1, last_ok_at: 9, last_latency_ms: 9, last_error: { at: 6, reason: "x" } }))).toBe("ok");
   });
 
   it("lists decisions, problems and finished work as notices, at most five", () => {

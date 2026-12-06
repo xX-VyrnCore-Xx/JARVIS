@@ -345,6 +345,12 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; now?: num
                   ))}
                 </ul>
               )}
+              {ai.configured && ai.link && (ai.link.ok > 0 || ai.link.failed > 0) && (
+                <p className="note" data-testid="ai-link">
+                  {ai.link.last_ok_at ? `Last working answer: ${new Date(ai.link.last_ok_at).toLocaleTimeString()}${ai.link.last_latency_ms != null ? ` in ${(ai.link.last_latency_ms / 1000).toFixed(1)} s` : ""}. ` : "No working answer yet. "}
+                  {ai.link.last_error ? `Last problem (${new Date(ai.link.last_error.at).toLocaleTimeString()}): ${ai.link.last_error.reason}` : ""}
+                </p>
+              )}
               {ai.configured && (
                 <div className="row">
                   <Button onClick={() => { setAiNote("Testing the connection…"); bridge.aiTest().then((r) => setAiNote(`It works: ${r.model} answered in ${(r.latency_ms / 1000).toFixed(1)} s.`), (e) => setAiNote(`It does not work yet. ${reasonOf(e)}`)); }}>Test connection</Button>

@@ -292,3 +292,54 @@ fn the_connection_test_says_why_it_failed_and_never_carries_a_key_or_a_reply_bod
     assert_eq!(v["model"], json!("test/model"));
     assert!(!body.contains("nvapi-secret-value"));
 }
+
+#[test]
+fn the_status_remembers_the_last_answer_and_the_last_failure_without_secrets() {
+    let dir = tmp("lastlink");
+    let core = start(&dir.join("d"));
+    let keys = Arc::new(MemoryKeyStore::default());
+    keys.put("provider:nvidia-nim", b"nvapi-secret-value")
+        .unwrap();
+    // Nothing has been asked yet: no history is claimed.
+    let net = Arc::new(FixtureTransport::default());
+    net.always(
+        "integrate.api.nvidia.com",
+        Step::Respond {
+            status: 401,
+            body: "{\"detail\":\"nvapi-secret-value\"}".into(),
+        },
+    );
+    core.attach_cloud_ai(&ai(true, false), PROVIDERS, net, keys.clone())
+        .unwrap();
+    let s = core.ai_status().unwrap();
+    assert_eq!(s["link"]["last_ok_at"], Value::Null);
+    assert_eq!(s["link"]["last_error"], Value::Null);
+    assert_eq!(s["link"]["ok"], json!(0));
+    // A failure is kept with its reason (key echoed by the provider is not part of it).
+    core.ai_test().unwrap_err();
+    let s = core.ai_status().unwrap();
+    assert_eq!(s["link"]["failed"], json!(1));
+    let reason = s["link"]["last_error"]["reason"].as_str().unwrap();
+    assert!(reason.contains("rejected the key"), "{reason}");
+    assert!(!s.to_string().contains("nvapi-secret-value"));
+    assert!(s["link"]["last_error"]["at"].as_i64().unwrap() > 0);
+    // A fresh attachment starts a fresh history; a working answer is remembered with its time and speed.
+    let net = Arc::new(FixtureTransport::default());
+    net.always(
+        "integrate.api.nvidia.com",
+        Step::Respond {
+            status: 200,
+            body: REPLY.into(),
+        },
+    );
+    core.attach_cloud_ai(&ai(true, false), PROVIDERS, net, keys)
+        .unwrap();
+    core.ai_test().unwrap();
+    let s = core.ai_status().unwrap();
+    assert_eq!(s["link"]["ok"], json!(1));
+    assert!(s["link"]["last_ok_at"].as_i64().unwrap() > 0);
+    assert!(s["link"]["last_latency_ms"].is_u64());
+    assert_eq!(s["link"]["failed"], json!(0));
+    assert_eq!(s["link"]["last_error"], Value::Null);
+    core.shutdown();
+}

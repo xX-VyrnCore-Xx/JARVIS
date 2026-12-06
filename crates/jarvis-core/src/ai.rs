@@ -56,7 +56,19 @@ fn unavailable(m: &str) -> JarvisError {
     JarvisError::new(ErrorCode::CapabilityUnavailable, m)
 }
 
+/// What the window may show about the link to the provider: counts and the last result of each kind.
+/// The failure reason is the gateway's own message, which never carries a key or a reply body.
+#[derive(Default)]
+struct Link {
+    ok: u64,
+    failed: u64,
+    last_ok_at: Option<i64>,
+    last_latency_ms: Option<u64>,
+    last_error: Option<(i64, String)>,
+}
+
 pub(crate) struct CloudAi {
+    link: std::sync::Mutex<Link>,
     gateway: Gateway,
     credits: Arc<FreeCredits>,
     keys: Arc<dyn KeyStore>,
@@ -92,8 +104,26 @@ impl Responder for CloudResponder {
             deadline_ms: Some(u64::try_from(now).unwrap_or(0) + DEADLINE_MS),
             ..Options::default()
         };
-        let out = self.0.gateway.generate(&req, &opts, &mut |_| {})?;
-        Ok(out.text)
+        let started = std::time::Instant::now();
+        let result = self.0.gateway.generate(&req, &opts, &mut |_| {});
+        let mut link = self
+            .0
+            .link
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        match &result {
+            Ok(_) => {
+                link.ok += 1;
+                link.last_ok_at = Some(now);
+                link.last_latency_ms =
+                    Some(u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX));
+            }
+            Err(e) => {
+                link.failed += 1;
+                link.last_error = Some((now, e.message.chars().take(300).collect()));
+            }
+        }
+        Ok(result?.text)
     }
 }
 
@@ -145,6 +175,7 @@ impl Core {
         }
         let classifier: Classifier = self.classifier().clone();
         let cloud = Arc::new(CloudAi {
+            link: std::sync::Mutex::new(Link::default()),
             gateway: Gateway {
                 registry,
                 egress: Egress::new(classifier),
@@ -200,8 +231,19 @@ impl Core {
         {
             blockers.push("no free quota: set requests and tokens per day or month".into());
         }
+        let link = {
+            let l = c
+                .link
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            json!({
+                "ok": l.ok, "failed": l.failed, "last_ok_at": l.last_ok_at,
+                "last_latency_ms": l.last_latency_ms,
+                "last_error": l.last_error.as_ref().map(|(at, reason)| json!({"at": at, "reason": reason})),
+            })
+        };
         Ok(json!({
-            "configured": true, "ready": blockers.is_empty(), "provider": PROVIDER,
+            "configured": true, "ready": blockers.is_empty(), "provider": PROVIDER, "link": link,
             "model": c.model, "key_present": key_present, "prompt_only": true, "blockers": blockers,
             "credits": credits.iter().filter(|v| v.provider == PROVIDER).map(|v| json!({
                 "window": v.window, "requests": v.requests, "max_requests": v.max_requests,

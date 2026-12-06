@@ -130,6 +130,15 @@ describe("TEST-UX-900 the owner can configure policy, inspect memory and cancel 
     expect(core.aiTestCalls).toBe(2);
   });
 
+  it("shows the last working answer and the last problem of the cloud link", async () => {
+    at("cloud");
+    const base = { configured: true, ready: true, provider: "nvidia-nim", model: "m/x", key_present: true, prompt_only: true, blockers: [], credits: [] };
+    setup(Object.assign(new FakeCore(), { aiNow: { ...base, link: { ok: 2, failed: 1, last_ok_at: 1_000, last_latency_ms: 1500, last_error: { at: 2_000, reason: "the provider rejected the key" } } } }));
+    const line = await screen.findByTestId("ai-link");
+    expect(line.textContent).toMatch(/Last working answer: .* in 1\.5 s\./);
+    expect(line.textContent).toMatch(/Last problem \(.*\): the provider rejected the key/);
+  });
+
   it("saves a quota and then shows the credits left", async () => {
     at("cloud");
     const core = Object.assign(new FakeCore(), { aiNow: { configured: true, ready: false, provider: "nvidia-nim", model: "test/model", key_present: true, prompt_only: true, blockers: ["no free quota: set requests and tokens per day or month"], credits: [] } });

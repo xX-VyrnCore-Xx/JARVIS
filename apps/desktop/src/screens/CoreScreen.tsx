@@ -11,7 +11,7 @@ import { Captions } from "../ui/Captions";
 import { Live } from "../ui/Live";
 import { Logo } from "../ui/Brand";
 import { Icon } from "../ui/Icon";
-import { ActivityPanel, AgentsPanel, GoalsPanel, MicDock, noticesOf, NoticesPanel, ProjectsPanel, SystemPanel, TopStatus, useDashboard } from "./Hud";
+import { ActivityPanel, AgentsPanel, cloudState, GoalsPanel, MicDock, noticesOf, NoticesPanel, ProjectsPanel, SystemPanel, TopStatus, useDashboard } from "./Hud";
 import type { CoreBridge } from "../core/types";
 import { riskWords, STATE_WORDS, timeLeft } from "./format";
 import type { View } from "../core/state";
@@ -38,7 +38,7 @@ export function CoreScreen(props: {
     <main className="core" aria-label="JARVIS">
       <Live text={status} />
       <header className="core-top">
-        <TopStatus now={props.now} listening={view.listening} speaking={view.speaking} wake={dash.wake} notices={noticesOf(view).length} live={link === "live"} />
+        <TopStatus now={props.now} listening={view.listening} speaking={view.speaking} wake={dash.wake} notices={noticesOf(view).length} live={link === "live"} cloud={cloudState(dash.ai)} />
         <span className="brand"><Logo size={30} /><span className="brand-word">JARVIS</span></span>
         <span className={`chip chip-${mood}`} aria-hidden="true"><span className="dot" />{status}</span>
       </header>

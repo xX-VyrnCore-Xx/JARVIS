@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { View } from "../core/state";
-import type { AgentsView, CoreBridge, ProjectSummary } from "../core/types";
+import type { AgentsView, AiStatus, CoreBridge, ProjectSummary } from "../core/types";
 import type { HostState } from "../avatar/quality";
 type Host = HostState & { swap_used_mib?: number };
 import { Icon } from "../ui/Icon";
@@ -189,7 +189,17 @@ export function NoticesPanel({ view }: { view: View }) {
 }
 
 /** The bar across the top: the time and date, and the state of listening, notices and the link. */
-export function TopStatus({ now, listening, speaking, wake, notices, live }: { now: number; listening: boolean; speaking: boolean; wake: boolean | null; notices: number; live: boolean }) {
+/** The cloud link in one word: "ok" after a working answer, "problem" when the last attempt failed, "unknown" before any. */
+export function cloudState(ai: AiStatus | null): "ok" | "problem" | "unknown" | "off" {
+  if (!ai || !ai.configured) return "off";
+  const l = ai.link;
+  if (!l) return "unknown";
+  if (l.last_error && (!l.last_ok_at || l.last_error.at >= l.last_ok_at)) return "problem";
+  return l.last_ok_at ? "ok" : "unknown";
+}
+const CLOUD_TEXT = { ok: "Cloud AI answered", problem: "Cloud AI had a problem", unknown: "Cloud AI not tried yet", off: "Cloud AI is off" };
+
+export function TopStatus({ now, listening, speaking, wake, notices, live, cloud = "off" }: { now: number; listening: boolean; speaking: boolean; wake: boolean | null; notices: number; live: boolean; cloud?: "ok" | "problem" | "unknown" | "off" }) {
   const d = new Date(now);
   const time = d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
   const date = d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
@@ -201,6 +211,7 @@ export function TopStatus({ now, listening, speaking, wake, notices, live }: { n
         <li title={mic} className={listening || wake ? "on" : ""}><Icon name="mic" size={22} /><span className="sr-only">{mic}</span></li>
         <li title={speaking ? "Speaking" : "Quiet"} className={speaking ? "on" : ""}><Icon name="spark" size={22} /><span className="sr-only">{speaking ? "Speaking" : "Quiet"}</span></li>
         <li title={`${notices} notices`} className={notices ? "on" : ""}><Icon name="problems" size={22} />{notices > 0 && <span className="hud-badge" aria-hidden="true">{notices}</span>}<span className="sr-only">{notices} notices</span></li>
+        <li title={CLOUD_TEXT[cloud]} className={cloud === "ok" ? "on" : cloud === "problem" ? "off" : ""}><Icon name="cloud" size={22} /><span className="sr-only">{CLOUD_TEXT[cloud]}</span></li>
         <li title={live ? "Connected" : "Not connected"} className={live ? "on" : "off"}><Icon name="plug" size={22} /><span className="sr-only">{live ? "Connected to the core" : "Not connected to the core"}</span></li>
       </ul>
     </div>
@@ -226,15 +237,17 @@ export function useDashboard(bridge: CoreBridge | undefined, cursor: number) {
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
   const [agents, setAgents] = useState<AgentsView | null>(null);
   const [wake, setWake] = useState<boolean | null>(null);
+  const [ai, setAi] = useState<AiStatus | null>(null);
   const read = useCallback(async () => {
     if (!bridge) return;
     await Promise.allSettled([
       bridge.listProjects().then(setProjects),
       bridge.agents().then(setAgents),
       bridge.voice().then((v) => setWake(v.wake)),
+      bridge.ai().then(setAi),
     ]);
   }, [bridge]);
   useEffect(() => { void read(); }, [read, cursor]);
   useEffect(() => { const i = setInterval(() => void read(), 10_000); return () => clearInterval(i); }, [read]);
-  return { projects, agents, wake };
+  return { projects, agents, wake, ai };
 }
