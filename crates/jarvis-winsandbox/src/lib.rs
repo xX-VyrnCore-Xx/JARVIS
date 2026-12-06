@@ -13,8 +13,11 @@ use std::os::windows::io::AsRawHandle;
 use std::os::windows::process::CommandExt;
 use std::path::Path;
 use std::process::{Child, Command};
-use windows_sys::Win32::Foundation::{CloseHandle, LocalFree, HANDLE, INVALID_HANDLE_VALUE};
+use windows_sys::Win32::Foundation::{
+    CloseHandle, LocalFree, SetHandleInformation, HANDLE, HANDLE_FLAG_INHERIT, INVALID_HANDLE_VALUE,
+};
 use windows_sys::Win32::Security::Authorization::ConvertStringSidToSidW;
+use windows_sys::Win32::Security::SECURITY_ATTRIBUTES;
 use windows_sys::Win32::Security::{
     CreateRestrictedToken, GetLengthSid, SetTokenInformation, TokenIntegrityLevel,
     DISABLE_MAX_PRIVILEGE, SID_AND_ATTRIBUTES, TOKEN_ADJUST_DEFAULT, TOKEN_ASSIGN_PRIMARY,
@@ -28,10 +31,11 @@ use windows_sys::Win32::System::JobObjects::{
     SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_ACTIVE_PROCESS,
     JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOB_OBJECT_LIMIT_PROCESS_MEMORY,
 };
+use windows_sys::Win32::System::Pipes::CreatePipe;
 use windows_sys::Win32::System::Threading::{
     CreateProcessAsUserW, GetCurrentProcess, GetExitCodeProcess, OpenProcessToken, OpenThread,
     ResumeThread, TerminateProcess, WaitForSingleObject, CREATE_NO_WINDOW, CREATE_SUSPENDED,
-    PROCESS_INFORMATION, STARTUPINFOW, THREAD_SUSPEND_RESUME,
+    PROCESS_INFORMATION, STARTF_USESTDHANDLES, STARTUPINFOW, THREAD_SUSPEND_RESUME,
 };
 
 /// Limits applied to the worker. Zero means "no limit" for that field.
@@ -242,6 +246,112 @@ impl Drop for Restricted {
     }
 }
 
+/// What a finished (or timed-out) restricted run produced.
+#[derive(Debug, Default)]
+pub struct Captured {
+    pub status: Option<u32>,
+    pub stdout: Vec<u8>,
+    pub stderr: Vec<u8>,
+    pub timed_out: bool,
+}
+
+/// One anonymous pipe: (read end for us, write end for the worker). Only the write end is inheritable.
+fn pipe() -> io::Result<(HANDLE, HANDLE)> {
+    let sa = SECURITY_ATTRIBUTES {
+        nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
+        lpSecurityDescriptor: std::ptr::null_mut(),
+        bInheritHandle: 1,
+    };
+    let (mut r, mut w): (HANDLE, HANDLE) = (std::ptr::null_mut(), std::ptr::null_mut());
+    // SAFETY: both out pointers are valid and `sa` outlives the call.
+    if unsafe { CreatePipe(&mut r, &mut w, &sa, 0) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: `r` is a valid handle; clearing the flag keeps the worker from inheriting our read end.
+    if unsafe { SetHandleInformation(r, HANDLE_FLAG_INHERIT, 0) } == 0 {
+        let e = io::Error::last_os_error();
+        // SAFETY: both handles are valid and not used again.
+        unsafe {
+            CloseHandle(r);
+            CloseHandle(w);
+        }
+        return Err(e);
+    }
+    Ok((r, w))
+}
+
+fn reader(h: HANDLE, max: usize) -> std::thread::JoinHandle<Vec<u8>> {
+    use std::io::Read;
+    use std::os::windows::io::FromRawHandle;
+    let raw = h as usize;
+    std::thread::spawn(move || {
+        // SAFETY: `raw` is the read end of a pipe, owned by this thread from here on and closed on drop.
+        let mut f = unsafe { std::fs::File::from_raw_handle(raw as _) };
+        let mut buf = Vec::new();
+        let _ = f.by_ref().take(max as u64).read_to_end(&mut buf);
+        let _ = io::copy(&mut f, &mut io::sink()); // keep draining so the worker never blocks
+        buf
+    })
+}
+
+/// Run `exe` confined (restricted token, low integrity, job limits), collect at most `max_out` bytes
+/// of each output stream, and stop it after `timeout`. The worker has no standard input.
+pub fn run_captured(
+    exe: &Path,
+    args: &[String],
+    cwd: Option<&Path>,
+    limits: Limits,
+    timeout: std::time::Duration,
+    max_out: usize,
+) -> io::Result<Captured> {
+    let (out_r, out_w) = pipe()?;
+    let (err_r, err_w) = match pipe() {
+        Ok(p) => p,
+        Err(e) => {
+            // SAFETY: both handles are valid and not used again.
+            unsafe {
+                CloseHandle(out_r);
+                CloseHandle(out_w);
+            }
+            return Err(e);
+        }
+    };
+    let started = spawn_inner(exe, args, cwd, limits, Some((out_w, err_w)));
+    // SAFETY: the worker holds its own copies; ours must close so the readers see end-of-file.
+    unsafe {
+        CloseHandle(out_w);
+        CloseHandle(err_w);
+    }
+    let run = match started {
+        Ok(r) => r,
+        Err(e) => {
+            // SAFETY: both read ends are valid and not used again.
+            unsafe {
+                CloseHandle(out_r);
+                CloseHandle(err_r);
+            }
+            return Err(e);
+        }
+    };
+    let (out_t, err_t) = (reader(out_r, max_out), reader(err_r, max_out));
+    let t0 = std::time::Instant::now();
+    let (status, timed_out) = loop {
+        if let Some(c) = run.wait(std::time::Duration::from_millis(10))? {
+            break (Some(c), false);
+        }
+        if t0.elapsed() > timeout {
+            break (None, true);
+        }
+    };
+    drop(run); // closing the job kills the worker if it is still running
+    Ok(Captured {
+        status,
+        stdout: out_t.join().unwrap_or_default(),
+        stderr: err_t.join().unwrap_or_default(),
+        timed_out,
+    })
+}
+
 /// A copy of the current process token with privileges removed and the integrity level set to low.
 fn restricted_low_token() -> io::Result<HANDLE> {
     let mut base: HANDLE = std::ptr::null_mut();
@@ -344,6 +454,18 @@ pub fn spawn_restricted(
     cwd: Option<&Path>,
     limits: Limits,
 ) -> io::Result<Restricted> {
+    spawn_inner(exe, args, cwd, limits, None)
+}
+
+/// Like `spawn_restricted`, with the worker's standard output and error sent to the given handles
+/// (inheritable write ends of pipes); it has no standard input.
+fn spawn_inner(
+    exe: &Path,
+    args: &[String],
+    cwd: Option<&Path>,
+    limits: Limits,
+    out_err: Option<(HANDLE, HANDLE)>,
+) -> io::Result<Restricted> {
     let token = restricted_low_token()?;
     let mut cmdline = quote_arg(&exe.to_string_lossy());
     for a in args {
@@ -353,13 +475,20 @@ pub fn spawn_restricted(
     let mut cmdline = wide(&cmdline);
     let exe_w = wide(&exe.to_string_lossy());
     let cwd_w = cwd.map(|c| wide(&c.to_string_lossy()));
-    let si = STARTUPINFOW {
+    let mut si = STARTUPINFOW {
         cb: std::mem::size_of::<STARTUPINFOW>() as u32,
         ..Default::default()
     };
+    if let Some((o, e)) = out_err {
+        si.dwFlags = STARTF_USESTDHANDLES;
+        si.hStdOutput = o;
+        si.hStdError = e;
+    }
+    let inherit = i32::from(out_err.is_some());
     let mut pi = PROCESS_INFORMATION::default();
     // SAFETY: all strings are NUL-terminated and outlive the call, `cmdline` is writable as required,
-    // handles are not inherited, and `si` and `pi` are properly sized.
+    // only the two pipe ends marked inheritable are inherited (none without `out_err`), and `si` and
+    // `pi` are properly sized.
     let ok = unsafe {
         CreateProcessAsUserW(
             token,
@@ -367,7 +496,7 @@ pub fn spawn_restricted(
             cmdline.as_mut_ptr(),
             std::ptr::null(),
             std::ptr::null(),
-            0,
+            inherit,
             CREATE_SUSPENDED | CREATE_NO_WINDOW,
             std::ptr::null(),
             cwd_w.as_ref().map_or(std::ptr::null(), |c| c.as_ptr()),
@@ -638,5 +767,52 @@ mod tests {
         }
         // A non-administrator account has no such group at all; then there is nothing to deny.
         let _ = found;
+    }
+
+    #[test]
+    fn a_captured_run_returns_the_output_and_the_exit_code() {
+        let exe = std::path::PathBuf::from(
+            std::env::var("COMSPEC").unwrap_or_else(|_| r"C:\Windows\System32\cmd.exe".into()),
+        );
+        let args = [
+            "/c".to_string(),
+            "echo hello & echo oops 1>&2 & exit 3".to_string(),
+        ];
+        let c = run_captured(
+            &exe,
+            &args,
+            None,
+            Limits::default(),
+            Duration::from_secs(20),
+            4096,
+        )
+        .expect("run");
+        assert_eq!(c.status, Some(3));
+        assert!(String::from_utf8_lossy(&c.stdout).contains("hello"));
+        assert!(String::from_utf8_lossy(&c.stderr).contains("oops"));
+        assert!(!c.timed_out);
+    }
+
+    #[test]
+    fn a_captured_run_that_never_ends_is_stopped_at_the_timeout() {
+        let exe = std::path::PathBuf::from(
+            std::env::var("COMSPEC").unwrap_or_else(|_| r"C:\Windows\System32\cmd.exe".into()),
+        );
+        let args = ["/c".to_string(), "ping -n 60 127.0.0.1 >NUL".to_string()];
+        let t0 = Instant::now();
+        let c = run_captured(
+            &exe,
+            &args,
+            None,
+            Limits {
+                max_processes: 0,
+                ..Limits::default()
+            },
+            Duration::from_millis(500),
+            4096,
+        )
+        .expect("run");
+        assert!(c.timed_out);
+        assert!(t0.elapsed() < Duration::from_secs(15));
     }
 }

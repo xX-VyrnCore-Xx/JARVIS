@@ -6,6 +6,13 @@ Every build so far is an **unsigned, not notarized preview** (macOS only; there 
 
 A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/SECURITY.md)): see [BUILD.md](BUILD.md).
 
+## Release 0.4.9: Windows confined run path (still off)
+
+Tag `v0.4.9` is created by `auto-tag.yml` after CI passes on main.
+- `jarvis-security` now has a Windows run path for untrusted code: restricted token, low integrity, job limits, one writable folder, output and exit code captured (`jarvis-winsandbox::run_captured`).
+- **It stays refused on Windows**: the sandbox reports itself unavailable until the network can also be cut off (AppContainer, ADR-031 step C), because the project rule is "no network" for untrusted code. Tools and plugins therefore remain off on Windows. A long-lived sandboxed worker is not available on Windows either.
+- Verified only by the Windows CI job (new step "Windows confined run path"); not on a real Windows machine.
+
 ## Release 0.4.8: Windows worker isolation, step 3 (folders, Administrators group)
 
 Tag `v0.4.8` is created by `auto-tag.yml` after CI passes on main.

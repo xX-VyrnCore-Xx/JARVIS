@@ -64,3 +64,5 @@ jobs:
         continue-on-error: true
       - name: Windows pipe and IPC tests
         run: cargo test --locked -p jarvis-winpipe -p jarvis-winsandbox -p jarvis-ipc -p jarvis-privacy
+      - name: Windows confined run path (ADR-031)
+        run: cargo test --locked -p jarvis-security windows_tests
