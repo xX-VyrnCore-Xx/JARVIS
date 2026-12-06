@@ -96,7 +96,7 @@ class WorkerProtocol(unittest.TestCase):
         self.assertEqual([w.read(), w.read()], ["DONE a ok", "DONE a ok"])
         w.send("TASK b 400 propose:tool.echo:/x")
         self.assertEqual(w.read(), "PROPOSE b tool.echo /x")
-        w.send("REPLY DENIED")
+        w.send("REPLY b DENIED")
         self.assertEqual(w.read(), "DONE b proposed:DENIED")
         w.send("TASK c 5 garbage")
         lines = [w.read() for _ in range(11)]
@@ -109,13 +109,37 @@ class WorkerProtocol(unittest.TestCase):
         w = Worker()
         w.send("TASK a 10 propose:tool.echo:/x")
         self.assertEqual(w.read(), "PROPOSE a tool.echo /x")
-        w.send("REPLY ALLOWED")
+        w.send("REPLY a ALLOWED")
         self.assertEqual(w.read(), "DONE a proposed:ALLOWED")
         w.send("TASK b 10 propose:tool.shell:rm")
         self.assertEqual(w.read(), "PROPOSE b tool.shell rm")
         time.sleep(0.3)  # the task's own wait is over; the answer is not here yet
-        w.send("REPLY DENIED")
+        w.send("REPLY b DENIED")
         self.assertEqual(w.read(), "DONE b proposed:DENIED")
+        w.close()
+
+    def test_concurrent_proposals_receive_only_their_correlated_replies(self):
+        w = Worker()
+        w.send("TASK a 0 propose:tool.echo:/x")
+        self.assertEqual(w.read(), "PROPOSE a tool.echo /x")
+        w.send("TASK b 0 propose:tool.shell:rm")
+        self.assertEqual(w.read(), "PROPOSE b tool.shell rm")
+        w.send("REPLY a ALLOWED")
+        w.send("REPLY b DENIED")
+        self.assertEqual(
+            {w.read(), w.read()},
+            {"DONE a proposed:ALLOWED", "DONE b proposed:DENIED"},
+        )
+        w.close()
+
+    def test_cancel_interrupts_proposal_reply_wait_without_done(self):
+        w = Worker()
+        w.send("TASK c 0 propose:tool.echo:/x")
+        self.assertEqual(w.read(), "PROPOSE c tool.echo /x")
+        w.send("CANCEL c")
+        self.assertEqual(select.select([w.p.stdout], [], [], 0.5)[0], [])
+        w.send("PING")
+        self.assertEqual(w.read(), "PONG")
         w.close()
 
     def test_cancel_stops_a_task_without_a_result(self):

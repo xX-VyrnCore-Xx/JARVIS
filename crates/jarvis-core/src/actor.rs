@@ -553,8 +553,8 @@ impl Actor {
             })
             .ok();
         match existing.as_deref() {
-            Some("DONE") => return "REPLY ALLOWED",
-            Some(_) => return "REPLY AMBIGUOUS",
+            Some("DONE") => return "ALLOWED",
+            Some(_) => return "AMBIGUOUS",
             None => {}
         }
         if self.gate.authorize("worker", tool, arg).is_err() {
@@ -577,10 +577,10 @@ impl Actor {
                     },
                 );
                 if asked.is_ok() {
-                    return "REPLY NEEDS_APPROVAL";
+                    return "NEEDS_APPROVAL";
                 }
             }
-            return "REPLY DENIED";
+            return "DENIED";
         }
         let logged = self.store.write(|tx| {
             tx.execute(
@@ -590,7 +590,7 @@ impl Actor {
             checkpoint(tx, task_id, &format!("effect:intent:{tool}"))
         });
         if logged.is_err() {
-            return "REPLY DENIED"; // no durable intent, no effect
+            return "DENIED"; // no durable intent, no effect
         }
         let outcome = tokio::task::block_in_place(|| self.gate.execute(tool, arg));
         match outcome {
@@ -602,9 +602,9 @@ impl Actor {
                     )?;
                     checkpoint(tx, task_id, &format!("effect:done:{tool}"))
                 });
-                "REPLY ALLOWED"
+                "ALLOWED"
             }
-            Err(_) => "REPLY AMBIGUOUS", // intent stays: the tool may or may not have taken effect
+            Err(_) => "AMBIGUOUS", // intent stays: the tool may or may not have taken effect
         }
     }
 
@@ -678,9 +678,9 @@ impl Actor {
             } else {
                 *violations += 1;
                 self.shared.update(|h| h.protocol_violations += 1);
-                "REPLY DENIED"
+                "DENIED"
             };
-            if reply == "REPLY AMBIGUOUS" {
+            if reply == "AMBIGUOUS" {
                 if let Some(pos) = inflight.iter().position(|t| t.id == task_id) {
                     inflight.remove(pos);
                     let _ = self
@@ -690,7 +690,7 @@ impl Actor {
                 }
             }
             if stdin
-                .write_all(format!("{reply}\n").as_bytes())
+                .write_all(format!("REPLY {task_id} {reply}\n").as_bytes())
                 .await
                 .is_err()
             {

@@ -13,13 +13,45 @@ func say(_ line: String) {
 }
 
 final class Shared: @unchecked Sendable {
-    private let lock = NSLock()
+    private let condition = NSCondition()
     private var cancelled = Set<String>()
-    private var reply = "NONE"
-    func cancel(_ id: String) { lock.lock(); cancelled.insert(id); lock.unlock() }
-    func isCancelled(_ id: String) -> Bool { lock.lock(); defer { lock.unlock() }; return cancelled.contains(id) }
-    func setReply(_ r: String) { lock.lock(); reply = r; lock.unlock() }
-    func lastReply() -> String { lock.lock(); defer { lock.unlock() }; return reply }
+    private var replies = [String: String]()
+
+    func cancel(_ id: String) {
+        condition.lock()
+        cancelled.insert(id)
+        condition.broadcast()
+        condition.unlock()
+    }
+
+    func isCancelled(_ id: String) -> Bool {
+        condition.lock()
+        defer { condition.unlock() }
+        return cancelled.contains(id)
+    }
+
+    func setReply(_ id: String, _ status: String) {
+        condition.lock()
+        replies[id] = status
+        condition.broadcast()
+        condition.unlock()
+    }
+
+    func waitForReply(_ id: String, timeout: TimeInterval) -> String? {
+        condition.lock()
+        defer { condition.unlock() }
+        let deadline = Date().addingTimeInterval(timeout)
+        while replies[id] == nil && !cancelled.contains(id) {
+            if !condition.wait(until: deadline) {
+                return nil
+            }
+        }
+        if cancelled.contains(id) {
+            replies.removeValue(forKey: id)
+            return nil
+        }
+        return replies.removeValue(forKey: id)
+    }
 }
 
 let shared = Shared()
@@ -38,7 +70,18 @@ func runTask(id: String, ms: Int, opt: String) {
         waited += 20
     }
     if shared.isCancelled(id) { return }
-    let result = proposal != nil ? "proposed:\(shared.lastReply())" : "ok"
+    let result: String
+    if proposal != nil {
+        if let status = shared.waitForReply(id, timeout: 5) {
+            result = "proposed:\(status)"
+        } else if shared.isCancelled(id) {
+            return
+        } else {
+            result = "proposed:REPLY_TIMEOUT"
+        }
+    } else {
+        result = "ok"
+    }
     say("DONE \(id) \(result)")
     if words.contains("dup") { say("DONE \(id) \(result)") }
 }
@@ -52,7 +95,10 @@ while let line = readLine() {
     } else if line == "EXIT" {
         exit(0)
     } else if line.hasPrefix("REPLY ") {
-        shared.setReply(String(line.dropFirst(6)))
+        let parts = String(line.dropFirst(6)).split(separator: " ", maxSplits: 1).map(String.init)
+        if parts.count == 2 {
+            shared.setReply(parts[0], parts[1])
+        }
     } else if line.hasPrefix("CANCEL ") {
         shared.cancel(String(line.dropFirst(7)))
     } else if line.hasPrefix("TASK ") {

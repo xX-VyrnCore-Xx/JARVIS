@@ -159,7 +159,7 @@ fn propose_delete(f: &Fx, file: &str) -> String {
     let id = f
         .core
         .submit(
-            &format!("200 propose:tool.delete:{}/{file}", f.scratch.display()),
+            &format!("0 propose:tool.delete:{}/{file}", f.scratch.display()),
             &jarvis_contracts::new_uuid(),
             30_000,
         )
@@ -215,6 +215,46 @@ fn test_ux_003_a_proposal_that_needs_approval_waits_and_shows_exactly_what_would
     // A different target is a different request.
     propose_delete(&f, "other.txt");
     assert_eq!(pending(&f).len(), 2);
+    finish(f);
+}
+
+#[test]
+fn concurrent_proposals_receive_their_own_worker_replies() {
+    let f = fx("reply-correlation", 2);
+    let allowed = f
+        .core
+        .submit(
+            &format!("0 propose:tool.cat:{}/victim.txt", f.scratch.display()),
+            "allowed",
+            30_000,
+        )
+        .unwrap();
+    let approval = f
+        .core
+        .submit(
+            &format!("0 propose:tool.delete:{}/other.txt", f.scratch.display()),
+            "approval",
+            30_000,
+        )
+        .unwrap();
+    assert!(wait(10, || {
+        f.core.task_state(&allowed).unwrap() == "DONE"
+            && f.core.task_state(&approval).unwrap() == "DONE"
+            && f.core.done_result(&allowed).is_some()
+            && f.core.done_result(&approval).is_some()
+    }));
+    assert_eq!(
+        f.core.done_result(&allowed).as_deref(),
+        Some("proposed:ALLOWED")
+    );
+    assert_eq!(
+        f.core.done_result(&approval).as_deref(),
+        Some("proposed:NEEDS_APPROVAL")
+    );
+    assert!(f.scratch.join("other.txt").exists());
+    let approvals = pending(&f);
+    assert_eq!(approvals.len(), 1);
+    assert_eq!(approvals[0]["task_id"], approval.as_str());
     finish(f);
 }
 

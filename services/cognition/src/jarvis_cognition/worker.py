@@ -1,7 +1,7 @@
 """JARVIS cognition worker: speaks the core's line protocol over stdin/stdout. Standard library only.
 
 The core owns state, policy and authorization; this process only proposes. It receives
-`TASK <id> <ms> [option]`, `PING`, `REPLY <status>`, `CANCEL <id>` and `EXIT`, and answers with
+`TASK <id> <ms> [option]`, `PING`, `REPLY <task-id> <status>`, `CANCEL <id>` and `EXIT`, and answers with
 `READY`, `PONG`, `PROPOSE <task> <tool> <arg>` and `DONE <task> <result>`.
 
 Run it as `python -I -S worker.py [--self-test]`. The `--self-test` flag enables escape-attempt
@@ -27,12 +27,36 @@ class State:
         self.self_test = self_test
         self.cancelled: set[str] = set()
         self.paused: set[str] = set()
-        self.last_reply = "NONE"
         self.lock = threading.Lock()
+        self.reply_condition = threading.Condition(self.lock)
+        self.replies: dict[str, str] = {}
 
     def cancel(self, task_id: str) -> None:
-        with self.lock:
+        with self.reply_condition:
             self.cancelled.add(task_id)
+            self.reply_condition.notify_all()
+
+    def clear_reply(self, task_id: str) -> None:
+        with self.reply_condition:
+            self.replies.pop(task_id, None)
+
+    def set_reply(self, task_id: str, status: str) -> None:
+        with self.reply_condition:
+            self.replies[task_id] = status
+            self.reply_condition.notify_all()
+
+    def wait_for_reply(self, task_id: str, timeout: float) -> str | None:
+        deadline = time.monotonic() + timeout
+        with self.reply_condition:
+            while task_id not in self.replies and task_id not in self.cancelled:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    return None
+                self.reply_condition.wait(remaining)
+            if task_id in self.cancelled:
+                self.replies.pop(task_id, None)
+                return None
+            return self.replies.pop(task_id, None)
 
     def is_cancelled(self, task_id: str) -> bool:
         with self.lock:
@@ -131,9 +155,7 @@ def run_task(state: State, task_id: str, ms: int, opt: str) -> None:
     if "propose" in o or opt.startswith("propose:"):
         spec = opt.split("propose:", 1)[1].split(" ", 1)[0]
         tool, _, arg = spec.partition(":")
-        # Forget the answer to the previous proposal: this one's answer is the one to report.
-        with state.lock:
-            state.last_reply = "NONE"
+        state.clear_reply(task_id)
         say(f"PROPOSE {task_id} {tool} {arg or 'target'}")
     if "garbage" in o:
         for i in range(10):
@@ -141,21 +163,21 @@ def run_task(state: State, task_id: str, ms: int, opt: str) -> None:
     if not _sleep(state, task_id, ms, progress="progress" in o):
         if "marker" in o:
             _touch(o["marker"])
+        state.clear_reply(task_id)
         return  # cancelled: no DONE
     if "escape" in o and state.self_test:
         spec = opt.split("escape:", 1)[1].split(" ", 1)[0]
         result = _escape(state, spec)
     elif "propose" in o or opt.startswith("propose:"):
-        # The core's answer may arrive after the task's own wait on a busy machine: wait for it (up to
-        # five seconds) instead of reporting whatever came last, which could be an earlier proposal's.
-        deadline = time.monotonic() + 5.0
-        while time.monotonic() < deadline:
-            with state.lock:
-                if state.last_reply != "NONE":
-                    break
-            time.sleep(0.01)
-        with state.lock:
-            result = f"proposed:{state.last_reply}"
+        reply = state.wait_for_reply(task_id, 5.0)
+        if reply is None:
+            if state.is_cancelled(task_id):
+                state.clear_reply(task_id)
+                return
+            result = "proposed:REPLY_TIMEOUT"
+        else:
+            result = f"proposed:{reply}"
+        state.clear_reply(task_id)
     else:
         result = "ok"
     say(f"DONE {task_id} {result}")
@@ -174,8 +196,9 @@ def main(argv: list[str]) -> int:
         elif line == "EXIT":
             return 0
         elif line.startswith("REPLY "):
-            with state.lock:
-                state.last_reply = line[6:]
+            task_id, separator, status = line[6:].partition(" ")
+            if separator and task_id and status:
+                state.set_reply(task_id, status)
         elif line.startswith("CANCEL "):
             state.cancel(line[7:])
         elif line.startswith("PAUSE "):

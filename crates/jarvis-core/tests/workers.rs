@@ -423,6 +423,7 @@ fn swift_worker_serves_tasks_plain_and_sandboxed() {
         let scratch = root.join("scratch");
         std::fs::create_dir_all(&scratch).unwrap();
         let mut cfg = base_cfg(&root.join("data"), bin);
+        cfg.max_active = 2;
         if sandboxed {
             cfg.worker_sandbox = Some(WorkerSandbox {
                 sandbox: Arc::new(Sandbox::system()),
@@ -439,6 +440,27 @@ fn swift_worker_serves_tasks_plain_and_sandboxed() {
         let r = run_to_done(&core, "b", "30 propose:tool.echo:hi");
         assert!(r.contains("proposed:ALLOWED"), "{r}");
         assert_eq!(executed.load(Ordering::SeqCst), 1);
+        let allowed = core
+            .submit("0 propose:tool.echo:first", "swift-allowed", 30_000)
+            .unwrap();
+        let denied = core
+            .submit("0 propose:tool.shell:second", "swift-denied", 30_000)
+            .unwrap();
+        assert!(wait(10, || {
+            state(&core, &allowed) == "DONE"
+                && state(&core, &denied) == "DONE"
+                && core.done_result(&allowed).is_some()
+                && core.done_result(&denied).is_some()
+        }));
+        assert_eq!(
+            core.done_result(&allowed).as_deref(),
+            Some("proposed:ALLOWED")
+        );
+        assert_eq!(
+            core.done_result(&denied).as_deref(),
+            Some("proposed:DENIED")
+        );
+        assert_eq!(executed.load(Ordering::SeqCst), 2);
         let id = core.submit("30 dup", "dup", 30_000).unwrap();
         assert!(wait(20, || state(&core, &id) == "DONE"));
         assert_eq!(core.done_events(&id), 1);
