@@ -415,3 +415,6 @@ html { scroll-behavior: smooth; }
   .hud-panel, .hud-panel::before, .core::before, .hud-goal, .hud-notice, .hud-badge, .core, .workspace, .control { animation: none; }
   .hud-fill, .hud-gauge circle, .hud-agent { transition: none; }
 }
+
+.hud-project { flex-wrap: wrap; }
+.hud-project .hud-track { flex-basis: 100%; margin-top: .15rem; }

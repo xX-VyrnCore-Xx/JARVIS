@@ -34,7 +34,7 @@ export interface CoreBridge extends WorkspaceBridge, ControlBridge {
 
 export interface CaptionList { last: number; captions: { seq: number; text: string }[] }
 
-export interface ProjectSummary { id: string; name: string; updated_at: number; tasks: number; artifacts: number }
+export interface ProjectSummary { id: string; name: string; updated_at: number; tasks: number; artifacts: number; tasks_done?: number }
 export type MessageFormat = "text" | "markdown" | "code" | "html" | "table" | "chart";
 export interface Message { id: string; role: "user" | "assistant" | "system"; format: MessageFormat; body: string; at: number }
 export interface Conversation { id: string; title: string; messages: Message[] }
