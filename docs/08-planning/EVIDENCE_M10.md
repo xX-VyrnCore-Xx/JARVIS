@@ -548,3 +548,8 @@ Not run: the hand-over itself; `v0.4.0` needs one manual start after this merges
 Built: `Classifier::register_live_secret` (shared by every clone through an `Arc<RwLock>`), called when a key is stored (`credential_set`) and when the cloud path attaches with a key already stored.
 Run on Linux: `cargo test -p jarvis-privacy` (new clone-sharing test), `-p jarvis-core --test credentials` (the stored key is redacted from text), `--test cloud_ai` (4), clippy and fmt clean. Verified in the release list: `v0.4.2` carries both the `.dmg` and the Windows `.exe`, so the new hand-over works.
 Not run: keys the owner saves through the real Keychain.
+
+## Proactive: greeting by time, long-running tasks (0.4.4, 2026-12-06)
+Built: `briefing_text_at` (greeting from local minutes), `Watch.minute` set by the loop from the notice policy's clock, a once-per-task notice after `LONG_RUNNING_MS` (10 min).
+Run on Linux: `cargo test -p jarvis-core --test attention` (5 passed, including the greeting in both languages and the 10-minute notice with a real queued task and an injected clock), clippy and fmt clean.
+Not run: on a real Mac.

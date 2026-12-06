@@ -43,8 +43,42 @@ pub fn system_lang() -> Lang {
     }
 }
 
-/// What the briefing says: only counts.
+/// A task that has been running this long is mentioned once.
+pub const LONG_RUNNING_MS: i64 = 10 * 60_000;
+
+/// The greeting for the local time (minutes since midnight); a plain one when the time is unknown.
+fn greeting(lang: Lang, minute: Option<u16>) -> &'static str {
+    let part = minute.map(|m| match m / 60 {
+        5..=11 => 0,
+        12..=17 => 1,
+        _ => 2,
+    });
+    match (lang, part) {
+        (Lang::It, Some(0)) => "Buongiorno",
+        (Lang::It, Some(1)) => "Buon pomeriggio",
+        (Lang::It, Some(_)) => "Buonasera",
+        (Lang::It, None) => "Ciao",
+        (Lang::En, Some(0)) => "Good morning",
+        (Lang::En, Some(1)) => "Good afternoon",
+        (Lang::En, Some(_)) => "Good evening",
+        (Lang::En, None) => "Hello",
+    }
+}
+
+/// What the briefing says: only counts, with a plain greeting.
 pub fn briefing_text(lang: Lang, decisions: usize, running: usize, problems: usize) -> String {
+    briefing_text_at(lang, None, decisions, running, problems)
+}
+
+/// The same with the greeting for the time of day (minutes since local midnight).
+pub fn briefing_text_at(
+    lang: Lang,
+    minute: Option<u16>,
+    decisions: usize,
+    running: usize,
+    problems: usize,
+) -> String {
+    let hello = greeting(lang, minute);
     match lang {
         Lang::It => {
             let d = match decisions {
@@ -62,7 +96,7 @@ pub fn briefing_text(lang: Lang, decisions: usize, running: usize, problems: usi
                 1 => "un problema da guardare".to_string(),
                 n => format!("{n} problemi da guardare"),
             };
-            format!("Ciao. Ci sono {d}, {r} e {p}.")
+            format!("{hello}. Ci sono {d}, {r} e {p}.")
         }
         Lang::En => {
             let d = match decisions {
@@ -79,7 +113,7 @@ pub fn briefing_text(lang: Lang, decisions: usize, running: usize, problems: usi
                 1 => "one problem to look at".to_string(),
                 n => format!("{n} problems to look at"),
             };
-            format!("Hello. There are {d}, {r} and {p}.")
+            format!("{hello}. There are {d}, {r} and {p}.")
         }
     }
 }
@@ -91,6 +125,11 @@ pub struct Watch {
     task_states: HashMap<String, String>,
     primed: bool,
     briefed: bool,
+    /// When each running task was first seen running, and which ones were already mentioned as long.
+    running_since: HashMap<String, i64>,
+    told_long: std::collections::HashSet<String>,
+    /// Local minutes since midnight, set by the loop before each look (`None` in tests that do not care).
+    pub minute: Option<u16>,
 }
 
 pub struct AttentionGuard(Arc<AtomicBool>);
@@ -107,7 +146,9 @@ impl Core {
         let (core, flag) = (self.clone(), stop.clone());
         std::thread::spawn(move || {
             let mut w = Watch::default();
+            let clock = crate::notice_policy::system_clock();
             while !flag.load(Ordering::SeqCst) {
+                w.minute = Some((clock.0)().1);
                 core.attention_tick(&mut w, jarvis_contracts::now_unix_ms(), lang);
                 std::thread::sleep(EVERY);
             }
@@ -152,6 +193,17 @@ impl Core {
             if matches!(state, "RUNNING" | "QUEUED") {
                 running += 1;
             }
+            if state == "RUNNING" {
+                let since = *w.running_since.entry(id.to_string()).or_insert(now);
+                if now - since >= LONG_RUNNING_MS && w.told_long.insert(id.to_string()) {
+                    let _ = self.notifier.notice(&Notice {
+                        kind: "task".into(),
+                        text: "A task has been running for over 10 minutes".into(),
+                    });
+                }
+            } else {
+                w.running_since.remove(id);
+            }
             let before = w.task_states.insert(id.to_string(), state.to_string());
             if w.primed && before.is_some_and(|b| matches!(b.as_str(), "RUNNING" | "QUEUED")) {
                 let text = match state {
@@ -171,7 +223,7 @@ impl Core {
         // The briefing: once, after the first look, only with the owner's proactive switch on.
         if w.primed && !w.briefed && self.proactive_enabled() {
             w.briefed = true;
-            let text = briefing_text(lang, pending.len(), running, problems);
+            let text = briefing_text_at(lang, w.minute, pending.len(), running, problems);
             self.push_caption(&text);
             let speaker = self
                 .speaker
