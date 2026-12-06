@@ -558,3 +558,7 @@ Not run: on a real Mac.
 Built: `list_projects` adds `tasks_done` (tasks in state DONE); the Projects panel shows a bar and a percentage.
 Run on Linux: `cargo test -p jarvis-core --test workspace the_project_list` (one finished and one running task give 1 of 2; an empty project gives 0), `npx vitest run` (178 passed), clippy and fmt clean.
 Not run: on a real Mac.
+
+## ADR-031 proposal (Windows worker isolation) — documentation only
+- Added `docs/09-decisions/ADR-031.md`, Status: Proposed. No code. Not part of the ADR lock until the owner approves.
+- Command run: `cargo run -q -p jarvis-check -- adr` → PASS adr.
