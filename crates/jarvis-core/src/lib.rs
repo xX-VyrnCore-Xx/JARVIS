@@ -22,6 +22,8 @@ pub mod knowledge;
 pub mod launchd;
 pub mod learning;
 pub mod lifecycle;
+#[cfg(target_os = "macos")]
+pub mod microphone;
 pub mod models;
 pub mod notice_policy;
 pub mod notify;
@@ -35,6 +37,8 @@ pub mod tools;
 pub mod update;
 pub mod voice;
 pub mod wake;
+#[cfg(target_os = "macos")]
+pub mod whisper;
 pub mod workflows;
 pub mod workspace;
 

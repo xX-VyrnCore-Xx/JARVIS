@@ -85,6 +85,28 @@ impl CaptureSource for Fake {
     }
 }
 
+struct Broken {
+    c: Arc<Counts>,
+}
+
+impl CaptureSource for Broken {
+    fn open(&mut self) -> Result<(), jarvis_contracts::JarvisError> {
+        self.c.opens.fetch_add(1, Ordering::SeqCst);
+        Ok(())
+    }
+
+    fn poll(&mut self, _: Duration) -> Poll {
+        Poll::Error(jarvis_contracts::JarvisError::new(
+            ErrorCode::CapabilityUnavailable,
+            "synthetic microphone failure at /private/test/audio",
+        ))
+    }
+
+    fn close(&mut self) {
+        self.c.closes.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
 fn session_rows(core: &Core) -> i64 {
     core.store()
         .read(|c| c.query_row("SELECT COUNT(*) FROM capture_sessions", [], |r| r.get(0)))
@@ -214,6 +236,43 @@ fn a_granted_capture_is_visible_while_it_runs_and_closed_every_time() {
         })
         .unwrap();
     assert_eq!(open, 0, "no capture is left marked as running");
+    core.shutdown();
+}
+
+#[test]
+fn a_capture_source_error_is_returned_but_redacted_from_persisted_state() {
+    let core = start(&tmp("source-error").join("d"));
+    core.set_permission("microphone", "*", "grant", None)
+        .unwrap();
+    let counts = Arc::new(Counts::default());
+    let error = core
+        .run_capture(
+            "microphone",
+            "*",
+            &mut Broken { c: counts.clone() },
+            &mut |_| true,
+        )
+        .unwrap_err();
+    assert_eq!(error.code, ErrorCode::CapabilityUnavailable);
+    assert!(error.message.contains("/private/test/audio"));
+    assert_eq!(
+        (
+            counts.opens.load(Ordering::SeqCst),
+            counts.closes.load(Ordering::SeqCst)
+        ),
+        (1, 1)
+    );
+    let reason: String = core
+        .store()
+        .read(|c| {
+            c.query_row(
+                "SELECT end_reason FROM capture_sessions ORDER BY rowid DESC LIMIT 1",
+                [],
+                |r| r.get(0),
+            )
+        })
+        .unwrap();
+    assert_eq!(reason, "source failed");
     core.shutdown();
 }
 

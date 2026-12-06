@@ -45,7 +45,11 @@ Design notes: no third-party Python package was added (standard library only), s
 
 ## Slice S4 — local models and lifecycle (`jarvis-gateway::local`: `tests/local.rs` 13 tests; whole gateway suite run 3x without flakes; 1 core test)
 
-No model, weight file or download exists: the runtime is a trait and the only implementation is `FakeRuntime` (deterministic text and embeddings, counters). MLX and llama.cpp adapters need owner decision D1 (which model, which runtime, permission to download weights).
+The gateway still uses only `FakeRuntime` (deterministic text and embeddings, counters); no real-runtime adapter is integrated. For an owner-approved evaluation only, the pinned candidate `bartowski/Qwen2.5-Coder-14B-Instruct-GGUF` at revision `5b379ec4bf71bafecb5f9081ad28b19939128988` was downloaded to the local cache (8,988,111,072 bytes; SHA-256 `2946d28c9e1bb2bcae6d42e8678863a31775df6f740315c7d7e6d6b6411f5937`). Its base model is advertised as Apache-2.0; redistribution is not approved. The pinned runtime `ggml-org/llama.cpp` commit `1579b02545274244eb159d204218d8dfab37baf0` was built with `GGML_METAL=OFF`, `LLAMA_BUILD_SERVER=OFF`, and `LLAMA_BUILD_TOOLS=OFF`; inference used the direct `llama-simple` C API example with GPU offload set to zero. A `llama-cli` attempt was refused because that CLI tried to acquire a local port; the deny-default sandbox was not relaxed.
+
+The direct runner used a Seatbelt deny-default profile: only the runner, its runtime libraries and the model were readable; one temporary directory was writable; network access remained denied. A representative synthetic run loaded in 23.61 s, evaluated a 177-token prompt in 8.14 s (21.74 tokens/s), generated 185 tokens in 25.54 s (7.24 tokens/s), and took 49.17 s total. The first two runs used no swap and observed up to 10.46 GB maximum RSS on this 16 GiB Mac.
+
+Coding-contract probe: the first Italian generation mutated its input, failed to merge adjacent intervals and omitted type validation. An English retry fixed sorting and adjacency but raised `TypeError` for malformed scalar inputs. One feedback repair handled those inputs, but still accepted `bool` as an integer and returned Markdown fences despite the code-only instruction. The repaired function was run against synthetic edge cases inside the no-network sandbox; the bool rejection failed. No generated code was applied to the repository. This candidate is not demonstrated reliable enough for autonomous coding; D1 remains open for a production runtime decision and gateway integration.
 
 | Test ID | Evidence | Gap (why `partial`) |
 |---|---|---|
@@ -118,7 +122,7 @@ Security and privacy review of the surfaces M2 added (what was checked, what was
 | Surface | Checked | Finding |
 |---|---|---|
 | Worker process | runs under Seatbelt, cleared environment, polled limits; escape hooks exist only with `--self-test`, which no production argument list passes | Fixed earlier: nothing. Residual: Seatbelt is deprecated; limits are polled |
-| Provider calls | no transport can reach a network; keys are read from the Keychain at call time; cloud requests pass the egress policy and a transfer record is stored first | Residual: codecs unverified against live endpoints (D2) |
+| Provider calls | the HTTPS transport is restricted to the configured provider host; keys are read from the Keychain at call time; cloud requests pass the egress policy and a transfer record is stored first; source-like current messages are refused and source-like history is withheld | Residual: NIM codec/model not verified against the live service; measured quality and tool calling are not implemented |
 | Objects at rest | content, keyed hash and index terms protected; key ring in Keychain | Residual: task and event payloads, memories and object sizes are plaintext; master keys stay in process memory while the ring lives |
 | Identity prompt | identical for every provider, categories only, no resources, goals or provider ids | None |
 | Pipeline | provenance computed from the owner's own message, never from model output; `Untrusted<T>` has no conversion; core denies untrusted content by default | Residual: the owner-origin heuristic is conservative and will ask for approval in some legitimate cases |
@@ -129,7 +133,7 @@ Remaining-gaps table (what stops each carried requirement from being `implemente
 
 | Requirement | Needs | Owner action |
 |---|---|---|
-| AI-GATEWAY-001, -002 | live-endpoint codec verification, real transport, measured quality (M7) | D2: whether any provider is ever enabled, with a key and a cap |
+| AI-GATEWAY-001, -002 | live-endpoint codec/model verification and measured quality; NIM is text-only and does not expose tool calls | ADR-024 authorizes the configured NIM path; the owner must run the live connection test with their own key |
 | AI-GATEWAY-004, PERFORMANCE-002 | a real runtime adapter, a measured quantization table, real TTFT, sustained thermal and battery runs | D1: which model and runtime, permission to download weights |
 | COGNITIVE-001 | multimodal input (M4), entailment-grade verification, daemon-driven pipeline | none until M4 |
 | COGNITIVE-003 | reviewed identity wording, persona applied by the running pipeline | D4: review `config/identity.toml` |
@@ -137,3 +141,10 @@ Remaining-gaps table (what stops each carried requirement from being `implemente
 Closure: [ADR-011](../09-decisions/ADR-011.md) carries these six requirements forward. The owner accepted it on 2026-12-02 ("Accept ADR-011"), it was locked with `jarvis-check adr-lock`, and `jarvis-check milestone M2` passes. The gates for M3, M4 and M7 fail until the requirements carried into them are `implemented`.
 
 Supersession note (kept here because accepted ADRs are locked): ADR-010 carried REQ-PERFORMANCE-002 to M2 and ADR-011 carries it again, to M3. So that the second decision can take effect without editing a locked ADR, `jarvis-check milestone` now reads accepted ADRs in numeric order and the latest carry-forward of a requirement applies; a later ADR may move a requirement later but never earlier. Test: `test_roadmap_001_a_later_adr_can_carry_a_requirement_again_but_not_earlier` (a mutation that keeps the earlier target makes it fail). ADR-010 is unchanged.
+
+## NIM answer-format follow-up
+
+- The fixed responder prompt now permits structure for complex answers and asks for practical, language-tagged code plus verification commands. It explicitly forbids claiming file edits or test runs without a trusted tool result.
+- Common source-like syntax in the current message is refused before transport; source-like history is replaced with a fixed placeholder. The Control Center documentation warns owners not to paste code into cloud conversations.
+- This improves answer guidance only; the conversation responder remains text-only, capped at 1,024 output tokens, and does not expose tool calls. Workspace source is not sent to NIM.
+- Validation: `cargo test -p jarvis-core --test cloud_ai` (5 passed), `cargo fmt --all -- --check`, and `git diff --check`. No live NIM request or key was used.

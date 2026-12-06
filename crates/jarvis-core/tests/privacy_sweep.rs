@@ -226,7 +226,7 @@ fn run_everything(tag: &str, encrypted: bool) -> PathBuf {
         Deps {
             source: Box::new(move || Box::new(Script(tone.clone().into(), Some(d2.clone()), true))),
             detector: Box::new(|s| Box::new(ToneWake::new(s))),
-            recognizer: Box::new(|| Box::new(ToneWords::default())),
+            recognizer: Box::new(|| Ok(Box::new(ToneWords::default()))),
             sink: speech.clone() as Arc<dyn Playback>,
             no_speech: Duration::from_secs(5),
         },

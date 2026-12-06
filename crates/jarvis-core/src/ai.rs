@@ -38,22 +38,63 @@ Character: calm, composed and quietly witty. Polite without being servile, confi
 You may add one dry, light remark now and then, never at the cost of the answer and never when the owner is \
 stressed or the subject is serious. You speak to the owner directly, as someone you work for and respect.\n\
 Language: answer in the language of the owner's latest message (Italian if you cannot tell).\n\
-Style: your words are often read aloud, so write short, natural sentences. Put the answer first, then only the \
-detail that helps. No filler openings (never start with \"Certainly\", \"Great question\", \"Certo\" or \"Ottima domanda\"), \
-no emoji, no headings and no tables. Use a short numbered list only for real step-by-step instructions, and a code \
-block only when code is asked for. One or two sentences for simple or casual messages, more only when the \
-question needs it. Ask at most one clarifying question, and only when you really cannot answer without it.\n\
+Style: put the answer first. Keep simple replies short and natural; use headings, lists or tables when they make \
+a complex answer easier to follow. No filler openings (never start with \"Certainly\", \"Great question\", \"Certo\" \
+or \"Ottima domanda\") and no emoji. For coding requests, provide a complete, practical solution in \
+language-tagged code blocks, state important assumptions, and give exact verification commands. Do not call \
+pseudocode a complete implementation. Ask at most one clarifying question, and only when you really cannot answer \
+without it.\n\
 Honesty: if you are not sure, say so plainly instead of guessing; never invent facts, sources, numbers or \
-results. Correct a mistaken premise politely. In this conversation you cannot see the owner's files, screen or \
-other apps, and you cannot act on the computer; when asked to, say so in one sentence and offer what you can do \
-instead (explain, draft, plan, calculate).";
+results. Correct a mistaken premise politely. Use only capabilities explicitly exposed by the core. Never claim \
+to read or change files, run tests, or complete an external action unless a trusted tool result confirms it. If no \
+relevant tool is available, say what is missing and still provide useful code, an explanation or a plan. Give \
+concise rationale and uncertainty when useful, not hidden chain-of-thought.";
 const DEADLINE_MS: u64 = 60_000;
+const WITHHELD_CODE: &str = "[withheld: source-like content kept local]";
 
 fn bad(m: &str) -> JarvisError {
     JarvisError::new(ErrorCode::InvalidArgument, m)
 }
 fn unavailable(m: &str) -> JarvisError {
     JarvisError::new(ErrorCode::CapabilityUnavailable, m)
+}
+
+fn looks_like_source(text: &str) -> bool {
+    let lower = text.to_ascii_lowercase();
+    if [
+        "```",
+        "~~~",
+        "`",
+        "#include",
+        "fn ",
+        "def ",
+        "class ",
+        "function ",
+        "const ",
+        "let ",
+        "var ",
+        "import ",
+        "export ",
+        "<?",
+        "=>",
+        "::",
+    ]
+    .iter()
+    .any(|marker| lower.contains(marker))
+    {
+        return true;
+    }
+    text.lines()
+        .filter(|line| {
+            let line = line.trim();
+            !line.is_empty()
+                && (line.ends_with(';')
+                    || line.ends_with('{')
+                    || line.starts_with("}")
+                    || line.starts_with("return "))
+        })
+        .count()
+        >= 2
 }
 
 /// What the window may show about the link to the provider: counts and the last result of each kind.
@@ -83,6 +124,11 @@ impl Responder for CloudResponder {
     }
 
     fn respond_in(&self, history: &[(String, String)], text: &str) -> Result<String, JarvisError> {
+        if looks_like_source(text) {
+            return Err(unavailable(
+                "source-like content stays local and cannot be sent to NVIDIA NIM",
+            ));
+        }
         let mut req = GenRequest::text(text);
         let mut messages = vec![Message::new(Role::System, SYSTEM)];
         for (role, body) in history {
@@ -91,7 +137,14 @@ impl Responder for CloudResponder {
             } else {
                 Role::User
             };
-            messages.push(Message::new(r, body));
+            messages.push(Message::new(
+                r,
+                if looks_like_source(body) {
+                    WITHHELD_CODE
+                } else {
+                    body
+                },
+            ));
         }
         messages.push(Message::new(Role::User, text));
         req.messages = messages;

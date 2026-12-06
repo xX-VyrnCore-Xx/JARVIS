@@ -98,10 +98,13 @@ describe("TEST-UX-900 the owner can configure policy, inspect memory and cancel 
     at("voice");
     const core = new FakeCore();
     setup(core);
-    expect(await screen.findByText(/No natural voice is installed yet/)).toBeTruthy();
+    const voice = within(await screen.findByRole("region", { name: "Voice" }));
+    expect(voice.getByRole("status").textContent).toMatch(/Speech output uses the macOS voice/);
     const bar = screen.getByLabelText("English voice: Alan download") as HTMLProgressElement;
     expect(bar.value).toBe(40);
-    await userEvent.click(screen.getAllByRole("button", { name: "Download" })[0]);
+    const engine = screen.getByText("Piper voice engine").closest("li");
+    expect(engine).toBeTruthy();
+    await userEvent.click(within(engine as HTMLElement).getByRole("button", { name: "Download" }));
     await waitFor(() => expect(core.modelRequests).toEqual(["piper-engine"]));
     await userEvent.click(screen.getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(core.modelRemovals).toEqual(["voice-it-paola"]));

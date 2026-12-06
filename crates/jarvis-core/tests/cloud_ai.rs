@@ -62,8 +62,7 @@ fn call(cl: &mut Client, method: &str, payload: &Value) -> (String, String) {
 }
 
 #[test]
-fn the_cloud_answer_path_fails_closed_then_answers_with_only_the_current_message_inside_the_free_quota(
-) {
+fn the_cloud_answer_path_fails_closed_then_answers_with_conversation_context_inside_its_quota() {
     let dir = tmp("ai");
     let core = start(&dir.join("d"));
     let p = core.create_project("Talk").unwrap();
@@ -187,6 +186,8 @@ fn the_cloud_answer_path_fails_closed_then_answers_with_only_the_current_message
             && b1.contains("first question")
             && b1.contains("Hello from")
             && b1.contains("You are JARVIS")
+            && b1.contains("language-tagged code blocks")
+            && b1.contains("Never claim to read or change files")
             && !b1.contains("test-key"),
         "the second turn carries the conversation and no key: {b1}"
     );
@@ -209,6 +210,51 @@ fn the_cloud_answer_path_fails_closed_then_answers_with_only_the_current_message
         .add_message(&p, Some(&conv), "user", "text", "kept")
         .is_ok());
     svc.stop("owner");
+    core.shutdown();
+}
+
+#[test]
+fn source_like_messages_are_refused_or_withheld_before_the_nim_transport() {
+    let dir = tmp("sourceprivacy");
+    let core = start(&dir.join("d"));
+    let project = core.create_project("Talk").unwrap();
+    let net = Arc::new(FixtureTransport::default());
+    net.always(
+        "integrate.api.nvidia.com",
+        Step::Respond {
+            status: 200,
+            body: REPLY.into(),
+        },
+    );
+    let keys = Arc::new(MemoryKeyStore::default());
+    keys.put("provider:nvidia-nim", b"test-key").unwrap();
+    core.attach_cloud_ai(&ai(true, false), PROVIDERS, net.clone(), keys)
+        .unwrap();
+
+    let code = "fn main() { println!(\"private source\"); }";
+    let first = core
+        .add_message(&project, None, "user", "text", code)
+        .unwrap();
+    let conversation = first["conversation"].as_str().unwrap();
+    core.converse(&project, Some(conversation), "What did I share?", false)
+        .unwrap();
+    let sent = net.requests("integrate.api.nvidia.com");
+    assert_eq!(sent.len(), 1);
+    assert!(sent[0]
+        .body
+        .contains("[withheld: source-like content kept local]"));
+    assert!(!sent[0].body.contains("private source"));
+
+    let blocked = core
+        .converse(
+            &project,
+            Some(conversation),
+            "Review this:\n```rust\nfn main() {}\n```",
+            false,
+        )
+        .unwrap_err();
+    assert!(blocked.message.contains("stays local"));
+    assert_eq!(net.total_calls(), 1, "source-like input never reaches NIM");
     core.shutdown();
 }
 

@@ -13,11 +13,12 @@ export interface View {
   listening: boolean;
   speaking: boolean;
   thinking: boolean;
+  voiceError: string | null;
   /** Something happened that the event alone does not describe: take a new snapshot. */
   stale: boolean;
 }
 
-export const EMPTY: View = { cursor: 0, coreState: "UNKNOWN", tasks: [], approvals: [], incidents: [], reconciliations: [], listening: false, speaking: false, thinking: false, stale: false };
+export const EMPTY: View = { cursor: 0, coreState: "UNKNOWN", tasks: [], approvals: [], incidents: [], reconciliations: [], listening: false, speaking: false, thinking: false, voiceError: null, stale: false };
 
 export function fromSnapshot(s: Snapshot): View {
   return {
@@ -25,7 +26,7 @@ export function fromSnapshot(s: Snapshot): View {
     incidents: s.incidents, reconciliations: s.reconciliations ?? [], stale: false,
     // Only a microphone counts as listening: an open screen capture is not the assistant hearing you.
     listening: (s.capture?.active ?? []).some((c) => c.kind === "microphone"),
-    speaking: s.speech?.speaking ?? false, thinking: s.speech?.thinking ?? false,
+    speaking: s.speech?.speaking ?? false, thinking: s.speech?.thinking ?? false, voiceError: null,
   };
 }
 
@@ -43,11 +44,14 @@ export function applyEvents(v: View, events: EventRow[]): View {
   for (const e of events) {
     if (e.gseq <= out.cursor) continue;
     let tasks = out.tasks;
+    let voiceError = out.voiceError;
     const next = TASK_STATE[e.kind];
     if (next && tasks.some((t) => t.id === e.aggregate)) {
       tasks = tasks.map((t) => (t.id === e.aggregate ? { ...t, state: next } : t));
     }
-    out = { ...out, cursor: e.gseq, tasks, stale: out.stale || NEEDS_SNAPSHOT.test(e.kind) };
+    if (e.kind === "voice.error") voiceError = "Voice input failed. Check microphone access, the installed model, and macOS Privacy & Security settings.";
+    else if (e.kind === "voice.listening") voiceError = null;
+    out = { ...out, cursor: e.gseq, tasks, voiceError, stale: out.stale || NEEDS_SNAPSHOT.test(e.kind) };
   }
   return out;
 }

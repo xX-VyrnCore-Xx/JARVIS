@@ -775,3 +775,13 @@ Dependency: M9 accepted. Exit: all listed checks pass; security and regression c
 - Requirement: [REQ-SPATIAL-900](../06-platforms/PLATFORMS.md); dependency: milestone gate and owning contract readiness.
 
 - Completion: Document capability spike and demonstrate mock spatial client consuming core events. Evidence: TEST-SPATIAL-900.
+
+### TASK-M10-02 — Offline Whisper push-to-talk
+
+- Priority: P1; status: delivered locally 2026-12-06; device verification pending.
+
+- Scope: Owner-approved macOS offline Whisper.cpp with pinned, verified model downloads after approval; acceptance remains tracked by the M4 Input and Session tasks above.
+
+- Completion: Attach the recognizer and microphone helper to the existing permission-gated push-to-talk path; bundle the helper; show model readiness, test the approved download action, and surface permission/helper errors without persisting their details. Evidence: [ADR-032](../09-decisions/ADR-032.md), [EVIDENCE_M10.md](EVIDENCE_M10.md).
+
+- Remaining: real microphone/TCC run, recognition accuracy and latency measurements. Do not mark REQ-VOICE-001 implemented until those checks pass.

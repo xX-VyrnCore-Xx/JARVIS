@@ -1,6 +1,6 @@
 # Build and verify (M0)
 
-Requirements: macOS arm64, `uv` 0.13.10, `pnpm` 12.25.1, Node 26, Python >=3.12 (versions used for M0 evidence), rustup (toolchain 1.99.1 is auto-installed from `rust-toolchain.toml`). All builds use `--locked`; `Cargo.lock` is authoritative.
+Requirements: macOS arm64, `uv` 0.13.10, `pnpm` 12.25.1, Node 26, Python >=3.12 (versions used for M0 evidence), rustup (toolchain 1.99.1 is auto-installed from `rust-toolchain.toml`), and CMake for the native whisper.cpp dependency. All builds use `--locked`; `Cargo.lock` is authoritative.
 
 ```bash
 scripts/check.sh            # fmt, clippy -D warnings, tests, registry/links/secrets/ADR gates
@@ -16,7 +16,7 @@ The core runtime (`crates/jarvis-core`) builds `jarvisd` (daemon: `jarvisd --dat
 
 ## Platform and release (M3 S7)
 
-- `jarvisd service print|install|uninstall|status [--label L --data D --ipc S --worker W --log-dir D --config F --http-port P --thermal-helper PATH]`: install and uninstall change the user's launch agents and refuse without `--yes`. `scripts/launchd-smoke.sh` is the owner's real restart test.
+- `jarvisd service print|install|uninstall|status [--label L --data D --ipc S --worker W --log-dir D --config F --http-port P --thermal-helper PATH --wake-helper PATH --mic-helper PATH]`: install and uninstall change the user's launch agents and refuse without `--yes`. `scripts/launchd-smoke.sh` is the owner's real restart test.
 - `swift build -c release --product jarvis-thermal` (in `native/JarvisNative`), then `jarvisd --thermal-helper PATH` reads the real thermal state.
 - `jarvis-bench --stress [--stress-mem-mib N --stress-seconds N]` adds a load phase; `jarvis-check perf` holds it to the profile's stress budgets.
 - Advisory scan: `scripts/advisory-scan.sh` (outbound calls to OSV; in CI only when variable `JARVIS_ADVISORY_SCAN=1`); allowances in `advisories.allow` as `ID | reason | until YYYY-MM-DD`.
@@ -35,11 +35,12 @@ The core runtime (`crates/jarvis-core`) builds `jarvisd` (daemon: `jarvisd --dat
 ## Voice input (M4 S3)
 
 - Owner options: `set.voice` (`{"wake": true|false, "sensitivity": 1-10}`) and `get.voice`. The wake word is off by default and then nothing listens in the background. The desktop shell cannot change these.
-- `VoiceInput` (library) listens through `AudioSession` and the permission gate: `start_background` (only when the wake word is on), `press` and `release` (push-to-talk, for the shortcut of M4 S5), `stop`, and `next_event` (`Listening`, `Wake`, `Partial`, `Final`, `Cancelled`, `Stopped`). Engines are `WakeDetector`, `Recognizer` and `Playback` traits; the ones in the crate (`ToneWake`, `ToneWords`) work on synthetic tones for tests. Transcripts reach the caller only; the event log keeps counts and lengths.
+- `VoiceInput` listens through `AudioSession` and the permission gate: `start_background` (only when the wake word is on), `press` and `release` (push-to-talk), `stop`, and `next_event` (`Listening`, `Wake`, `Partial`, `Final`, `Cancelled`, `Stopped`). Engines are `WakeDetector`, `Recognizer` and `Playback` traits; the ones in the crate (`ToneWake`, `ToneWords`) work on synthetic tones for tests. Transcripts reach the caller only; the event log keeps counts and lengths.
+- Offline macOS push-to-talk (ADR-032): `whisper-rs` loads the approved `whisper-tiny-q5_1` model from `<data>/models`; the Control Center requests it through the existing approval flow and verifies its fixed SHA-256. `jarvis-mic` (Swift, AVFoundation; `swift build -c release --product jarvis-mic` from `native/JarvisNative`) is bundled in the app and emits mono 16 kHz JAF1 frames. The core starts it only on shortcut press and only after the permission ledger grants the microphone; macOS can separately prompt through TCC. Recognition runs locally when the key is released, up to 30 seconds; raw audio is not saved or sent, and the recognizer has no cloud fallback. Recognized text goes to the existing conversation responder and follows its configured cloud/privacy policy. Missing model or capture failure is reported rather than silently switching engines. The helper has no standalone CLI; it is managed by `jarvisd --mic-helper PATH`.
 
 ## Packaging a preview (macOS)
 
-`JARVIS_PACKAGE_ALL=1 scripts/build.sh` builds the core, the workers, the thermal helper and the desktop app bundle (`pnpm tauri build` with a command-line override that turns bundling on, so `tauri.conf.json` is unchanged), copies the core and helpers into the app next to its executable, puts the SBOM in its resources, signs the bundle ad hoc, and wraps it in **one disk image** `dist/JARVIS-<version>-macos-arm64.dmg`. It then runs the same SBOM, secret scan, manifest, verification and evaluation gate over `dist/`. Without `JARVIS_SIGNING_KEY_FILE` the result is marked UNSIGNED. See [RELEASES.md](RELEASES.md).
+`JARVIS_PACKAGE_ALL=1 scripts/build.sh` builds the core, the workers, the thermal, screen, wake-word and microphone helpers and the desktop app bundle (`pnpm tauri build` with a command-line override that turns bundling on, so `tauri.conf.json` is unchanged), copies the core and helpers into the app next to its executable, puts the SBOM in its resources, signs the bundle ad hoc, and wraps it in **one disk image** `dist/JARVIS-<version>-macos-arm64.dmg`. It then runs the same SBOM, secret scan, manifest, verification and evaluation gate over `dist/`. Without `JARVIS_SIGNING_KEY_FILE` the result is marked UNSIGNED. See [RELEASES.md](RELEASES.md).
 
 The desktop shell starts the bundled core by itself (`jarvisd --exit-with-parent`, fixed paths inside the app only) when nothing answers on the socket; a development run (no bundled core next to the executable) keeps using `JARVIS_IPC_DIR`. The shell's tests and lint run in `scripts/check.sh` (`cd apps/desktop/src-tauri && cargo test --locked`).
 
@@ -55,7 +56,7 @@ The desktop shell starts the bundled core by itself (`jarvisd --exit-with-parent
 
 ## Push-to-talk key (D14)
 
-The desktop app registers Control+Option+Space as a global shortcut (hold to talk). It sends `voice.press` and `voice.release` to the core, which answers `CAPABILITY_UNAVAILABLE` until a voice engine is installed with `Core::set_voice_key` and `PERMISSION_DENIED` without the microphone permission. The bundled core installs no engine yet.
+The desktop app registers Control+Option+Space as a global shortcut (hold to talk). It sends `voice.press` and `voice.release` to the core. On macOS, the bundled core attaches the Whisper.cpp recognizer only when `jarvis-mic` is present; it returns `CAPABILITY_UNAVAILABLE` when the approved model is not installed and `PERMISSION_DENIED` without the microphone permission. Other targets do not receive this helper.
 
 ## Screen perception (M4 S6)
 

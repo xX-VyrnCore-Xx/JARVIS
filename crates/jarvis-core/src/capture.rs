@@ -50,6 +50,7 @@ pub enum Poll {
     Frame(Vec<u8>),
     Idle,
     End,
+    Error(JarvisError),
 }
 
 /// Anything that captures (microphone, screen, files): opened only through the gate.
@@ -335,6 +336,10 @@ impl Core {
                 }
                 Poll::Idle => {}
                 Poll::End => break "source ended".to_string(),
+                Poll::Error(e) => {
+                    d.reason = "source failed".into();
+                    return Err(e);
+                }
             }
         };
         d.reason.clone_from(&reason);

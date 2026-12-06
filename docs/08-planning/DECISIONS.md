@@ -40,3 +40,6 @@ Implement during M0 or later dependent slices. Record test evidence in the requi
 - [ADR-011](../09-decisions/ADR-011.md)
 - [ADR-012](../09-decisions/ADR-012.md)
 - [ADR-013](../09-decisions/ADR-013.md)
+
+## Later decisions
+- [ADR-032 — Offline Whisper.cpp push-to-talk on macOS](../09-decisions/ADR-032.md)

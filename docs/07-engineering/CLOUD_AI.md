@@ -10,8 +10,9 @@ The app writes two settings files on its first start, only if they do not exist 
 
 ## What it does and does not do
 - Without a key nothing leaves the Mac. Connections go only to `integrate.api.nvidia.com` over https, with no redirect and no proxy.
-- Sent: a short fixed instruction (answer in your language, answer first, say when unsure), **your current message and up to 10 earlier messages of the same conversation** (your yes of 2026-12-05, replacing the "current message only" rule of D2). Never sent: memory, knowledge, files. The privacy filter withholds restricted text and redacts confidential fields.
+- Sent: a short fixed instruction (answer in your language, answer first, say when unsure), **your current message and up to 10 earlier messages of the same conversation** (your yes of 2026-12-05, replacing the "current message only" rule of D2). Never sent: memory, knowledge, workspace files. Source-like current input is refused and source-like history is withheld using code-syntax markers; do not paste code into cloud conversations. The privacy filter also withholds restricted text and redacts confidential fields.
 - Answers can be up to 1024 tokens; a longer text is shortened in the conversation, not refused.
+- Complex answers may use headings and lists; code answers should be practical and include verification commands. The current NIM responder is text-only: it does not edit files or run those commands, and it must not claim otherwise.
 - **No quota to set.** Until you set one in the Control Center ("Cloud AI"), a ceiling of 1,000,000 requests and 1,000,000,000 tokens per day and month applies, which you will not reach. A quota you set is enforced. JARVIS spends no money itself and cannot read your NVIDIA credits: NVIDIA limits or bills the key.
 - Counts of requests and tokens are kept; the text of requests and answers is not kept in the usage ledger. The answer is stored in the conversation like any other.
 

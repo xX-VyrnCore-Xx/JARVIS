@@ -124,8 +124,8 @@ pub trait WakeDetector {
 /// Turns frames into text as they arrive.
 pub trait Recognizer {
     /// Called for every frame of an utterance; returns the text so far when it changed.
-    fn accept(&mut self, f: &AudioFrame) -> Option<String>;
-    fn finish(&mut self) -> String;
+    fn accept(&mut self, f: &AudioFrame) -> Result<Option<String>, JarvisError>;
+    fn finish(&mut self) -> Result<String, JarvisError>;
 }
 
 /// Where the assistant's own speech goes; stopped when the owner speaks or presses the key.
@@ -199,7 +199,7 @@ const TABLE: [(f64, &str); 4] = [
 ];
 
 impl Recognizer for ToneWords {
-    fn accept(&mut self, f: &AudioFrame) -> Option<String> {
+    fn accept(&mut self, f: &AudioFrame) -> Result<Option<String>, JarvisError> {
         let best = TABLE
             .iter()
             .map(|(hz, w)| (tone_amplitude(f, *hz), *w))
@@ -217,14 +217,14 @@ impl Recognizer for ToneWords {
             Some(w) if self.held >= 5 && !self.said => {
                 self.said = true;
                 self.words.push(w);
-                Some(self.words.join(" "))
+                Ok(Some(self.words.join(" ")))
             }
-            _ => None,
+            _ => Ok(None),
         }
     }
 
-    fn finish(&mut self) -> String {
-        self.words.join(" ")
+    fn finish(&mut self) -> Result<String, JarvisError> {
+        Ok(self.words.join(" "))
     }
 }
 
@@ -343,12 +343,26 @@ impl Core {
 
     /// The key went down. Refused without the microphone permission whatever engine is installed.
     pub fn voice_press(&self) -> Result<(), JarvisError> {
-        let k = self.voice_key()?;
-        if self.permission_state("microphone", "*")? != "GRANTED" {
-            return Err(JarvisError::new(
-                ErrorCode::PermissionDenied,
-                "the owner has not allowed the microphone",
-            ));
+        let k = match self.voice_key() {
+            Ok(k) => k,
+            Err(e) => {
+                self.voice_note("voice.error", json!({}));
+                return Err(e);
+            }
+        };
+        match self.permission_state("microphone", "*") {
+            Ok(state) if state == "GRANTED" => {}
+            Ok(_) => {
+                self.voice_note("voice.error", json!({}));
+                return Err(JarvisError::new(
+                    ErrorCode::PermissionDenied,
+                    "the owner has not allowed the microphone",
+                ));
+            }
+            Err(e) => {
+                self.voice_note("voice.error", json!({}));
+                return Err(e);
+            }
         }
         k.press()
     }
@@ -388,7 +402,7 @@ pub enum VoiceEvent {
 pub struct Deps {
     pub source: Box<dyn Fn() -> Box<dyn CaptureSource + Send> + Send + Sync>,
     pub detector: Box<dyn Fn(u8) -> Box<dyn WakeDetector + Send> + Send + Sync>,
-    pub recognizer: Box<dyn Fn() -> Box<dyn Recognizer + Send> + Send + Sync>,
+    pub recognizer: Box<dyn Fn() -> Result<Box<dyn Recognizer + Send>, JarvisError> + Send + Sync>,
     pub sink: Arc<dyn Playback>,
     /// How long to wait for speech after the wake word ([`NO_SPEECH`] normally).
     pub no_speech: Duration,
@@ -459,7 +473,11 @@ impl VoiceInput {
     pub fn press(&self) -> Result<(), JarvisError> {
         self.stop();
         self.deps.sink.stop();
-        self.spawn(Mode::PushToTalk)
+        let result = self.spawn(Mode::PushToTalk);
+        if result.is_err() {
+            self.core.voice_note("voice.error", json!({}));
+        }
+        result
     }
 
     /// The shortcut went up: the utterance ends and the final text arrives.
@@ -495,6 +513,9 @@ impl VoiceInput {
                 "the owner has not allowed the microphone",
             ));
         }
+        let recognizer = (mode == Mode::PushToTalk)
+            .then(|| (self.deps.recognizer)())
+            .transpose()?;
         let ctl = Arc::new(Ctl {
             cancel: AtomicBool::new(false),
             release: AtomicBool::new(false),
@@ -505,7 +526,7 @@ impl VoiceInput {
             self.tx.clone(),
             ctl.clone(),
         );
-        let h = std::thread::spawn(move || run(&core, &deps, &tx, &c2, mode));
+        let h = std::thread::spawn(move || run(&core, &deps, &tx, &c2, mode, recognizer));
         *self
             .run
             .lock()
@@ -520,12 +541,19 @@ impl Drop for VoiceInput {
     }
 }
 
-fn run(core: &Arc<Core>, deps: &Deps, tx: &Sender<VoiceEvent>, ctl: &Ctl, mode: Mode) {
+fn run(
+    core: &Arc<Core>,
+    deps: &Deps,
+    tx: &Sender<VoiceEvent>,
+    ctl: &Ctl,
+    mode: Mode,
+    mut recognizer: Option<Box<dyn Recognizer + Send>>,
+) {
     let session = match AudioSession::start(core, (deps.source)(), 64, crate::audio::MAX_SESSION_MS)
     {
         Ok(s) => s,
         Err(e) => {
-            let _ = tx.send(VoiceEvent::Error(e.message));
+            report_error(core, tx, e);
             return;
         }
     };
@@ -537,8 +565,6 @@ fn run(core: &Arc<Core>, deps: &Deps, tx: &Sender<VoiceEvent>, ctl: &Ctl, mode: 
     let sensitivity = core.voice_settings().sensitivity;
     let mut detector = (mode == Mode::Wake).then(|| (deps.detector)(sensitivity));
     let mut vad = Vad::standard();
-    let mut recognizer: Option<Box<dyn Recognizer + Send>> =
-        (mode == Mode::PushToTalk).then(|| (deps.recognizer)());
     let mut saw_speech = false;
     let mut utterance_start = Instant::now();
     let mut last_check = Instant::now();
@@ -569,8 +595,16 @@ fn run(core: &Arc<Core>, deps: &Deps, tx: &Sender<VoiceEvent>, ctl: &Ctl, mode: 
             // Frames already captured belong to the utterance.
             for f in session.read(64) {
                 if let Some(r) = recognizer.as_mut() {
-                    if let Some(t) = r.accept(&f) {
-                        let _ = tx.send(VoiceEvent::Partial(t));
+                    match r.accept(&f) {
+                        Ok(Some(t)) => {
+                            let _ = tx.send(VoiceEvent::Partial(t));
+                        }
+                        Ok(None) => {}
+                        Err(e) => {
+                            report_error(core, tx, e);
+                            recognizer = None;
+                            break;
+                        }
                     }
                 }
             }
@@ -616,15 +650,30 @@ fn run(core: &Arc<Core>, deps: &Deps, tx: &Sender<VoiceEvent>, ctl: &Ctl, mode: 
                     d.reset();
                     // The speech detector keeps running: the wake word's own speech is already
                     // "speaking", so its end is not mistaken for the command (saw_speech is false).
-                    recognizer = Some((deps.recognizer)());
+                    recognizer = match (deps.recognizer)() {
+                        Ok(r) => Some(r),
+                        Err(e) => {
+                            report_error(core, tx, e);
+                            ended = "speech recognition unavailable".into();
+                            break 'outer;
+                        }
+                    };
                     saw_speech = false;
                     utterance_start = Instant::now();
                     continue;
                 }
             }
             if let Some(r) = recognizer.as_mut() {
-                if let Some(t) = r.accept(&f) {
-                    let _ = tx.send(VoiceEvent::Partial(t));
+                match r.accept(&f) {
+                    Ok(Some(t)) => {
+                        let _ = tx.send(VoiceEvent::Partial(t));
+                    }
+                    Ok(None) => {}
+                    Err(e) => {
+                        report_error(core, tx, e);
+                        ended = "speech recognition failed".into();
+                        break 'outer;
+                    }
                 }
                 match ev {
                     Some(VadEvent::Start(_)) => saw_speech = true,
@@ -640,14 +689,35 @@ fn run(core: &Arc<Core>, deps: &Deps, tx: &Sender<VoiceEvent>, ctl: &Ctl, mode: 
             }
         }
     }
-    let _ = session.cancel();
+    if let Err(e) = session.cancel() {
+        report_error(core, tx, e);
+    }
     let _ = tx.send(VoiceEvent::Stopped(ended));
 }
 
 fn finish(core: &Core, tx: &Sender<VoiceEvent>, r: Option<Box<dyn Recognizer + Send>>) {
     if let Some(mut r) = r {
-        let text = r.finish();
-        core.voice_note("voice.final", json!({"chars": text.chars().count()}));
-        let _ = tx.send(VoiceEvent::Final(text));
+        match r.finish() {
+            Ok(text) => {
+                let clean: String = text
+                    .chars()
+                    .filter(|c| !c.is_control())
+                    .take(crate::converse::MAX_TURN)
+                    .collect();
+                let clean = clean.trim().to_string();
+                core.voice_note("voice.final", json!({"chars": clean.chars().count()}));
+                if !clean.is_empty() {
+                    let _ = tx.send(VoiceEvent::Final(clean));
+                }
+            }
+            Err(e) => {
+                report_error(core, tx, e);
+            }
+        }
     }
+}
+
+fn report_error(core: &Core, tx: &Sender<VoiceEvent>, error: JarvisError) {
+    core.voice_note("voice.error", json!({}));
+    let _ = tx.send(VoiceEvent::Error(error.message));
 }

@@ -152,7 +152,8 @@ export class FakeCore implements CoreBridge {
   deleteCalls = 0;
   async deleteLearning() { this.deleteCalls += 1; this.learningNow.outcomes.count = 0; return structuredClone(this.learningNow); }
   async learning() { return structuredClone(this.learningNow); }
-  modelsNow: import("../core/types").ModelsView = { voice_ready: false, models: [
+  modelsNow: import("../core/types").ModelsView = { voice_ready: false, recognition_ready: false, models: [
+    { id: "whisper-tiny-q5_1", kind: "recognizer", title: "Offline speech recognition: Whisper.cpp multilingual tiny (Q5_1)", note: "Italian and other languages.", bytes: 32152673, state: "absent", percent: 0, error: "" },
     { id: "piper-engine", kind: "engine", title: "Piper voice engine", note: "The program.", bytes: 19146957, state: "absent", percent: 0, error: "" },
     { id: "voice-it-paola", kind: "voice", title: "Italian voice: Paola", note: "A voice.", bytes: 63228098, state: "installed", percent: 100, error: "" },
     { id: "voice-en-alan", kind: "voice", title: "English voice: Alan", note: "A voice.", bytes: 63228235, state: "downloading", percent: 40, error: "" },

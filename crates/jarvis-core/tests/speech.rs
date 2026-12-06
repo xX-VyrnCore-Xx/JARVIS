@@ -571,7 +571,7 @@ fn the_assistants_speech_stops_when_the_owner_speaks_over_it() {
         Deps {
             source: Box::new(move || Box::new(Mic(frames.clone().into()))),
             detector: Box::new(|s| Box::new(ToneWake::new(s))),
-            recognizer: Box::new(|| Box::new(ToneWords::default())),
+            recognizer: Box::new(|| Ok(Box::new(ToneWords::default()))),
             sink: speech.clone(),
             no_speech: Duration::from_millis(500),
         },

@@ -36,4 +36,4 @@ Reject invalid input (`INVALID_ARGUMENT`), unavailable capability (`CAPABILITY_U
 
 ## Delivery and verification
 
-Implement during M4 or later dependent slices. Record test evidence in the requirement registry; no implementation or benchmark is claimed by this document.
+Implement during M4 or later dependent slices. macOS now has an owner-approved offline Whisper.cpp push-to-talk path behind the recognizer and capture interfaces ([ADR-032](../09-decisions/ADR-032.md)). It remains partial: the real microphone permission flow, model accuracy, latency and device behavior still require a real-Mac run. Record test evidence in the requirement registry; no implementation or benchmark is claimed by this document.

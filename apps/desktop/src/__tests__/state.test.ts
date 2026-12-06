@@ -30,6 +30,13 @@ describe("view reducer", () => {
     expect(applyFrame(v0, { cursor: 2, events: [] }).cursor).toBe(5);
   });
 
+  it("shows voice failures and clears them when listening resumes", () => {
+    const failed = applyEvents(fromSnapshot(snap()), [ev(6, "voice.error", "voice")]);
+    expect(failed.voiceError).toContain("Check microphone access");
+    const listening = applyEvents(failed, [ev(7, "voice.listening", "voice")]);
+    expect(listening.voiceError).toBeNull();
+  });
+
   it("asks for a new snapshot when something the owner must see happened", () => {
     for (const k of ["approval.requested", "approval.executed", "incident.opened", "reconciliation.opened", "task.queued"]) {
       expect(applyEvents(fromSnapshot(snap()), [ev(6, k, "x")]).stale, k).toBe(true);

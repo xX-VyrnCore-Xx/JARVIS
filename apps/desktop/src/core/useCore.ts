@@ -24,7 +24,11 @@ export function useCore(bridge: CoreBridge, retryMs = 1000) {
       let needSnapshot = true;
       while (alive) {
         if (needSnapshot) {
-          try { set(fromSnapshot(await bridge.snapshot())); needSnapshot = false; }
+          try {
+            const snapshot = fromSnapshot(await bridge.snapshot());
+            set({ ...snapshot, voiceError: viewRef.current.voiceError });
+            needSnapshot = false;
+          }
           catch { if (alive) setLink("reconnecting"); await sleep(); continue; }
         }
         ctl = new AbortController();

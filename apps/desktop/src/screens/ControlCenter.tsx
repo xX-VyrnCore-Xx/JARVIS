@@ -289,11 +289,15 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; now?: num
 
       {page === "voice" && (
         <section id="sec-voice" className="panel" aria-label="Voice">
-          <h2>Voice models</h2>
-          <p className="note">Download a natural voice and the engine that plays it. Once both are installed, JARVIS speaks with them by itself; until then it uses the macOS voice. Each download asks for your approval, is checked against a fixed fingerprint and is deleted if it does not match. Nothing of yours is sent.</p>
+          <h2>Voice</h2>
+          <p className="note">Speech recognition runs locally with Whisper.cpp after you install its model. Raw audio is not sent or saved. Replies use your configured responder; if cloud AI is enabled, recognized text follows its cloud and privacy policy. Speech output uses Piper when installed and the macOS voice otherwise. Model downloads start only after your approval and each file is verified against its fixed SHA-256.</p>
+          {props.view.voiceError && <p role="alert" className="problem">{props.view.voiceError}</p>}
           {vm === null ? <p>Reading the installed models…</p> : (
             <>
-              <p role="status" aria-live="polite">{vm.voice_ready ? "A natural voice is installed and in use." : "No natural voice is installed yet: JARVIS uses the macOS voice."}</p>
+              <p role="status" aria-live="polite">
+                {vm.recognition_ready ? "Offline speech recognition is ready." : "Offline speech recognition is not installed."}{" "}
+                {vm.voice_ready ? "A natural speech voice is ready." : "Speech output uses the macOS voice."}
+              </p>
               <ul className="slots" aria-label="Voice models">
                 {vm.models.map((m) => (
                   <li key={m.id} className="slot">

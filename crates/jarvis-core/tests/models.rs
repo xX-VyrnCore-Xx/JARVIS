@@ -1,5 +1,5 @@
-//! Voice models (ADR-028): pinned files, a download only after approval, a mismatch is deleted, and an
-//! installed voice is used by itself. The network is a fixture; nothing is downloaded.
+//! Voice models (ADR-028, ADR-032): pinned files, a download only after approval, a mismatch is deleted,
+//! and an installed voice is used by itself. The network is a fixture; nothing is downloaded.
 
 use jarvis_core::approvals::Decided;
 use jarvis_core::models::{host_allowed, AutoVoice, Entry, Fetch, FileSpec, Models, CATALOG};
@@ -88,6 +88,22 @@ fn the_catalogue_pins_every_file_on_an_allowed_https_host() {
     assert!(!host_allowed("evil.example"));
     assert!(!host_allowed("hf.co.evil.example"));
     assert!(!host_allowed("huggingface.co.evil.example"));
+    #[cfg(target_os = "macos")]
+    {
+        let whisper = CATALOG
+            .iter()
+            .find(|e| e.id == "whisper-tiny-q5_1")
+            .expect("the offline recognizer model is catalogued");
+        assert_eq!(whisper.kind, "recognizer");
+        assert_eq!(whisper.files[0].bytes, 32_152_673);
+        assert_eq!(
+            whisper.files[0].sha256,
+            "818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7"
+        );
+        assert!(whisper.files[0]
+            .url
+            .starts_with("https://huggingface.co/ggerganov/whisper.cpp/resolve/main/"));
+    }
 }
 
 #[test]
@@ -149,7 +165,9 @@ fn a_download_starts_only_after_the_owner_approves_and_a_failure_is_shown_in_wor
     assert_eq!(pending[0].tool, "core.models.install");
     assert!(
         pending[0].summary.contains("SHA-256")
-            && pending[0].summary.contains("Nothing of yours is sent")
+            && pending[0]
+                .summary
+                .contains("no audio, transcript or personal content")
     );
     assert_eq!(core.decide_approval(&a, false).unwrap(), Decided::Denied);
     assert!(

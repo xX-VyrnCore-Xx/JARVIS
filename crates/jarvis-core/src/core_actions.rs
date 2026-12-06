@@ -162,7 +162,7 @@ impl Core {
         }
         let mb = e.files.iter().map(|f| f.bytes).sum::<u64>() / 1_000_000;
         let summary = format!(
-            "Download \"{}\" (about {mb} MB) from Hugging Face or GitHub and keep it on this Mac. Each file is checked against a fixed SHA-256 and deleted if it does not match. Nothing of yours is sent",
+            "Download \"{}\" (about {mb} MB) from Hugging Face or GitHub and keep it on this Mac. Each file is checked against a fixed SHA-256 and deleted if it does not match. The download request contains no audio, transcript or personal content",
             e.title
         );
         let approval = self.ask_core(TOOL_MODEL, &json!({"id": id}).to_string(), &summary)?;
@@ -179,7 +179,7 @@ impl Core {
     pub fn models_view(&self) -> Value {
         match self.models() {
             Some(m) => m.view(),
-            None => json!({"models": [], "voice_ready": false}),
+            None => json!({"models": [], "voice_ready": false, "recognition_ready": false}),
         }
     }
 

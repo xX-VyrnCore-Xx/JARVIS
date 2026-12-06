@@ -77,6 +77,7 @@ struct Probe {
     opens: AtomicUsize,
     closes: AtomicUsize,
     made: AtomicUsize,
+    fail_open: std::sync::atomic::AtomicBool,
     /// Frames handed to the session so far.
     delivered: AtomicUsize,
     /// When each tone segment's first frame was handed out.
@@ -99,7 +100,14 @@ struct Mic {
 impl CaptureSource for Mic {
     fn open(&mut self) -> Result<(), JarvisError> {
         self.p.opens.fetch_add(1, Ordering::SeqCst);
-        Ok(())
+        if self.p.fail_open.load(Ordering::SeqCst) {
+            Err(JarvisError::new(
+                ErrorCode::CapabilityUnavailable,
+                "test microphone unavailable",
+            ))
+        } else {
+            Ok(())
+        }
     }
     fn poll(&mut self, wait: Duration) -> Poll {
         if let Some(f) = self.frames.pop_front() {
@@ -166,7 +174,7 @@ fn deps_ns(
             })
         }),
         detector: Box::new(|s| Box::new(ToneWake::new(s))),
-        recognizer: Box::new(|| Box::new(ToneWords::default())),
+        recognizer: Box::new(|| Ok(Box::new(ToneWords::default()))),
         sink: spk.clone(),
         no_speech,
     }
@@ -506,6 +514,39 @@ fn test_voice_001_push_to_talk_works_without_the_wake_word_and_ends_on_release()
 }
 
 #[test]
+fn an_asynchronous_microphone_failure_emits_a_sanitized_voice_error() {
+    let core = start(&tmp("mic-failure").join("d"));
+    grant(&core);
+    let (p, spk) = (Arc::new(Probe::default()), Arc::new(Speaker::default()));
+    p.fail_open.store(true, Ordering::SeqCst);
+    let v = VoiceInput::new(
+        core.clone(),
+        deps(&p, frames(&hello_jarvis()), After::Quiet, &spk),
+    );
+
+    v.press().unwrap();
+    assert_eq!(
+        v.next_event(Duration::from_secs(2)),
+        Some(VoiceEvent::Listening)
+    );
+    assert!(wait(5, || core
+        .store()
+        .log_after(0, 10_000)
+        .unwrap()
+        .iter()
+        .any(|event| event.kind == "voice.error")));
+    assert!(core
+        .store()
+        .log_after(0, 10_000)
+        .unwrap()
+        .iter()
+        .any(|event| event.kind == "voice.error" && event.payload == b"{}"));
+
+    v.stop();
+    core.shutdown();
+}
+
+#[test]
 fn test_voice_001_speaking_over_the_assistant_stops_it_promptly_and_not_before() {
     let core = start(&tmp("barge").join("d"));
     grant(&core);
@@ -722,6 +763,12 @@ fn test_voice_001_the_global_shortcut_reaches_the_voice_input_through_the_core_a
         (0, 0)
     );
     assert!(spk.is_playing());
+    assert!(core
+        .store()
+        .log_after(0, 10_000)
+        .unwrap()
+        .iter()
+        .any(|event| event.kind == "voice.error" && event.payload == b"{}"));
     // With the permission the key listens (and silences the assistant); the release gives the text.
     grant(&core);
     let (st, b) = call(&mut cl, "voice.press", "k2", &json!(""));

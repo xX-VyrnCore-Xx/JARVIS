@@ -24,6 +24,24 @@ describe("TEST-UX-903 the owner sees the knowledge and tool engines and can sync
     expect(within(await screen.findByRole("region", { name: "Tools" })).getByText(/tools are off/)).toBeTruthy();
   });
 
+  describe("offline voice model controls", () => {
+    it("explains local recognition and requests the pinned Whisper model through approval", async () => {
+      at("voice");
+      const core = new FakeCore();
+      const { container } = setup(core);
+      const voice = within(await screen.findByRole("region", { name: "Voice" }));
+      expect(voice.getByRole("status").textContent).toContain("Offline speech recognition is not installed.");
+      expect(voice.getByText(/runs locally with Whisper\.cpp/)).toBeTruthy();
+      expect(voice.getByText(/Raw audio is not sent or saved/)).toBeTruthy();
+      expect(voice.getByText(/recognized text follows its cloud and privacy policy/)).toBeTruthy();
+      const row = voice.getByText(/Whisper\.cpp multilingual tiny/).closest("li");
+      expect(row).toBeTruthy();
+      await userEvent.click(within(row as HTMLElement).getByRole("button", { name: "Download" }));
+      expect(core.modelRequests).toEqual(["whisper-tiny-q5_1"]);
+      expect((await axe.run(container)).violations).toEqual([]);
+    });
+  });
+
   it("syncs on request, searches and shows a passage as plain text, never as markup", async () => {
     at("knowledge");
     const core = new FakeCore();

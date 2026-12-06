@@ -66,8 +66,8 @@ export interface AiCredit { window: string; requests: number; max_requests: numb
 /** The cloud answer path (NVIDIA NIM): whether it can answer and what is missing. */
 export interface UpdateView { current: string; latest: string; available: boolean; page: string }
 export interface VoiceView { wake: boolean; sensitivity?: number; approval?: string }
-export interface ModelItem { id: string; kind: "engine" | "voice"; title: string; note: string; bytes: number; state: "absent" | "downloading" | "installed" | "failed"; percent: number; error: string }
-export interface ModelsView { models: ModelItem[]; voice_ready: boolean }
+export interface ModelItem { id: string; kind: "engine" | "voice" | "recognizer"; title: string; note: string; bytes: number; state: "absent" | "downloading" | "installed" | "failed"; percent: number; error: string }
+export interface ModelsView { models: ModelItem[]; voice_ready: boolean; recognition_ready: boolean }
 export interface AiTest { ok: boolean; model: string; sample: string; latency_ms: number }
 export interface AiLink { ok: number; failed: number; last_ok_at: number | null; last_latency_ms: number | null; last_error: { at: number; reason: string } | null }
 export interface AiStatus { link?: AiLink; configured: boolean; ready: boolean; provider: string; model?: string; key_present?: boolean; prompt_only: boolean; blockers: string[]; credits: AiCredit[] }

@@ -368,7 +368,7 @@ fn test_ux_001_a_voice_turn_goes_from_the_key_to_a_spoken_answer_and_a_written_o
         Deps {
             source: Box::new(move || Box::new(Mic(frames.clone().into(), delivered2.clone()))),
             detector: Box::new(|s| Box::new(ToneWake::new(s))),
-            recognizer: Box::new(|| Box::new(ToneWords::default())),
+            recognizer: Box::new(|| Ok(Box::new(ToneWords::default()))),
             sink: speech.clone() as Arc<dyn Playback>,
             no_speech: Duration::from_secs(5),
         },

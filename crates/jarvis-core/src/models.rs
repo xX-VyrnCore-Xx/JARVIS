@@ -1,8 +1,6 @@
-//! Voice models the owner can download from the Control Center (ADR-028): a speech voice (Piper) and the
-//! program that plays it. Each file is pinned by size and SHA-256 in this catalogue; a download that does
-//! not match is deleted. Downloading starts only after the owner approves it, and nothing is sent: the
-//! only requests are plain GETs of the pinned files. Once a voice is installed, JARVIS uses it by itself
-//! (`AutoVoice`); with none installed it keeps speaking with the macOS voice.
+//! Voice models the owner can download from the Control Center: Piper speech output and the Whisper.cpp
+//! speech-recognition model. Each file is pinned by size and SHA-256; a mismatch is deleted. Downloading
+//! starts only after the owner approves it; the downloader sends no user audio or transcript.
 
 use crate::speech::{Synth, Utterance, VoiceParams};
 use jarvis_contracts::{ErrorCode, JarvisError};
@@ -39,6 +37,19 @@ macro_rules! concat_hf {
 }
 
 pub const CATALOG: &[Entry] = &[
+    #[cfg(target_os = "macos")]
+    Entry {
+        id: "whisper-tiny-q5_1",
+        kind: "recognizer",
+        title: "Offline speech recognition: Whisper.cpp multilingual tiny (Q5_1)",
+        note: "Italian and other languages, processed on this Mac only. About 32 MB. Model weights from OpenAI Whisper, converted by ggml-org/whisper.cpp (MIT).",
+        files: &[FileSpec {
+            name: "ggml-tiny-q5_1.bin",
+            url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny-q5_1.bin",
+            sha256: "818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7",
+            bytes: 32_152_673,
+        }],
+    },
     Entry {
         id: "piper-engine",
         kind: "engine",
@@ -216,7 +227,8 @@ impl Models {
             .iter()
             .any(|e| e.kind == "voice" && self.installed(e))
             && self.piper().is_some();
-        json!({"models": items, "voice_ready": ready})
+        let recognition_ready = entry("whisper-tiny-q5_1").is_some_and(|e| self.installed(e));
+        json!({"models": items, "voice_ready": ready, "recognition_ready": recognition_ready})
     }
 
     /// Start the download of one entry in the background. The owner has approved it already.
@@ -312,6 +324,13 @@ impl Models {
             .map(|e| self.at(e.id).join("voice.onnx"))
             .next()?;
         Some((exe, voice))
+    }
+
+    /// The installed, verified multilingual Whisper model, if present.
+    pub fn whisper_model(&self) -> Option<PathBuf> {
+        let e = entry("whisper-tiny-q5_1")?;
+        self.installed(e)
+            .then(|| self.at(e.id).join(e.files[0].name))
     }
 
     fn scratch(&self) -> PathBuf {

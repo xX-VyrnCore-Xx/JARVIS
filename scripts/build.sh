@@ -13,18 +13,18 @@ rm -rf dist && mkdir dist
 [ "${JARVIS_PACKAGE_ALL:-0}" = "1" ] || cp target/release/jarvis dist/jarvis
 if [ "${JARVIS_PACKAGE_ALL:-0}" = "1" ]; then
   # One installation file (macOS, Apple silicon): a disk image holding JARVIS.app, with the core, its
-  # workers and the thermal helper inside the app, so there is nothing else to install. The app starts
+  # workers and native helpers inside the app, so there is nothing else to install. The app starts
   # its bundled core by itself. Same pipeline below: SBOM, secret scan, manifest, verification.
   # Still UNSIGNED without a key.
   cargo build --release --locked -p jarvis-core
   # One call per product: with several --product flags the CI runner's SwiftPM built only the last one.
-  (cd native/JarvisNative && for p in jarvis-thermal jarvis-swift-worker jarvis-screen jarvis-wake; do swift build -c release --product "$p"; done)
+  (cd native/JarvisNative && for p in jarvis-thermal jarvis-swift-worker jarvis-screen jarvis-wake jarvis-mic; do swift build -c release --product "$p"; done)
   (cd apps/desktop && pnpm install --frozen-lockfile \
     && pnpm tauri build --ci --config '{"bundle":{"active":true,"targets":["app"],"icon":["icons/32x32.png","icons/128x128.png","icons/128x128@2x.png","icons/icon.icns","icons/icon.png"]}}')
   VERSION=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
   APP=apps/desktop/src-tauri/target/release/bundle/macos/JARVIS.app
   for b in jarvisd jarvis-worker; do cp target/release/$b "$APP/Contents/MacOS/$b"; done
-  for b in jarvis-thermal jarvis-swift-worker jarvis-screen jarvis-wake; do cp native/JarvisNative/.build/release/$b "$APP/Contents/MacOS/$b"; done
+  for b in jarvis-thermal jarvis-swift-worker jarvis-screen jarvis-wake jarvis-mic; do cp native/JarvisNative/.build/release/$b "$APP/Contents/MacOS/$b"; done
   cargo run -q --locked -p jarvis-check -- sbom --version "$VERSION" > "$APP/Contents/Resources/sbom.json"
   # Adding files invalidates the bundle's signature: sign it again (ad hoc, no identity).
   codesign --force --deep --sign - "$APP"
@@ -43,7 +43,9 @@ JARVIS $VERSION preview (macOS, Apple silicon). UNSIGNED and NOT notarized.
    you quit. To keep the core running in the background, run in Terminal:
        /Applications/JARVIS.app/Contents/MacOS/jarvisd service install --yes
 
-This is a preview: no language model, speech recognizer or wake word is included yet.
+Speech recognition uses the optional Whisper.cpp model, which you can install from the Control Center
+after approving its verified download. Microphone capture starts only while you hold the push-to-talk
+shortcut and after microphone permission is granted.
 TXT
   rm -f dist/*.dmg
   scripts/make-dmg.sh "$STAGE" "dist/JARVIS-$VERSION-macos-arm64.dmg" "JARVIS $VERSION"
