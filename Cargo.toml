@@ -22,6 +22,7 @@ members = [
   "crates/jarvis-store",
   "crates/jarvis-tools",
   "crates/jarvis-winpipe",
+  "crates/jarvis-winsandbox",
   "crates/jarvis-workflow",
   "crates/jarvis-config",
   "crates/jarvis-platform",
@@ -30,7 +31,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.4.5"
+version = "0.4.6"
 edition = "2021"
 publish = false
 license = "LicenseRef-Proprietary-Undecided"

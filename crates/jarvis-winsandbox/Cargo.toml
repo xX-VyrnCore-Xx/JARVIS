@@ -1,0 +1,19 @@
+[package]
+name = "jarvis-winsandbox"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# Not `workspace = true`: the workspace forbids unsafe code; this crate and `jarvis-winpipe` are the
+# reviewed exceptions (ADR-020, ADR-031). Everything else about the lints stays as strict.
+[lints.rust]
+unsafe_code = "allow"
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+undocumented_unsafe_blocks = "deny"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Diagnostics_ToolHelp", "Win32_System_JobObjects", "Win32_System_Threading"] }
