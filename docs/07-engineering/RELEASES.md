@@ -6,6 +6,12 @@ Every build so far is an **unsigned, not notarized preview** (macOS only; there 
 
 A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/SECURITY.md)): see [BUILD.md](BUILD.md).
 
+## Release 0.3.1 (macOS, Apple silicon): motion polish
+
+Tag `v0.3.1` is created by `auto-tag.yml` after CI passes on main.
+- Panels rise in one after another, a faint scan line crosses them, corner brackets frame them, bars and the health ring ease to new values, goals and notices pop in, screens fade in, a slow grid drifts behind the core. The core itself is unchanged. All of it stops with "reduce motion" (the setting or the system preference).
+- Not tried: the animation on a real GPU and screen (checked only in a software-rendered browser at 1672x941).
+
 ## Release 0.3.0 (macOS, Apple silicon): dashboard panels, proactive notices
 
 Tag `v0.3.0` is created by `auto-tag.yml` after CI passes on main.

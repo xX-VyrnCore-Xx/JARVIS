@@ -380,3 +380,38 @@ html { scroll-behavior: smooth; }
 .hud-gauge strong { font-size: 1.05rem; }
 .hud-col { align-content: center; }
 .hud-panel { min-height: 6rem; }
+
+/* Motion polish (ADR-030): panels rise in one after another, a faint scan line crosses them, bars and the
+   gauge ease to new values, corner brackets frame each panel, and surfaces fade in. All of it stops when the
+   owner asks for reduced motion (the setting or the system preference). */
+@keyframes hud-rise { from { opacity: 0; transform: translateY(.9rem) scale(.985); } to { opacity: 1; transform: none; } }
+@keyframes hud-scan { from { transform: translateY(-110%); } to { transform: translateY(520%); } }
+@keyframes hud-grid { from { background-position: 0 0; } to { background-position: 0 3rem; } }
+@keyframes surface-in { from { opacity: 0; transform: scale(.992); } to { opacity: 1; transform: none; } }
+@keyframes hud-pop { 0% { transform: scale(.9); opacity: 0; } 60% { transform: scale(1.04); } 100% { transform: none; opacity: 1; } }
+.hud-panel { position: relative; overflow: hidden; animation: hud-rise 520ms cubic-bezier(.2, .8, .2, 1) both; transition: border-color 200ms, box-shadow 200ms; }
+.hud-col > .hud-panel:nth-child(2) { animation-delay: 90ms; }
+.hud-col > .hud-panel:nth-child(3) { animation-delay: 180ms; }
+.hud-panel:hover, .hud-panel:focus-within { border-color: color-mix(in srgb, var(--c-accent) 55%, var(--line)); box-shadow: 0 0 1.6rem color-mix(in srgb, var(--c-accent) 16%, transparent); }
+.hud-panel::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 18%; pointer-events: none; background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--c-accent) 9%, transparent), transparent); animation: hud-scan 7s linear infinite; }
+.hud-panel::after { content: ""; position: absolute; inset: .3rem; pointer-events: none; border-radius: var(--radius); background:
+  linear-gradient(var(--c-accent), var(--c-accent)) top left / .7rem .1rem no-repeat, linear-gradient(var(--c-accent), var(--c-accent)) top left / .1rem .7rem no-repeat,
+  linear-gradient(var(--c-accent), var(--c-accent)) bottom right / .7rem .1rem no-repeat, linear-gradient(var(--c-accent), var(--c-accent)) bottom right / .1rem .7rem no-repeat; opacity: .5; }
+.core::before { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 0; opacity: .5;
+  background-image: linear-gradient(color-mix(in srgb, var(--c-accent) 5%, transparent) .06rem, transparent .06rem), linear-gradient(90deg, color-mix(in srgb, var(--c-accent) 5%, transparent) .06rem, transparent .06rem);
+  background-size: 3rem 3rem; animation: hud-grid 12s linear infinite; mask-image: radial-gradient(ellipse at 50% 45%, transparent 22%, black 78%); }
+.core > * { position: relative; z-index: 1; }
+.hud-gauge circle { transition: stroke-dasharray 900ms cubic-bezier(.2, .8, .2, 1), stroke 300ms; }
+.hud-fill { transition: width 900ms cubic-bezier(.2, .8, .2, 1), background-color 300ms; }
+.hud-goal, .hud-notice, .hud-item, .hud-agent { transition: background-color 200ms, border-color 200ms, transform 200ms; }
+.hud-goal, .hud-notice { animation: hud-pop 320ms ease-out both; }
+.hud-agent:hover { transform: translateY(-.1rem); border-color: color-mix(in srgb, var(--c-accent) 55%, var(--line)); }
+.hud-badge { animation: hud-pop 400ms ease-out both; }
+.core, .workspace, .control { animation: surface-in 320ms ease-out both; }
+:root[data-motion="reduced"] .hud-panel, :root[data-motion="reduced"] .hud-panel::before, :root[data-motion="reduced"] .core::before, :root[data-motion="reduced"] .hud-goal,
+:root[data-motion="reduced"] .hud-notice, :root[data-motion="reduced"] .hud-badge, :root[data-motion="reduced"] .core, :root[data-motion="reduced"] .workspace, :root[data-motion="reduced"] .control { animation: none; }
+:root[data-motion="reduced"] .hud-fill, :root[data-motion="reduced"] .hud-gauge circle, :root[data-motion="reduced"] .hud-agent { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .hud-panel, .hud-panel::before, .core::before, .hud-goal, .hud-notice, .hud-badge, .core, .workspace, .control { animation: none; }
+  .hud-fill, .hud-gauge circle, .hud-agent { transition: none; }
+}
