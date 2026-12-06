@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
+import { ApprovalDialog } from "./CoreScreen";
 import { reasonOf } from "../core/reason";
-import { LEVELS, type AgentsView, type UpdateView, type DevicesView, type GoogleView, type CredentialsView, type LearningView, type WorkflowsView, type KnowledgePassage, type KnowledgeStatus, type ToolAuditRow, type ToolsStatus, type AiStatus, type CoreBridge, type Host, type MemoryItem, type PolicyView } from "../core/types";
+import { LEVELS, type AgentsView, type UpdateView, type DevicesView, type GoogleView, type CredentialsView, type LearningView, type WorkflowsView, type KnowledgePassage, type KnowledgeStatus, type ToolAuditRow, type ToolsStatus, type AiStatus, type ModelsView, type CoreBridge, type Host, type MemoryItem, type PolicyView } from "../core/types";
 import type { View } from "../core/state";
 import { Button } from "../ui/Button";
 import { Live } from "../ui/Live";
@@ -14,7 +15,7 @@ import { AgentsPanel, DevicesPanel, GithubPanel, GooglePanel, KeysPanel, Learnin
 const NAV: [string, string, string][] = [
   ["overview", "Overview", "core"], ["autonomy", "Autonomy", "autonomy"], ["work", "Running work", "work"],
   ["memory", "Memory", "memory"], ["knowledge", "Knowledge", "book"], ["tools", "Tools", "tool"],
-  ["workflows", "Workflows", "flow"], ["agents", "Agents", "agent"], ["learning", "Learning", "spark"], ["devices", "Devices", "mac"],
+  ["workflows", "Workflows", "flow"], ["agents", "Agents", "agent"], ["learning", "Learning", "spark"], ["devices", "Devices", "mac"], ["voice", "Voice", "mic"],
   ["cloud", "Cloud AI", "cloud"], ["keys", "API keys", "key"], ["apps", "Connections", "plug"], ["emergency", "Emergency", "stop"],
 ];
 
@@ -29,6 +30,7 @@ const PAGE_NOTE: Record<string, string> = {
   workflows: "Multi-step runs, and tasks that wait for your decision.",
   agents: "Helpers you create; each needs your approval first.",
   learning: "Learning from how work ends, only if you allow it.",
+  voice: "Natural voices and speech engines you can download, used automatically once installed.",
   devices: "Paired devices, each one approved and revocable by you.",
   cloud: "The cloud answer path (NVIDIA NIM): status and an optional usage ceiling.",
   keys: "Keys kept in the macOS Keychain, never shown again.",
@@ -43,7 +45,7 @@ const LEVEL_HELP: Record<string, string> = {
 
 /** The Control Center: what JARVIS remembers, how much it may do by itself, what is running, and
  *  the stop button. Everything here is the owner's; nothing is shown as markup from the core. */
-export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: () => void; onCancel: (id: string) => void }) {
+export function ControlCenter(props: { bridge: CoreBridge; view: View; now?: number; onDecide?: (id: string, grant: boolean) => void; onBack: () => void; onCancel: (id: string) => void }) {
   const { bridge } = props;
   const [policy, setPolicy] = useState<PolicyView>({ ceilings: [], safe_mode: false });
   const [items, setItems] = useState<MemoryItem[]>([]);
@@ -52,6 +54,7 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
   const [confirmStop, setConfirmStop] = useState(false);
   const [note, setNote] = useState("");
   const [ai, setAi] = useState<AiStatus | null>(null);
+  const [vm, setVm] = useState<ModelsView | null>(null);
   const [aiNote, setAiNote] = useState("");
   const [upd, setUpd] = useState<UpdateView | null>(null);
   const [wake, setWakeOn] = useState<boolean | null>(null);
@@ -79,6 +82,15 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
     catch { setError("The Control Center could not read from the core."); }
   }, [bridge]);
   useEffect(() => { void load(""); }, [load]);
+  // The voice models: read when the page opens, and every two seconds while one is downloading.
+  const loadModels = useCallback(async () => { try { setVm(await bridge.models()); } catch { /* the page says nothing is known yet */ } }, [bridge]);
+  useEffect(() => { void loadModels(); }, [loadModels, props.view.cursor]);
+  const downloading = vm?.models.some((m) => m.state === "downloading") ?? false;
+  useEffect(() => {
+    if (!downloading) return;
+    const i = setInterval(() => void loadModels(), 2000);
+    return () => clearInterval(i);
+  }, [downloading, loadModels]);
   // One page per section. The address (#sec-<id>) says which, so a link from another page, the back
   // button and a reload all land on the same page.
   const fromHash = () => { const id = window.location.hash.replace("#sec-", ""); return NAV.some(([n]) => n === id) ? id : "overview"; };
@@ -275,6 +287,32 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
         </section>
       )}
 
+      {page === "voice" && (
+        <section id="sec-voice" className="panel" aria-label="Voice">
+          <h2>Voice models</h2>
+          <p className="note">Download a natural voice and the engine that plays it. Once both are installed, JARVIS speaks with them by itself; until then it uses the macOS voice. Each download asks for your approval, is checked against a fixed fingerprint and is deleted if it does not match. Nothing of yours is sent.</p>
+          {vm === null ? <p>Reading the installed models…</p> : (
+            <>
+              <p role="status" aria-live="polite">{vm.voice_ready ? "A natural voice is installed and in use." : "No natural voice is installed yet: JARVIS uses the macOS voice."}</p>
+              <ul className="slots" aria-label="Voice models">
+                {vm.models.map((m) => (
+                  <li key={m.id} className="slot">
+                    <div className="slot-head"><strong>{m.title}</strong><span className={`pill pill-${m.state === "installed" ? "ok" : m.state === "failed" ? "bad" : "idle"}`}>{({ installed: "Installed", downloading: "Downloading", failed: "Failed", absent: "Not installed" } as const)[m.state]}</span></div>
+                    <p className="note">{m.note} {(m.bytes / 1_000_000).toFixed(0)} MB.</p>
+                    {m.state === "downloading" && <progress max={100} value={m.percent} aria-label={`${m.title} download`} />}
+                    {m.state === "failed" && <p className="problem">{m.error}</p>}
+                    <div className="row">
+                      {(m.state === "absent" || m.state === "failed") && <Button onClick={() => void run("Approve the download to start it", () => bridge.requestModel(m.id))}>Download</Button>}
+                      {m.state === "installed" && <Button tone="danger" onClick={() => void run("Removed", async () => setVm(await bridge.removeModel(m.id)))}>Remove</Button>}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </section>
+      )}
+
       {page === "devices" && (
         <section id="sec-devices" className="panel" aria-label="Devices">
           <h2>Devices</h2>
@@ -367,6 +405,7 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; onBack: (
         </DecisionDialog>
       )}
     </main>
+    {props.view.approvals[0] && props.onDecide && <ApprovalDialog key={props.view.approvals[0].id} a={props.view.approvals[0]} now={props.now ?? Date.now()} onDecide={props.onDecide} />}
     </div>
   );
 }

@@ -21,6 +21,7 @@ pub mod knowledge;
 pub mod launchd;
 pub mod learning;
 pub mod lifecycle;
+pub mod models;
 pub mod notice_policy;
 pub mod notify;
 pub mod outcomes;
@@ -193,6 +194,7 @@ pub struct Core {
     responder: Mutex<Arc<dyn converse::Responder>>,
     speaker: Mutex<Option<Arc<dyn converse::Say>>>,
     cloud: Mutex<Option<Arc<ai::CloudAi>>>,
+    models: Mutex<Option<Arc<models::Models>>>,
     knowledge_roots: Mutex<Option<Vec<std::path::PathBuf>>>,
     tools: Mutex<Option<Arc<tools::Tools>>>,
     credentials: Mutex<Option<Arc<dyn jarvis_privacy::keystore::KeyStore>>>,
@@ -331,6 +333,7 @@ impl Core {
             responder: Mutex::new(Arc::new(converse::NoModel)),
             speaker: Mutex::new(None),
             cloud: Mutex::new(None),
+            models: Mutex::new(None),
             knowledge_roots: Mutex::new(None),
             tools: Mutex::new(None),
             credentials: Mutex::new(None),
@@ -1108,6 +1111,16 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
             Ok(core.policy_view()?.to_string().into_bytes())
         }
         "get.ai" => Ok(core.ai_status()?.to_string().into_bytes()),
+        "get.models" => Ok(core.models_view().to_string().into_bytes()),
+        "models.request" => {
+            let v = json_of(&text()?)?;
+            Ok(core.models_request(str_of(&v, "id")?)?.to_string().into_bytes())
+        }
+        "models.remove" => {
+            let v = json_of(&text()?)?;
+            core.models_remove(str_of(&v, "id")?)?;
+            Ok(core.models_view().to_string().into_bytes())
+        }
         "ai.test" => Ok(core.ai_test()?.to_string().into_bytes()),
         "set.ai.quota" => {
             let v = json_of(&text()?)?;

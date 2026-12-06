@@ -43,9 +43,11 @@ export class FakeCore implements CoreBridge {
     p.conversations[0].messages.push({ id: `m${this.sent.length}`, role, format, body, at: 0 });
   }
   said: { project: string; conversation: string | null; text: string }[] = [];
+  spoken: boolean[] = [];
   sayError = "";
-  async say(project: string, conversation: string | null, text: string) {
+  async say(project: string, conversation: string | null, text: string, speak = false) {
     this.said.push({ project, conversation, text });
+    this.spoken.push(speak);
     if (this.sayError) throw this.sayError;
     const p = this.projects.find((x) => x.id === project)!;
     if (!p.conversations.length) p.conversations.push({ id: "c1", title: "Conversation 1", messages: [] });
@@ -150,6 +152,16 @@ export class FakeCore implements CoreBridge {
   deleteCalls = 0;
   async deleteLearning() { this.deleteCalls += 1; this.learningNow.outcomes.count = 0; return structuredClone(this.learningNow); }
   async learning() { return structuredClone(this.learningNow); }
+  modelsNow: import("../core/types").ModelsView = { voice_ready: false, models: [
+    { id: "piper-engine", kind: "engine", title: "Piper voice engine", note: "The program.", bytes: 19146957, state: "absent", percent: 0, error: "" },
+    { id: "voice-it-paola", kind: "voice", title: "Italian voice: Paola", note: "A voice.", bytes: 63228098, state: "installed", percent: 100, error: "" },
+    { id: "voice-en-alan", kind: "voice", title: "English voice: Alan", note: "A voice.", bytes: 63228235, state: "downloading", percent: 40, error: "" },
+  ] };
+  modelRequests: string[] = [];
+  modelRemovals: string[] = [];
+  async models() { return structuredClone(this.modelsNow); }
+  async requestModel(id: string) { this.modelRequests.push(id); }
+  async removeModel(id: string) { this.modelRemovals.push(id); this.modelsNow.models = this.modelsNow.models.map((m) => m.id === id ? { ...m, state: "absent" as const, percent: 0 } : m); return structuredClone(this.modelsNow); }
   aiTestError = "";
   aiTestCalls = 0;
   async aiTest() { this.aiTestCalls += 1; if (this.aiTestError) throw new Error(this.aiTestError); return { ok: true, model: "m/x", sample: "ready", latency_ms: 321 }; }

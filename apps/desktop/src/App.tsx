@@ -41,7 +41,7 @@ export function App({ bridge }: { bridge: CoreBridge }) {
   const core = useMemo(() => <CoreScreen view={view} link={link} now={now} facts={facts} host={host} captions={captions} reducedMotion={prefs.reducedMotion} onDecide={decide} onCancel={cancel} onWorkspace={() => setSurface("workspace")} onControl={() => setSurface("control")} />,
     [view, link, now, facts, host, captions, prefs.reducedMotion, decide, cancel]);
   if (surface === "control") {
-    return <ControlCenter bridge={bridge} view={view} onBack={() => setSurface("core")} onCancel={cancel} />;
+    return <ControlCenter bridge={bridge} view={view} now={now} onDecide={decide} onBack={() => setSurface("core")} onCancel={cancel} />;
   }
   if (surface === "workspace") {
     return <Workspace bridge={bridge} view={view} now={now} onBack={() => setSurface("core")} onDecide={decide} onCancel={cancel} />;

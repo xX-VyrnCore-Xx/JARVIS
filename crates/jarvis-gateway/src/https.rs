@@ -77,3 +77,86 @@ impl Transport for HttpsTransport {
         Ok(HttpResponse { status, body })
     }
 }
+
+/// Why a download stopped. Plain words, never a URL with a signature in it.
+#[derive(Debug, PartialEq, Eq)]
+pub enum DownloadError {
+    /// The address (or a redirect) is not https on an allowed host.
+    Refused,
+    Connect,
+    Status(u16),
+    TooLarge,
+    Write,
+}
+
+/// Download one file for the voice models (ADR-028). The first address and every redirect must be https
+/// on a host `allow` accepts (at most four hops, each checked); no proxy, no cookies, no credentials.
+/// The body is written to `dest` and stops at `max` bytes. The caller verifies what arrived (a pinned
+/// SHA-256): this function does not decide whether the file is the right one.
+pub fn download(
+    url: &str,
+    dest: &std::path::Path,
+    max: u64,
+    allow: &dyn Fn(&str) -> bool,
+    progress: &dyn Fn(u64),
+) -> Result<u64, DownloadError> {
+    use std::io::{Read, Write};
+    let host_of = |u: &str| -> Option<String> {
+        let rest = u.strip_prefix("https://")?;
+        if u.bytes().any(|b| b <= b' ' || b == 0x7f || b == b'\\') {
+            return None;
+        }
+        let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+        let a = rest[..end].to_ascii_lowercase();
+        (!a.contains('@') && !a.contains(':') && !a.is_empty()).then_some(a)
+    };
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .https_only(true)
+        .max_redirects(0)
+        .proxy(None)
+        .http_status_as_error(false)
+        .timeout_global(Some(Duration::from_secs(3600)))
+        .build()
+        .into();
+    let mut current = url.to_string();
+    for _ in 0..5 {
+        if !host_of(&current).is_some_and(|h| allow(&h)) {
+            return Err(DownloadError::Refused);
+        }
+        let mut resp = agent
+            .get(&current)
+            .call()
+            .map_err(|_| DownloadError::Connect)?;
+        let status = resp.status().as_u16();
+        if matches!(status, 301 | 302 | 303 | 307 | 308) {
+            current = resp
+                .headers()
+                .get("location")
+                .and_then(|v| v.to_str().ok())
+                .map(str::to_string)
+                .ok_or(DownloadError::Refused)?;
+            continue;
+        }
+        if status != 200 {
+            return Err(DownloadError::Status(status));
+        }
+        let mut reader = resp.body_mut().with_config().limit(max + 1).reader();
+        let mut out = std::fs::File::create(dest).map_err(|_| DownloadError::Write)?;
+        let (mut total, mut buf) = (0u64, vec![0u8; 64 * 1024]);
+        loop {
+            let n = reader.read(&mut buf).map_err(|_| DownloadError::Connect)?;
+            if n == 0 {
+                break;
+            }
+            total += n as u64;
+            if total > max {
+                return Err(DownloadError::TooLarge);
+            }
+            out.write_all(&buf[..n]).map_err(|_| DownloadError::Write)?;
+            progress(total);
+        }
+        out.flush().map_err(|_| DownloadError::Write)?;
+        return Ok(total);
+    }
+    Err(DownloadError::Refused)
+}

@@ -65,6 +65,8 @@ export function Workspace(props: {
   const [draft, setDraft] = useState("");
   const [waiting, setWaiting] = useState(false);
   const [sayError, setSayError] = useState("");
+  const [aloud, setAloud] = useState(() => { try { return localStorage.getItem("jarvis.aloud") !== "off"; } catch { return true; } });
+  const chooseAloud = (on: boolean) => { setAloud(on); try { localStorage.setItem("jarvis.aloud", on ? "on" : "off"); } catch { /* the choice lasts until the window closes */ } };
   const [name, setName] = useState("");
   const [preview, setPreview] = useState<{ meta: string; c: ArtifactContent } | null>(null);
   const act = async (f: () => Promise<unknown>) => { try { await f(); } finally { await reload(); } };
@@ -74,7 +76,7 @@ export function Workspace(props: {
     setDraft("");
     setWaiting(true);
     setSayError("");
-    try { await act(() => bridge.say(open.id, open.conversations[0]?.id ?? null, text)); }
+    try { await act(() => bridge.say(open.id, open.conversations[0]?.id ?? null, text, aloud)); }
     catch (e) { setSayError(`JARVIS could not answer. ${reasonOf(e)}`); setDraft(text); }
     finally { setWaiting(false); }
   };
@@ -121,6 +123,7 @@ export function Workspace(props: {
                 <textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={3} maxLength={60000}
                   onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(); } }} />
               </label>
+              <label className="check"><input type="checkbox" checked={aloud} onChange={(e) => chooseAloud(e.target.checked)} /> Read answers aloud</label>
               <Button type="submit" tone="primary" disabled={waiting}>{waiting ? "Waiting for the answer…" : "Send"}</Button>
             </form>
           </section>

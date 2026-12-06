@@ -1,4 +1,4 @@
-import { CursorRefused, type DevicesView, type VoiceView, type UpdateView, type GoogleView, type MailItem, type CalendarItem, type GithubRepo, type AgentsView, type CredentialsView, type LearningView, type WorkflowsView, type KnowledgePassage, type KnowledgeStatus, type SyncReport, type ToolAuditRow, type ToolsStatus, type AiStatus, type ArtifactContent, type CaptionList, type CoreBridge, type Frame, type Host, type ProjectSummary, type ProjectView, type MemoryItem, type PolicyView, type Snapshot, type AiTest } from "./types";
+import { CursorRefused, type DevicesView, type VoiceView, type UpdateView, type GoogleView, type MailItem, type CalendarItem, type GithubRepo, type AgentsView, type CredentialsView, type LearningView, type WorkflowsView, type KnowledgePassage, type KnowledgeStatus, type SyncReport, type ToolAuditRow, type ToolsStatus, type AiStatus, type ArtifactContent, type CaptionList, type CoreBridge, type Frame, type Host, type ProjectSummary, type ProjectView, type MemoryItem, type PolicyView, type Snapshot, type AiTest, type ModelsView } from "./types";
 
 /** The only way the UI reaches the core: Tauri commands of the desktop shell, which talk to the local
  *  socket. The webview itself has no network access (see the content security policy). */
@@ -20,8 +20,8 @@ export function tauriBridge(): CoreBridge {
     async addMessage(project, conversation, role, format, body) {
       await call("workspace.message.add", JSON.stringify({ project, conversation, role, format, body }), crypto.randomUUID());
     },
-    async say(project, conversation, text) {
-      await call("conversation.say", JSON.stringify({ project, conversation, text, speak: false }), crypto.randomUUID());
+    async say(project, conversation, text, speak = false) {
+      await call("conversation.say", JSON.stringify({ project, conversation, text, speak }), crypto.randomUUID());
     },
     async getArtifact(id) { return JSON.parse(await call("get.artifact", id)) as ArtifactContent; },
     async pauseTask(id) { await call("task.pause", id, crypto.randomUUID()); },
@@ -37,6 +37,9 @@ export function tauriBridge(): CoreBridge {
     async emergencyStop(reason) { await call("emergency.trip", reason, crypto.randomUUID()); },
     async resume() { await call("emergency.resume", "", crypto.randomUUID()); },
     async aiTest() { return JSON.parse(await call("ai.test", "{}", crypto.randomUUID())) as AiTest; },
+    async models() { return JSON.parse(await call("get.models")) as ModelsView; },
+    async requestModel(id) { await call("models.request", JSON.stringify({ id }), crypto.randomUUID()); },
+    async removeModel(id) { return JSON.parse(await call("models.remove", JSON.stringify({ id }), crypto.randomUUID())) as ModelsView; },
     async ai() { return JSON.parse(await call("get.ai")) as AiStatus; },
     async updateCheck() { return JSON.parse(await call("update.check", "{}", crypto.randomUUID())) as UpdateView; },
     async updateOpen() { await call("update.open", "{}", crypto.randomUUID()); },

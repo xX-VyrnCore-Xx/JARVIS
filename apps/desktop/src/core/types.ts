@@ -51,7 +51,7 @@ export interface WorkspaceBridge {
   createProject(name: string): Promise<string>;
   addMessage(project: string, conversation: string | null, role: Message["role"], format: MessageFormat, body: string): Promise<void>;
   /** One turn of conversation: the core keeps what was said, asks for the answer and keeps that too. */
-  say(project: string, conversation: string | null, text: string): Promise<void>;
+  say(project: string, conversation: string | null, text: string, speak?: boolean): Promise<void>;
   getArtifact(id: string): Promise<ArtifactContent>;
   pauseTask(id: string): Promise<void>;
   resumeTask(id: string): Promise<void>;
@@ -66,6 +66,8 @@ export interface AiCredit { window: string; requests: number; max_requests: numb
 /** The cloud answer path (NVIDIA NIM): whether it can answer and what is missing. */
 export interface UpdateView { current: string; latest: string; available: boolean; page: string }
 export interface VoiceView { wake: boolean; sensitivity?: number; approval?: string }
+export interface ModelItem { id: string; kind: "engine" | "voice"; title: string; note: string; bytes: number; state: "absent" | "downloading" | "installed" | "failed"; percent: number; error: string }
+export interface ModelsView { models: ModelItem[]; voice_ready: boolean }
 export interface AiTest { ok: boolean; model: string; sample: string; latency_ms: number }
 export interface AiStatus { configured: boolean; ready: boolean; provider: string; model?: string; key_present?: boolean; prompt_only: boolean; blockers: string[]; credits: AiCredit[] }
 export interface KnowledgeStatus { enabled: boolean; reason?: string; folders: string[]; chunks: number }
@@ -115,6 +117,10 @@ export interface ControlBridge {
   ai(): Promise<AiStatus>;
   /** One tiny real request through the cloud path: resolves when it works, rejects with the reason when it does not. */
   aiTest(): Promise<AiTest>;
+  models(): Promise<ModelsView>;
+  /** Asks for a download; the owner approves it in the approval dialog. */
+  requestModel(id: string): Promise<void>;
+  removeModel(id: string): Promise<ModelsView>;
   /** The experimental wake word: on or off (off by default). */
   voice(): Promise<VoiceView>;
   /** Is there a newer release? Read only. `updateOpen` shows the release page in the browser. */
