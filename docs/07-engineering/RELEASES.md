@@ -6,6 +6,13 @@ Every build so far is an **unsigned, not notarized preview** (macOS only; there 
 
 A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/SECURITY.md)): see [BUILD.md](BUILD.md).
 
+## Release 0.4.4: a greeting for the time of day, long tasks mentioned
+
+Tag `v0.4.4` is created by `auto-tag.yml` after CI passes on main.
+- The start-up briefing (only with the proactive switch on) greets for the time of day ("Buongiorno", "Buon pomeriggio", "Buonasera"; "Good morning/afternoon/evening").
+- A task that has been running for over 10 minutes is mentioned once, through the usual notice rules (quiet hours, grouping).
+- Not tried: on a real Mac (the local time comes from `/bin/date`).
+
 ## Release 0.4.3: a stored key is hidden by its exact value
 
 Tag `v0.4.3` is created by `auto-tag.yml` after CI passes on main.

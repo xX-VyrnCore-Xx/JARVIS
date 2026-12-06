@@ -2,7 +2,9 @@
 //! given once, only with the owner's proactive switch on, in the owner's language, and says counts only.
 
 use jarvis_core::approvals::Ask;
-use jarvis_core::attention::{briefing_text, Lang, Watch, REMIND_AFTER_MS, REMIND_EVERY_MS};
+use jarvis_core::attention::{
+    briefing_text, briefing_text_at, Lang, Watch, LONG_RUNNING_MS, REMIND_AFTER_MS, REMIND_EVERY_MS,
+};
 use jarvis_core::converse::Say;
 use jarvis_core::policy::Gate;
 use jarvis_core::recovery::{Incident, Notice, Notifier};
@@ -131,5 +133,49 @@ fn the_briefing_is_given_once_and_only_with_the_proactive_switch_on() {
     assert!(caps["captions"]
         .to_string()
         .contains("no decisions waiting"));
+    core.shutdown();
+}
+
+#[test]
+fn the_greeting_follows_the_time_of_day_in_each_language() {
+    let at = |lang, h: u16| briefing_text_at(lang, Some(h * 60 + 5), 0, 0, 0);
+    assert!(at(Lang::It, 8).starts_with("Buongiorno. "));
+    assert!(at(Lang::It, 15).starts_with("Buon pomeriggio. "));
+    assert!(at(Lang::It, 21).starts_with("Buonasera. "));
+    assert!(
+        at(Lang::It, 3).starts_with("Buonasera. "),
+        "small hours: still the evening greeting"
+    );
+    assert!(at(Lang::En, 8).starts_with("Good morning. "));
+    assert!(at(Lang::En, 13).starts_with("Good afternoon. "));
+    assert!(at(Lang::En, 22).starts_with("Good evening. "));
+    assert!(briefing_text_at(Lang::En, None, 0, 0, 0).starts_with("Hello. "));
+}
+
+#[test]
+fn a_task_that_runs_for_ten_minutes_is_mentioned_once() {
+    let rec = Arc::new(Rec::default());
+    let core = start("long", rec.clone());
+    core.submit("20000", "slow", 60_000).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(700)); // the worker picks it up
+    let mut w = Watch::default();
+    let t0 = 5_000_000;
+    let count = |rec: &Rec| {
+        rec.0
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|t| t.contains("running for over 10 minutes"))
+            .count()
+    };
+    core.attention_tick(&mut w, t0, Lang::En);
+    core.attention_tick(&mut w, t0 + LONG_RUNNING_MS - 1, Lang::En);
+    assert_eq!(count(&rec), 0, "too early");
+    NOW.store(t0 + LONG_RUNNING_MS, Ordering::SeqCst);
+    core.attention_tick(&mut w, t0 + LONG_RUNNING_MS, Lang::En);
+    assert_eq!(count(&rec), 1);
+    NOW.store(t0 + 2 * LONG_RUNNING_MS, Ordering::SeqCst);
+    core.attention_tick(&mut w, t0 + 2 * LONG_RUNNING_MS, Lang::En);
+    assert_eq!(count(&rec), 1, "only once per task");
     core.shutdown();
 }
