@@ -4,7 +4,7 @@
 //! If the sandbox is not available the run is refused — it never falls back to unsandboxed execution.
 
 // On Windows the Seatbelt profile code below is unused (the run path is the restricted-token one).
-#![cfg_attr(windows, allow(dead_code))]
+#![cfg_attr(windows, allow(dead_code, unused_imports))]
 
 use jarvis_contracts::{ErrorCode, JarvisError};
 use std::io::Read;

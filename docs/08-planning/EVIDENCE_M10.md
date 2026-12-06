@@ -583,4 +583,5 @@ Not run: on a real Mac.
 ## 0.4.9 — Windows confined run path, gated off (ADR-031)
 - 0.4.8 evidence: PR #27 `windows` job green (folder grant tests, Administrators deny-only).
 - Commands run here: `cargo fmt --all`; `cargo clippy -q --offline --target x86_64-pc-windows-gnu -p jarvis-winsandbox --all-targets` (clean); `cargo clippy -q -p jarvis-security --all-targets` (clean, Linux); `bash scripts/tests/workflow-test.sh` (PASS); `cargo test -q -p jarvis-security` on Linux: 17 passed, 6 failed — the 6 are the macOS-sandbox tests that need `sandbox-exec` and fail in this container regardless of this change. `jarvis-security` cannot be cross-compiled for Windows here (sqlite needs a Windows C compiler), so its Windows code is checked only by CI.
+- A first CI run failed to compile because `jarvis-security/tests/plugin.rs` uses `std::os::unix`; the Windows step now runs `--lib` only.
 - New tests: `jarvis-winsandbox` captured run and timeout; `jarvis-security` `windows_tests` (refused while the network is not confined; confined run captures output and writes only in its folder). Windows CI only.
