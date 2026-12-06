@@ -155,6 +155,8 @@ impl Core {
             return Err(invalid("a key has no spaces or line breaks"));
         }
         self.credential_store()?.put(slot.id, value.as_bytes())?;
+        // From now on the log and the cloud filter hide this exact key, whatever its shape.
+        self.classifier().register_live_secret(value);
         Ok(json!({"id": slot.id, "saved": true}))
     }
 

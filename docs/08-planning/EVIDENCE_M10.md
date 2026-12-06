@@ -543,3 +543,8 @@ Found by reading the code: `secret_spans` knew AWS, GitHub, `sk-`, Google and Sl
 Changed: three new shapes with tests (`patterns.rs`, and an end-to-end log test); `windows-release.yml` is `workflow_dispatch` with a tag input, started by the release job (`actions: write`, still one `contents: write`), with a workflow invariant test.
 Run on Linux: `cargo test -p jarvis-privacy` (all pass), `jarvis-check secrets` (PASS: the repository holds none of the new shapes), workflow test PASS, full workspace tests (only the known macOS-sandbox failure).
 Not run: the hand-over itself; `v0.4.0` needs one manual start after this merges.
+
+## Stored keys as registered secrets (0.4.3, 2026-12-06)
+Built: `Classifier::register_live_secret` (shared by every clone through an `Arc<RwLock>`), called when a key is stored (`credential_set`) and when the cloud path attaches with a key already stored.
+Run on Linux: `cargo test -p jarvis-privacy` (new clone-sharing test), `-p jarvis-core --test credentials` (the stored key is redacted from text), `--test cloud_ai` (4), clippy and fmt clean. Verified in the release list: `v0.4.2` carries both the `.dmg` and the Windows `.exe`, so the new hand-over works.
+Not run: keys the owner saves through the real Keychain.

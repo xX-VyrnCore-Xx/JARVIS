@@ -129,6 +129,10 @@ fn keys_go_to_the_key_store_only_and_are_never_shown_or_written_anywhere_else() 
     assert_eq!(st, "OK");
     assert!(!body.to_string().contains(secret));
     assert_eq!(keys.get("connector:github").unwrap(), secret.as_bytes());
+    // The stored key is now a registered secret: the log and the cloud filter hide it by its exact value.
+    let (clean, hits) = core.classifier().redact(&format!("echoed back: {secret}"));
+    assert!(!clean.contains(secret), "{clean}");
+    assert!(hits > 0);
     let (_, v) = call(&mut cl, "get.credentials", &json!({}));
     assert!(!v.to_string().contains(secret));
     let gh = v["slots"]

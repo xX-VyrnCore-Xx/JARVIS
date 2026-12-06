@@ -6,6 +6,12 @@ Every build so far is an **unsigned, not notarized preview** (macOS only; there 
 
 A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/SECURITY.md)): see [BUILD.md](BUILD.md).
 
+## Release 0.4.3: a stored key is hidden by its exact value
+
+Tag `v0.4.3` is created by `auto-tag.yml` after CI passes on main.
+- A key saved in the Control Center (and a provider key already in the Keychain when the cloud path attaches) is now a registered secret: the log and the filter before the cloud hide it by its exact value, whatever its shape. 0.4.2 covered known shapes only.
+- The Windows installer of 0.4.2 was attached by the release by itself (the hand-over works).
+
 ## Release 0.4.2: provider keys are redacted by shape; Windows installer is started by name
 
 Tag `v0.4.2` is created by `auto-tag.yml` after CI passes on main.
