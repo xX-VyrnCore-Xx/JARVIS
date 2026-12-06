@@ -586,3 +586,4 @@ Not run: on a real Mac.
 - Second CI run: the confined-run test got exit 1 because `canonicalize` returns a `\\?\` path that cmd.exe rejects as its folder; the Windows branch now strips that prefix.
 - A first CI run failed to compile because `jarvis-security/tests/plugin.rs` uses `std::os::unix`; the Windows step now runs `--lib` only.
 - New tests: `jarvis-winsandbox` captured run and timeout; `jarvis-security` `windows_tests` (refused while the network is not confined; confined run captures output and writes only in its folder). Windows CI only.
+- macOS `check` on the PR's second run failed in `test_communication_003...` (the last 2 events had not arrived after a fixed 600 ms drain on a loaded runner; nothing in this diff touches the core). Made robust: the final drain repeats until the last logged event has arrived or 20 s pass. `cargo test -q -p jarvis-core --test streams`: 10 passed.

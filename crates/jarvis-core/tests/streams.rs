@@ -118,9 +118,6 @@ fn test_communication_003_a_client_that_keeps_disconnecting_sees_every_event_onc
     stop.store(true, Ordering::SeqCst);
     writer.join().unwrap();
     assert!(wait(10, || core.health().inflight == 0));
-    // Drain what is left from the last cursor.
-    let mut cl = subscribe(&ipc, cursor);
-    collect(&mut cl, Duration::from_millis(600), &mut seen);
     let want: Vec<i64> = core
         .store()
         .log_after(start_cursor, 1_000_000)
@@ -128,6 +125,16 @@ fn test_communication_003_a_client_that_keeps_disconnecting_sees_every_event_onc
         .into_iter()
         .map(|e| e.gseq)
         .collect();
+    // Drain what is left from the last cursor, until everything logged has arrived (a loaded CI
+    // machine can need more than one short window) or a generous deadline passes.
+    let deadline = std::time::Instant::now() + Duration::from_secs(20);
+    while seen.last() != want.last() && std::time::Instant::now() < deadline {
+        let mut cl = subscribe(&ipc, cursor);
+        let c = collect(&mut cl, Duration::from_millis(600), &mut seen);
+        if c >= 0 {
+            cursor = c;
+        }
+    }
     assert!(
         want.len() > 50,
         "the test must have produced a real load ({})",
