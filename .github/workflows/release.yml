@@ -14,6 +14,7 @@ jobs:
     # Only this job may write: it publishes the release and removes the old ones.
     permissions:
       contents: write
+      actions: write
     steps:
       - name: checkout (sha256 repo)
         run: |
@@ -64,3 +65,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: KEEP=2 scripts/prune-releases.sh --yes
+      # Hand over to the Windows installer build (its own workflow, ADR-030); the macOS release stays whatever it does.
+      - name: start the Windows installer build
+        if: startsWith(github.ref, 'refs/tags/v')
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: gh workflow run windows-release.yml --ref main -f tag="$TAG"

@@ -77,4 +77,20 @@ mod tests {
             0o600
         );
     }
+
+    #[test]
+    fn a_provider_key_that_reaches_the_log_is_redacted_by_its_shape() {
+        let path = std::env::temp_dir().join(format!("jpriv-{}-shape.txt", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let log = RedactingLog::open(&path, Arc::new(Classifier::default())).unwrap();
+        let nv = format!("{}{}", "nvapi-", "Qz8_".repeat(12));
+        log.log(
+            "warn",
+            &format!("request failed: Authorization: Bearer {nv}"),
+        );
+        log.log("warn", &format!("url had key={nv}"));
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(!text.contains(&nv[6..]), "{text}");
+        assert_eq!(text.lines().count(), 2);
+    }
 }

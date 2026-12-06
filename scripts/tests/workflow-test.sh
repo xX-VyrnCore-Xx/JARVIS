@@ -26,6 +26,7 @@ grep -q 'GH_TOKEN: ${{ github.token }}' "$rel" || fail "the release token must b
 # The Windows installer is attached by its own workflow: only after a successful release run of a version tag.
 win=.github/workflows/windows-release.yml
 grep -q "pull_request" "$win" && fail "the Windows release workflow must not run on pull requests"
-grep -q "startsWith(github.event.workflow_run.head_branch, 'v')" "$win" || fail "the Windows release must be limited to version tags"
+grep -q "workflow_dispatch" "$win" || fail "the Windows release must be started by name"
+grep -q '\^v\[0-9\]' "$win" || fail "the Windows release must be limited to version tags"
 grep -q "secrets\." "$win" && fail "the Windows release must not use secrets"
 echo "PASS workflows"
