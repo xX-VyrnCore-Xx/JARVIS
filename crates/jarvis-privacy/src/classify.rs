@@ -2,6 +2,7 @@
 
 use crate::patterns::{email_spans, secret_spans, Span};
 use std::collections::BTreeSet;
+use std::sync::{Arc, RwLock};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Class {
@@ -26,6 +27,9 @@ impl Class {
 pub struct Classifier {
     /// Exact secrets the owner or a test registered (e.g. a canary): always restricted.
     canaries: BTreeSet<String>,
+    /// Secrets learned while running (a key the owner just stored): shared by every clone of this
+    /// classifier, so the log and the cloud filter learn it at once.
+    live: Arc<RwLock<BTreeSet<String>>>,
     /// Owner-defined sensitive terms (names, project codes): confidential.
     terms: BTreeSet<String>,
 }
@@ -34,6 +38,16 @@ impl Classifier {
     pub fn register_canary(&mut self, secret: &str) {
         if secret.len() >= 8 {
             self.canaries.insert(secret.to_string());
+        }
+    }
+
+    /// Like [`Self::register_canary`] but through a shared reference, effective in every clone.
+    pub fn register_live_secret(&self, secret: &str) {
+        if secret.len() >= 8 {
+            self.live
+                .write()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .insert(secret.to_string());
         }
     }
 
@@ -46,7 +60,11 @@ impl Classifier {
     /// Every sensitive span, sorted and non-overlapping (earliest and longest first).
     pub fn spans(&self, text: &str) -> Vec<Span> {
         let mut all = secret_spans(text);
-        for c in &self.canaries {
+        let live = self
+            .live
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        for c in self.canaries.iter().chain(live.iter()) {
             all.extend(text.match_indices(c.as_str()).map(|(s, m)| Span {
                 kind: "registered secret",
                 start: s,
@@ -156,6 +174,20 @@ mod tests {
         let (out, n) = c.redact(&text);
         assert_eq!(n, 1);
         assert!(!out.contains(&canary) && out.contains("日本語") && out.starts_with("ключ "));
+    }
+
+    #[test]
+    fn a_secret_learned_later_is_hidden_in_every_clone_made_before() {
+        let c = Classifier::default();
+        let early_clone = c.clone();
+        let key = format!("{}{}", "plainkey", "-9f2c7a41d0");
+        assert!(early_clone.redact(&format!("oops {key}")).0.contains(&key));
+        c.register_live_secret(&key);
+        let (clean, found) = early_clone.redact(&format!("oops {key} again"));
+        assert!(!clean.contains(&key), "{clean}");
+        assert!(found > 0);
+        c.register_live_secret("short");
+        assert!(early_clone.redact("a short word").0.contains("short"));
     }
 
     #[test]

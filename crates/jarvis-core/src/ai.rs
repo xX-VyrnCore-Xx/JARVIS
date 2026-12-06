@@ -158,6 +158,12 @@ impl Core {
                 "nvidia-nim must be enabled with a model and the official https host",
             ));
         }
+        // A key stored in an earlier run is hidden from the log and the cloud filter by its exact value too.
+        if let Ok(k) = keys.get(&format!("provider:{PROVIDER}")) {
+            if let Ok(text) = std::str::from_utf8(k.as_ref()) {
+                self.classifier().register_live_secret(text.trim());
+            }
+        }
         let registry = build_registry(&cfg, transport, keys.clone(), BreakerCfg::default());
         let clock = Arc::new(SystemClock);
         let money = SqlBudget::new(self.store.clone(), clock.clone());
