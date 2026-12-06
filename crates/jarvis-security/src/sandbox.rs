@@ -112,7 +112,7 @@ impl Sandbox {
                     exe: comspec.clone(),
                     args: vec![
                         "/c".into(),
-                        format!("echo x > \"{}\"", dir.join("f.txt").display()),
+                        format!("echo x > {}", dir.join("f.txt").display()),
                     ],
                     scratch: scratch.clone(),
                     read_only: vec![],
@@ -680,10 +680,7 @@ mod windows_tests {
         let ok = s
             .run_unchecked(&spec(
                 &inside,
-                format!(
-                    "echo hello & echo x > \"{}\"",
-                    inside.join("f.txt").display()
-                ),
+                format!("echo hello & echo x > {}", inside.join("f.txt").display()),
             ))
             .expect("run");
         assert_eq!(ok.status, Some(0));
@@ -692,7 +689,7 @@ mod windows_tests {
         let bad = s
             .run_unchecked(&spec(
                 &inside,
-                format!("echo x > \"{}\"", outside.join("f.txt").display()),
+                format!("echo x > {}", outside.join("f.txt").display()),
             ))
             .expect("run");
         assert_ne!(bad.status, Some(0));
