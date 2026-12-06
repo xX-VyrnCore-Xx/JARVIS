@@ -579,3 +579,11 @@ Not run: on a real Mac.
 - 0.4.7 evidence: PR #26 `windows` job green, `jarvis_winsandbox` tests passed (token integrity RID 0x1000 read back from the token).
 - Commands run here: `cargo fmt --all`; `cargo clippy -q --offline --target x86_64-pc-windows-gnu -p jarvis-winsandbox --all-targets` (clean); `cargo update -w --offline`.
 - New tests (Windows CI only): write outside a granted folder fails and leaves no file; write inside a folder granted with `grant_folder` succeeds; the Administrators group, when present, is deny-only in the restricted token.
+
+## 0.4.9 — Windows confined run path, gated off (ADR-031)
+- 0.4.8 evidence: PR #27 `windows` job green (folder grant tests, Administrators deny-only).
+- Commands run here: `cargo fmt --all`; `cargo clippy -q --offline --target x86_64-pc-windows-gnu -p jarvis-winsandbox --all-targets` (clean); `cargo clippy -q -p jarvis-security --all-targets` (clean, Linux); `bash scripts/tests/workflow-test.sh` (PASS); `cargo test -q -p jarvis-security` on Linux: 17 passed, 6 failed — the 6 are the macOS-sandbox tests that need `sandbox-exec` and fail in this container regardless of this change. `jarvis-security` cannot be cross-compiled for Windows here (sqlite needs a Windows C compiler), so its Windows code is checked only by CI.
+- Third CI run: the test command carried inner quotes that cmd.exe misparses after the argument quoting; removed (the temp path has no spaces). Second CI run: the confined-run test got exit 1 because `canonicalize` returns a `\\?\` path that cmd.exe rejects as its folder; the Windows branch now strips that prefix.
+- A first CI run failed to compile because `jarvis-security/tests/plugin.rs` uses `std::os::unix`; the Windows step now runs `--lib` only.
+- New tests: `jarvis-winsandbox` captured run and timeout; `jarvis-security` `windows_tests` (refused while the network is not confined; confined run captures output and writes only in its folder). Windows CI only.
+- macOS `check` on the PR's second run failed in `test_communication_003...` (the last 2 events had not arrived after a fixed 600 ms drain on a loaded runner; nothing in this diff touches the core). Made robust: the final drain repeats until the last logged event has arrived or 20 s pass. `cargo test -q -p jarvis-core --test streams`: 10 passed.

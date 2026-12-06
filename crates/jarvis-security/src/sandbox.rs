@@ -3,6 +3,9 @@
 //! and optional read-only paths are reachable; no network; cleared environment; wall-clock limit.
 //! If the sandbox is not available the run is refused — it never falls back to unsandboxed execution.
 
+// On Windows the Seatbelt profile code below is unused (the run path is the restricted-token one).
+#![cfg_attr(windows, allow(dead_code, unused_imports))]
+
 use jarvis_contracts::{ErrorCode, JarvisError};
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -10,6 +13,11 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 const MAX_OUTPUT: usize = 64 * 1024;
+
+/// Whether the Windows worker can be cut off from the network (ADR-031 step C: AppContainer).
+/// Until it can, untrusted execution is refused on Windows.
+#[cfg(windows)]
+const WINDOWS_NETWORK_CONFINED: bool = false;
 
 #[derive(Debug, Clone)]
 pub struct Spec {
@@ -63,7 +71,68 @@ fn canon(p: &Path) -> Result<PathBuf, JarvisError> {
 impl Sandbox {
     /// The system sandbox, probed once: it must run a trivial program under a deny-default profile.
     pub fn system() -> Self {
-        Self::with_binary(Path::new("/usr/bin/sandbox-exec"))
+        #[cfg(windows)]
+        {
+            Self::windows()
+        }
+        #[cfg(not(windows))]
+        {
+            Self::with_binary(Path::new("/usr/bin/sandbox-exec"))
+        }
+    }
+
+    /// Windows (ADR-031): restricted token, low integrity, job limits, one writable folder. It is
+    /// usable only when the network is also confined, which this build cannot do yet, so untrusted
+    /// execution stays refused on Windows (fail closed, REQ-SECURITY-003 says "no network").
+    #[cfg(windows)]
+    fn windows() -> Self {
+        let mut s = Self {
+            bin: PathBuf::new(),
+            usable: false,
+        };
+        s.usable = WINDOWS_NETWORK_CONFINED && s.windows_probe();
+        s
+    }
+
+    /// Writing inside the granted folder must work and writing outside it must fail.
+    #[cfg(windows)]
+    fn windows_probe(&self) -> bool {
+        let root = std::env::temp_dir().join(format!(
+            "jarvis-sbx-probe-{}-{}",
+            std::process::id(),
+            jarvis_contracts::new_uuid()
+        ));
+        let (scratch, outside) = (root.join("in"), root.join("out"));
+        let ok = (|| {
+            std::fs::create_dir_all(&scratch).ok()?;
+            std::fs::create_dir_all(&outside).ok()?;
+            let comspec = PathBuf::from(std::env::var_os("COMSPEC")?);
+            let run = |dir: &Path| {
+                let spec = Spec {
+                    exe: comspec.clone(),
+                    args: vec![
+                        "/c".into(),
+                        format!("echo x > {}", dir.join("f.txt").display()),
+                    ],
+                    scratch: scratch.clone(),
+                    read_only: vec![],
+                    extra_exec: vec![],
+                    timeout: Duration::from_secs(10),
+                };
+                self.run_unchecked(&spec).ok()
+            };
+            let inside = run(&scratch)?;
+            let denied = run(&outside)?;
+            Some(
+                inside.status == Some(0)
+                    && scratch.join("f.txt").exists()
+                    && denied.status != Some(0)
+                    && !outside.join("f.txt").exists(),
+            )
+        })()
+        .unwrap_or(false);
+        let _ = std::fs::remove_dir_all(&root);
+        ok
     }
 
     pub fn with_binary(bin: &Path) -> Self {
@@ -175,6 +244,36 @@ impl Sandbox {
         Ok((p, scratch))
     }
 
+    #[cfg(windows)]
+    fn run_unchecked(&self, spec: &Spec) -> Result<Output, JarvisError> {
+        use jarvis_winsandbox::{grant_folder, run_captured, Limits};
+        let unavailable =
+            |_| JarvisError::new(ErrorCode::CapabilityUnavailable, "sandbox could not start");
+        // `canonicalize` gives `\\?\C:\...` on Windows; many programs (cmd.exe among them) reject it.
+        let plain = |p: PathBuf| -> PathBuf {
+            let t = p.to_string_lossy().into_owned();
+            t.strip_prefix(r"\\?\").map_or(p, PathBuf::from)
+        };
+        let scratch = plain(canon(&spec.scratch)?);
+        grant_folder(&scratch).map_err(unavailable)?;
+        let c = run_captured(
+            &plain(canon(&spec.exe)?),
+            &spec.args,
+            Some(&scratch),
+            Limits::default(),
+            spec.timeout,
+            MAX_OUTPUT,
+        )
+        .map_err(unavailable)?;
+        Ok(Output {
+            status: c.status.map(|s| s as i32),
+            stdout: String::from_utf8_lossy(&c.stdout).into_owned(),
+            stderr: String::from_utf8_lossy(&c.stderr).into_owned(),
+            timed_out: c.timed_out,
+        })
+    }
+
+    #[cfg(not(windows))]
     fn run_unchecked(&self, spec: &Spec) -> Result<Output, JarvisError> {
         let (profile, scratch) = Self::profile(spec)?;
         let exe = canon(&spec.exe)?;
@@ -231,15 +330,26 @@ impl Sandbox {
                 "sandbox unavailable: untrusted execution refused",
             ));
         }
+        #[cfg(windows)]
+        return Err(JarvisError::new(
+            ErrorCode::CapabilityUnavailable,
+            "a sandboxed long-lived worker is not available on Windows",
+        ));
+        #[cfg(not(windows))]
         let (profile, _) = Self::profile(spec)?;
+        #[cfg(not(windows))]
         let exe = canon(&spec.exe)?;
+        #[cfg(not(windows))]
         let mut argv = vec![
             "-p".to_string(),
             profile,
             exe.to_string_lossy().into_owned(),
         ];
-        argv.extend(spec.args.iter().cloned());
-        Ok((self.bin.clone(), argv))
+        #[cfg(not(windows))]
+        {
+            argv.extend(spec.args.iter().cloned());
+            Ok((self.bin.clone(), argv))
+        }
     }
 
     /// Run untrusted code. Refuses (CAPABILITY_UNAVAILABLE) when the sandbox is not usable.
@@ -254,7 +364,7 @@ impl Sandbox {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use std::os::unix::fs::symlink;
@@ -523,5 +633,68 @@ mod tests {
         let mut sp = spec(&f, "/bin/cat", &[], &[]);
         sp.read_only = vec![PathBuf::from("/nonexistent-dir")];
         assert!(Sandbox::profile(&sp).is_err());
+    }
+}
+
+#[cfg(all(test, windows))]
+mod windows_tests {
+    use super::*;
+
+    fn comspec() -> PathBuf {
+        PathBuf::from(std::env::var_os("COMSPEC").expect("COMSPEC"))
+    }
+
+    fn scratch(tag: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("jsbx-win-{}-{tag}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    fn spec(dir: &Path, command: String) -> Spec {
+        Spec {
+            exe: comspec(),
+            args: vec!["/c".into(), command],
+            scratch: dir.into(),
+            read_only: vec![],
+            extra_exec: vec![],
+            timeout: Duration::from_secs(20),
+        }
+    }
+
+    #[test]
+    fn untrusted_execution_stays_refused_on_windows_until_the_network_is_confined() {
+        let s = Sandbox::system();
+        assert!(!s.available());
+        let d = scratch("refused");
+        let e = s.run(&spec(&d, "echo hi".into())).unwrap_err();
+        assert_eq!(e.code, ErrorCode::CapabilityUnavailable);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn the_confined_run_path_captures_output_and_writes_only_in_its_folder() {
+        let s = Sandbox::system();
+        let inside = scratch("in");
+        let outside = scratch("out");
+        let ok = s
+            .run_unchecked(&spec(
+                &inside,
+                format!("echo hello & echo x > {}", inside.join("f.txt").display()),
+            ))
+            .expect("run");
+        assert_eq!(ok.status, Some(0));
+        assert!(ok.stdout.contains("hello"));
+        assert!(inside.join("f.txt").exists());
+        let bad = s
+            .run_unchecked(&spec(
+                &inside,
+                format!("echo x > {}", outside.join("f.txt").display()),
+            ))
+            .expect("run");
+        assert_ne!(bad.status, Some(0));
+        assert!(!outside.join("f.txt").exists());
+        let _ = std::fs::remove_dir_all(&inside);
+        let _ = std::fs::remove_dir_all(&outside);
     }
 }
