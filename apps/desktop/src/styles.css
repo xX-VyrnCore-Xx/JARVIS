@@ -124,10 +124,11 @@ body { background: radial-gradient(1200px 600px at 70% -10%, color-mix(in srgb, 
 .overview progress { width: 14rem; height: .6rem; }
 
 
-@media (max-width: 48em) {
-  .cc { grid-template-columns: 1fr; }
+@media (max-width: 64em) {
+  .cc { grid-template-columns: minmax(0, 1fr); }
   .cc-side { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; border-right: 0; border-bottom: 1px solid var(--line); }
-  .cc-side nav ul { grid-auto-flow: column; overflow-x: auto; }
+  .cc-side nav { min-width: 0; flex: 1 1 20rem; }
+  .cc-side nav ul { min-width: 0; grid-auto-flow: column; grid-auto-columns: max-content; overflow-x: auto; }
   .cc-state { margin: 0 0 0 auto; }
 }
 

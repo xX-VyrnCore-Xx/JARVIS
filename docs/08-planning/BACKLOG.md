@@ -785,3 +785,11 @@ Dependency: M9 accepted. Exit: all listed checks pass; security and regression c
 - Completion: Attach the recognizer and microphone helper to the existing permission-gated push-to-talk path; bundle the helper; show model readiness, test the approved download action, and surface permission/helper errors without persisting their details. Evidence: [ADR-032](../09-decisions/ADR-032.md), [EVIDENCE_M10.md](EVIDENCE_M10.md).
 
 - Remaining: real microphone/TCC run, recognition accuracy and latency measurements. Do not mark REQ-VOICE-001 implemented until those checks pass.
+
+### TASK-M10-03 — Responsive Control Center
+
+- Priority: P1; status: delivered locally 2026-12-06; owner visual review pending.
+
+- Scope: Owner-requested responsive refinement of the existing Control Center; no design-system requirement is claimed complete.
+
+- Completion: At compact widths, the Control Center moves its section navigation above the content without causing document-level horizontal overflow, including at 200% text scaling. Evidence: browser checks and UI tests in [EVIDENCE_M10.md](EVIDENCE_M10.md). D7 remains open; this does not accept the visual identity.
