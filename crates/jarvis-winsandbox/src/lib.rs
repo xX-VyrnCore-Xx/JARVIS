@@ -444,7 +444,7 @@ mod tests {
         // findstr exits 0 only when the token lists the Low Mandatory Level group.
         let args = [
             "/c".to_string(),
-            "whoami /groups | findstr /c:\"Low Mandatory Level\"".to_string(),
+            "whoami /groups | findstr /c:\"Low Mandatory Level\" >NUL".to_string(),
         ];
         let exe = std::path::PathBuf::from(
             std::env::var("COMSPEC").unwrap_or_else(|_| r"C:\Windows\System32\cmd.exe".into()),
