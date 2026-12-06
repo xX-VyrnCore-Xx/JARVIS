@@ -626,3 +626,29 @@ fn paused_and_cancelling_tasks_are_handled_when_the_core_restarts() {
     assert_eq!(core.done_events(&b), 0);
     core.shutdown();
 }
+
+#[test]
+fn the_project_list_counts_finished_tasks_so_a_project_can_show_its_progress() {
+    let core = start(&tmp("projdone").join("d"));
+    let empty = core.create_project("empty").unwrap();
+    let p = core.create_project("work").unwrap();
+    let quick = core.submit("50", "quick", 30_000).unwrap();
+    let slow = core.submit("6000", "slow", 30_000).unwrap();
+    core.link_task(&p, &quick, "Quick").unwrap();
+    core.link_task(&p, &slow, "Slow").unwrap();
+    assert!(wait(10, || state(&core, &quick) == "DONE"));
+    let list = core.list_projects().unwrap();
+    let row = |id: &str| {
+        list.as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["id"] == id)
+            .cloned()
+            .unwrap()
+    };
+    assert_eq!(row(&p)["tasks"], 2);
+    assert_eq!(row(&p)["tasks_done"], 1, "one finished, one still running");
+    assert_eq!(row(&empty)["tasks"], 0);
+    assert_eq!(row(&empty)["tasks_done"], 0);
+    core.shutdown();
+}

@@ -163,7 +163,13 @@ export function ProjectsPanel({ projects }: { projects: ProjectSummary[] | null 
       {projects === null ? <p className="note">Reading…</p> : projects.length === 0 ? <p className="note">No projects yet: make one in the Workspace.</p> : (
         <ul className="hud-list">
           {projects.slice(0, 4).map((p) => (
-            <li key={p.id} className="hud-item hud-ok"><span className="hud-dot" aria-hidden="true" /><span className="hud-name">{p.name}</span><span className="hud-when">{p.tasks} tasks, {p.artifacts} files</span></li>
+            <li key={p.id} className="hud-item hud-ok hud-project">
+              <span className="hud-dot" aria-hidden="true" /><span className="hud-name">{p.name}</span>
+              <span className="hud-when">{p.tasks > 0 && p.tasks_done !== undefined ? `${Math.round((p.tasks_done / p.tasks) * 100)}%` : `${p.tasks} tasks, ${p.artifacts} files`}</span>
+              {p.tasks > 0 && p.tasks_done !== undefined && (
+                <span className="hud-track" role="progressbar" aria-label={`${p.name} progress`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((p.tasks_done / p.tasks) * 100)}><span className="hud-fill" style={{ width: `${(p.tasks_done / p.tasks) * 100}%` }} /></span>
+              )}
+            </li>
           ))}
         </ul>
       )}

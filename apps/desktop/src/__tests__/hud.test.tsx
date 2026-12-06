@@ -3,7 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { CoreScreen } from "../screens/CoreScreen";
-import { cloudState, GoalsPanel, SystemPanel, healthOf, noticesOf } from "../screens/Hud";
+import { cloudState, GoalsPanel, ProjectsPanel, SystemPanel, healthOf, noticesOf } from "../screens/Hud";
 import { EMPTY, fromSnapshot } from "../core/state";
 import { eventsBetween } from "../avatar/fromCore";
 import { run } from "../avatar/machine";
@@ -36,6 +36,16 @@ describe("the panels around the core", () => {
     const text = container.textContent ?? "";
     expect(text).toMatch(/CPU28%/); expect(text).toMatch(/RAM46%/); expect(text).toMatch(/SSD58%/); expect(text).toMatch(/GPU–/);
     expect(text).not.toMatch(/Swap/);
+  });
+
+  it("shows each project's progress from its finished tasks, and counts when it has no task or no figure", () => {
+    const base = { updated_at: 0, artifacts: 1 };
+    render(<ProjectsPanel projects={[{ id: "a", name: "Alpha", ...base, tasks: 4, tasks_done: 3 }, { id: "b", name: "Beta", ...base, tasks: 0, tasks_done: 0 }, { id: "c", name: "Gamma", ...base, tasks: 2 }]} />);
+    expect(screen.getByRole("progressbar", { name: "Alpha progress" }).getAttribute("aria-valuenow")).toBe("75");
+    expect(screen.getByText("75%")).toBeTruthy();
+    expect(screen.getByText("0 tasks, 1 files")).toBeTruthy();
+    expect(screen.getByText("2 tasks, 1 files")).toBeTruthy();
+    expect(screen.queryByRole("progressbar", { name: "Beta progress" })).toBeNull();
   });
 
   it("lists decisions, problems and finished work as notices, at most five", () => {

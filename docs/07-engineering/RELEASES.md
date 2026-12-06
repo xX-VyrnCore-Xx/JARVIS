@@ -6,6 +6,11 @@ Every build so far is an **unsigned, not notarized preview** (macOS only; there 
 
 A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/SECURITY.md)): see [BUILD.md](BUILD.md).
 
+## Release 0.4.5: project progress
+
+Tag `v0.4.5` is created by `auto-tag.yml` after CI passes on main.
+- The Projects panel shows each project's progress as a bar and a percentage: finished tasks out of its tasks. A project with no task still shows its counts. The figure comes from the tasks the owner linked to the project, not from an estimate.
+
 ## Release 0.4.4: a greeting for the time of day, long tasks mentioned
 
 Tag `v0.4.4` is created by `auto-tag.yml` after CI passes on main.

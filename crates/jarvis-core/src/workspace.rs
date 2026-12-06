@@ -114,8 +114,8 @@ impl Core {
 
     pub fn list_projects(&self) -> Result<Value, JarvisError> {
         let rows: Vec<Value> = self.store.read(|c| {
-            c.prepare("SELECT p.id, p.name, p.updated_at, (SELECT COUNT(*) FROM project_tasks t WHERE t.project_id=p.id), (SELECT COUNT(*) FROM artifacts a WHERE a.project_id=p.id) FROM projects p ORDER BY p.updated_at DESC, p.rowid DESC")?
-                .query_map([], |r| Ok(json!({"id": r.get::<_, String>(0)?, "name": r.get::<_, String>(1)?, "updated_at": r.get::<_, i64>(2)?, "tasks": r.get::<_, i64>(3)?, "artifacts": r.get::<_, i64>(4)?})))?
+            c.prepare("SELECT p.id, p.name, p.updated_at, (SELECT COUNT(*) FROM project_tasks t WHERE t.project_id=p.id), (SELECT COUNT(*) FROM artifacts a WHERE a.project_id=p.id), (SELECT COUNT(*) FROM project_tasks t JOIN tasks k ON k.id=t.task_id WHERE t.project_id=p.id AND k.state='DONE') FROM projects p ORDER BY p.updated_at DESC, p.rowid DESC")?
+                .query_map([], |r| Ok(json!({"id": r.get::<_, String>(0)?, "name": r.get::<_, String>(1)?, "updated_at": r.get::<_, i64>(2)?, "tasks": r.get::<_, i64>(3)?, "artifacts": r.get::<_, i64>(4)?, "tasks_done": r.get::<_, i64>(5)?})))?
                 .collect()
         })?;
         Ok(Value::Array(rows))

@@ -553,3 +553,8 @@ Not run: keys the owner saves through the real Keychain.
 Built: `briefing_text_at` (greeting from local minutes), `Watch.minute` set by the loop from the notice policy's clock, a once-per-task notice after `LONG_RUNNING_MS` (10 min).
 Run on Linux: `cargo test -p jarvis-core --test attention` (5 passed, including the greeting in both languages and the 10-minute notice with a real queued task and an injected clock), clippy and fmt clean.
 Not run: on a real Mac.
+
+## Project progress (0.4.5, 2026-12-06)
+Built: `list_projects` adds `tasks_done` (tasks in state DONE); the Projects panel shows a bar and a percentage.
+Run on Linux: `cargo test -p jarvis-core --test workspace the_project_list` (one finished and one running task give 1 of 2; an empty project gives 0), `npx vitest run` (178 passed), clippy and fmt clean.
+Not run: on a real Mac.
