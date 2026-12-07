@@ -1,6 +1,6 @@
 # Releases
 
-**Current published release: v0.4.11 (2026-12-07).** Each macOS release has one disk image, `JARVIS-<version>-macos-arm64.dmg`, plus `SHA256SUMS`, `SHA256SUMS.sig`, `RELEASE` and `sbom.json`. The detached signature covers the checksum manifest; it does not mean Apple notarized the app. A Windows x64 installer is attached separately when its build succeeds. Everything needed to run the macOS app, including the core, workers and helpers, is inside the disk image. The loose files from preview 0.0.1 are superseded.
+**Current published release: v0.4.12 (2026-12-07).** Each macOS release has one disk image, `JARVIS-<version>-macos-arm64.dmg`, plus `SHA256SUMS`, `SHA256SUMS.sig`, `RELEASE` and `sbom.json`. The detached signature covers the checksum manifest; it does not mean Apple notarized the app. A Windows x64 installer is attached separately when its build succeeds. Everything needed to run the macOS app, including the core, workers and helpers, is inside the disk image. The loose files from preview 0.0.1 are superseded.
 
 Distribution terms are proprietary: all rights reserved, with no open-source license granted.
 
@@ -8,13 +8,14 @@ Local builds without the signing key are **unsigned and not notarized** and must
 
 A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/SECURITY.md)): see [BUILD.md](BUILD.md).
 
-## Release 0.4.12 candidate: installer and dashboard polish
+## Release 0.4.12: installer and dashboard polish
 
-This version bump prepares the next automated release; it is not published until the version PR is merged and CI passes.
-- The Windows NSIS wizard has project artwork and an explicit, default-No choice to remove `%APPDATA%\JARVIS`. Silent uninstall preserves user data. The installer built and passed its silent lifecycle smoke test in run 47827938175; the interactive prompt and a real Windows account still need owner verification.
+Published as the normal GitHub release [v0.4.12](https://github.com/xX-VyrnCore-Xx/JARVIS/releases/tag/v0.4.12) on 2026-12-07. It contains the signed macOS Apple-silicon disk image and unsigned Windows x64 preview installer.
+- The release includes `JARVIS-0.4.12-macos-arm64.dmg`, `SHA256SUMS`, `SHA256SUMS.sig`, `RELEASE`, `sbom.json`, `JARVIS-0.4.12-x64-setup.exe` and its `.sha256`.
+- The Windows installer built at 4.92 MiB and passed the tagged `windows-latest` silent install/uninstall, icon, GUI subsystem, process-shutdown and user-data-preservation checks (run 47843981118). Interactive data removal and a real Windows account have not been owner-tested.
 - The macOS disk image includes `Uninstall JARVIS.app`. It removes the optional service and moves JARVIS to the Trash; removing application data is opt-in. The live GUI and Trash flow have not been manually verified.
 - Dashboard motion is refined, with inactive HUD scanning stopped and reduced-motion preferences respected.
-- Windows worker confinement remains disabled pending AppContainer network restrictions (ADR-031). This release does not close M10.
+- Windows worker confinement remains disabled pending AppContainer network restrictions (ADR-031). M10 remains open. The macOS release is signed but not notarized by Apple.
 
 ## Release 0.4.11: Windows installer polish
 
