@@ -8,6 +8,14 @@ Local builds without the signing key are **unsigned and not notarized** and must
 
 A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/SECURITY.md)): see [BUILD.md](BUILD.md).
 
+## Release 0.4.12 candidate: installer and dashboard polish
+
+This version bump prepares the next automated release; it is not published until the version PR is merged and CI passes.
+- The Windows NSIS wizard has project artwork and an explicit, default-No choice to remove `%APPDATA%\JARVIS`. Silent uninstall preserves user data. The installer built and passed its silent lifecycle smoke test in run 47827938175; the interactive prompt and a real Windows account still need owner verification.
+- The macOS disk image includes `Uninstall JARVIS.app`. It removes the optional service and moves JARVIS to the Trash; removing application data is opt-in. The live GUI and Trash flow have not been manually verified.
+- Dashboard motion is refined, with inactive HUD scanning stopped and reduced-motion preferences respected.
+- Windows worker confinement remains disabled pending AppContainer network restrictions (ADR-031). This release does not close M10.
+
 ## Release 0.4.11: Windows installer polish
 
 Published as the normal GitHub release [v0.4.11](https://github.com/xX-VyrnCore-Xx/JARVIS/releases/tag/v0.4.11) on 2026-12-07. It contains the signed macOS Apple-silicon disk image and the unsigned Windows x64 preview installer.
