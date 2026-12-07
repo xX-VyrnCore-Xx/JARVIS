@@ -77,4 +77,13 @@ describe("test_design_system_002_preferences", () => {
     expect(root.dataset.motion).toBe("full");
     expect(root.style.colorScheme).toBe("light");
   });
+
+  it("uses brief page transitions, stops idle scans, and disables all motion for either reduced-motion preference", () => {
+    const css = readFileSync(join(process.cwd(), "src/styles.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(css).toMatch(/\.control > \.panel \{ animation: control-panel-in/);
+    expect(css).toMatch(/\.hud-panel::before \{[^}]*animation: hud-scan 1\.2s ease-out 320ms 1 both;/);
+    expect(css).not.toMatch(/hud-scan [\d.]+s linear infinite/);
+    expect(css).toMatch(/:root\[data-motion="reduced"\] \*,\s*:root\[data-motion="reduced"\] \*::before,\s*:root\[data-motion="reduced"\] \*::after \{[^}]*animation: none !important;[^}]*transition: none !important;/);
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*:root \{ scroll-behavior: auto !important; \}\s*:root \*, :root \*::before, :root \*::after \{[^}]*animation: none !important;[^}]*transition: none !important;/);
+  });
 });

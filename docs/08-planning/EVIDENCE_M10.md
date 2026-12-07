@@ -607,3 +607,11 @@ Not run: on a real Mac.
 - Follow-up verification: `cargo test -p jarvis-core` (all unit and integration suites passed, including an asynchronous microphone-open failure and its sanitized event); `cargo clippy -p jarvis-core --all-targets -- -D warnings`; `pnpm --filter jarvis-desktop test` (180 passed); `pnpm --filter jarvis-desktop typecheck`; `cargo fmt --all -- --check`.
 - Other commands run for this slice: `cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml` (9 passed); `swift build --package-path native/JarvisNative -c debug --product jarvis-mic`; `swift build --package-path native/JarvisNative -c release --product jarvis-mic`; `pnpm --dir apps/desktop run build`; `git diff --check`; `cargo run -q --locked -p jarvis-check -- adr-lock`; `cargo run -q --locked -p jarvis-check -- adr`.
 - Not run: actual model download, real microphone/TCC capture, transcription accuracy, latency, or a full signed/notarized app release. The native helper built successfully, but access and behavior need a real-device run.
+
+## Shared dashboard motion refinement (owner request, 2026-12-07)
+
+- Added a short entrance transition to Control Center page panels, smoother active-section marker and button feedback, and changed the HUD scan to a single entrance pass. The ambient grid is static while idle rather than continuously animating.
+- Both the saved reduced-motion preference and the OS `prefers-reduced-motion` setting now disable all CSS animations/transitions and smooth scrolling; the main dashboard and avatar retain their existing state-specific reduced-motion behavior.
+- Focused checks: `pnpm exec vitest run src/__tests__/theme.test.ts src/__tests__/hud.test.tsx src/__tests__/reactor.test.tsx` (3 files, 27 tests passed); `pnpm run typecheck`; `pnpm run build` (all exit 0).
+- Browser check on the shared Vite UI at `/#demo`: opened Control Center, navigated to Autonomy, confirmed `control-panel-in` in normal motion and `none` under emulated reduced motion; the dashboard and Control Center screenshots were visually inspected.
+- No frame-rate, latency, or Windows Tauri runtime claim is made. The same React/CSS assets are shared by both desktop builds; Windows shell/installer CI is tracked separately.

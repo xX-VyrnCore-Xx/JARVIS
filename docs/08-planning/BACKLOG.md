@@ -797,8 +797,8 @@ Dependency: M9 accepted. Exit: all listed checks pass; security and regression c
 
 ### TASK-M10-04 — Dashboard motion polish
 
-- Priority: P1; status: planned.
+- Priority: P1; status: delivered locally 2026-12-07.
 
 - Scope: Owner-requested refinement of the shared Windows/macOS dashboard motion and transitions. Keep the existing reduced-motion setting and system preference behavior; avoid continuous animation when content is idle.
 
-- Completion: Dashboard state changes and navigation feel smooth without obscuring status or controls; reduced-motion mode disables nonessential animation. Validate both desktop targets and add focused UI coverage. Do not claim frame-rate or latency improvements without measurements.
+- Completion: Dashboard section changes and navigation have brief transitions; the idle HUD scan is now one-shot; both the app setting and OS reduced-motion preference disable CSS animation and transitions. Focused UI, browser, typecheck, and build evidence is in [M10 evidence](EVIDENCE_M10.md#shared-dashboard-motion-refinement-owner-request-2026-12-07). The full M10 gate remains blocked by its other partial requirements.
