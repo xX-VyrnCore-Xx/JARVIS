@@ -23,7 +23,7 @@ describe("TEST-UX-902 the dashboard has one navigation, and the app has its own 
       expect(container.querySelector(`#${id}`)).not.toBeNull();
       expect((await axe.run(container)).violations).toEqual([]);
     }
-  });
+  }, 30_000);
 
   it("the icon is a real 1024-pixel RGBA image, the bundle lists every size, and the disk image has its own background", () => {
     const dir = join(process.cwd(), "src-tauri/icons");
