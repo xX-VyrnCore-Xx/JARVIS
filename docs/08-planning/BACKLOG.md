@@ -794,3 +794,11 @@ Dependency: M9 accepted. Exit: all listed checks pass; security and regression c
 - Scope: Owner-requested responsive refinement of the existing Control Center. With D7 approved, REQ-DESIGN-SYSTEM-001 is implemented; the accessibility requirement remains partial.
 
 - Completion: At compact widths, the Control Center moves its section navigation above the content without causing document-level horizontal overflow, including at 200% text scaling. Evidence: browser checks and UI tests in [EVIDENCE_M10.md](EVIDENCE_M10.md).
+
+### TASK-M10-04 — Dashboard motion polish
+
+- Priority: P1; status: planned.
+
+- Scope: Owner-requested refinement of the shared Windows/macOS dashboard motion and transitions. Keep the existing reduced-motion setting and system preference behavior; avoid continuous animation when content is idle.
+
+- Completion: Dashboard state changes and navigation feel smooth without obscuring status or controls; reduced-motion mode disables nonessential animation. Validate both desktop targets and add focused UI coverage. Do not claim frame-rate or latency improvements without measurements.

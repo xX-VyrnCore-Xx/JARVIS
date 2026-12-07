@@ -25,6 +25,8 @@
         "installMode": "currentUser",
         "installerIcon": "icons/icon.ico",
         "uninstallerIcon": "icons/icon.ico",
+        "headerImage": "../../../assets/windows/nsis-header.bmp",
+        "sidebarImage": "../../../assets/windows/nsis-sidebar.bmp",
         "installerHooks": "nsis-hooks.nsh"
       }
     }

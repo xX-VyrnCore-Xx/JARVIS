@@ -12,6 +12,7 @@ let package = Package(
         .executable(name: "jarvis-screen", targets: ["JarvisScreen"]),
         .executable(name: "jarvis-wake", targets: ["JarvisWake"]),
         .executable(name: "jarvis-mic", targets: ["JarvisMic"]),
+        .executable(name: "jarvis-uninstaller", targets: ["JarvisUninstaller"]),
     ],
     targets: [
         .target(name: "JarvisNative"),
@@ -40,6 +41,11 @@ let package = Package(
             exclude: ["Info.plist"],
             swiftSettings: [.swiftLanguageMode(.v5)],
             linkerSettings: [.unsafeFlags(["-Xlinker", "-sectcreate", "-Xlinker", "__TEXT", "-Xlinker", "__info_plist", "-Xlinker", "Sources/JarvisMic/Info.plist"])]
+        ),
+        .executableTarget(
+            name: "JarvisUninstaller",
+            dependencies: ["JarvisNative"],
+            swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         .testTarget(name: "JarvisNativeTests", dependencies: ["JarvisNative"]),
     ]

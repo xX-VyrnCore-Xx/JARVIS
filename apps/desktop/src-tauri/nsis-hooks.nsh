@@ -8,4 +8,10 @@
   Abort
   jarvis_uninstall_close_done:
   Sleep 1000
+  IfSilent jarvis_uninstall_keep_data
+  MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Also permanently delete JARVIS settings, projects, and downloaded models in $APPDATA\JARVIS? Choose No to keep your data." IDYES jarvis_uninstall_delete_data
+  Goto jarvis_uninstall_keep_data
+  jarvis_uninstall_delete_data:
+  RMDir /r "$APPDATA\JARVIS"
+  jarvis_uninstall_keep_data:
 !macroend

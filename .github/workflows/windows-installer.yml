@@ -3,7 +3,7 @@ name: windows-installer
 # Windows port is young: it never gates a merge. The release workflow builds and publishes the same file.
 on:
   pull_request:
-    paths: ["scripts/build-windows.sh", ".github/workflows/windows-installer.yml", "apps/desktop/src-tauri/**"]
+    paths: ["scripts/build-windows.sh", ".github/workflows/windows-installer.yml", "apps/desktop/src-tauri/**", "assets/windows/**"]
   workflow_dispatch:
 permissions:
   contents: read

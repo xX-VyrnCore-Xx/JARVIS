@@ -41,3 +41,15 @@ Environment: macOS arm64 (Darwin 27.2.0), rustc/cargo 1.99.1 (pinned), uv 0.13.1
 
 ## Remaining caveats
 Remote CI: run 46616581664 (M0 commit) passed all steps on macos-latest. Mock providers, local file-based updater and simulated offline flag are the M0-scale versions of the acceptance tests; their real counterparts are M1/M2 work. Baseline docs still say "implementation not started". The owner confirms M0 was accepted before this review; see the development roadmap.
+
+## Packaging UX follow-up (2026-12-07)
+| Command/check | Result |
+|---|---|
+| `swift build -c release --product jarvis-uninstaller && swift test` | exit 0; 5 Swift tests passed, including uninstall target paths |
+| `scripts/check.sh` | exit 0; UI 180/180, Swift 5/5, and the repository's configured checks passed |
+| `JARVIS_PACKAGE_ALL=1 scripts/build.sh` | exit 0; generated the macOS DMG and passed dependency, secret, manifest, verification, and evaluation gates |
+| Read-only DMG inspection; `plutil -lint` on `Uninstall JARVIS.app/Contents/Info.plist`; `codesign --verify --deep --strict` | DMG contains JARVIS.app, Uninstall JARVIS.app, Applications link, and setup instructions; plist and ad-hoc signature validation passed |
+| Windows NSIS build and interactive deletion prompt | Not run. Windows CI and a real Windows account must verify the installer before these changes ship |
+| macOS uninstaller GUI and data-removal selection | Not manually exercised; automated tests cover target paths, not the live Finder/Trash interaction |
+
+This is worktree evidence only. The generated preview is unsigned and does not replace or modify published v0.4.11. The Finder mounting command emitted Apple's deprecation warning for `hdiutil attach`; inspection succeeded.

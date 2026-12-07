@@ -18,7 +18,7 @@ if [ "${JARVIS_PACKAGE_ALL:-0}" = "1" ]; then
   # Still UNSIGNED without a key.
   cargo build --release --locked -p jarvis-core
   # One call per product: with several --product flags the CI runner's SwiftPM built only the last one.
-  (cd native/JarvisNative && for p in jarvis-thermal jarvis-swift-worker jarvis-screen jarvis-wake jarvis-mic; do swift build -c release --product "$p"; done)
+  (cd native/JarvisNative && for p in jarvis-thermal jarvis-swift-worker jarvis-screen jarvis-wake jarvis-mic jarvis-uninstaller; do swift build -c release --product "$p"; done)
   (cd apps/desktop && pnpm install --frozen-lockfile \
     && pnpm tauri build --ci --config '{"bundle":{"active":true,"targets":["app"],"icon":["icons/32x32.png","icons/128x128.png","icons/128x128@2x.png","icons/icon.icns","icons/icon.png"]}}')
   VERSION=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
@@ -30,18 +30,41 @@ if [ "${JARVIS_PACKAGE_ALL:-0}" = "1" ]; then
   codesign --force --deep --sign - "$APP"
   STAGE=$(mktemp -d)
   cp -R "$APP" "$STAGE/JARVIS.app"
+  UNINSTALLER="$STAGE/Uninstall JARVIS.app"
+  mkdir -p "$UNINSTALLER/Contents/MacOS" "$UNINSTALLER/Contents/Resources"
+  cp native/JarvisNative/.build/release/jarvis-uninstaller "$UNINSTALLER/Contents/MacOS/"
+  cp apps/desktop/src-tauri/icons/icon.icns "$UNINSTALLER/Contents/Resources/"
+  cat > "$UNINSTALLER/Contents/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleExecutable</key><string>jarvis-uninstaller</string>
+  <key>CFBundleIconFile</key><string>icon.icns</string>
+  <key>CFBundleIdentifier</key><string>app.jarvis.uninstaller</string>
+  <key>CFBundleName</key><string>Uninstall JARVIS</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>LSUIElement</key><true/>
+  <key>LSMinimumSystemVersion</key><string>14.0</string>
+</dict>
+</plist>
+PLIST
+  codesign --force --sign - "$UNINSTALLER"
   ln -s /Applications "$STAGE/Applications"
   cat > "$STAGE/READ ME FIRST.txt" <<TXT
 JARVIS $VERSION preview (macOS, Apple silicon). UNSIGNED and NOT notarized.
 
 1. Drag JARVIS.app onto Applications.
-2. macOS will refuse to open it the first time because it is not signed. If you trust this download
-   (check its SHA-256 against SHA256SUMS on the release page), run once in Terminal:
-       xattr -dr com.apple.quarantine /Applications/JARVIS.app
-   This switches off a macOS protection for this one app.
-3. Open JARVIS. It starts its own core (data in ~/Library/Application Support/JARVIS) and stops it when
-   you quit. To keep the core running in the background, run in Terminal:
-       /Applications/JARVIS.app/Contents/MacOS/jarvisd service install --yes
+2. Open JARVIS. The app starts its own core (data in ~/Library/Application Support/JARVIS) and stops it
+   when you quit. You may allow microphone access only if you choose to use push-to-talk.
+3. This preview is not notarized by Apple. If macOS blocks first launch, verify that this is the official
+   JARVIS release and review the app in System Settings > Privacy & Security before choosing whether to
+   open it. Do not remove quarantine or disable Gatekeeper from Terminal.
+4. By default, the core stops when you quit JARVIS. If you enabled the optional background service, the
+   uninstaller removes it too.
+5. To uninstall, open "Uninstall JARVIS.app" from this disk image. The uninstaller removes the optional
+   background service and moves JARVIS.app to the Trash. Your data is kept unless you explicitly select
+   the option to move settings, projects, local models, and logs to the Trash.
 
 Speech recognition uses the optional Whisper.cpp model, which you can install from the Control Center
 after approving its verified download. Microphone capture starts only while you hold the push-to-talk

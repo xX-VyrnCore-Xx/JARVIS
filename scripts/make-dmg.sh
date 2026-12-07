@@ -28,7 +28,7 @@ tell application "Finder"
     set current view of container window to icon view
     set toolbar visible of container window to false
     set statusbar visible of container window to false
-    set the bounds of container window to {200, 120, 860, 520}
+    set the bounds of container window to {200, 120, 860, 560}
     set opts to the icon view options of container window
     set arrangement of opts to not arranged
     set icon size of opts to 112
@@ -36,7 +36,8 @@ tell application "Finder"
     set background picture of opts to file ".background:background.tiff"
     set position of item "JARVIS.app" of container window to {170, 210}
     set position of item "Applications" of container window to {490, 210}
-    set position of item "READ ME FIRST.txt" of container window to {330, 340}
+    set position of item "Uninstall JARVIS.app" of container window to {220, 335}
+    set position of item "READ ME FIRST.txt" of container window to {455, 335}
     close
     open
     update without registering applications

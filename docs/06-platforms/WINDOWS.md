@@ -2,6 +2,8 @@
 
 Status: **the unsigned Windows x64 installer preview is published in v0.4.11 and its install/uninstall lifecycle passed the tagged `windows-latest` build and smoke test (run 47806850969). It has not been tested by the owner on a real Windows machine.** Windows worker execution remains fail-closed until AppContainer network restrictions are implemented (ADR-031).
 
+The current worktree adds NSIS wizard branding and an interactive, default-No prompt to remove `%APPDATA%\JARVIS`; silent uninstall continues to preserve user data. These changes have not yet passed a Windows CI build and are not included in the published v0.4.11 installer.
+
 ## What is checked on Windows
 - The interface (React, Vite, Vitest): typecheck and tests run on `windows-latest`.
 - The portable crates, `jarvis-core` compilation, named-pipe IPC, the key store, and the confined-run fail-closed path. Run 47800188659 completed successfully; its `jarvis-core` runtime test step is still explicitly `continue-on-error`, so consult its test output before treating the whole core suite as passing.
@@ -9,6 +11,7 @@ Status: **the unsigned Windows x64 installer preview is published in v0.4.11 and
 ## Done so far
 - `jarvis-privacy` no longer needs the macOS Keychain crate on other platforms: `KeychainStore` and its tests are macOS only, and elsewhere `UnavailableKeyStore` refuses every call (no key is ever kept in a file). The crate and its tests now also build and pass on Linux. The redacting log is owner-only (0600) on Unix; on Windows it keeps the folder's rules until a Windows ACL step is added.
 - The NSIS preview uses an explicit per-user install (no administrator rights), the project's `.ico` for setup and uninstall, and closes the current user's JARVIS desktop process tree before removing app files. It leaves `%APPDATA%\JARVIS` user data untouched. The desktop shell and worker launch Windows child processes without creating console windows. These changes are built in CI; install/uninstall on a real Windows account still needs owner verification.
+- The pending installer refinement adds the NSIS header/sidebar artwork and an explicit opt-in to remove `%APPDATA%\JARVIS`; the default and silent paths preserve data. Interactive Yes/No behavior still needs a Windows runner/manual verification before it can ship.
 - The installer smoke test installs silently, checks both icons and the desktop GUI subsystem, launches the app, uninstalls it while it is running, and verifies that the app stops and a sentinel under `%APPDATA%` survives. The v0.4.11 tagged build passed this test; it does not replace a real Windows user-account test.
 
 ## Decision made: one crate may use `unsafe` ([ADR-020](../09-decisions/ADR-020.md))
