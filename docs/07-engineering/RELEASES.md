@@ -11,6 +11,7 @@ A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/
 ## Release 0.4.11: Windows installer polish
 
 Published as the normal GitHub release [v0.4.11](https://github.com/xX-VyrnCore-Xx/JARVIS/releases/tag/v0.4.11) on 2026-12-07. It contains the signed macOS Apple-silicon disk image and the unsigned Windows x64 preview installer.
+- The release includes `JARVIS-0.4.11-macos-arm64.dmg`, `SHA256SUMS`, `SHA256SUMS.sig`, `RELEASE`, `sbom.json`, `JARVIS-0.4.11-x64-setup.exe` and its `.sha256` file. The tagged Windows build (run 47806850969) built a 4.91 MiB installer and passed the install/uninstall smoke test.
 - The Windows installer and uninstaller use the project icon and per-user mode. Uninstall closes the running JARVIS process tree without elevation and preserves `%APPDATA%\JARVIS`.
 - The desktop executable uses the Windows GUI subsystem; the core and worker are launched without creating console windows.
 - A `windows-latest` smoke test passed install, launch, uninstall while running, icon, subsystem and user-data-preservation checks. A real Windows user-account test is still required; AppContainer network confinement is not implemented, so untrusted worker execution remains disabled.

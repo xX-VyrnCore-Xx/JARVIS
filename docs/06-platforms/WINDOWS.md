@@ -1,6 +1,6 @@
 # Windows build
 
-Status: **the unsigned Windows x64 installer preview is built and its install/uninstall lifecycle passed a `windows-latest` smoke test (run 47798879532). It has not been tested by the owner on a real Windows machine.** Windows worker execution remains fail-closed until AppContainer network restrictions are implemented (ADR-031).
+Status: **the unsigned Windows x64 installer preview is published in v0.4.11 and its install/uninstall lifecycle passed the tagged `windows-latest` build and smoke test (run 47806850969). It has not been tested by the owner on a real Windows machine.** Windows worker execution remains fail-closed until AppContainer network restrictions are implemented (ADR-031).
 
 ## What is checked on Windows
 - The interface (React, Vite, Vitest): typecheck and tests run on `windows-latest`.
@@ -9,7 +9,7 @@ Status: **the unsigned Windows x64 installer preview is built and its install/un
 ## Done so far
 - `jarvis-privacy` no longer needs the macOS Keychain crate on other platforms: `KeychainStore` and its tests are macOS only, and elsewhere `UnavailableKeyStore` refuses every call (no key is ever kept in a file). The crate and its tests now also build and pass on Linux. The redacting log is owner-only (0600) on Unix; on Windows it keeps the folder's rules until a Windows ACL step is added.
 - The NSIS preview uses an explicit per-user install (no administrator rights), the project's `.ico` for setup and uninstall, and closes the current user's JARVIS desktop process tree before removing app files. It leaves `%APPDATA%\JARVIS` user data untouched. The desktop shell and worker launch Windows child processes without creating console windows. These changes are built in CI; install/uninstall on a real Windows account still needs owner verification.
-- The installer smoke test installs silently, checks both icons and the desktop GUI subsystem, launches the app, uninstalls it while it is running, and verifies that the app stops and a sentinel under `%APPDATA%` survives. This does not replace a real Windows user-account test.
+- The installer smoke test installs silently, checks both icons and the desktop GUI subsystem, launches the app, uninstalls it while it is running, and verifies that the app stops and a sentinel under `%APPDATA%` survives. The v0.4.11 tagged build passed this test; it does not replace a real Windows user-account test.
 
 ## Decision made: one crate may use `unsafe` ([ADR-020](../09-decisions/ADR-020.md))
 The owner chose a named pipe limited to the current user. The Win32 pipe calls need `unsafe`, so they live in the single crate `jarvis-winpipe`, the only exception to the workspace rule `unsafe_code = "forbid"`; each `unsafe` block carries a `// SAFETY:` comment that clippy enforces. Type-checked and linted from Linux; tested only by the Windows CI job (`cargo test -p jarvis-winpipe -p jarvis-ipc`).

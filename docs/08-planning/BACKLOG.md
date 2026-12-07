@@ -109,7 +109,7 @@ Dependency: none. Exit: all listed checks pass; security and regression checks p
 - Requirement: [REQ-BUILD-RELEASE-001](../07-engineering/BUILD_AND_RELEASE.md); dependency: milestone gate and owning contract readiness.
 
 - Completion: Clean checkout produces testable artifact; unsigned builds clearly identified. Evidence: TEST-BUILD-RELEASE-001.
-- Windows preview evidence (2026-12-07): unsigned per-user NSIS install/uninstall lifecycle smoke passed in CI run 47798879532; real Windows account validation and full platform parity remain open. See [Windows build evidence](EVIDENCE_M10.md#windows-installer-polish-owner-request-2026-12-07).
+- Windows preview evidence (2026-12-07): the unsigned per-user NSIS installer shipped in v0.4.11; tagged build and install/uninstall lifecycle smoke passed in CI run 47806850969. Real Windows account validation and full platform parity remain open. See [Windows build evidence](EVIDENCE_M10.md#windows-installer-polish-owner-request-2026-12-07).
 
 ### TASK-M0-14 — Update
 
