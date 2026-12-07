@@ -1,12 +1,20 @@
 # Releases
 
-**Current published release: v0.4.10 (2026-12-06).** Each macOS release has one disk image, `JARVIS-<version>-macos-arm64.dmg`, plus `SHA256SUMS`, `SHA256SUMS.sig`, `RELEASE` and `sbom.json`. The detached signature covers the checksum manifest; it does not mean Apple notarized the app. A Windows x64 installer is attached separately when its build succeeds. Everything needed to run the macOS app, including the core, workers and helpers, is inside the disk image. The loose files from preview 0.0.1 are superseded.
+**Current published release: v0.4.11 (2026-12-07).** Each macOS release has one disk image, `JARVIS-<version>-macos-arm64.dmg`, plus `SHA256SUMS`, `SHA256SUMS.sig`, `RELEASE` and `sbom.json`. The detached signature covers the checksum manifest; it does not mean Apple notarized the app. A Windows x64 installer is attached separately when its build succeeds. Everything needed to run the macOS app, including the core, workers and helpers, is inside the disk image. The loose files from preview 0.0.1 are superseded.
 
 Distribution terms are proprietary: all rights reserved, with no open-source license granted.
 
 Local builds without the signing key are **unsigned and not notarized** and must not be presented as signed releases. Published macOS releases are signed by the project's release key but are not notarized by Apple; macOS still asks the owner to allow the app. The Windows installer is an unsigned preview with limited features. **How a release starts.** `auto-tag.yml` creates the tag `v<version>` when CI passes on `main` and the workspace version (`Cargo.toml`) has no tag yet, then runs `release.yml` on it. To release: raise the version in a pull request and merge it; nothing is tagged by hand. A merge that leaves the version unchanged releases nothing. (A tag made with the workflow token does not start other workflows, so the run is requested explicitly.)
 
 A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/SECURITY.md)): see [BUILD.md](BUILD.md).
+
+## Release 0.4.11: Windows installer polish
+
+Published as the normal GitHub release [v0.4.11](https://github.com/xX-VyrnCore-Xx/JARVIS/releases/tag/v0.4.11) on 2026-12-07. It contains the signed macOS Apple-silicon disk image and the unsigned Windows x64 preview installer.
+- The Windows installer and uninstaller use the project icon and per-user mode. Uninstall closes the running JARVIS process tree without elevation and preserves `%APPDATA%\JARVIS`.
+- The desktop executable uses the Windows GUI subsystem; the core and worker are launched without creating console windows.
+- A `windows-latest` smoke test passed install, launch, uninstall while running, icon, subsystem and user-data-preservation checks. A real Windows user-account test is still required; AppContainer network confinement is not implemented, so untrusted worker execution remains disabled.
+- The macOS release is signed with the project key, not notarized by Apple.
 
 ## Release 0.4.10: worker correlation and responsive Control Center
 

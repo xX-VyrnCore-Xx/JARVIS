@@ -32,9 +32,9 @@ jobs:
       - name: advisory scan
         if: vars.JARVIS_ADVISORY_SCAN == '1'
         run: scripts/advisory-scan.sh
-  # First step of the Windows build (docs/06-platforms/WINDOWS.md). It does not gate a merge yet: it
-  # reports what already works on Windows (the interface and the portable crates) so the port can
-  # move one blocker at a time. The core daemon, the sandbox, launchd and the Keychain are macOS only.
+  # Informational Windows compatibility checks (docs/06-platforms/WINDOWS.md). The job covers the
+  # interface, portable crates, core tests, IPC and fail-closed isolation; full Windows feature parity
+  # is still incomplete, notably AppContainer network confinement and a Windows service/stop path.
   windows:
     runs-on: windows-latest
     continue-on-error: true

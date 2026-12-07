@@ -1,14 +1,15 @@
 # Windows build
 
-Status: **an unsigned installer preview is built by CI from 0.4.0 (ADR-030); never run by this project on a real Windows machine.** This page lists what blocks one and the order in which to remove the blockers. Owner request of 2026-12-05: "start creating the Windows build".
+Status: **the unsigned Windows x64 installer preview is built and its install/uninstall lifecycle passed a `windows-latest` smoke test (run 47798879532). It has not been tested by the owner on a real Windows machine.** Windows worker execution remains fail-closed until AppContainer network restrictions are implemented (ADR-031).
 
-## What is already portable (checked by the `windows` job in `ci.yml`, which does not gate merges)
+## What is checked on Windows
 - The interface (React, Vite, Vitest): typecheck and tests run on `windows-latest`.
-- The portable crates: contracts, config, store, memory, knowledge, tools, workflow, gateway, governance, agents, learning, devices. They are checked with `cargo check`. The job is informational until it has been green; its first result decides the list.
+- The portable crates, `jarvis-core` compilation, named-pipe IPC, the key store, and the confined-run fail-closed path. Run 47800188659 completed successfully; its `jarvis-core` runtime test step is still explicitly `continue-on-error`, so consult its test output before treating the whole core suite as passing.
 
 ## Done so far
 - `jarvis-privacy` no longer needs the macOS Keychain crate on other platforms: `KeychainStore` and its tests are macOS only, and elsewhere `UnavailableKeyStore` refuses every call (no key is ever kept in a file). The crate and its tests now also build and pass on Linux. The redacting log is owner-only (0600) on Unix; on Windows it keeps the folder's rules until a Windows ACL step is added.
 - The NSIS preview uses an explicit per-user install (no administrator rights), the project's `.ico` for setup and uninstall, and closes the current user's JARVIS desktop process tree before removing app files. It leaves `%APPDATA%\JARVIS` user data untouched. The desktop shell and worker launch Windows child processes without creating console windows. These changes are built in CI; install/uninstall on a real Windows account still needs owner verification.
+- The installer smoke test installs silently, checks both icons and the desktop GUI subsystem, launches the app, uninstalls it while it is running, and verifies that the app stops and a sentinel under `%APPDATA%` survives. This does not replace a real Windows user-account test.
 
 ## Decision made: one crate may use `unsafe` ([ADR-020](../09-decisions/ADR-020.md))
 The owner chose a named pipe limited to the current user. The Win32 pipe calls need `unsafe`, so they live in the single crate `jarvis-winpipe`, the only exception to the workspace rule `unsafe_code = "forbid"`; each `unsafe` block carries a `// SAFETY:` comment that clippy enforces. Type-checked and linted from Linux; tested only by the Windows CI job (`cargo test -p jarvis-winpipe -p jarvis-ipc`).
@@ -16,8 +17,8 @@ The owner chose a named pipe limited to the current user. The Win32 pipe calls n
 ## Also done: the seam
 `jarvis-ipc` now has a small transport layer (`transport.rs`: stream, listener, private directory and file, random bytes, peer identity). Behavior on macOS is unchanged. As a side effect the peer's user id is also read on Linux, so the IPC crate's seven tests run and pass on Linux.
 
-## Also done: `jarvis-core` type-checks for Windows
-The library, the `jarvisd` daemon and every test of `jarvis-core` now compile for the Windows target. What changed: owner-only files and folders go through `jarvis_ipc::private_fs` (Unix modes on macOS and Linux, the folder's rules on Windows for now); the daemon takes its key store from `default_store` (on Windows the Credential Manager, see below), asks for the parent process and the stop signal through two small helpers; the Seatbelt sandbox tests (`plugin_sandbox.rs`) and the launchd tests (`launchd.rs`) are Unix only, as are the few tests that use file modes, Unix sockets or a shell worker. **Compiling is not running:** none of these tests has run on Windows, and the daemon cannot yet start a worker there (no sandbox) or hold a key (no Credential Manager). Checked locally for `x86_64-pc-windows-gnu` and, as an informational step, by the `windows` job (`cargo check -p jarvis-core --all-targets`).
+## Also done: `jarvis-core` compiles on Windows
+The Windows CI job compiles the library, `jarvisd` and all `jarvis-core` test targets. It also runs the core tests, but that step is currently `continue-on-error`; Windows test failures must be reviewed before claiming full core test compatibility. Tests that require Unix signals, launchd or Seatbelt remain platform-specific. Windows CI also exercises the Credential Manager, named-pipe IPC, and the confined-run fail-closed path. A graceful stop path for the desktop shell remains a known gap.
 
 ## Also done: Windows key store ([ADR-021](../09-decisions/ADR-021.md))
 `CredentialStore` keeps each key as a generic credential of the current user in the Windows Credential Manager (target `<service>/<id>`, 2560 bytes at most), behind the existing `KeyStore` trait. The three Win32 calls live in `jarvis_winpipe::cred`, the crate already allowed `unsafe`. Type-checked and linted from Linux; its round-trip tests run only in the Windows CI job.
@@ -30,19 +31,16 @@ The library, the `jarvisd` daemon and every test of `jarvis-core` now compile fo
 ## Blockers, from the code (not yet measured on Windows)
 | Blocker | Where | Replacement |
 |---|---|---|
-| Unix sockets for the owner channel | `jarvis-ipc` and `jarvis-core` (done; named pipe tested on Windows CI, core only compiled) | Named pipe with the same envelope, still local-only and authenticated |
-| Seatbelt sandbox for the worker | `jarvis-security/src/sandbox.rs` | Windows job object plus restricted token (a separate design and approval: security) |
-| macOS Keychain for keys (Windows: Credential Manager, ADR-021, tested on Windows CI) | `jarvis-privacy/src/keystore.rs` | Windows Credential Manager behind the same `KeyStore` trait |
+| Unix sockets for the owner channel | `jarvis-ipc` and `jarvis-core` (replaced; named-pipe tests pass in CI; the core runtime test step remains non-gating) | Named pipe with the same envelope, still local-only and authenticated |
+| Worker isolation | `jarvis-security/src/sandbox.rs` | Job object and restricted-token building block exists, but untrusted execution stays disabled until AppContainer can restrict network access (ADR-031) |
 | launchd service | `jarvis-core/src/launchd.rs`, `jarvisd service` | Per-user scheduled task or service |
 | `/usr/bin/open`, `say`, thermal helper | `google.rs`, `speech.rs`, `jarvis-host` | `start` for the browser (still restricted to accounts.google.com), SAPI for speech, a Windows power query |
-| File modes and `std::os::unix` | `jarvis-privacy/src/log.rs`, `jarvis-check` | Windows ACLs for the owner-only files |
+| Owner-only filesystem ACLs and `std::os::unix` | `jarvis-privacy/src/log.rs`, `jarvis-check` | Windows ACLs for owner-only files and directories |
 | Swift native helpers | `native/JarvisNative` | Not needed until capture and microphone are ported |
 
 ## Order of work (each step small and tested)
-1. Make the `windows` job green: the interface and the portable crates.
-2. Put the platform calls behind traits already present (`KeyStore`, the opener, the notifier) and add Windows implementations; compile `jarvis-core` on Windows with the macOS-only parts disabled.
-3. Named-pipe IPC with the same authentication and tests.
-4. Tauri bundle for Windows (`msi` or `nsis`), unsigned preview first; signing needs a certificate and is the owner's decision (cost).
-5. Worker isolation on Windows: design and owner approval before any code.
+1. **Checked:** the interface, portable crates, `jarvis-core` compilation, IPC, key store and fail-closed isolation path pass the latest Windows CI run. The core runtime test step remains non-gating.
+2. **Built and smoke-tested:** the unsigned per-user NSIS installer; code signing remains an owner decision because it requires a certificate.
+3. **Still needed:** AppContainer network restrictions before enabling untrusted workers or tools on Windows; a graceful desktop stop path; and an owner-run install/launch/uninstall check on a real Windows account.
 
-Nothing here is claimed to work on Windows until a run on Windows shows it.
+CI evidence shows these checks build and run on `windows-latest`; it does not establish full Windows feature parity or replace testing on the owner's machine.

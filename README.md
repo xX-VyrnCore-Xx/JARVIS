@@ -2,7 +2,7 @@
 
 A private, autonomous digital companion for one owner, built from scratch. It runs on your own Mac, keeps what it learns on that Mac, and acts only inside the limits you set.
 
-**Current release: [v0.4.10](https://github.com/xX-VyrnCore-Xx/JARVIS/releases/tag/v0.4.10) for macOS on Apple silicon.** Its release manifest is signed with the project key, but it is not notarized by Apple, so macOS asks you to allow it. A Windows x64 installer is also attached as an unsigned preview; see the [Windows build status](docs/06-platforms/WINDOWS.md).
+**Current release: [v0.4.11](https://github.com/xX-VyrnCore-Xx/JARVIS/releases/tag/v0.4.11) for macOS on Apple silicon.** Its release manifest is signed with the project key, but it is not notarized by Apple, so macOS asks you to allow it. A Windows x64 installer is also attached as an unsigned preview; see the [Windows build status](docs/06-platforms/WINDOWS.md).
 
 ## What it does today
 | Area | State |

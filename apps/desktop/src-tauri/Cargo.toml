@@ -4,7 +4,7 @@
 
 [package]
 name = "jarvis-desktop"
-version = "0.4.10"
+version = "0.4.11"
 edition = "2021"
 publish = false
 license = "LicenseRef-Proprietary"
