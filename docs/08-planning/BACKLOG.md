@@ -797,7 +797,7 @@ Dependency: M9 accepted. Exit: all listed checks pass; security and regression c
 
 ### TASK-M10-04 — Dashboard motion polish
 
-- Priority: P1; status: delivered locally 2026-12-07.
+- Priority: P1; status: delivered and pushed 2026-12-07.
 
 - Scope: Owner-requested refinement of the shared Windows/macOS dashboard motion and transitions. Keep the existing reduced-motion setting and system preference behavior; avoid continuous animation when content is idle.
 
