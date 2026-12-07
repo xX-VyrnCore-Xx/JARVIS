@@ -45,7 +45,7 @@ const LEVEL_HELP: Record<string, string> = {
 
 /** The Control Center: what JARVIS remembers, how much it may do by itself, what is running, and
  *  the stop button. Everything here is the owner's; nothing is shown as markup from the core. */
-export function ControlCenter(props: { bridge: CoreBridge; view: View; now?: number; onDecide?: (id: string, grant: boolean) => void; onBack: () => void; onCancel: (id: string) => void }) {
+export function ControlCenter(props: { bridge: CoreBridge; view: View; host?: Host | null; now?: number; onDecide?: (id: string, grant: boolean) => void; onBack: () => void; onCancel: (id: string) => void }) {
   const { bridge } = props;
   const [policy, setPolicy] = useState<PolicyView>({ ceilings: [], safe_mode: false });
   const [items, setItems] = useState<MemoryItem[]>([]);
@@ -58,7 +58,6 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; now?: num
   const [aiNote, setAiNote] = useState("");
   const [upd, setUpd] = useState<UpdateView | null>(null);
   const [wake, setWakeOn] = useState<boolean | null>(null);
-  const [host, setHost] = useState<Host | null>(null);
   const [kn, setKn] = useState<KnowledgeStatus | null>(null);
   const [kq, setKq] = useState("");
   const [hits, setHits] = useState<KnowledgePassage[] | null>(null);
@@ -76,7 +75,7 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; now?: num
   const level = policy.ceilings.find((c) => c.layer === "global" && c.subject === "*")?.level ?? "L0";
 
   const load = useCallback(async (q: string) => {
-    try { setPolicy(await bridge.policy()); setItems(await bridge.memory(q)); setAi(await bridge.ai()); setWakeOn((await bridge.voice()).wake); setHost(await bridge.host());
+    try { setPolicy(await bridge.policy()); setItems(await bridge.memory(q)); setAi(await bridge.ai()); setWakeOn((await bridge.voice()).wake);
       setKn(await bridge.knowledge()); const t = await bridge.tools(); setTl(t); setAudit(t.enabled ? await bridge.toolAudit() : []);
       setCreds(await bridge.credentials()); setWf(await bridge.workflows()); setAg(await bridge.agents()); setLn(await bridge.learning()); setDv(await bridge.devices()); setGg(await bridge.google()); setError(""); }
     catch { setError("The Control Center could not read from the core."); }
@@ -145,7 +144,7 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; now?: num
       )}
 
       {page === "overview" && (
-        <div id="sec-overview" className="panel"><Overview view={props.view} policy={policy} ai={ai} memories={items.length} host={host} />
+        <div id="sec-overview" className="panel"><Overview view={props.view} policy={policy} ai={ai} memories={items.length} host={props.host ?? null} />
         <div aria-label="Updates">
           <h3>Updates</h3>
           <p className="note">Asks GitHub, read only, whether a newer JARVIS exists. Nothing is downloaded or installed by the app: you download the signed disk image from the release page.</p>

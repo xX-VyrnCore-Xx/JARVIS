@@ -17,6 +17,19 @@ describe("view reducer", () => {
     expect(v.tasks[0].state).toBe("DONE");
   });
 
+  it("tracks dispatch, requeue and pause transitions in the task pipeline", () => {
+    let view = fromSnapshot(snap());
+    const transitions = [
+      ["task.requeued", "QUEUED"], ["task.running", "RUNNING"],
+      ["task.pause_requested", "PAUSE_REQUESTED"], ["task.pause_sent", "PAUSING"],
+      ["task.paused", "PAUSED"], ["task.resumed", "RUNNING"],
+    ];
+    transitions.forEach(([kind, state], index) => {
+      view = applyEvents(view, [ev(6 + index, kind)]);
+      expect(view.tasks[0].state).toBe(state);
+    });
+  });
+
   it("ignores events it has already seen, in any order or repetition", () => {
     const v0 = fromSnapshot(snap());
     const once = applyEvents(v0, [ev(6, "task.done")]);

@@ -9,6 +9,58 @@ const PRESSURE_TEXT: Record<string, string> = { Normal: "light", Warn: "busy", C
 
 type Tone = "ok" | "warn" | "bad" | "idle";
 const TONE_WORD: Record<Tone, string> = { ok: "OK", warn: "Check", bad: "Problem", idle: "" };
+
+function HostTelemetry({ host }: { host: Host | null }) {
+  const readings = [
+    { label: "CPU", value: host?.cpu_percent },
+    { label: "RAM", value: host?.ram_used_percent },
+    { label: "Storage", value: host?.ssd_used_percent },
+    { label: "GPU", value: host?.gpu_percent },
+  ];
+  return (
+    <section className="overview-console" aria-label="System telemetry">
+      <h3><Icon name="mac" size={18} />System telemetry</h3>
+      <dl className="overview-readings">
+        {readings.map(({ label, value }) => {
+          const percent = value == null || !Number.isFinite(value) ? null : Math.round(Math.max(0, Math.min(100, value)));
+          return (
+            <div className="overview-reading" key={label}>
+              <dt>{label}</dt>
+              <dd>{percent === null ? "Unavailable" : `${percent}%`}</dd>
+              <dd className="overview-track" aria-hidden="true"><span style={{ width: `${percent ?? 0}%` }} /></dd>
+            </div>
+          );
+        })}
+      </dl>
+    </section>
+  );
+}
+
+function Workload({ running, queued, stopping }: { running: number; queued: number; stopping: number }) {
+  const stages = [
+    { label: "Running", count: running, tone: "running" },
+    { label: "Queued", count: queued, tone: "queued" },
+    { label: "Stopping", count: stopping, tone: "stopping" },
+  ];
+  const total = running + queued + stopping;
+  return (
+    <section className="overview-console" aria-label="Task pipeline">
+      <h3><Icon name="work" size={18} />Task pipeline</h3>
+      <div className="overview-track overview-pipeline" aria-hidden="true">
+        {stages.map(({ tone, count }) => (
+          <span key={tone} className={`overview-${tone}`} style={{ width: `${total ? (100 * count) / total : 0}%` }} />
+        ))}
+      </div>
+      <dl className="overview-stages">
+        {stages.map(({ label, count, tone }) => (
+          <div className={`overview-${tone}`} key={tone}><dt>{label}</dt><dd>{count}</dd></div>
+        ))}
+      </dl>
+      <a href="#sec-work">Open running work</a>
+    </section>
+  );
+}
+
 function Card(props: { title: string; value: string; detail?: string; tone: Tone; icon: string }) {
   // The tone is also written in words (never color alone).
   return (
@@ -39,7 +91,9 @@ export function creditUse(ai: AiStatus | null): number | null {
 export function Overview(props: { view: View; policy: PolicyView; ai: AiStatus | null; memories: number; host: Host | null }) {
   const { view, policy, ai, host } = props;
   const running = view.tasks.filter((t) => t.state === "RUNNING").length;
-  const waiting = view.tasks.filter((t) => t.state === "QUEUED" || t.state === "CANCEL_REQUESTED").length;
+  const queued = view.tasks.filter((t) => t.state === "QUEUED").length;
+  const stopping = view.tasks.filter((t) => t.state === "CANCEL_REQUESTED").length;
+  const waiting = queued + stopping;
   const level = policy.ceilings.find((c) => c.layer === "global" && c.subject === "*")?.level ?? "L0";
   const used = creditUse(ai);
   const state = policy.safe_mode ? "Safe mode" : (STATE_TEXT[view.coreState] ?? view.coreState);
@@ -61,6 +115,10 @@ export function Overview(props: { view: View; policy: PolicyView; ai: AiStatus |
       ) : (
         <p className="attention-clear note">Nothing needs your attention.</p>
       )}
+      <div className="overview-consoles">
+        <Workload running={running} queued={queued} stopping={stopping} />
+        <HostTelemetry host={host} />
+      </div>
       <ul className="cards">
         <Card icon="core" title="Core" value={state} tone={policy.safe_mode ? "bad" : view.coreState === "READY" ? "ok" : "warn"}
           detail={policy.safe_mode ? "No new work is accepted" : undefined} />
@@ -71,8 +129,8 @@ export function Overview(props: { view: View; policy: PolicyView; ai: AiStatus |
           tone={view.incidents.length > 0 ? "bad" : "ok"} />
         <Card icon="autonomy" title="Autonomy" value={level} detail={policy.ceilings.length === 0 ? "Nothing set: the strictest level applies" : undefined} tone="idle" />
         <Card icon="memory" title="Memory" value={`${props.memories} ${props.memories === 1 ? "item" : "items"}`} tone="idle" />
-        <Card icon="mac" title="This Mac" value={host ? `${PRESSURE_TEXT[host.pressure] ?? host.pressure} load` : "Unknown"}
-          detail={host ? `Heat: ${host.thermal}` : undefined} tone={host && host.pressure !== "Normal" ? "warn" : "ok"} />
+        <Card icon="mac" title="Host" value={host ? `${PRESSURE_TEXT[host.pressure] ?? host.pressure} load` : "Unknown"}
+          detail={host ? `Heat: ${host.thermal}` : undefined} tone={!host ? "idle" : host.pressure !== "Normal" ? "warn" : "ok"} />
         <Card icon="cloud" title="Cloud AI" value={!ai ? "Unknown" : ai.ready ? "Ready" : ai.configured ? "Not ready" : "Off"}
           detail={ai && !ai.ready ? (ai.blockers.length > 0 ? `${ai.blockers.length} thing${ai.blockers.length === 1 ? "" : "s"} missing, see Cloud AI below` : undefined) : ai?.model} tone={ai?.ready ? "ok" : "warn"} />
       </ul>

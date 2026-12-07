@@ -33,9 +33,12 @@ export function fromSnapshot(s: Snapshot): View {
 const TASK_STATE: Record<string, string> = {
   "task.queued": "QUEUED", "task.done": "DONE", "task.cancelled": "CANCELLED",
   "task.cancel_requested": "CANCEL_REQUESTED", "task.deadline_exceeded": "DEADLINE_EXCEEDED",
+  "task.running": "RUNNING", "task.requeued": "QUEUED", "task.resumed": "RUNNING",
+  "task.pause_requested": "PAUSE_REQUESTED", "task.pause_sent": "PAUSING",
+  "task.paused": "PAUSED", "task.pause_unsupported": "RUNNING",
 };
 /** Events that change what the owner must decide or see beyond a task's state. */
-const NEEDS_SNAPSHOT = /^(approval\.|incident\.|reconciliation\.|task\.queued$|capture\.|speech\.|conversation\.)/;
+const NEEDS_SNAPSHOT = /^(approval\.|incident\.|reconciliation\.|task\.(queued|resume_requested)$|capture\.|speech\.|conversation\.)/;
 
 /** Apply events in order. An event at or before the cursor was already seen and is ignored, so a
  *  repeated or overlapping frame never changes the view. */

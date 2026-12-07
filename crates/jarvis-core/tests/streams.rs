@@ -117,7 +117,8 @@ fn test_communication_003_a_client_that_keeps_disconnecting_sees_every_event_onc
     }
     stop.store(true, Ordering::SeqCst);
     writer.join().unwrap();
-    assert!(wait(10, || core.health().inflight == 0));
+    // Queued work can still produce events after the writer stops, even when inflight is zero.
+    // Pick a fixed log watermark while the core continues processing those tasks.
     let want: Vec<i64> = core
         .store()
         .log_after(start_cursor, 1_000_000)
@@ -128,7 +129,8 @@ fn test_communication_003_a_client_that_keeps_disconnecting_sees_every_event_onc
     // Drain what is left from the last cursor, until everything logged has arrived (a loaded CI
     // machine can need more than one short window) or a generous deadline passes.
     let deadline = std::time::Instant::now() + Duration::from_secs(20);
-    while seen.last() != want.last() && std::time::Instant::now() < deadline {
+    let watermark = *want.last().expect("the writer produced events");
+    while cursor < watermark && Instant::now() < deadline {
         let mut cl = subscribe(&ipc, cursor);
         let c = collect(&mut cl, Duration::from_millis(600), &mut seen);
         if c >= 0 {
@@ -141,7 +143,8 @@ fn test_communication_003_a_client_that_keeps_disconnecting_sees_every_event_onc
         want.len()
     );
     assert_eq!(
-        seen, want,
+        seen.get(..want.len()),
+        Some(want.as_slice()),
         "every event after the snapshot exactly once, in order"
     );
     assert!(
@@ -226,13 +229,16 @@ fn test_ux_001_the_core_finishes_work_without_any_client_and_a_new_client_recove
         .log_after(0, 1000)
         .unwrap()
         .into_iter()
-        .filter(|e| e.aggregate_id == id)
+        .filter(|e| {
+            e.aggregate_id == id
+                && matches!(
+                    e.kind.as_str(),
+                    "task.queued" | "task.running" | "task.done"
+                )
+        })
         .map(|e| e.kind)
         .collect();
-    assert!(
-        kinds.contains(&"task.queued".to_string()) && kinds.contains(&"task.done".to_string()),
-        "{kinds:?}"
-    );
+    assert_eq!(kinds, ["task.queued", "task.running", "task.done"]);
     assert!(!seen.is_empty());
     svc.stop("owner");
     core.shutdown();
@@ -269,8 +275,8 @@ fn a_stream_can_be_cancelled_and_the_connection_keeps_working() {
 #[test]
 fn bad_cursors_are_refused_and_idle_streams_send_heartbeats() {
     let (core, ipc, svc) = serve("cursor");
-    core.submit("5", "x", 30_000).unwrap();
-    assert!(wait(5, || core.store().log_head().unwrap() >= 2));
+    let task = core.submit("5", "x", 30_000).unwrap();
+    assert!(wait(5, || core.task_state(&task).unwrap() == "DONE"));
     let head = core.store().log_head().unwrap();
     for bad in [
         format!("{}", head + 1),

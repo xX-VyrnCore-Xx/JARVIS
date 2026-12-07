@@ -327,10 +327,12 @@ impl Actor {
                     )?;
                     if c == 1 {
                         checkpoint(tx, id, "cancelled: proactive policy is off")?;
+                        publish_in(tx, id, "task.cancelled", b"")?;
                     }
                 }
                 if n == 1 {
                     checkpoint(tx, id, "dispatched")?;
+                    publish_in(tx, id, "task.running", b"")?;
                 }
                 Ok(n)
             })
@@ -338,7 +340,16 @@ impl Actor {
     }
 
     fn requeue(&self, id: &str) {
-        let _ = self.store.write(|tx| tx.execute("UPDATE tasks SET state='QUEUED', revision=revision+1 WHERE id=?1 AND state='RUNNING'", [id]));
+        let _ = self.store.write(|tx| {
+            let n = tx.execute(
+                "UPDATE tasks SET state='QUEUED', revision=revision+1 WHERE id=?1 AND state='RUNNING'",
+                [id],
+            )?;
+            if n == 1 {
+                publish_in(tx, id, "task.requeued", b"")?;
+            }
+            Ok(())
+        });
     }
 
     /// Apply the effect of a completed task exactly once: state change and event in one transaction.
