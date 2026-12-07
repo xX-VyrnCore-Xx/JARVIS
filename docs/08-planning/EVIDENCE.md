@@ -46,10 +46,11 @@ Remote CI: run 46616581664 (M0 commit) passed all steps on macos-latest. Mock pr
 | Command/check | Result |
 |---|---|
 | `swift build -c release --product jarvis-uninstaller && swift test` | exit 0; 5 Swift tests passed, including uninstall target paths |
-| `scripts/check.sh` | exit 0; UI 180/180, Swift 5/5, and the repository's configured checks passed |
-| `JARVIS_PACKAGE_ALL=1 scripts/build.sh` | exit 0; generated the macOS DMG and passed dependency, secret, manifest, verification, and evaluation gates |
-| Read-only DMG inspection; `plutil -lint` on `Uninstall JARVIS.app/Contents/Info.plist`; `codesign --verify --deep --strict` | DMG contains JARVIS.app, Uninstall JARVIS.app, Applications link, and setup instructions; plist and ad-hoc signature validation passed |
-| Windows NSIS build and interactive deletion prompt | Not run. Windows CI and a real Windows account must verify the installer before these changes ship |
+| `scripts/check.sh` | exit 0; UI 181/181, Swift 5/5, and the repository's configured checks passed; `jarvis-check milestone M0` passed |
+| `JARVIS_PACKAGE_ALL=1 scripts/build.sh` | exit 0 after motion changes; built the latest UI into the macOS app and generated the DMG; dependency, secret, manifest, verification, and evaluation gates passed |
+| Read-only DMG inspection; `plutil -lint` and `codesign --verify --deep --strict` for both app bundles | DMG contains JARVIS.app, Uninstall JARVIS.app, Applications link, and setup instructions; both Info.plists and ad-hoc signatures validated |
+| Windows NSIS build (`windows-installer` run 47825919874, commit `bb1ee21`) | Built the 4.92 MiB installer and passed silent install/uninstall, process shutdown, icon, GUI subsystem, and `%APPDATA%` preservation smoke checks. Interactive Yes/No prompt remains untested |
+| Interactive Windows data-removal prompt | Not manually exercised; the smoke test covers only silent uninstall and data preservation |
 | macOS uninstaller GUI and data-removal selection | Not manually exercised; automated tests cover target paths, not the live Finder/Trash interaction |
 
-This is worktree evidence only. The generated preview is unsigned and does not replace or modify published v0.4.11. The Finder mounting command emitted Apple's deprecation warning for `hdiutil attach`; inspection succeeded.
+The generated preview is unsigned and does not replace or modify published v0.4.11. The Finder mounting command emitted Apple's deprecation warning for `hdiutil attach`; inspection succeeded.
