@@ -23,6 +23,9 @@ use tokio::process::{Child, ChildStdin, Command};
 use tokio::sync::{mpsc, Notify};
 use tokio_util::sync::CancellationToken;
 
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
 /// Interactive work (a person waiting) is always served before background work.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Priority {
@@ -286,12 +289,13 @@ impl Actor {
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::null())
-            .kill_on_drop(true)
-            .spawn()
-            .map_err(|e| {
-                self.log
-                    .log("error", &format!("worker spawn failed: {:?}", e.kind()))
-            })
+            .kill_on_drop(true);
+        #[cfg(windows)]
+        cmd.creation_flags(CREATE_NO_WINDOW);
+        cmd.spawn().map_err(|e| {
+            self.log
+                .log("error", &format!("worker spawn failed: {:?}", e.kind()))
+        })
     }
 
     fn publish_inflight(&self, inflight: &[Task]) {

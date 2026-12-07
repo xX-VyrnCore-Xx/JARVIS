@@ -13,7 +13,7 @@ for b in jarvisd jarvis-worker; do
   cp "target/release/$b.exe" "apps/desktop/src-tauri/binaries/$b-$TRIPLE.exe"
 done
 (cd apps/desktop && pnpm install --frozen-lockfile \
-  && pnpm tauri build --ci --bundles nsis --config '{"bundle":{"active":true,"targets":["nsis"],"externalBin":["binaries/jarvisd","binaries/jarvis-worker"],"icon":["icons/32x32.png","icons/128x128.png","icons/128x128@2x.png","icons/icon.ico","icons/icon.png"],"windows":{"nsis":{"installMode":"currentUser"}}}}')
+  && pnpm tauri build --ci --bundles nsis --config '{"bundle":{"active":true,"targets":["nsis"],"externalBin":["binaries/jarvisd","binaries/jarvis-worker"],"icon":["icons/32x32.png","icons/128x128.png","icons/128x128@2x.png","icons/icon.ico","icons/icon.png"],"windows":{"nsis":{"installMode":"currentUser","installerIcon":"icons/icon.ico","uninstallerIcon":"icons/icon.ico","installerHooks":"nsis-hooks.nsh"}}}}')
 SETUP=$(ls apps/desktop/src-tauri/target/release/bundle/nsis/*-setup.exe | head -n1)
 rm -rf dist-windows && mkdir dist-windows
 OUT="dist-windows/JARVIS-${VERSION}-x64-setup.exe"

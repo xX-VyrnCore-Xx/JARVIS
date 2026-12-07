@@ -534,6 +534,11 @@ Built: `scripts/build-windows.sh` (NSIS, sidecars `jarvisd`, `jarvis-worker`), `
 Run on Linux: `jarvis-check adr-lock` (29), workflow YAML parses. The shell is compiled only by CI (its dependencies are not available offline here).
 Not run: the installer build itself, the shell on Windows, installation and start-up on a real Windows machine.
 
+## Windows installer polish (owner request, 2026-12-07)
+- The NSIS installer and uninstaller now explicitly use the current-user icon and per-user mode. A pre-uninstall hook closes the current user's `jarvis-desktop.exe` process tree before NSIS removes locked application files; it does not request elevation or delete `%APPDATA%\JARVIS`.
+- The shell starts `jarvisd.exe` with `CREATE_NO_WINDOW`; workers started by the core use the same flag, while the packaged desktop executable retains the Windows GUI subsystem.
+- Verification pending: build the NSIS installer on `windows-latest` and check these changes there. A real Windows install, launch, and uninstall still requires the owner's machine.
+
 ## Steadier tests and idle measuring (0.4.1, 2026-12-06)
 Found: CI on main failed at random on two timing tests (`performance::reduced_level_keeps_a_slot_for_interactive_work`, a 450 ms bound; `recovery::test_system_core_002_core_crash_after_effect_dispatch_is_reconciled_not_repeated`, a worker restarted by a 700 ms heartbeat limit); the same tests passed on the pull-request runs and on the next main run. Cause (probable, not proven): contention on the shared runner.
 Changed: the first test now uses 2 s background tasks, a 1 s bound and an ordering check (the interactive task must finish before the background task already running); the second uses a 5 s heartbeat limit for this test only, a 30 s wait and prints the state on failure. The guarantees tested are unchanged. The load thread measures only while asked.

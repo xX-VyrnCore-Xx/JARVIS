@@ -8,6 +8,7 @@ Status: **an unsigned installer preview is built by CI from 0.4.0 (ADR-030); nev
 
 ## Done so far
 - `jarvis-privacy` no longer needs the macOS Keychain crate on other platforms: `KeychainStore` and its tests are macOS only, and elsewhere `UnavailableKeyStore` refuses every call (no key is ever kept in a file). The crate and its tests now also build and pass on Linux. The redacting log is owner-only (0600) on Unix; on Windows it keeps the folder's rules until a Windows ACL step is added.
+- The NSIS preview uses an explicit per-user install (no administrator rights), the project's `.ico` for setup and uninstall, and closes the current user's JARVIS desktop process tree before removing app files. It leaves `%APPDATA%\JARVIS` user data untouched. The desktop shell and worker launch Windows child processes without creating console windows. These changes are built in CI; install/uninstall on a real Windows account still needs owner verification.
 
 ## Decision made: one crate may use `unsafe` ([ADR-020](../09-decisions/ADR-020.md))
 The owner chose a named pipe limited to the current user. The Win32 pipe calls need `unsafe`, so they live in the single crate `jarvis-winpipe`, the only exception to the workspace rule `unsafe_code = "forbid"`; each `unsafe` block carries a `// SAFETY:` comment that clippy enforces. Type-checked and linted from Linux; tested only by the Windows CI job (`cargo test -p jarvis-winpipe -p jarvis-ipc`).
