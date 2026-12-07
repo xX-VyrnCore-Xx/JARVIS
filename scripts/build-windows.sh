@@ -19,4 +19,6 @@ rm -rf dist-windows && mkdir dist-windows
 OUT="dist-windows/JARVIS-${VERSION}-x64-setup.exe"
 cp "$SETUP" "$OUT"
 (cd dist-windows && sha256sum "$(basename "$OUT")" > "$(basename "$OUT").sha256")
+WINDOWS_INSTALLER=$(cygpath -aw "$PWD/$OUT")
+powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File scripts/tests/windows-installer-smoke.ps1 -InstallerPath "$WINDOWS_INSTALLER"
 ls -l dist-windows
