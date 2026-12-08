@@ -1,12 +1,21 @@
 # Releases
 
-**Current published release: v0.4.13 (2026-12-07).** Each macOS release has one disk image, `JARVIS-<version>-macos-arm64.dmg`, plus `SHA256SUMS`, `SHA256SUMS.sig`, `RELEASE` and `sbom.json`. The detached signature covers the checksum manifest; it does not mean Apple notarized the app. A Windows x64 installer is attached separately when its build succeeds. Everything needed to run the macOS app, including the core, workers and helpers, is inside the disk image. The loose files from preview 0.0.1 are superseded.
+**Current published release: v0.4.14 (2026-12-08).** Each macOS release has one disk image, `JARVIS-<version>-macos-arm64.dmg`, plus `SHA256SUMS`, `SHA256SUMS.sig`, `RELEASE` and `sbom.json`. The detached signature covers the checksum manifest; it does not mean Apple notarized the app. A Windows x64 installer is attached separately when its build succeeds. Everything needed to run the macOS app, including the core, workers and helpers, is inside the disk image. The loose files from preview 0.0.1 are superseded.
 
 Distribution terms are proprietary: all rights reserved, with no open-source license granted.
 
 Local builds without the signing key are **unsigned and not notarized** and must not be presented as signed releases. Published macOS releases are signed by the project's release key but are not notarized by Apple; macOS still asks the owner to allow the app. The Windows installer is an unsigned preview with limited features. **How a release starts.** `auto-tag.yml` creates the tag `v<version>` when CI passes on `main` and the workspace version (`Cargo.toml`) has no tag yet, then runs `release.yml` on it. To release: raise the version in a pull request and merge it; nothing is tagged by hand. A merge that leaves the version unchanged releases nothing. (A tag made with the workflow token does not start other workflows, so the run is requested explicitly.)
 
 A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/SECURITY.md)): see [BUILD.md](BUILD.md).
+
+## Release 0.4.14: text correction, voice and core polish
+
+Built from `main` by the release workflow after CI passes; the notes below say only what was tested.
+- **Corrector:** an offline Italian/English rule corrector fixes accents, apostrophes, contractions, repeated small words, punctuation spacing and sentence capitals; links, paths, code and numbers are left alone. It is applied to dictated text and to a new "Correct" button in the chat box, which shows what changed and sends nothing.
+- **Dictation:** a sentence now ends after 700 ms of silence (it was 200 ms, which cut sentences at a breath). Dictated text starts with a capital letter.
+- **Speech output:** markdown marks, links and code blocks are no longer read aloud. Control Center > Voice can choose the speaking voice and speed and preview a voice (the window can change only these two, never the cloud fallback).
+- **Core picture:** more depth (two glow layers, floating motes, lit core, reflections, smoother colour changes); reduced motion is still respected. Narrow windows show the core first with the panels scrolling below.
+- Not verified: Whisper language and vocabulary tuning (not done), voice choice and dictation on a real Mac, any real Windows account. The macOS release is signed but not notarized.
 
 ## Release 0.4.13: live system telemetry and task pipeline
 

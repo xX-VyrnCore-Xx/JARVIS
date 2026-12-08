@@ -651,3 +651,6 @@ Not run: on a real Mac.
 ## Speaking voice choice (unreleased)
 - New: `get.voices` (macOS `say -v ?`, parsed by `speech::parse_voices`, unit-tested; empty elsewhere), `speech.preview` (a fixed sentence, no caller text), `get.speech`, and `voice.choose` (voice and speed only). `set.speech` stays out of the shell's list because it can change the cloud fallback; the existing test that forbids it passed unchanged, and a new assertion shows `voice.choose` ignores a `cloud_fallback` key. Control Center > Voice has a voice list, a speed slider and a Preview button.
 - Commands run: `cargo test -p jarvis-core --test voice --test speech` (13 and 10 passed), `--lib` (22 passed), `pnpm exec vitest run` (185 passed), `tsc --noEmit`, clippy clean. Not heard on a real Mac; the list is empty on Linux.
+
+## Release 0.4.14
+- Version raised from 0.4.13 in `Cargo.toml`, the Tauri crate, `tauri.conf.json` and `package.json`; contents are the merged PR #32 work recorded above (CI check, windows and installer were green on its last commit). The release is created by `auto-tag.yml` after CI passes on main.
