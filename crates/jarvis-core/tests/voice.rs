@@ -346,7 +346,18 @@ fn test_voice_001_the_wake_word_starts_an_utterance_that_streams_in_order_and_en
     // A sentence ends after 700 ms of silence (a breath is not the end), so the quiet after it is longer.
     script.push((1000, Sig::Silence));
     let (p, spk) = (Arc::new(Probe::default()), Arc::new(Speaker::default()));
-    let v = VoiceInput::new(core.clone(), deps(&p, frames(&script), After::Quiet, &spk));
+    // The wait for speech after the wake word is wall-clock time: a loaded runner paces the frames slowly,
+    // so this test allows far longer than the product default (the give-up itself is tested elsewhere).
+    let v = VoiceInput::new(
+        core.clone(),
+        deps_ns(
+            &p,
+            frames(&script),
+            After::Quiet,
+            &spk,
+            Duration::from_secs(60),
+        ),
+    );
     assert!(v.start_background().unwrap());
     let ev = collect(&v, 10, |e| matches!(e, VoiceEvent::Final(_)));
     assert_eq!(

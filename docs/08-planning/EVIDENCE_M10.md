@@ -654,3 +654,4 @@ Not run: on a real Mac.
 
 ## Release 0.4.14
 - Version raised from 0.4.13 in `Cargo.toml`, the Tauri crate, `tauri.conf.json` and `package.json`; contents are the merged PR #32 work recorded above (CI check, windows and installer were green on its last commit). The release is created by `auto-tag.yml` after CI passes on main.
+- CI on PR #33 failed once in `test_voice_001_the_wake_word_starts_an_utterance...` (voice suite took 70 s on the runner): the wait for speech after the wake word is wall-clock time and the loaded runner paced frames slowly, so the product's 5 s give-up fired. The test now allows 60 s; the give-up is still covered by `a_cancelled_utterance_yields_nothing_more_and_a_quiet_wake_is_given_up`. Product code unchanged. Local: 13 passed on three runs.
