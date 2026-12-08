@@ -35,8 +35,10 @@ impl PcmBuffer {
         Ok(())
     }
 
+    /// Overwrite the audio with zeros, then drop it, so the next utterance starts from nothing.
     fn clear(&mut self) {
         self.samples.fill(0.0);
+        self.samples.clear();
     }
 }
 
@@ -76,6 +78,14 @@ impl Recognizer for WhisperRecognizer {
     }
 
     fn finish(&mut self) -> Result<String, JarvisError> {
+        let text = self.transcribe();
+        self.pcm.clear(); // also after an error: raw audio never stays in memory
+        text
+    }
+}
+
+impl WhisperRecognizer {
+    fn transcribe(&mut self) -> Result<String, JarvisError> {
         if self.pcm.samples.is_empty() {
             return Ok(String::new());
         }
@@ -107,7 +117,6 @@ impl Recognizer for WhisperRecognizer {
                 )
             })?);
         }
-        self.pcm.clear();
         Ok(text)
     }
 }
@@ -150,6 +159,25 @@ mod tests {
             input.append(&frame).unwrap_err().code,
             ErrorCode::ResourceExhausted
         );
+    }
+
+    #[test]
+    fn clearing_the_buffer_forgets_the_audio_and_lets_a_new_utterance_start_empty() {
+        let frame = AudioFrame {
+            seq: 0,
+            t_ms: 0,
+            rate: SAMPLE_RATE,
+            samples: vec![1000; 160],
+        };
+        let mut b = PcmBuffer::default();
+        b.append(&frame).unwrap();
+        b.clear();
+        assert!(b.samples.is_empty(), "a cleared buffer holds no samples");
+        // A buffer used for many utterances never reaches the 30-second limit by accumulation.
+        for _ in 0..10_000 {
+            b.append(&frame).unwrap();
+            b.clear();
+        }
     }
 
     #[test]
