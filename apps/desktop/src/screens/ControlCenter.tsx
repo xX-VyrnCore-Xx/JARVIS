@@ -1,3 +1,4 @@
+import { SpeechPanel } from "./SpeechPanel";
 import { useCallback, useEffect, useState } from "react";
 import { ApprovalDialog } from "./CoreScreen";
 import { reasonOf } from "../core/reason";
@@ -311,6 +312,7 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; host?: Ho
                   </li>
                 ))}
               </ul>
+              <SpeechPanel bridge={bridge} />
             </>
           )}
         </section>

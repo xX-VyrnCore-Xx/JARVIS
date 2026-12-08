@@ -647,3 +647,7 @@ Not run: on a real Mac.
 
 ## Narrow windows (unreleased)
 - Below 80 em the main screen stacked its panels over the core (fixed-height grid row). The core now comes first and the panels scroll underneath (`.hud` scrolls, `.stage` ordered first). Checked in a Linux Chromium screenshot at 1100 px wide (no overlap); `vitest` 184 passed. The 700 px view was captured but not inspected, and no macOS or Windows window was seen.
+
+## Speaking voice choice (unreleased)
+- New: `get.voices` (macOS `say -v ?`, parsed by `speech::parse_voices`, unit-tested; empty elsewhere), `speech.preview` (a fixed sentence, no caller text), `get.speech`, and `voice.choose` (voice and speed only). `set.speech` stays out of the shell's list because it can change the cloud fallback; the existing test that forbids it passed unchanged, and a new assertion shows `voice.choose` ignores a `cloud_fallback` key. Control Center > Voice has a voice list, a speed slider and a Preview button.
+- Commands run: `cargo test -p jarvis-core --test voice --test speech` (13 and 10 passed), `--lib` (22 passed), `pnpm exec vitest run` (185 passed), `tsc --noEmit`, clippy clean. Not heard on a real Mac; the list is empty on Linux.

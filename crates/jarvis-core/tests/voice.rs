@@ -699,6 +699,26 @@ fn the_owner_sets_voice_options_over_ipc_and_the_shell_cannot() {
         .find(|l| l.starts_with("const ALLOWED"))
         .unwrap()
         .contains("set.voice"));
+    // The shell may choose a voice and its speed, but not the cloud fallback.
+    let (st, b) = call(
+        &mut cl,
+        "voice.choose",
+        "s1",
+        &json!({"voice": "", "rate": 200, "cloud_fallback": true}),
+    );
+    assert_eq!(
+        (st.as_str(), serde_json::from_str::<Value>(&b).unwrap()),
+        ("OK", json!({"voice": null, "rate": 200}))
+    );
+    assert!(
+        !core.speech_settings().cloud_fallback,
+        "the narrow call ignores the cloud fallback"
+    );
+    let allowed = main
+        .lines()
+        .find(|l| l.starts_with("const ALLOWED"))
+        .unwrap();
+    assert!(allowed.contains("\"voice.choose\"") && !allowed.contains("set.speech"));
     svc.stop("owner");
     core.shutdown();
 }

@@ -125,6 +125,10 @@ export interface ControlBridge {
   removeModel(id: string): Promise<ModelsView>;
   /** The experimental wake word: on or off (off by default). */
   voice(): Promise<VoiceView>;
+  speech(): Promise<{ voice: string | null; rate: number }>;
+  voices(): Promise<{ name: string; lang: string }[]>;
+  setSpeech(change: { voice?: string; rate?: number }): Promise<{ voice: string | null; rate: number }>;
+  previewVoice(): Promise<void>;
   /** Is there a newer release? Read only. `updateOpen` shows the release page in the browser. */
   updateCheck(): Promise<UpdateView>;
   updateOpen(): Promise<void>;

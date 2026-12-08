@@ -106,6 +106,38 @@ pub fn neutralize(text: &str) -> String {
     text.replace("[[", "[ [")
 }
 
+/// Parse the lines of `say -v ?` ("Alice   it_IT   # Ciao!") into (name, language); other lines are skipped.
+pub fn parse_voices(listing: &str) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for line in listing.lines() {
+        let head = line.split('#').next().unwrap_or("").trim_end();
+        let Some(split) = head.rfind(char::is_whitespace) else {
+            continue;
+        };
+        let (name, lang) = (head[..split].trim(), head[split..].trim());
+        let mut parts = lang.split(['_', '-']);
+        let first = parts.next().unwrap_or("");
+        let lang_ok = (2..=3).contains(&first.len())
+            && first.chars().all(|c| c.is_ascii_lowercase())
+            && parts.all(|x| !x.is_empty() && x.chars().all(|c| c.is_ascii_alphanumeric()));
+        if !name.is_empty() && lang_ok && name.chars().all(|c| !c.is_control()) {
+            out.push((name.to_string(), lang.to_string()));
+        }
+    }
+    out
+}
+
+/// The voices the system can speak with (macOS only; empty elsewhere or when the tool is missing).
+pub fn system_voices() -> Vec<(String, String)> {
+    #[cfg(target_os = "macos")]
+    {
+        if let Ok(o) = std::process::Command::new("say").args(["-v", "?"]).output() {
+            return parse_voices(&String::from_utf8_lossy(&o.stdout));
+        }
+    }
+    Vec::new()
+}
+
 /// What is read aloud is not what is written: markdown marks, links and code are not pronounced, and a
 /// pause is made between lines. Nothing is added, so the spoken words are always words of the text.
 pub fn speakable(text: &str) -> String {
@@ -536,5 +568,22 @@ mod speakable_tests {
     fn plain_sentences_stay_as_they_are_and_empty_input_stays_empty() {
         assert_eq!(speakable("Ciao, come stai?"), "Ciao, come stai?");
         assert_eq!(speakable("  "), "");
+    }
+}
+
+#[cfg(test)]
+mod voices_tests {
+    use super::parse_voices;
+
+    #[test]
+    fn the_voice_listing_is_read_into_names_and_languages() {
+        let t = "Alice               it_IT    # Ciao, mi chiamo Alice.\nEddy (English (US)) en_US    # Hello!\nnot a voice line\n";
+        assert_eq!(
+            parse_voices(t),
+            vec![
+                ("Alice".to_string(), "it_IT".to_string()),
+                ("Eddy (English (US))".to_string(), "en_US".to_string())
+            ]
+        );
     }
 }

@@ -99,6 +99,15 @@ export class FakeCore implements CoreBridge {
   async updateCheck() { return this.updateNow; }
   async updateOpen() { this.updateOpened += 1; }
   wakeNow = { wake: false, sensitivity: 5 };
+  speechNow: { voice: string | null; rate: number } = { voice: null, rate: 175 };
+  previews = 0;
+  async speech() { return this.speechNow; }
+  async voices() { return [{ name: "Alice", lang: "it_IT" }, { name: "Samantha", lang: "en_US" }]; }
+  async setSpeech(change: { voice?: string; rate?: number }) {
+    this.speechNow = { voice: change.voice === undefined ? this.speechNow.voice : change.voice || null, rate: change.rate ?? this.speechNow.rate };
+    return this.speechNow;
+  }
+  async previewVoice() { this.previews += 1; }
   async voice() { return this.wakeNow; }
   async setWake(on: boolean) { this.woke.push(on); if (!on) this.wakeNow = { ...this.wakeNow, wake: false }; return on ? { wake: false, approval: "ap-wake" } : this.wakeNow; }
   woke: boolean[] = [];
