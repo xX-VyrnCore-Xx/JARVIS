@@ -680,3 +680,7 @@ Not run: on a real Mac.
 - Chat: tests `Enter sends, Shift+Enter...` and `shows the owner's message at once...` written first (failed), then `Workspace.tsx`. `vitest` 187 passed. Real provider answers, voice and layout on a Mac were not tried here.
 - Commands run: `cargo test --offline --workspace`, `cargo clippy --offline --workspace --all-targets -- -D warnings`, `pnpm exec tsc --noEmit`, `pnpm exec vitest run`, `cargo fmt --all`, `jarvis-check all`.
 - Chat additions (search, copy, time, conversation picker/new): tests written first, then code; `vitest` 191 passed, `tsc` clean. The core already creates a conversation when none is named (`workspace.rs` add_message), so no core change.
+
+## Release 0.4.18 (connectors panel, provider hints)
+- Tests first in `overview.test.tsx` (connector rows with links, last problem with hint, `hintFor` known/unknown) and `workspace.test.tsx` (chat error carries the hint); then `core/hint.ts`, `Overview.tsx`, `ControlCenter.tsx`, `Workspace.tsx`. `vitest` 194 passed, `tsc` clean. One existing assertion was widened because "Not ready" now appears in the card and the connector row.
+- Not done: opening message links (needs owner decision: new capability). Not tried on a real screen.

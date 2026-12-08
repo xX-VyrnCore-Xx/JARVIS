@@ -8,6 +8,11 @@ Local builds without the signing key are **unsigned and not notarized** and must
 
 A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/SECURITY.md)): see [BUILD.md](BUILD.md).
 
+## Release 0.4.18: connectors on the dashboard
+- The Overview has a Connectors panel: Cloud AI, Gmail, Calendar and GitHub, each with its state in words and a link to the place that fixes it. The last cloud problem is shown with a next step (add credit, choose another model, check the key, wait, check the connection); the same step is added to the chat error and the Cloud AI page. Unknown reasons get no hint.
+- UI only; no core, permission or network change. Message links stay shown as text, not followed (REQ-UX-002); opening them needs an owner decision.
+- 0.4.17 (chat workspace) is tagged but its macOS build was cancelled twice by the runner queue; this release includes it.
+
 ## Release 0.4.17: chat workspace
 - Enter sends, Shift+Enter is a new line, and the Enter that confirms an IME choice never sends (Cmd/Ctrl+Enter still sends).
 - A sent message appears at once, marked pending, and "JARVIS is working" is shown until the answer arrives; a failed send keeps the text in the box. The view scrolls to the newest turn.

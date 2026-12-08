@@ -1,4 +1,5 @@
-import type { AiStatus, Host, PolicyView } from "../core/types";
+import type { AiStatus, CredentialsView, GoogleView, Host, PolicyView } from "../core/types";
+import { hintFor } from "../core/hint";
 import type { View } from "../core/state";
 import { Icon } from "../ui/Icon";
 
@@ -86,9 +87,34 @@ export function creditUse(ai: AiStatus | null): number | null {
   return Math.min(100, Math.round(Math.max(...shares) * 100));
 }
 
+function Connectors({ ai, google, creds }: { ai: AiStatus | null; google: GoogleView | null; creds: CredentialsView | null }) {
+  const github = creds?.slots.find((x) => x.id === "connector:github");
+  const rows: { key: string; name: string; state: string; tone: Tone; href: string }[] = [
+    { key: "ai", name: "Cloud AI", state: !ai ? "Unknown" : ai.ready ? "Ready" : ai.configured ? "Not ready" : "Off", tone: ai?.ready ? "ok" : ai?.configured ? "warn" : "idle", href: "#sec-cloud" },
+    ...(google?.services ?? []).map((x) => ({ key: x.service, name: x.service === "gmail" ? "Gmail" : "Calendar", state: x.connected ? "Connected" : "Not connected", tone: (x.connected ? "ok" : "idle") as Tone, href: "#sec-apps" })),
+    { key: "github", name: "GitHub", state: !creds ? "Unknown" : github?.saved ? "Key saved" : "No key", tone: (github?.saved ? "ok" : "idle") as Tone, href: "#sec-apps" },
+  ];
+  const problem = ai?.link?.last_error?.reason;
+  const hint = problem ? hintFor(problem) : null;
+  return (
+    <section className="overview-console" role="region" aria-label="Connectors">
+      <h3><Icon name="cloud" size={18} />Connectors</h3>
+      <ul className="connectors">
+        {rows.map((r) => (
+          <li key={r.key} className={`conn conn-${r.tone}`}>
+            <a href={r.href} aria-label={`${r.name}: ${r.state}`}>{r.name}</a>
+            <span className={r.tone === "idle" ? "note" : `pill pill-${r.tone}`}>{r.state}</span>
+          </li>
+        ))}
+      </ul>
+      {problem && <p className="note">Last cloud problem: {problem}{hint ? ` ${hint}` : ""}</p>}
+    </section>
+  );
+}
+
 /** The dashboard at the top of the Control Center: one glance at what JARVIS is doing and what is
  *  missing. Everything is derived from what the core reported; it changes nothing. */
-export function Overview(props: { view: View; policy: PolicyView; ai: AiStatus | null; memories: number; host: Host | null }) {
+export function Overview(props: { view: View; policy: PolicyView; ai: AiStatus | null; memories: number; host: Host | null; google?: GoogleView | null; creds?: CredentialsView | null }) {
   const { view, policy, ai, host } = props;
   const running = view.tasks.filter((t) => t.state === "RUNNING").length;
   const queued = view.tasks.filter((t) => t.state === "QUEUED").length;
@@ -118,6 +144,7 @@ export function Overview(props: { view: View; policy: PolicyView; ai: AiStatus |
       <div className="overview-consoles">
         <Workload running={running} queued={queued} stopping={stopping} />
         <HostTelemetry host={host} />
+        <Connectors ai={ai} google={props.google ?? null} creds={props.creds ?? null} />
       </div>
       <ul className="cards">
         <Card icon="core" title="Core" value={state} tone={policy.safe_mode ? "bad" : view.coreState === "READY" ? "ok" : "warn"}

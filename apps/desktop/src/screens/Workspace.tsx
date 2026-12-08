@@ -1,4 +1,5 @@
 import { reasonOf } from "../core/reason";
+import { hintFor } from "../core/hint";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CoreBridge, ProjectSummary, ProjectTask, ProjectView, ArtifactContent } from "../core/types";
 import type { View } from "../core/state";
@@ -94,7 +95,7 @@ export function Workspace(props: {
     setWaiting(true);
     setSayError("");
     try { await act(() => bridge.say(open.id, active?.id ?? null, text, aloud)); if (fresh) { setFresh(false); setConvId(null); } }
-    catch (e) { setSayError(`JARVIS could not answer. ${reasonOf(e)}`); setDraft(text); }
+    catch (e) { const why = reasonOf(e); setSayError(`JARVIS could not answer. ${why}${hintFor(why) ? ` ${hintFor(why)}` : ""}`); setDraft(text); }
     finally { setWaiting(false); setPending(null); }
   };
   const count = all.length;

@@ -9,6 +9,7 @@ import { Live } from "../ui/Live";
 import { DecisionDialog } from "../ui/Dialog";
 import { STATE_WORDS } from "./format";
 import { Overview } from "./Overview";
+import { hintFor } from "../core/hint";
 import { Logo } from "../ui/Brand";
 import { Icon } from "../ui/Icon";
 import { AgentsPanel, DevicesPanel, GithubPanel, GooglePanel, KeysPanel, LearningPanel, ReconcilePanel, WorkflowsPanel } from "./EnginePanels";
@@ -145,7 +146,7 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; host?: Ho
       )}
 
       {page === "overview" && (
-        <div id="sec-overview" className="panel"><Overview view={props.view} policy={policy} ai={ai} memories={items.length} host={props.host ?? null} />
+        <div id="sec-overview" className="panel"><Overview view={props.view} policy={policy} ai={ai} memories={items.length} host={props.host ?? null} google={gg} creds={creds} />
         <div aria-label="Updates">
           <h3>Updates</h3>
           <p className="note">Asks GitHub, read only, whether a newer JARVIS exists. Nothing is downloaded or installed by the app: you download the signed disk image from the release page.</p>
@@ -353,7 +354,7 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; host?: Ho
               {ai.configured && ai.link && (ai.link.ok > 0 || ai.link.failed > 0) && (
                 <p className="note" data-testid="ai-link">
                   {ai.link.last_ok_at ? `Last working answer: ${new Date(ai.link.last_ok_at).toLocaleTimeString()}${ai.link.last_latency_ms != null ? ` in ${(ai.link.last_latency_ms / 1000).toFixed(1)} s` : ""}. ` : "No working answer yet. "}
-                  {ai.link.last_error ? `Last problem (${new Date(ai.link.last_error.at).toLocaleTimeString()}): ${ai.link.last_error.reason}` : ""}
+                  {ai.link.last_error ? `Last problem (${new Date(ai.link.last_error.at).toLocaleTimeString()}): ${ai.link.last_error.reason} ${hintFor(ai.link.last_error.reason) ?? ""}` : ""}
                 </p>
               )}
               {ai.configured && (
