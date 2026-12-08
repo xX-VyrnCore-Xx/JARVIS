@@ -388,7 +388,7 @@ html { scroll-behavior: smooth; }
 :root[data-motion="reduced"] .hud-dock.busy .hud-wave i, :root[data-motion="reduced"] .hud-dock.busy .hud-mic { animation: none; }
 .stage .avatar { width: min(36rem, 52vh, 100%); height: min(36rem, 52vh, 100vw); }
 .bar .tray { right: var(--space-6); width: 22rem; top: 5rem; bottom: 5.5rem; }
-@media (max-width: 80em) { .hud { grid-template-columns: minmax(0, 1fr); } .hud-col { overflow: visible; } .core-top { grid-template-columns: 1fr auto; } .core-top .brand { display: none; } }
+@media (max-width: 80em) { .hud { grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; align-items: start; overflow-y: auto; } .hud > .stage { order: -1; min-height: 22rem; } .hud-panel { animation: none; } .hud-col { overflow: visible; } .core-top { grid-template-columns: 1fr auto; } .core-top .brand { display: none; } }
 
 .core > .core-top { grid-row: 1; } .core > .hud { grid-row: 2; } .core > .bar { grid-row: 3; }
 .hud-gauge strong { font-size: 1.05rem; }

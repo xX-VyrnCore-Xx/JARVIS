@@ -644,3 +644,6 @@ Not run: on a real Mac.
 - Cause of cut sentences: the speech detector ended an utterance after 200 ms of silence. The session loop now uses `Vad::conversational()` (700 ms); `Vad::standard()` (200 ms) is unchanged and still proves the detector requirement. Two test fixtures got longer silences (wake tone then 800 ms, closing quiet 1000 ms); no assertion was weakened.
 - Not done: Whisper parameters (language hint, vocabulary prompt, beam search): `whisper.rs` builds only on macOS and the whisper-rs sources are not available offline here, so the API could not be checked; left for a macOS run.
 - Commands run: `cargo test -p jarvis-core --test voice` (13 passed), `cargo clippy -p jarvis-core --all-targets -- -D warnings` (clean).
+
+## Narrow windows (unreleased)
+- Below 80 em the main screen stacked its panels over the core (fixed-height grid row). The core now comes first and the panels scroll underneath (`.hud` scrolls, `.stage` ordered first). Checked in a Linux Chromium screenshot at 1100 px wide (no overlap); `vitest` 184 passed. The 700 px view was captured but not inspected, and no macOS or Windows window was seen.
