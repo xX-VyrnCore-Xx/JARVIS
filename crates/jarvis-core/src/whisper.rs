@@ -89,8 +89,16 @@ impl WhisperRecognizer {
         if self.pcm.samples.is_empty() {
             return Ok(String::new());
         }
-        let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
+        // Beam search reads more accurately than greedy decoding at a small cost in time; the language is
+        // still detected from the audio, and a fixed prompt (no user text) spells the name "Jarvis" and
+        // the punctuation style the app expects.
+        let mut params = FullParams::new(SamplingStrategy::BeamSearch {
+            beam_size: 5,
+            patience: -1.0,
+        });
         params.set_language(None);
+        params.set_initial_prompt("Ciao Jarvis, come stai? Hello Jarvis, how are you?");
+        params.set_suppress_blank(true);
         params.set_n_threads(4);
         params.set_no_context(true);
         params.set_print_progress(false);
