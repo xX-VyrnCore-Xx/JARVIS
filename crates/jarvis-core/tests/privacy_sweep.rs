@@ -84,7 +84,7 @@ const AUDIO: [i16; 4] = [0x5A5B, 0x1C1D, 0x2E2F, 0x3A3B];
 const SECURE: &str = "hunter2-correct-horse-8841";
 const VAULT: &str = "vault-master-phrase-3392";
 const PAGE: &str = "violet-heron-5521";
-const SAID: &str = "hello jarvis";
+const SAID: &str = "Hello jarvis";
 
 fn audio_pattern() -> Vec<u8> {
     AUDIO.iter().flat_map(|s| s.to_le_bytes()).collect()
