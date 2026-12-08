@@ -1,4 +1,4 @@
-//! JARVIS core daemon: `jarvisd --data DIR --worker PATH --ipc DIR [--config FILE] [--providers FILE] [--http-port N] [--no-notify] [--exit-with-parent] [--thermal-helper PATH] [--wake-helper PATH] [--mic-helper PATH]`.
+//! JARVIS core daemon: `jarvisd --data DIR --worker PATH --ipc DIR [--config FILE] [--providers FILE] [--http-port N] [--os-notify] [--exit-with-parent] [--thermal-helper PATH] [--wake-helper PATH] [--mic-helper PATH]`.
 //! Runs until SIGTERM/SIGINT, then shuts down gracefully (exit 0). Not installed or loaded by this repo.
 
 use jarvis_core::{policy::Gate, Core, CoreConfig};
@@ -109,7 +109,7 @@ fn main() {
     }
     let (Some(data), Some(worker), Some(ipc)) = (arg("--data"), arg("--worker"), arg("--ipc"))
     else {
-        die("usage: jarvisd --data DIR --worker PATH --ipc DIR [--config FILE] [--http-port N] [--no-notify] [--wake-helper PATH] [--mic-helper PATH]");
+        die("usage: jarvisd --data DIR --worker PATH --ipc DIR [--config FILE] [--http-port N] [--os-notify] [--wake-helper PATH] [--mic-helper PATH]");
     };
     let mut limits = None;
     let thermal_helper = arg("--thermal-helper");
@@ -136,9 +136,11 @@ fn main() {
         // The precise thermal state from the Swift helper instead of the `pmset` approximation.
         cfg.probe = std::sync::Arc::new(jarvis_host::HelperProbe(PathBuf::from(h)));
     }
-    // Owner notifications (incidents, approvals waiting) use macOS notifications unless switched off.
+    // Owner notifications (incidents, approvals waiting) are in the app (Notices, Approvals). Banners through
+    // `osascript` are off unless asked for with `--os-notify`: macOS attributes them to Script Editor, and
+    // clicking one opens Script Editor.
     let notifier: std::sync::Arc<dyn jarvis_core::recovery::Notifier> =
-        if std::env::args().any(|a| a == "--no-notify") {
+        if !std::env::args().any(|a| a == "--os-notify") {
             std::sync::Arc::new(jarvis_core::recovery::LocalNotifier)
         } else {
             std::sync::Arc::new(jarvis_core::notify::OsNotifier::system())

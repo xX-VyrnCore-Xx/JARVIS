@@ -1,12 +1,21 @@
 # Releases
 
-**Current published release: v0.4.14 (2026-12-08).** Each macOS release has one disk image, `JARVIS-<version>-macos-arm64.dmg`, plus `SHA256SUMS`, `SHA256SUMS.sig`, `RELEASE` and `sbom.json`. The detached signature covers the checksum manifest; it does not mean Apple notarized the app. A Windows x64 installer is attached separately when its build succeeds. Everything needed to run the macOS app, including the core, workers and helpers, is inside the disk image. The loose files from preview 0.0.1 are superseded.
+**Current published release: v0.4.15 (2026-12-08).** Each macOS release has one disk image, `JARVIS-<version>-macos-arm64.dmg`, plus `SHA256SUMS`, `SHA256SUMS.sig`, `RELEASE` and `sbom.json`. The detached signature covers the checksum manifest; it does not mean Apple notarized the app. A Windows x64 installer is attached separately when its build succeeds. Everything needed to run the macOS app, including the core, workers and helpers, is inside the disk image. The loose files from preview 0.0.1 are superseded.
 
 Distribution terms are proprietary: all rights reserved, with no open-source license granted.
 
 Local builds without the signing key are **unsigned and not notarized** and must not be presented as signed releases. Published macOS releases are signed by the project's release key but are not notarized by Apple; macOS still asks the owner to allow the app. The Windows installer is an unsigned preview with limited features. **How a release starts.** `auto-tag.yml` creates the tag `v<version>` when CI passes on `main` and the workspace version (`Cargo.toml`) has no tag yet, then runs `release.yml` on it. To release: raise the version in a pull request and merge it; nothing is tagged by hand. A merge that leaves the version unchanged releases nothing. (A tag made with the workflow token does not start other workflows, so the run is requested explicitly.)
 
 A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/SECURITY.md)): see [BUILD.md](BUILD.md).
+
+## Release 0.4.15: fixes from the first trial
+
+Reported after trying 0.4.14; each point is tested here only as far as stated.
+- **"Correction was refused. Effectful request requires idempotency_key":** the Correct button called the core without the key every changing call needs. It now sends one (test: the call is refused without a key and answers with one).
+- **Script Editor opened when clicking a notice:** macOS attributes banners sent through `osascript` to Script Editor, so clicking one opened it. The core no longer sends them by default; notices stay in the app (Notices, Approvals). `jarvisd --os-notify` brings the banners back. Real banners are therefore gone until a native notification is built.
+- **NVIDIA "unexpected provider status":** that message hid the HTTP code. Errors now show the number only (never the body); 402 reads as "payment or credit required" and 410 as "this model is no longer offered, choose another". The real cause of the owner's failure is not known until the number is seen: it is probably 402 or 410, not confirmed.
+- **Dashboard:** the side panels start at the same height, line up, and stay beside the core down to a 1024 px window (they used to drop below it at 1280 px).
+- Not verified on a real Mac or Windows account.
 
 ## Release 0.4.14: text correction, voice and core polish
 
