@@ -12,6 +12,7 @@ use std::time::Duration;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{Manager as _, State, WindowEvent};
+use tauri_plugin_notification::NotificationExt as _;
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt as _, Modifiers, Shortcut, ShortcutState};
 
 const ACTOR: &str = "owner";
@@ -301,6 +302,7 @@ fn main() {
     let app = tauri::Builder::default()
         .manage(Shell { dir, streams: Mutex::new(HashMap::new()) })
         .manage(CoreChild(Mutex::new(child)))
+        .plugin(tauri_plugin_notification::init())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(move |_app, shortcut, event| {
@@ -336,12 +338,18 @@ fn main() {
             // Another program may already own the key: the app still works, the key just does nothing.
             let _ = app.global_shortcut().register(talk_key());
             let label = waiting.clone();
+            let handle = app.handle().clone();
             std::thread::spawn(move || {
                 let mut shown = usize::MAX;
                 loop {
                     let n = pending_approvals(&poll_dir).unwrap_or(0);
                     if n != shown {
                         let _ = label.set_text(approvals_label(n));
+                        // A native banner owned by JARVIS itself (not Script Editor): fixed text only, no task
+                        // names or paths. It fires when the count of waiting approvals grows.
+                        if n > 0 && (shown == usize::MAX || n > shown) {
+                            let _ = handle.notification().builder().title("JARVIS").body(approvals_label(n)).show();
+                        }
                         shown = n;
                     }
                     std::thread::sleep(Duration::from_secs(5));

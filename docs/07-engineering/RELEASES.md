@@ -1,12 +1,16 @@
 # Releases
 
-**Current published release: v0.4.15 (2026-12-08).** Each macOS release has one disk image, `JARVIS-<version>-macos-arm64.dmg`, plus `SHA256SUMS`, `SHA256SUMS.sig`, `RELEASE` and `sbom.json`. The detached signature covers the checksum manifest; it does not mean Apple notarized the app. A Windows x64 installer is attached separately when its build succeeds. Everything needed to run the macOS app, including the core, workers and helpers, is inside the disk image. The loose files from preview 0.0.1 are superseded.
+**Current published release: v0.4.16 (2026-12-08).** Each macOS release has one disk image, `JARVIS-<version>-macos-arm64.dmg`, plus `SHA256SUMS`, `SHA256SUMS.sig`, `RELEASE` and `sbom.json`. The detached signature covers the checksum manifest; it does not mean Apple notarized the app. A Windows x64 installer is attached separately when its build succeeds. Everything needed to run the macOS app, including the core, workers and helpers, is inside the disk image. The loose files from preview 0.0.1 are superseded.
 
 Distribution terms are proprietary: all rights reserved, with no open-source license granted.
 
 Local builds without the signing key are **unsigned and not notarized** and must not be presented as signed releases. Published macOS releases are signed by the project's release key but are not notarized by Apple; macOS still asks the owner to allow the app. The Windows installer is an unsigned preview with limited features. **How a release starts.** `auto-tag.yml` creates the tag `v<version>` when CI passes on `main` and the workspace version (`Cargo.toml`) has no tag yet, then runs `release.yml` on it. To release: raise the version in a pull request and merge it; nothing is tagged by hand. A merge that leaves the version unchanged releases nothing. (A tag made with the workflow token does not start other workflows, so the run is requested explicitly.)
 
 A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/SECURITY.md)): see [BUILD.md](BUILD.md).
+
+## Release 0.4.16: native banners owned by JARVIS
+- The menu-bar shell now shows a macOS/Windows banner itself (official `tauri-plugin-notification`) when the number of approvals waiting grows, so the system attributes it to JARVIS and a click opens JARVIS, not Script Editor. Text is fixed ("N approvals waiting"); no task names or paths. No new window permission: the call is made from Rust, the webview capability list is unchanged. `jarvisd --os-notify` (osascript) stays opt-in and off by default.
+- Not tried on a real Mac or Windows: the shell builds only in CI. The first banner may need the owner to allow notifications for JARVIS in System Settings.
 
 ## Release 0.4.15: fixes from the first trial
 
