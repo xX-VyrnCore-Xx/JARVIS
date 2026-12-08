@@ -45,6 +45,10 @@ export class FakeCore implements CoreBridge {
   said: { project: string; conversation: string | null; text: string }[] = [];
   spoken: boolean[] = [];
   sayError = "";
+  async polish(text: string) {
+    const fixed = text.replace(/\bperche\b/g, "perché");
+    return { text: fixed, changes: fixed === text ? [] : [{ from: "perche", to: "perché" }] };
+  }
   async say(project: string, conversation: string | null, text: string, speak = false) {
     this.said.push({ project, conversation, text });
     this.spoken.push(speak);

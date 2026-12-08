@@ -131,6 +131,18 @@ describe("the open project", () => {
     expect(core.said).toHaveLength(1); // an empty message is not sent
   });
 
+  it("corrects the draft offline, says what changed, and sends nothing", async () => {
+    const { user, core } = await open();
+    await user.click(screen.getByLabelText("Message"));
+    await user.keyboard("non lo so perche");
+    await user.click(screen.getByRole("button", { name: "Correct" }));
+    await waitFor(() => expect((screen.getByLabelText("Message") as HTMLTextAreaElement).value).toBe("non lo so perché"));
+    expect(screen.getByText(/Corrected: perche → perché/)).toBeTruthy();
+    expect(core.said).toHaveLength(0);
+    await user.click(screen.getByRole("button", { name: "Correct" }));
+    await screen.findByText("Nothing to correct.");
+  });
+
   it("reads answers aloud unless the owner switches that off, and remembers the choice", async () => {
     const { user, core } = await open();
     await user.click(screen.getByLabelText("Message"));

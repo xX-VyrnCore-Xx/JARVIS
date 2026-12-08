@@ -23,6 +23,7 @@ export function tauriBridge(): CoreBridge {
     async say(project, conversation, text, speak = false) {
       await call("conversation.say", JSON.stringify({ project, conversation, text, speak }), crypto.randomUUID());
     },
+    async polish(text) { return JSON.parse(await call("text.polish", JSON.stringify({ text }))) as { text: string; changes: { from: string; to: string }[] }; },
     async getArtifact(id) { return JSON.parse(await call("get.artifact", id)) as ArtifactContent; },
     async pauseTask(id) { await call("task.pause", id, crypto.randomUUID()); },
     async resumeTask(id) { await call("task.resume", id, crypto.randomUUID()); },

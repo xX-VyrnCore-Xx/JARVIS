@@ -29,6 +29,7 @@ pub mod notice_policy;
 pub mod notify;
 pub mod outcomes;
 pub mod policy;
+pub mod polish;
 pub mod proactive;
 pub mod recovery;
 pub mod screen;
@@ -1072,6 +1073,13 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
         "get.captions" => {
             let after = text()?.trim().parse::<u64>().unwrap_or(0);
             Ok(core.captions(after).to_string().into_bytes())
+        }
+        // Offline text correction; nothing is stored: {"text"} -> {"text", "changes": [{"from","to"}]}.
+        "text.polish" => {
+            let v = json_of(&text()?)?;
+            let (fixed, changes) = polish::polish(str_of(&v, "text")?);
+            let changes: Vec<_> = changes.iter().map(|c| serde_json::json!({"from": c.from, "to": c.to})).collect();
+            Ok(serde_json::json!({"text": fixed, "changes": changes}).to_string().into_bytes())
         }
         // One turn of conversation: {"project", "conversation"?, "text", "speak"?}.
         "conversation.say" => {

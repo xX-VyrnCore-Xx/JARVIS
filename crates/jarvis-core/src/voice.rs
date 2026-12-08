@@ -704,7 +704,7 @@ fn finish(core: &Core, tx: &Sender<VoiceEvent>, r: Option<Box<dyn Recognizer + S
                     .filter(|c| !c.is_control())
                     .take(crate::converse::MAX_TURN)
                     .collect();
-                let clean = clean.trim().to_string();
+                let clean = crate::polish::polish(clean.trim()).0;
                 core.voice_note("voice.final", json!({"chars": clean.chars().count()}));
                 if !clean.is_empty() {
                     let _ = tx.send(VoiceEvent::Final(clean));

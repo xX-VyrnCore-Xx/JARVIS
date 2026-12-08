@@ -38,6 +38,7 @@ export function demoBridge(): CoreBridge {
       c.messages.push({ id: `m${c.messages.length}`, role, format, body, at: 0 });
       if (role === "user") c.messages.push({ id: `m${c.messages.length}`, role: "assistant", format: "markdown", body: "Here is a **short plan**: start with the notes folder, then review what is left.", at: 0 });
     },
+    polish: async (text) => ({ text, changes: [] }),
     say: async (project, _c, text) => {
       const p = projects.find((x) => x.id === project); const c = p?.conversations[0]; if (!c) return;
       c.messages.push({ id: `m${c.messages.length}`, role: "user", format: "text", body: text, at: 0 });

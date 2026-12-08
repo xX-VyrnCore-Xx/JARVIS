@@ -80,6 +80,15 @@ export function Workspace(props: {
     catch (e) { setSayError(`JARVIS could not answer. ${reasonOf(e)}`); setDraft(text); }
     finally { setWaiting(false); }
   };
+  const [fixes, setFixes] = useState<{ from: string; to: string }[] | null>(null);
+  const correct = async () => {
+    if (!draft.trim()) return;
+    try {
+      const r = await bridge.polish(draft);
+      setDraft(r.text);
+      setFixes(r.changes);
+    } catch (e) { setFixes(null); setSayError(`The correction was refused. ${reasonOf(e)}`); }
+  };
   const approval = props.view.approvals[0];
   return (
     <div className="ws">
@@ -120,10 +129,16 @@ export function Workspace(props: {
             ))}
             <form className="composer" onSubmit={(e) => { e.preventDefault(); void send(); }}>
               <label>Message
-                <textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={3} maxLength={60000}
+                <textarea value={draft} onChange={(e) => { setDraft(e.target.value); setFixes(null); }} rows={3} maxLength={60000}
                   onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(); } }} />
               </label>
               <label className="check"><input type="checkbox" checked={aloud} onChange={(e) => chooseAloud(e.target.checked)} /> Read answers aloud</label>
+              <Button onClick={() => void correct()} disabled={waiting || !draft.trim()}>Correct</Button>
+              {fixes && (
+                <p role="status" className="note">
+                  {fixes.length === 0 ? "Nothing to correct." : `Corrected: ${fixes.slice(0, 8).map((c) => `${c.from} → ${c.to}`).join(", ")}`}
+                </p>
+              )}
               <Button type="submit" tone="primary" disabled={waiting}>{waiting ? "Waiting for the answer…" : "Send"}</Button>
             </form>
           </section>

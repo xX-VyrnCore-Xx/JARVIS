@@ -52,6 +52,7 @@ export interface WorkspaceBridge {
   addMessage(project: string, conversation: string | null, role: Message["role"], format: MessageFormat, body: string): Promise<void>;
   /** One turn of conversation: the core keeps what was said, asks for the answer and keeps that too. */
   say(project: string, conversation: string | null, text: string, speak?: boolean): Promise<void>;
+  polish(text: string): Promise<{ text: string; changes: { from: string; to: string }[] }>;
   getArtifact(id: string): Promise<ArtifactContent>;
   pauseTask(id: string): Promise<void>;
   resumeTask(id: string): Promise<void>;
