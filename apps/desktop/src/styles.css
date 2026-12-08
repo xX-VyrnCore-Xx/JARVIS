@@ -388,12 +388,17 @@ html { scroll-behavior: smooth; }
 :root[data-motion="reduced"] .hud-dock.busy .hud-wave i, :root[data-motion="reduced"] .hud-dock.busy .hud-mic { animation: none; }
 .stage .avatar { width: min(36rem, 52vh, 100%); height: min(36rem, 52vh, 100vw); }
 .bar .tray { right: var(--space-6); width: 22rem; top: 5rem; bottom: 5.5rem; }
-@media (max-width: 80em) { .hud { grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; align-items: start; overflow-y: auto; } .hud > .stage { order: -1; min-height: 22rem; } .hud-panel { animation: none; } .hud-col { overflow: visible; } .core-top { grid-template-columns: 1fr auto; } .core-top .brand { display: none; } }
+@media (max-width: 80em) { .core-top { grid-template-columns: 1fr auto; } .core-top .brand { display: none; } }
+/* The panels stay beside the core down to 64 em (a 1280 px window shows all three columns); below that they stack under it. */
+@media (max-width: 64em) { .hud { grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; align-items: start; overflow-y: auto; } .hud > .stage { order: -1; min-height: 22rem; } .hud-panel { animation: none; } .hud-col { overflow: visible; } }
 
 .core > .core-top { grid-row: 1; } .core > .hud { grid-row: 2; } .core > .bar { grid-row: 3; }
 .hud-gauge strong { font-size: 1.05rem; }
-.hud-col { align-content: center; }
-.hud-panel { min-height: 6rem; }
+/* Both side columns start at the same height and their panels share the column width and a common minimum
+   height, so the left and right edges line up instead of floating at different heights. */
+.hud-col { align-content: start; padding-top: clamp(1rem, 7vh, 4rem); }
+.hud-panel { min-height: 7rem; }
+.hud-col > .hud-panel:first-child { min-height: 9rem; }
 
 /* Motion polish (ADR-030): panels rise in one after another, a faint scan line crosses them, bars and the
    gauge ease to new values, corner brackets frame each panel, and surfaces fade in. All of it stops when the

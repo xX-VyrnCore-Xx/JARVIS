@@ -735,6 +735,36 @@ fn the_owner_sets_voice_options_over_ipc_and_the_shell_cannot() {
 }
 
 #[test]
+fn the_correction_call_needs_a_key_like_every_effectful_call_and_changes_only_the_text() {
+    let dir = tmp("polish");
+    let core = start(&dir.join("d"));
+    let svc = core.serve_ipc(&dir.join("ipc"), "owner").unwrap();
+    let mut cl = Client::connect(&dir.join("ipc"), "owner").unwrap();
+    let (st, _) = call(
+        &mut cl,
+        "text.polish",
+        "",
+        &json!({"text": "non lo so perche"}),
+    );
+    assert_ne!(
+        st, "OK",
+        "without a key the call is refused (the window now always sends one)"
+    );
+    let (st, b) = call(
+        &mut cl,
+        "text.polish",
+        "p1",
+        &json!({"text": "non lo so perche"}),
+    );
+    assert_eq!(st, "OK");
+    let v: Value = serde_json::from_str(&b).unwrap();
+    assert_eq!(v["text"], json!("Non lo so perché"));
+    assert_eq!(v["changes"][0]["to"], json!("perché"));
+    svc.stop("owner");
+    core.shutdown();
+}
+
+#[test]
 fn the_wake_word_silences_the_assistant_even_when_it_is_too_faint_for_the_speech_detector() {
     let core = start(&tmp("wakesilence").join("d"));
     grant(&core);

@@ -230,6 +230,14 @@ fn http_errors_map_to_retry_failover_or_fatal_and_never_echo_the_body() {
     for s in [400, 404, 413, 422, 418] {
         assert_eq!(map_status(s, "").kind, ErrKind::BadRequest, "{s}");
     }
+    assert_eq!(map_status(402, "").kind, ErrKind::QuotaExhausted);
+    assert!(map_status(410, "").message.contains("410"));
+    assert!(map_status(409, "SECRET-PROMPT-TEXT")
+        .message
+        .contains("409"));
+    assert!(!map_status(409, "SECRET-PROMPT-TEXT")
+        .message
+        .contains("SECRET"));
     let echoed = map_status(400, "your prompt: SECRET-PROMPT-TEXT was rejected");
     assert!(!echoed.message.contains("SECRET-PROMPT-TEXT"));
     assert!(

@@ -129,7 +129,21 @@ pub fn map_status(status: u16, body: &str) -> AdapterError {
             ErrKind::BadRequest,
             "the provider refused the request: the model name or a setting is not accepted",
         ),
-        _ => AdapterError::new(ErrKind::BadRequest, "unexpected provider status"),
+        // Payment required: the account has no credit left for this model.
+        402 => AdapterError::new(
+            ErrKind::QuotaExhausted,
+            "the provider asks for payment or credit (402): check the account and the model's free allowance",
+        ),
+        // Gone: NVIDIA retires models; the one in the providers file is no longer served.
+        410 => AdapterError::new(
+            ErrKind::BadRequest,
+            "this model is no longer offered (410): choose another model in the providers file",
+        ),
+        // Only the number is shown, never the body (it may echo the prompt).
+        other => AdapterError::new(
+            ErrKind::BadRequest,
+            &format!("the provider answered with an unexpected status ({other})"),
+        ),
     }
 }
 

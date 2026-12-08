@@ -663,3 +663,10 @@ Not run: on a real Mac.
 - CI on `main` (merge of #33) failed once in `signing_in_asks_for_one_read_scope...` with "the sign-in answer was not valid"; the same code had passed on the PR. Cause: the loopback receiver in `google.rs` used one `read` for the whole request, so a request that arrives in pieces on a busy machine was rejected as invalid. `auto-tag` skipped, so v0.4.14 was not created.
 - Fix: `read_request_head` reads until the blank line (4096 bytes at most, same read timeout). New unit test feeds a request 7 bytes at a time. The validation of the callback (state, code, scope) is unchanged.
 - Commands run: `cargo test -p jarvis-core --lib head_tests` (1 passed), `--test google` three times (3 passed each), clippy clean. A one-time re-run of the failed CI job was also requested.
+
+## Release 0.4.15 (fixes from the owner's trial of 0.4.14)
+- Correct button: `text.polish` is an effectful call by the core's rule (not a `get`/`ping`), so it needs an idempotency key; the window now sends one. Test `the_correction_call_needs_a_key...` (refused without a key, correct text with one).
+- Script Editor: the only code that can open it is the `osascript` notifier (`notify.rs`). It is now off unless `jarvisd --os-notify`; the cause is the known macOS attribution of such banners, not reproduced here (Linux).
+- NVIDIA: `map_status` keeps the body out of the message and now names the status (402 quota, 410 gone, other: the number). Test extended in `codecs.rs`. The owner's real status code is unknown.
+- Dashboard: Chromium screenshots at 1440x900 and 1280x720 show the side columns top-aligned and beside the core. `vitest` 185 passed.
+- Commands run: `cargo test -p jarvis-gateway --test codecs`, `-p jarvis-core --test voice` (14 passed), `pnpm exec vitest run`, `tsc --noEmit`, clippy `-D warnings` clean.
