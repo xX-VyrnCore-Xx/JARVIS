@@ -658,3 +658,8 @@ Not run: on a real Mac.
 ## Whisper decoding settings (unreleased)
 - `whisper.rs`: beam search (size 5) instead of greedy decoding, blank suppression, and a fixed initial prompt ("Ciao Jarvis, come stai? Hello Jarvis, how are you?") so the name and punctuation are spelled consistently; the language is still auto-detected. The prompt contains no user text.
 - Written from memory of the whisper-rs API: this file builds only on macOS and the crate sources are not available offline here, so only the macOS `check` job can show it compiles. Accuracy and speed on a real Mac were not measured; beam search is slower than greedy, so latency needs a trial.
+
+## Google sign-in callback read (fix after the 0.4.14 merge)
+- CI on `main` (merge of #33) failed once in `signing_in_asks_for_one_read_scope...` with "the sign-in answer was not valid"; the same code had passed on the PR. Cause: the loopback receiver in `google.rs` used one `read` for the whole request, so a request that arrives in pieces on a busy machine was rejected as invalid. `auto-tag` skipped, so v0.4.14 was not created.
+- Fix: `read_request_head` reads until the blank line (4096 bytes at most, same read timeout). New unit test feeds a request 7 bytes at a time. The validation of the callback (state, code, scope) is unchanged.
+- Commands run: `cargo test -p jarvis-core --lib head_tests` (1 passed), `--test google` three times (3 passed each), clippy clean. A one-time re-run of the failed CI job was also requested.

@@ -212,6 +212,26 @@ fn parse_callback(head: &str, state: &str) -> Callback {
     }
 }
 
+/// Read the request head up to the blank line (at most 4096 bytes, at most the stream's read timeout). One
+/// `read` can return only the first part of a request on a busy machine, which made a valid callback look
+/// wrong.
+fn read_request_head(s: &mut impl Read) -> String {
+    let mut buf = [0u8; 4096];
+    let mut n = 0;
+    while n < buf.len() {
+        match s.read(&mut buf[n..]) {
+            Ok(0) | Err(_) => break,
+            Ok(k) => {
+                n += k;
+                if buf[..n].windows(4).any(|w| w == b"\r\n\r\n") {
+                    break;
+                }
+            }
+        }
+    }
+    String::from_utf8_lossy(&buf[..n]).into_owned()
+}
+
 /// Wait for one valid callback, at most `SIGN_IN_MS`, then close the listener.
 fn wait_for_callback(listener: &TcpListener, state: &str) -> Result<String, &'static str> {
     listener
@@ -225,9 +245,7 @@ fn wait_for_callback(listener: &TcpListener, state: &str) -> Result<String, &'st
         };
         let _ = s.set_nonblocking(false);
         let _ = s.set_read_timeout(Some(Duration::from_secs(5)));
-        let mut buf = [0u8; 4096];
-        let n = s.read(&mut buf).unwrap_or(0);
-        let head = String::from_utf8_lossy(&buf[..n]).into_owned();
+        let head = read_request_head(&mut s);
         let (got, page) = match parse_callback(&head, state) {
             Callback::Code(c) => (
                 Some(Ok(c)),
@@ -708,5 +726,30 @@ mod tests {
             assert!(u.contains("code_challenge_method=S256"));
             assert_eq!(u.matches("scope=").count(), 1);
         }
+    }
+}
+
+#[cfg(test)]
+mod head_tests {
+    use super::read_request_head;
+    use std::io::Read;
+
+    /// Hands out its bytes a few at a time, like a slow connection.
+    struct Trickle(Vec<u8>);
+    impl Read for Trickle {
+        fn read(&mut self, out: &mut [u8]) -> std::io::Result<usize> {
+            let k = self.0.len().min(out.len()).min(7);
+            out[..k].copy_from_slice(&self.0[..k]);
+            self.0.drain(..k);
+            Ok(k)
+        }
+    }
+
+    #[test]
+    fn a_request_that_arrives_in_pieces_is_read_whole() {
+        let req = "GET /?code=abc&state=xyz HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\nignored";
+        let head = read_request_head(&mut Trickle(req.as_bytes().to_vec()));
+        assert!(head.starts_with("GET /?code=abc&state=xyz HTTP/1.1"));
+        assert!(head.contains("\r\n\r\n"));
     }
 }
