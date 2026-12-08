@@ -618,3 +618,36 @@ Not run: on a real Mac.
 - Browser check on the shared Vite UI at `/#demo`: opened Control Center, navigated to Autonomy, confirmed `control-panel-in` in normal motion and `none` under emulated reduced motion; the dashboard and Control Center screenshots were visually inspected.
 - Full `scripts/check.sh` passed (16 UI test files, 181 tests; 5 Swift tests; configured repository checks). `JARVIS_PACKAGE_ALL=1 scripts/build.sh` also passed with the updated UI. `jarvis-check milestone M10` still fails on 35 carried requirements; this visual task does not close the milestone.
 - No frame-rate, latency, or Windows Tauri runtime claim is made. The same React/CSS assets are shared by both desktop builds; Windows shell/installer CI is tracked separately.
+
+## Windows core test triage (2026-12-08)
+- Source: the `windows` job log of the latest main run (job 147020289128), 15 failing tests in the non-gating `jarvis-core` step.
+- Causes read from the log: 14 tests need the macOS sandbox (`the macOS sandbox must be usable`), the Swift toolchain, or Unix programs (`/bin/cat`, `/bin/rm`, `/bin/sleep`, `/usr/bin/pgrep`). They are now `#[cfg(not(windows))]` (approvals 2, security 1, screen 2, workers 9); nothing changed for macOS, where they still run and gate.
+- 1 real failure remains: `test_recovery_001_repeated_failures_quarantine_suspend_notify_and_can_resume` on Windows. Its assertion message now includes incidents, task states and the quarantine flag. Cause not yet known.
+- Commands run here (Linux): `cargo fmt --all`; `cargo clippy -q -p jarvis-core --all-targets` (clean); `cargo test -q -p jarvis-core --test recovery` (8 passed). The Windows effect is only visible in the CI log.
+
+## Voice static review (2026-12-08, owner asked to re-check before his own trial)
+- Read `whisper.rs`, `wake.rs`, the `jarvis-mic` and `jarvis-wake` Swift helpers and their Info.plist/`sectcreate` settings. Found and fixed one real defect: `PcmBuffer::clear` zeroed the samples but kept their length, so a recognizer reused for a second utterance would transcribe old silence and hit the 30-second limit by accumulation; and the buffer was not cleared when transcription failed. Now it is emptied after every `finish`, success or error. New test `clearing_the_buffer_forgets_the_audio...`.
+- Checked and found consistent: the mic helper converts to 16 kHz mono Int16 (what Whisper requires); the helpers carry `NSMicrophoneUsageDescription`; the wake helper requires on-device recognition and restarts its recognition task every 45 s.
+- Not verifiable here: `whisper.rs` is macOS-only (`#[cfg(target_os = "macos")]`) and builds C++, so this Linux session could not compile or run the change or its test; the macOS `check` job is the evidence. Also not tried: a real microphone, TCC prompts, model download, transcription quality or latency on a Mac.
+
+## Offline text corrector (unreleased)
+- `crates/jarvis-core/src/polish.rs`: rule-based Italian/English corrector (accents, apostrophes, contractions, repeated function words, punctuation spacing, sentence capitals); links, paths, code, numbers untouched; idempotent; no model, no network, nothing stored.
+- Used on the final dictated text (`voice.rs::finish`) and through the `text.polish` call behind the chat "Correct" button, which shows what changed and sends nothing.
+- Commands run: `cargo test -q -p jarvis-core --lib polish` (8 passed), `cargo clippy -p jarvis-core --all-targets -- -D warnings` (clean), `pnpm exec vitest run` (184 passed), `pnpm exec tsc --noEmit` (clean).
+
+## Speech text and reactor depth (unreleased)
+- `speech.rs::speakable`: markdown marks, links ("link") and code blocks ("Code omitted.") are not read aloud; a pause is made between lines; plain sentences are unchanged. Tests: 2 unit tests; `--test speech` 10 passed.
+- Static reactor (no-GPU picture): two-layer glow, depth ring, floating motes, core with a lit gradient and gloss, slow reflection arcs, colour changes ease over 600 ms; all animation stays off under reduced motion. The GPU hologram is unchanged. Seen only in a Linux Chromium screenshot of the hologram view; the static picture was not photographed.
+- Commands run: `pnpm exec tsc --noEmit` (clean), `pnpm exec vitest run` (184 passed), `cargo clippy -p jarvis-core --all-targets -- -D warnings` (clean).
+
+## Sentence end in dictation (unreleased)
+- Cause of cut sentences: the speech detector ended an utterance after 200 ms of silence. The session loop now uses `Vad::conversational()` (700 ms); `Vad::standard()` (200 ms) is unchanged and still proves the detector requirement. Two test fixtures got longer silences (wake tone then 800 ms, closing quiet 1000 ms); no assertion was weakened.
+- Not done: Whisper parameters (language hint, vocabulary prompt, beam search): `whisper.rs` builds only on macOS and the whisper-rs sources are not available offline here, so the API could not be checked; left for a macOS run.
+- Commands run: `cargo test -p jarvis-core --test voice` (13 passed), `cargo clippy -p jarvis-core --all-targets -- -D warnings` (clean).
+
+## Narrow windows (unreleased)
+- Below 80 em the main screen stacked its panels over the core (fixed-height grid row). The core now comes first and the panels scroll underneath (`.hud` scrolls, `.stage` ordered first). Checked in a Linux Chromium screenshot at 1100 px wide (no overlap); `vitest` 184 passed. The 700 px view was captured but not inspected, and no macOS or Windows window was seen.
+
+## Speaking voice choice (unreleased)
+- New: `get.voices` (macOS `say -v ?`, parsed by `speech::parse_voices`, unit-tested; empty elsewhere), `speech.preview` (a fixed sentence, no caller text), `get.speech`, and `voice.choose` (voice and speed only). `set.speech` stays out of the shell's list because it can change the cloud fallback; the existing test that forbids it passed unchanged, and a new assertion shows `voice.choose` ignores a `cloud_fallback` key. Control Center > Voice has a voice list, a speed slider and a Preview button.
+- Commands run: `cargo test -p jarvis-core --test voice --test speech` (13 and 10 passed), `--lib` (22 passed), `pnpm exec vitest run` (185 passed), `tsc --noEmit`, clippy clean. Not heard on a real Mac; the list is empty on Linux.

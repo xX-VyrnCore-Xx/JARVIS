@@ -52,6 +52,7 @@ export interface WorkspaceBridge {
   addMessage(project: string, conversation: string | null, role: Message["role"], format: MessageFormat, body: string): Promise<void>;
   /** One turn of conversation: the core keeps what was said, asks for the answer and keeps that too. */
   say(project: string, conversation: string | null, text: string, speak?: boolean): Promise<void>;
+  polish(text: string): Promise<{ text: string; changes: { from: string; to: string }[] }>;
   getArtifact(id: string): Promise<ArtifactContent>;
   pauseTask(id: string): Promise<void>;
   resumeTask(id: string): Promise<void>;
@@ -124,6 +125,10 @@ export interface ControlBridge {
   removeModel(id: string): Promise<ModelsView>;
   /** The experimental wake word: on or off (off by default). */
   voice(): Promise<VoiceView>;
+  speech(): Promise<{ voice: string | null; rate: number }>;
+  voices(): Promise<{ name: string; lang: string }[]>;
+  setSpeech(change: { voice?: string; rate?: number }): Promise<{ voice: string | null; rate: number }>;
+  previewVoice(): Promise<void>;
   /** Is there a newer release? Read only. `updateOpen` shows the release page in the browser. */
   updateCheck(): Promise<UpdateView>;
   updateOpen(): Promise<void>;

@@ -23,6 +23,7 @@ export function tauriBridge(): CoreBridge {
     async say(project, conversation, text, speak = false) {
       await call("conversation.say", JSON.stringify({ project, conversation, text, speak }), crypto.randomUUID());
     },
+    async polish(text) { return JSON.parse(await call("text.polish", JSON.stringify({ text }))) as { text: string; changes: { from: string; to: string }[] }; },
     async getArtifact(id) { return JSON.parse(await call("get.artifact", id)) as ArtifactContent; },
     async pauseTask(id) { await call("task.pause", id, crypto.randomUUID()); },
     async resumeTask(id) { await call("task.resume", id, crypto.randomUUID()); },
@@ -43,6 +44,10 @@ export function tauriBridge(): CoreBridge {
     async ai() { return JSON.parse(await call("get.ai")) as AiStatus; },
     async updateCheck() { return JSON.parse(await call("update.check", "{}", crypto.randomUUID())) as UpdateView; },
     async updateOpen() { await call("update.open", "{}", crypto.randomUUID()); },
+    async speech() { return JSON.parse(await call("get.speech")) as { voice: string | null; rate: number }; },
+    async voices() { return (JSON.parse(await call("get.voices")) as { voices: { name: string; lang: string }[] }).voices; },
+    async setSpeech(change) { return JSON.parse(await call("voice.choose", JSON.stringify(change), crypto.randomUUID())) as { voice: string | null; rate: number }; },
+    async previewVoice() { await call("speech.preview", "", crypto.randomUUID()); },
     async voice() { return JSON.parse(await call("get.voice")) as VoiceView; },
     async setWake(on) { return JSON.parse(await call("voice.wake.request", JSON.stringify({ wake: on }), crypto.randomUUID())) as VoiceView; },
     async setAiQuota(window, maxRequests, maxTokens) { return JSON.parse(await call("set.ai.quota", JSON.stringify({ window, max_requests: maxRequests, max_tokens: maxTokens }), crypto.randomUUID())) as AiStatus; },

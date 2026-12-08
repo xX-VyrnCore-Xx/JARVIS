@@ -95,6 +95,9 @@ fn result_of(core: &Core, id: &str) -> Option<String> {
         .flatten()
 }
 
+// Needs the macOS sandbox, Swift helpers or Unix tools (/bin/cat, /bin/rm, pgrep): on Windows the
+// sandbox is refused by design (ADR-031), so this runs on macOS only, where it still gates.
+#[cfg(not(windows))]
 #[test]
 fn test_security_001_adversarial_proposals_cannot_bypass_policy_end_to_end() {
     let f = fx("adv");

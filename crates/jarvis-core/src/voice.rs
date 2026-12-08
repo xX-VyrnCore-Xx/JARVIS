@@ -22,6 +22,10 @@ const MAX_UTTERANCE: Duration = Duration::from_secs(30);
 /// After the wake word, silence for this long cancels the wait.
 pub const NO_SPEECH: Duration = Duration::from_secs(5);
 
+/// Silence that ends a sentence. A thinking pause inside a sentence is shorter than this, so the sentence
+/// is not cut in two (it was 200 ms, which cut sentences at every breath).
+const END_OF_SPEECH_MS: u64 = 700;
+
 // ---- voice activity detection ----
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
@@ -61,6 +65,11 @@ impl Vad {
 
     pub fn standard() -> Self {
         Self::new(1_000.0, 200, 30)
+    }
+
+    /// The detector that ends a spoken sentence: it waits out a breath or a thinking pause.
+    pub fn conversational() -> Self {
+        Self::new(1_000.0, END_OF_SPEECH_MS, 30)
     }
 
     pub fn reset(&mut self) {
@@ -564,7 +573,7 @@ fn run(
     let _ = tx.send(VoiceEvent::Listening);
     let sensitivity = core.voice_settings().sensitivity;
     let mut detector = (mode == Mode::Wake).then(|| (deps.detector)(sensitivity));
-    let mut vad = Vad::standard();
+    let mut vad = Vad::conversational();
     let mut saw_speech = false;
     let mut utterance_start = Instant::now();
     let mut last_check = Instant::now();
@@ -704,7 +713,7 @@ fn finish(core: &Core, tx: &Sender<VoiceEvent>, r: Option<Box<dyn Recognizer + S
                     .filter(|c| !c.is_control())
                     .take(crate::converse::MAX_TURN)
                     .collect();
-                let clean = clean.trim().to_string();
+                let clean = crate::polish::polish(clean.trim()).0;
                 core.voice_note("voice.final", json!({"chars": clean.chars().count()}));
                 if !clean.is_empty() {
                     let _ = tx.send(VoiceEvent::Final(clean));

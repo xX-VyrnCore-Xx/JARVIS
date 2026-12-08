@@ -340,10 +340,11 @@ fn test_voice_001_the_wake_word_starts_an_utterance_that_streams_in_order_and_en
     let mut script = vec![
         (500, Sig::Silence),
         (200, Sig::Tone(1000.0, 4500.0)),
-        (200, Sig::Silence),
+        (800, Sig::Silence),
     ];
     script.extend(hello_jarvis());
-    script.push((500, Sig::Silence));
+    // A sentence ends after 700 ms of silence (a breath is not the end), so the quiet after it is longer.
+    script.push((1000, Sig::Silence));
     let (p, spk) = (Arc::new(Probe::default()), Arc::new(Speaker::default()));
     let v = VoiceInput::new(core.clone(), deps(&p, frames(&script), After::Quiet, &spk));
     assert!(v.start_background().unwrap());
@@ -355,7 +356,7 @@ fn test_voice_001_the_wake_word_starts_an_utterance_that_streams_in_order_and_en
             VoiceEvent::Wake,
             VoiceEvent::Partial("hello".into()),
             VoiceEvent::Partial("hello jarvis".into()),
-            VoiceEvent::Final("hello jarvis".into()),
+            VoiceEvent::Final("Hello jarvis".into()),
         ]
     );
     assert!(v.active(), "it keeps listening for the next wake word");
@@ -496,7 +497,7 @@ fn test_voice_001_push_to_talk_works_without_the_wake_word_and_ends_on_release()
     v.release();
     let ev = collect(&v, 3, |e| matches!(e, VoiceEvent::Stopped(_)));
     assert!(
-        ev.contains(&VoiceEvent::Final("hello jarvis".into())),
+        ev.contains(&VoiceEvent::Final("Hello jarvis".into())),
         "{ev:?}"
     );
     assert_eq!(
@@ -698,6 +699,26 @@ fn the_owner_sets_voice_options_over_ipc_and_the_shell_cannot() {
         .find(|l| l.starts_with("const ALLOWED"))
         .unwrap()
         .contains("set.voice"));
+    // The shell may choose a voice and its speed, but not the cloud fallback.
+    let (st, b) = call(
+        &mut cl,
+        "voice.choose",
+        "s1",
+        &json!({"voice": "", "rate": 200, "cloud_fallback": true}),
+    );
+    assert_eq!(
+        (st.as_str(), serde_json::from_str::<Value>(&b).unwrap()),
+        ("OK", json!({"voice": null, "rate": 200}))
+    );
+    assert!(
+        !core.speech_settings().cloud_fallback,
+        "the narrow call ignores the cloud fallback"
+    );
+    let allowed = main
+        .lines()
+        .find(|l| l.starts_with("const ALLOWED"))
+        .unwrap();
+    assert!(allowed.contains("\"voice.choose\"") && !allowed.contains("set.speech"));
     svc.stop("owner");
     core.shutdown();
 }
@@ -783,7 +804,7 @@ fn test_voice_001_the_global_shortcut_reaches_the_voice_input_through_the_core_a
     assert_eq!(call(&mut cl, "voice.release", "k3", &json!("")).0, "OK");
     let ev = collect(&v, 3, |e| matches!(e, VoiceEvent::Stopped(_)));
     assert!(
-        ev.contains(&VoiceEvent::Final("hello jarvis".into())),
+        ev.contains(&VoiceEvent::Final("Hello jarvis".into())),
         "{ev:?}"
     );
     assert_eq!(

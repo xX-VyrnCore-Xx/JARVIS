@@ -94,6 +94,18 @@ describe("TEST-UX-900 the owner can configure policy, inspect memory and cancel 
     expect((await screen.findByRole("alert")).textContent).toMatch(/whole number/);
   });
 
+  it("chooses the speaking voice and speed, and previews it with a fixed sentence", async () => {
+    at("voice");
+    const core = new FakeCore();
+    setup(core);
+    const box = await screen.findByLabelText("Voice");
+    await userEvent.selectOptions(await screen.findByRole("combobox", { name: /Voice/ }), "Alice");
+    await waitFor(() => expect(core.speechNow.voice).toBe("Alice"));
+    await userEvent.click(screen.getByRole("button", { name: "Preview" }));
+    await waitFor(() => expect(core.previews).toBe(1));
+    expect(box).toBeTruthy();
+  });
+
   it("lists the voice models, asks for a download, shows progress, and removes an installed one", async () => {
     at("voice");
     const core = new FakeCore();

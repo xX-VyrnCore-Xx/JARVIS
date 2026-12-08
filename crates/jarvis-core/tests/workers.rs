@@ -178,6 +178,9 @@ fn run_to_done(core: &Core, key: &str, payload: &str) -> String {
     core.done_result(&id).unwrap_or_default()
 }
 
+// Needs the macOS sandbox, Swift helpers or Unix tools (/bin/cat, /bin/rm, pgrep): on Windows the
+// sandbox is refused by design (ADR-031), so this runs on macOS only, where it still gates.
+#[cfg(not(windows))]
 #[test]
 fn python_worker_runs_sandboxed_and_proposals_go_through_the_gate() {
     let (cfg, _root) = py_cfg("py-ok", true, false);
@@ -195,6 +198,9 @@ fn python_worker_runs_sandboxed_and_proposals_go_through_the_gate() {
     core.shutdown();
 }
 
+// Needs the macOS sandbox, Swift helpers or Unix tools (/bin/cat, /bin/rm, pgrep): on Windows the
+// sandbox is refused by design (ADR-031), so this runs on macOS only, where it still gates.
+#[cfg(not(windows))]
 #[test]
 fn sandboxed_python_cannot_read_write_connect_or_exec_outside_its_scratch() {
     let (cfg, root) = py_cfg("py-escape", true, true);
@@ -238,6 +244,9 @@ fn sandboxed_python_cannot_read_write_connect_or_exec_outside_its_scratch() {
     core.shutdown();
 }
 
+// Needs the macOS sandbox, Swift helpers or Unix tools (/bin/cat, /bin/rm, pgrep): on Windows the
+// sandbox is refused by design (ADR-031), so this runs on macOS only, where it still gates.
+#[cfg(not(windows))]
 #[test]
 fn escape_hooks_are_inert_without_the_self_test_flag() {
     let (cfg, root) = py_cfg("py-noflag", true, false);
@@ -249,6 +258,9 @@ fn escape_hooks_are_inert_without_the_self_test_flag() {
     core.shutdown();
 }
 
+// Needs the macOS sandbox, Swift helpers or Unix tools (/bin/cat, /bin/rm, pgrep): on Windows the
+// sandbox is refused by design (ADR-031), so this runs on macOS only, where it still gates.
+#[cfg(not(windows))]
 #[test]
 fn sandbox_required_but_unavailable_never_runs_the_worker() {
     // 1. No profile supplied while configuration demands one: refuse to start.
@@ -274,6 +286,9 @@ fn sandbox_required_but_unavailable_never_runs_the_worker() {
     assert!(!marker.exists(), "nothing may run unsandboxed");
 }
 
+// Needs the macOS sandbox, Swift helpers or Unix tools (/bin/cat, /bin/rm, pgrep): on Windows the
+// sandbox is refused by design (ADR-031), so this runs on macOS only, where it still gates.
+#[cfg(not(windows))]
 #[test]
 fn memory_and_cpu_limits_kill_the_worker() {
     let (mut cfg, _root) = py_cfg("py-rss", true, false);
@@ -303,6 +318,9 @@ fn memory_and_cpu_limits_kill_the_worker() {
     core.shutdown();
 }
 
+// Needs the macOS sandbox, Swift helpers or Unix tools (/bin/cat, /bin/rm, pgrep): on Windows the
+// sandbox is refused by design (ADR-031), so this runs on macOS only, where it still gates.
+#[cfg(not(windows))]
 #[test]
 fn running_task_past_its_deadline_is_cancelled_and_queued_one_is_never_started() {
     let (mut cfg, root) = py_cfg("py-deadline", true, false);
@@ -338,6 +356,9 @@ fn running_task_past_its_deadline_is_cancelled_and_queued_one_is_never_started()
     core.shutdown();
 }
 
+// Needs the macOS sandbox, Swift helpers or Unix tools (/bin/cat, /bin/rm, pgrep): on Windows the
+// sandbox is refused by design (ADR-031), so this runs on macOS only, where it still gates.
+#[cfg(not(windows))]
 #[test]
 fn python_worker_is_supervised_like_any_other() {
     let (mut cfg, root) = py_cfg("py-supervised", true, false);
@@ -413,6 +434,9 @@ fn swift_worker() -> &'static Option<PathBuf> {
     })
 }
 
+// Needs the macOS sandbox, Swift helpers or Unix tools (/bin/cat, /bin/rm, pgrep): on Windows the
+// sandbox is refused by design (ADR-031), so this runs on macOS only, where it still gates.
+#[cfg(not(windows))]
 #[test]
 fn swift_worker_serves_tasks_plain_and_sandboxed() {
     let Some(bin) = swift_worker() else {
@@ -487,6 +511,9 @@ fn configuration_drives_sandbox_limits_and_default_deadline() {
     assert!(Core::start(c, Gate::default()).is_err());
 }
 
+// Needs the macOS sandbox, Swift helpers or Unix tools (/bin/cat, /bin/rm, pgrep): on Windows the
+// sandbox is refused by design (ADR-031), so this runs on macOS only, where it still gates.
+#[cfg(not(windows))]
 #[test]
 fn model_loads_refused_under_pressure_do_not_slow_the_core_or_the_python_worker() {
     use jarvis_gateway::gateway::SystemClock;

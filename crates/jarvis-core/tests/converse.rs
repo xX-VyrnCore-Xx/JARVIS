@@ -396,19 +396,19 @@ fn test_ux_001_a_voice_turn_goes_from_the_key_to_a_spoken_answer_and_a_written_o
             break;
         }
     }
-    assert_eq!(heard, "hello jarvis");
+    assert_eq!(heard, "Hello jarvis");
     let r = core.converse(&p, None, &heard, true).unwrap();
-    assert_eq!(r["reply"], json!("You said: hello jarvis"));
+    assert_eq!(r["reply"], json!("You said: Hello jarvis"));
     assert!(wait(5, || core.captions(0)["captions"]
         .as_array()
         .unwrap()
         .iter()
-        .any(|c| c["text"] == json!("You said: hello jarvis"))));
+        .any(|c| c["text"] == json!("You said: Hello jarvis"))));
     assert_eq!(
         messages(&core, &p),
         vec![
-            ("user".to_string(), "hello jarvis".to_string()),
-            ("assistant".into(), "You said: hello jarvis".into())
+            ("user".to_string(), "Hello jarvis".to_string()),
+            ("assistant".into(), "You said: Hello jarvis".into())
         ],
         "the voice turn is written down"
     );

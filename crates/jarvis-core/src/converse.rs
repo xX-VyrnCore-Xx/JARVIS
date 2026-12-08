@@ -135,6 +135,23 @@ impl Core {
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(s);
     }
 
+    /// Speak a fixed sentence with the current voice settings, so the owner can hear a voice before
+    /// choosing it. The text is not an input: nothing the owner or a model wrote reaches the speaker.
+    pub fn preview_voice(&self) -> Result<(), JarvisError> {
+        let speaker = self
+            .speaker
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        match speaker {
+            Some(s) => s.say("Hello, I am JARVIS. This is how my voice sounds."),
+            None => Err(JarvisError::new(
+                ErrorCode::CapabilityUnavailable,
+                "no speaker is installed",
+            )),
+        }
+    }
+
     pub fn clear_speaker(&self) {
         *self
             .speaker

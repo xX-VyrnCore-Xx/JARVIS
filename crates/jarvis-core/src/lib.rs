@@ -29,6 +29,7 @@ pub mod notice_policy;
 pub mod notify;
 pub mod outcomes;
 pub mod policy;
+pub mod polish;
 pub mod proactive;
 pub mod recovery;
 pub mod screen;
@@ -1007,6 +1008,29 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
             let v = core.voice_settings();
             Ok(serde_json::json!({"wake": v.wake_enabled, "sensitivity": v.sensitivity}).to_string().into_bytes())
         }
+        "get.voices" => {
+            let v: Vec<_> = speech::system_voices().into_iter().map(|(n, l)| serde_json::json!({"name": n, "lang": l})).collect();
+            Ok(serde_json::json!({"voices": v}).to_string().into_bytes())
+        }
+        // The only speech change the UI shell may make: the voice and its speed. Pitch, expressivity and the
+        // cloud fallback (which decides where text may be sent) stay owner actions that the shell cannot call.
+        "voice.choose" => {
+            let v = json_of(&text()?)?;
+            core.set_speech_settings(
+                v.get("voice").and_then(|x| x.as_str()),
+                v.get("rate").and_then(|x| x.as_u64()).map(|x| x.min(100_000) as u32),
+                None,
+                None,
+                None,
+            )?;
+            let v = core.speech_settings();
+            Ok(serde_json::json!({"voice": v.params.voice, "rate": v.params.rate_wpm}).to_string().into_bytes())
+        }
+        // Owner action: speak a fixed sentence with the current voice.
+        "speech.preview" => {
+            core.preview_voice()?;
+            Ok(b"{}".to_vec())
+        }
         "get.speech" => {
             let v = core.speech_settings();
             Ok(serde_json::json!({"voice": v.params.voice, "rate": v.params.rate_wpm, "pitch": v.params.pitch, "expressivity": v.params.expressivity, "cloud_fallback": v.cloud_fallback}).to_string().into_bytes())
@@ -1072,6 +1096,13 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
         "get.captions" => {
             let after = text()?.trim().parse::<u64>().unwrap_or(0);
             Ok(core.captions(after).to_string().into_bytes())
+        }
+        // Offline text correction; nothing is stored: {"text"} -> {"text", "changes": [{"from","to"}]}.
+        "text.polish" => {
+            let v = json_of(&text()?)?;
+            let (fixed, changes) = polish::polish(str_of(&v, "text")?);
+            let changes: Vec<_> = changes.iter().map(|c| serde_json::json!({"from": c.from, "to": c.to})).collect();
+            Ok(serde_json::json!({"text": fixed, "changes": changes}).to_string().into_bytes())
         }
         // One turn of conversation: {"project", "conversation"?, "text", "speak"?}.
         "conversation.say" => {

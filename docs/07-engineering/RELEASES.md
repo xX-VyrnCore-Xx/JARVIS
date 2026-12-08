@@ -1,12 +1,20 @@
 # Releases
 
-**Current published release: v0.4.12 (2026-12-07).** Each macOS release has one disk image, `JARVIS-<version>-macos-arm64.dmg`, plus `SHA256SUMS`, `SHA256SUMS.sig`, `RELEASE` and `sbom.json`. The detached signature covers the checksum manifest; it does not mean Apple notarized the app. A Windows x64 installer is attached separately when its build succeeds. Everything needed to run the macOS app, including the core, workers and helpers, is inside the disk image. The loose files from preview 0.0.1 are superseded.
+**Current published release: v0.4.13 (2026-12-07).** Each macOS release has one disk image, `JARVIS-<version>-macos-arm64.dmg`, plus `SHA256SUMS`, `SHA256SUMS.sig`, `RELEASE` and `sbom.json`. The detached signature covers the checksum manifest; it does not mean Apple notarized the app. A Windows x64 installer is attached separately when its build succeeds. Everything needed to run the macOS app, including the core, workers and helpers, is inside the disk image. The loose files from preview 0.0.1 are superseded.
 
 Distribution terms are proprietary: all rights reserved, with no open-source license granted.
 
 Local builds without the signing key are **unsigned and not notarized** and must not be presented as signed releases. Published macOS releases are signed by the project's release key but are not notarized by Apple; macOS still asks the owner to allow the app. The Windows installer is an unsigned preview with limited features. **How a release starts.** `auto-tag.yml` creates the tag `v<version>` when CI passes on `main` and the workspace version (`Cargo.toml`) has no tag yet, then runs `release.yml` on it. To release: raise the version in a pull request and merge it; nothing is tagged by hand. A merge that leaves the version unchanged releases nothing. (A tag made with the workflow token does not start other workflows, so the run is requested explicitly.)
 
 A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/SECURITY.md)): see [BUILD.md](BUILD.md).
+
+## Release 0.4.13: live system telemetry and task pipeline
+
+Published as the normal GitHub release [v0.4.13](https://github.com/xX-VyrnCore-Xx/JARVIS/releases/tag/v0.4.13) on 2026-12-07. GitHub lists the signed macOS Apple-silicon disk image, `SHA256SUMS`, `SHA256SUMS.sig`, `RELEASE`, `sbom.json`, and the unsigned Windows x64 preview installer with its `.sha256` file.
+- The Overview shows a "System telemetry" panel (CPU, RAM, storage, GPU as measured percentages; "Unavailable" when a reading is missing) and a "Task pipeline" bar splitting running, queued and stopping work, with a link to the running work.
+- The first Overview card is renamed from "This Mac" to "Host".
+- The core now records `task.running`, `task.requeued` and `task.cancelled` events, and the interface maps the pause/resume events, so a task that is requeued or resumed shows its new state without a manual refresh.
+- Not verified on a real Mac or Windows account; the macOS release is signed but not notarized by Apple.
 
 ## Release 0.4.12: installer and dashboard polish
 
