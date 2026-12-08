@@ -670,3 +670,7 @@ Not run: on a real Mac.
 - NVIDIA: `map_status` keeps the body out of the message and now names the status (402 quota, 410 gone, other: the number). Test extended in `codecs.rs`. The owner's real status code is unknown.
 - Dashboard: Chromium screenshots at 1440x900 and 1280x720 show the side columns top-aligned and beside the core. `vitest` 185 passed.
 - Commands run: `cargo test -p jarvis-gateway --test codecs`, `-p jarvis-core --test voice` (14 passed), `pnpm exec vitest run`, `tsc --noEmit`, clippy `-D warnings` clean.
+
+## Release 0.4.16 (native notifications)
+- Owner approved (2026-12-08) the new dependency `tauri-plugin-notification` 2 in the shell. `main.rs` registers it and the existing 5 s approvals poll shows one banner when the pending count grows (also at start if some are pending). Fixed text only.
+- Commands run: `cargo add tauri-plugin-notification@2`, `cargo update -w --offline` (root and src-tauri), `cargo fmt --all`, `jarvis-check all`. `cargo check` of the shell was NOT possible here (crates not available offline, no webkit); the macOS/Windows CI jobs are the only compile evidence. Banner behaviour unverified on real systems.
