@@ -12,6 +12,7 @@ const arc = (r: number, a: number, b: number): string => {
   const [x1, y1] = pt(r, a), [x2, y2] = pt(r, b);
   return `M${x1.toFixed(2)} ${y1.toFixed(2)}A${r} ${r} 0 ${b - a > 180 ? 1 : 0} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`;
 };
+const MOTES = Array.from({ length: 14 }, (_, i) => i);
 const DOTS = Array.from({ length: 24 }, (_, i) => i);
 const BRACKETS = [[8, 8, 1, 1], [192, 8, -1, 1], [8, 192, 1, -1], [192, 192, -1, -1]] as const;
 const hex = (r: number): string => Array.from({ length: 6 }, (_, i) => pt(r, i * 60 - 90).map((v) => v.toFixed(2)).join(" ")).join("L");
@@ -32,12 +33,28 @@ export function StaticAvatar({ state }: { state: AvatarState }) {
           <stop offset="45%" stopColor="currentColor" stopOpacity="0.14" />
           <stop offset="100%" stopColor="currentColor" stopOpacity="0" />
         </radialGradient>
+        <radialGradient id="av-body" cx="38%" cy="34%" r="75%">
+          <stop offset="0%" stopColor="white" stopOpacity="0.95" />
+          <stop offset="40%" stopColor="currentColor" stopOpacity="0.95" />
+          <stop offset="100%" stopColor="currentColor" stopOpacity="0.55" />
+        </radialGradient>
+        <linearGradient id="av-gloss" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="white" stopOpacity="0.5" />
+          <stop offset="55%" stopColor="white" stopOpacity="0" />
+        </linearGradient>
         <linearGradient id="av-sweep" x1="0" y1="0" x2="1" y2="0">
           <stop offset="0%" stopColor="currentColor" stopOpacity="0" />
           <stop offset="100%" stopColor="currentColor" stopOpacity="0.5" />
         </linearGradient>
       </defs>
       <circle className="av-halo" cx="100" cy="100" r="98" fill="url(#av-glow)" />
+      <circle className="av-depth" cx="100" cy="100" r="76" fill="url(#av-glow)" />
+      <g className="av-motes">
+        {MOTES.map((i) => {
+          const [x, y] = pt(40 + ((i * 11) % 52), i * 47);
+          return <circle key={i} className="av-mote" style={{ animationDelay: `${i * -0.7}s`, animationDuration: `${6 + (i % 5)}s` }} cx={x.toFixed(2)} cy={y.toFixed(2)} r={0.6 + (i % 3) * 0.35} />;
+        })}
+      </g>
       <circle key={`burst-${state}`} className="av-burst" cx="100" cy="100" r="96" fill="none" strokeWidth="1.6" />
       <g key={`lock-${state}`} className="av-brackets">
         {BRACKETS.map(([x, y, dx, dy]) => <path key={`${x}-${y}`} d={`M${x + 16 * dx} ${y}L${x} ${y}L${x} ${y + 16 * dy}`} strokeWidth="1.8" strokeLinecap="round" />)}
@@ -78,6 +95,8 @@ export function StaticAvatar({ state }: { state: AvatarState }) {
       <circle className="av-wave av-wave-2" cx="100" cy="100" r="30" fill="none" strokeWidth="1.2" />
       <circle className="av-core" cx="100" cy="100" r="22" />
       <circle className="av-core-in" cx="100" cy="100" r="10" />
+      <path className="av-gloss" d="M84 88A22 22 0 0 1 112 80A26 26 0 0 0 88 100Z" fill="url(#av-gloss)" stroke="none" />
+      <g className="av-reflect"><path d={arc(88, -20, 20)} strokeWidth="1" /><path d={arc(88, 160, 200)} strokeWidth="1" /></g>
     </svg>
   );
 }

@@ -180,7 +180,7 @@ body { background: radial-gradient(1200px 600px at 70% -10%, color-mix(in srgb, 
 .slot input[type="password"] { min-width: 16rem; }
 
 /* The reactor core: layers that move at a speed set by the state (--av is the speed, --av-color the color) */
-.reactor { width: 100%; height: 100%; overflow: visible; color: var(--av-color, var(--c-accent)); --av: 1; filter: drop-shadow(0 0 1.4rem var(--glow)); }
+.reactor { width: 100%; height: 100%; overflow: visible; color: var(--av-color, var(--c-accent)); --av: 1; filter: drop-shadow(0 0 1.4rem var(--glow)) drop-shadow(0 0 3.2rem var(--glow)); transition: color 600ms ease, filter 600ms ease; }
 .reactor g, .reactor path, .reactor circle, .reactor line { transform-box: view-box; transform-origin: 50% 50%; }
 .reactor line, .reactor path, .reactor g circle[fill="none"], .reactor .av-segments circle { stroke: currentColor; fill: none; }
 .reactor .av-orbit circle { fill: currentColor; stroke: none; }
@@ -190,7 +190,13 @@ body { background: radial-gradient(1200px 600px at 70% -10%, color-mix(in srgb, 
 .reactor .av-bars line { opacity: .55; stroke-linecap: round; }
 .reactor .av-frame { opacity: .7; }
 .reactor .av-core { fill: currentColor; opacity: .85; filter: drop-shadow(0 0 .6rem currentColor); }
+.reactor .av-core { fill: url(#av-body); opacity: 1; }
 .reactor .av-core-in { fill: var(--c-text); opacity: .9; }
+.reactor .av-depth { opacity: .55; animation: av-breathe calc(7s / var(--av)) ease-in-out infinite reverse; }
+.reactor .av-mote { fill: currentColor; stroke: none; opacity: 0; animation: av-float 7s ease-in-out infinite; }
+.reactor .av-gloss { pointer-events: none; opacity: .8; animation: av-breathe calc(3.2s / var(--av)) ease-in-out infinite; }
+.reactor .av-reflect { opacity: .5; animation: av-spin calc(32s / var(--av)) linear infinite; }
+.reactor .av-reflect path { stroke: var(--c-text); stroke-linecap: round; }
 .reactor .av-wave { opacity: 0; }
 .reactor-listening { --av: 1.5; } .reactor-thinking { --av: 2.6; } .reactor-speaking { --av: 1.9; } .reactor-working { --av: 3.2; }
 .reactor-error { --av: .6; --av-color: var(--c-danger); }
@@ -221,6 +227,7 @@ body { background: radial-gradient(1200px 600px at 70% -10%, color-mix(in srgb, 
 .reactor-error .av-core { animation: av-blink 1.1s steps(2, jump-none) infinite; }
 .reactor-idle .av-sweep, .reactor-error .av-sweep { opacity: .18; }
 .reactor-thinking .av-arcs { animation-direction: reverse; }
+@keyframes av-float { 0%, 100% { opacity: 0; transform: translateY(0) scale(.6); } 50% { opacity: .85; transform: translateY(-.35rem) scale(1.1); } }
 @keyframes av-spin { to { transform: rotate(360deg); } }
 @keyframes av-core { 0%, 100% { transform: scale(.92); } 50% { transform: scale(1.12); } }
 @keyframes av-breathe { 0%, 100% { opacity: .7; transform: scale(.97); } 50% { opacity: 1; transform: scale(1.04); } }

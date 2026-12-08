@@ -634,3 +634,8 @@ Not run: on a real Mac.
 - `crates/jarvis-core/src/polish.rs`: rule-based Italian/English corrector (accents, apostrophes, contractions, repeated function words, punctuation spacing, sentence capitals); links, paths, code, numbers untouched; idempotent; no model, no network, nothing stored.
 - Used on the final dictated text (`voice.rs::finish`) and through the `text.polish` call behind the chat "Correct" button, which shows what changed and sends nothing.
 - Commands run: `cargo test -q -p jarvis-core --lib polish` (8 passed), `cargo clippy -p jarvis-core --all-targets -- -D warnings` (clean), `pnpm exec vitest run` (184 passed), `pnpm exec tsc --noEmit` (clean).
+
+## Speech text and reactor depth (unreleased)
+- `speech.rs::speakable`: markdown marks, links ("link") and code blocks ("Code omitted.") are not read aloud; a pause is made between lines; plain sentences are unchanged. Tests: 2 unit tests; `--test speech` 10 passed.
+- Static reactor (no-GPU picture): two-layer glow, depth ring, floating motes, core with a lit gradient and gloss, slow reflection arcs, colour changes ease over 600 ms; all animation stays off under reduced motion. The GPU hologram is unchanged. Seen only in a Linux Chromium screenshot of the hologram view; the static picture was not photographed.
+- Commands run: `pnpm exec tsc --noEmit` (clean), `pnpm exec vitest run` (184 passed), `cargo clippy -p jarvis-core --all-targets -- -D warnings` (clean).
