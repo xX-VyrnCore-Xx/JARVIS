@@ -131,6 +131,34 @@ describe("the open project", () => {
     expect(core.said).toHaveLength(1); // an empty message is not sent
   });
 
+  it("Enter sends, Shift+Enter makes a new line, and an IME choice does not send", async () => {
+    const { user, core } = await open();
+    await user.click(screen.getByLabelText("Message"));
+    await user.keyboard("first{Shift>}{Enter}{/Shift}second");
+    expect((screen.getByLabelText("Message") as HTMLTextAreaElement).value).toBe("first\nsecond");
+    expect(core.said).toHaveLength(0);
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(core.said).toEqual([{ project: "p1", conversation: "c1", text: "first\nsecond" }]));
+  });
+
+  it("shows the owner's message at once and says JARVIS is working until the answer comes", async () => {
+    const { user, core } = await open();
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => { release = r; });
+    const real = core.say.bind(core);
+    core.say = async (...a: Parameters<typeof real>) => { await gate; return real(...a); };
+    await user.click(screen.getByLabelText("Message"));
+    await user.keyboard("Ciao Jarvis");
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    const mine = await screen.findByLabelText("You said", { selector: "[data-pending]" });
+    expect(mine.textContent).toContain("Ciao Jarvis");
+    expect(screen.getByRole("status", { name: "JARVIS is working" })).toBeTruthy();
+    release();
+    await screen.findByText("Here is the answer.");
+    await waitFor(() => expect(screen.queryByRole("status", { name: "JARVIS is working" })).toBeNull());
+    expect(document.querySelector("[data-pending]")).toBeNull();
+  });
+
   it("corrects the draft offline, says what changed, and sends nothing", async () => {
     const { user, core } = await open();
     await user.click(screen.getByLabelText("Message"));

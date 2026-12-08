@@ -524,3 +524,7 @@ html { scroll-behavior: smooth; }
 :root[data-motion="reduced"] .overview-track > span,
 :root[data-motion="reduced"] .overview .gauge-fill,
 :root[data-motion="reduced"] .overview .card { transition: none; }
+.chat .typing { color: var(--c-muted); font-style: italic; animation: typing-pulse 1.4s ease-in-out infinite; }
+@keyframes typing-pulse { 50% { opacity: .5; } }
+@media (prefers-reduced-motion: reduce) { .chat .typing { animation: none; } }
+.chat .msg[data-pending] { opacity: .8; }

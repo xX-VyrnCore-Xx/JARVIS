@@ -1,5 +1,5 @@
 import { reasonOf } from "../core/reason";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { CoreBridge, ProjectSummary, ProjectTask, ProjectView, ArtifactContent } from "../core/types";
 import type { View } from "../core/state";
 import { Button } from "../ui/Button";
@@ -64,6 +64,8 @@ export function Workspace(props: {
   const { list, open, error, reload, choose, id } = useProjects(bridge, props.view.cursor);
   const [draft, setDraft] = useState("");
   const [waiting, setWaiting] = useState(false);
+  const [pending, setPending] = useState<string | null>(null);
+  const endRef = useRef<HTMLDivElement | null>(null);
   const [sayError, setSayError] = useState("");
   const [aloud, setAloud] = useState(() => { try { return localStorage.getItem("jarvis.aloud") !== "off"; } catch { return true; } });
   const chooseAloud = (on: boolean) => { setAloud(on); try { localStorage.setItem("jarvis.aloud", on ? "on" : "off"); } catch { /* the choice lasts until the window closes */ } };
@@ -74,12 +76,16 @@ export function Workspace(props: {
     if (!open || !draft.trim()) return;
     const text = draft;
     setDraft("");
+    setPending(text);
     setWaiting(true);
     setSayError("");
     try { await act(() => bridge.say(open.id, open.conversations[0]?.id ?? null, text, aloud)); }
     catch (e) { setSayError(`JARVIS could not answer. ${reasonOf(e)}`); setDraft(text); }
-    finally { setWaiting(false); }
+    finally { setWaiting(false); setPending(null); }
   };
+  const count = open?.conversations.flatMap((c) => c.messages).length ?? 0;
+  // Keep the newest turn in view: after a reload, and while a sent message waits for its answer.
+  useEffect(() => { endRef.current?.scrollIntoView?.({ block: "end" }); }, [count, pending]);
   const [fixes, setFixes] = useState<{ from: string; to: string }[] | null>(null);
   const correct = async () => {
     if (!draft.trim()) return;
@@ -127,10 +133,18 @@ export function Workspace(props: {
                 <Rendered format={m.format} body={m.body} />
               </article>
             ))}
+            {pending !== null && (
+              <article className="msg msg-user" data-pending="" aria-label="You said"><p>{pending}</p></article>
+            )}
+            {waiting && <p role="status" aria-label="JARVIS is working" className="msg msg-system typing">JARVIS is working<span aria-hidden="true">…</span></p>}
+            <div ref={endRef} />
             <form className="composer" onSubmit={(e) => { e.preventDefault(); void send(); }}>
               <label>Message
                 <textarea value={draft} onChange={(e) => { setDraft(e.target.value); setFixes(null); }} rows={3} maxLength={60000}
-                  onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(); } }} />
+                  onKeyDown={(e) => {
+                    // Enter sends; Shift+Enter is a new line; a key that confirms an IME choice never sends.
+                    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); }
+                  }} />
               </label>
               <label className="check"><input type="checkbox" checked={aloud} onChange={(e) => chooseAloud(e.target.checked)} /> Read answers aloud</label>
               <Button onClick={() => void correct()} disabled={waiting || !draft.trim()}>Correct</Button>
