@@ -131,6 +131,81 @@ describe("the open project", () => {
     expect(core.said).toHaveLength(1); // an empty message is not sent
   });
 
+  it("Enter sends, Shift+Enter makes a new line, and an IME choice does not send", async () => {
+    const { user, core } = await open();
+    await user.click(screen.getByLabelText("Message"));
+    await user.keyboard("first{Shift>}{Enter}{/Shift}second");
+    expect((screen.getByLabelText("Message") as HTMLTextAreaElement).value).toBe("first\nsecond");
+    expect(core.said).toHaveLength(0);
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(core.said).toEqual([{ project: "p1", conversation: "c1", text: "first\nsecond" }]));
+  });
+
+  it("shows the owner's message at once and says JARVIS is working until the answer comes", async () => {
+    const { user, core } = await open();
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => { release = r; });
+    const real = core.say.bind(core);
+    core.say = async (...a: Parameters<typeof real>) => { await gate; return real(...a); };
+    await user.click(screen.getByLabelText("Message"));
+    await user.keyboard("Ciao Jarvis");
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    const mine = await screen.findByLabelText("You said", { selector: "[data-pending]" });
+    expect(mine.textContent).toContain("Ciao Jarvis");
+    expect(screen.getByRole("status", { name: "JARVIS is working" })).toBeTruthy();
+    release();
+    await screen.findByText("Here is the answer.");
+    await waitFor(() => expect(screen.queryByRole("status", { name: "JARVIS is working" })).toBeNull());
+    expect(document.querySelector("[data-pending]")).toBeNull();
+  });
+
+  it("searches the messages of the open conversation and says how many match", async () => {
+    const { user } = await open();
+    await user.type(screen.getByRole("searchbox", { name: "Search messages" }), "Q3");
+    expect(screen.getByRole("status", { name: "Search results" }).textContent).toMatch(/2 of 5 messages/);
+    expect(screen.queryByLabelText("System note")).toBeNull();
+    expect(screen.getAllByLabelText(/said/)).toHaveLength(2);
+    await user.clear(screen.getByRole("searchbox", { name: "Search messages" }));
+    expect(screen.getAllByLabelText(/said/)).toHaveLength(5);
+  });
+
+  it("copies an answer to the clipboard and shows when a message was written", async () => {
+    const { user } = await open();
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    await user.click(screen.getAllByRole("button", { name: "Copy answer" })[0]);
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining("# Q3"));
+    await screen.findByText("Copied");
+  });
+
+  it("shows the time of a message that has one and none for an unset time", async () => {
+    const core = new FakeCore();
+    core.projects = [project("p1", "Alpha", { conversations: [{ id: "c1", title: "Conversation 1", messages: [
+      { id: "x1", role: "user", format: "text", body: "timed", at: Date.UTC(2026, 11, 8, 10, 30) },
+      { id: "x2", role: "assistant", format: "text", body: "untimed", at: 0 },
+    ] }] })];
+    setup(core);
+    await screen.findByText("timed");
+    expect(document.querySelectorAll("time")).toHaveLength(1);
+    expect(document.querySelector("time")!.getAttribute("datetime")).toBe("2026-12-08T10:30:00.000Z");
+  });
+
+  it("starts a new conversation, lists both, and sends into the one that is chosen", async () => {
+    const { user, core } = await open();
+    await user.click(screen.getByRole("button", { name: "New conversation" }));
+    await user.click(screen.getByLabelText("Message"));
+    await user.keyboard("Hello again");
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(core.said.at(-1)).toEqual({ project: "p1", conversation: null, text: "Hello again" }));
+    const pick = await screen.findByRole("combobox", { name: "Conversation" });
+    expect(within(pick).getAllByRole("option").map((o) => o.textContent)).toEqual(["Conversation 1", "Conversation 2"]);
+    await user.selectOptions(pick, "c1");
+    await user.click(screen.getByLabelText("Message"));
+    await user.keyboard("Back in one");
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(core.said.at(-1)).toEqual({ project: "p1", conversation: "c1", text: "Back in one" }));
+  });
+
   it("corrects the draft offline, says what changed, and sends nothing", async () => {
     const { user, core } = await open();
     await user.click(screen.getByLabelText("Message"));

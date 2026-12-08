@@ -674,3 +674,9 @@ Not run: on a real Mac.
 ## Release 0.4.16 (native notifications)
 - Owner approved (2026-12-08) the new dependency `tauri-plugin-notification` 2 in the shell. `main.rs` registers it and the existing 5 s approvals poll shows one banner when the pending count grows (also at start if some are pending). Fixed text only.
 - Commands run: `cargo add tauri-plugin-notification@2`, `cargo update -w --offline` (root and src-tauri), `cargo fmt --all`, `jarvis-check all`. `cargo check` of the shell was NOT possible here (crates not available offline, no webkit); the macOS/Windows CI jobs are the only compile evidence. Banner behaviour unverified on real systems.
+
+## Release 0.4.17 (chat workspace and health check)
+- Health check on Linux: `cargo test --workspace` passes except 3 `jarvis-cognition` pipeline tests that need `/usr/bin/sandbox-exec` (macOS only; `Sandbox::system()` fails closed on Linux, as designed). The same tests pass in the macOS CI job. `clippy -D warnings`, `tsc --noEmit` clean.
+- Chat: tests `Enter sends, Shift+Enter...` and `shows the owner's message at once...` written first (failed), then `Workspace.tsx`. `vitest` 187 passed. Real provider answers, voice and layout on a Mac were not tried here.
+- Commands run: `cargo test --offline --workspace`, `cargo clippy --offline --workspace --all-targets -- -D warnings`, `pnpm exec tsc --noEmit`, `pnpm exec vitest run`, `cargo fmt --all`, `jarvis-check all`.
+- Chat additions (search, copy, time, conversation picker/new): tests written first, then code; `vitest` 191 passed, `tsc` clean. The core already creates a conversation when none is named (`workspace.rs` add_message), so no core change.
