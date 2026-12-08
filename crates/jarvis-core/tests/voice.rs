@@ -340,10 +340,11 @@ fn test_voice_001_the_wake_word_starts_an_utterance_that_streams_in_order_and_en
     let mut script = vec![
         (500, Sig::Silence),
         (200, Sig::Tone(1000.0, 4500.0)),
-        (200, Sig::Silence),
+        (800, Sig::Silence),
     ];
     script.extend(hello_jarvis());
-    script.push((500, Sig::Silence));
+    // A sentence ends after 700 ms of silence (a breath is not the end), so the quiet after it is longer.
+    script.push((1000, Sig::Silence));
     let (p, spk) = (Arc::new(Probe::default()), Arc::new(Speaker::default()));
     let v = VoiceInput::new(core.clone(), deps(&p, frames(&script), After::Quiet, &spk));
     assert!(v.start_background().unwrap());
