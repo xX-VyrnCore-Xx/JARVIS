@@ -651,3 +651,7 @@ Not run: on a real Mac.
 ## Speaking voice choice (unreleased)
 - New: `get.voices` (macOS `say -v ?`, parsed by `speech::parse_voices`, unit-tested; empty elsewhere), `speech.preview` (a fixed sentence, no caller text), `get.speech`, and `voice.choose` (voice and speed only). `set.speech` stays out of the shell's list because it can change the cloud fallback; the existing test that forbids it passed unchanged, and a new assertion shows `voice.choose` ignores a `cloud_fallback` key. Control Center > Voice has a voice list, a speed slider and a Preview button.
 - Commands run: `cargo test -p jarvis-core --test voice --test speech` (13 and 10 passed), `--lib` (22 passed), `pnpm exec vitest run` (185 passed), `tsc --noEmit`, clippy clean. Not heard on a real Mac; the list is empty on Linux.
+
+## Whisper decoding settings (unreleased)
+- `whisper.rs`: beam search (size 5) instead of greedy decoding, blank suppression, and a fixed initial prompt ("Ciao Jarvis, come stai? Hello Jarvis, how are you?") so the name and punctuation are spelled consistently; the language is still auto-detected. The prompt contains no user text.
+- Written from memory of the whisper-rs API: this file builds only on macOS and the crate sources are not available offline here, so only the macOS `check` job can show it compiles. Accuracy and speed on a real Mac were not measured; beam search is slower than greedy, so latency needs a trial.
