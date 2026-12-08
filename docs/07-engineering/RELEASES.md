@@ -15,7 +15,8 @@ Built from `main` by the release workflow after CI passes; the notes below say o
 - **Dictation:** a sentence now ends after 700 ms of silence (it was 200 ms, which cut sentences at a breath). Dictated text starts with a capital letter.
 - **Speech output:** markdown marks, links and code blocks are no longer read aloud. Control Center > Voice can choose the speaking voice and speed and preview a voice (the window can change only these two, never the cloud fallback).
 - **Core picture:** more depth (two glow layers, floating motes, lit core, reflections, smoother colour changes); reduced motion is still respected. Narrow windows show the core first with the panels scrolling below.
-- Not verified: Whisper language and vocabulary tuning (not done), voice choice and dictation on a real Mac, any real Windows account. The macOS release is signed but not notarized.
+- **Recognizer:** Whisper now decodes with beam search (size 5), blank suppression and a fixed initial prompt that spells "Jarvis"; the language is still detected from the audio. It compiles on macOS CI, but accuracy and speed (beam search is slower than greedy) were not measured.
+- Not verified: dictation and voice choice on a real Mac, any real Windows account. The macOS release is signed but not notarized.
 
 ## Release 0.4.13: live system telemetry and task pipeline
 
