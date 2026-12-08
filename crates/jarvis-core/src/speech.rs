@@ -106,6 +106,58 @@ pub fn neutralize(text: &str) -> String {
     text.replace("[[", "[ [")
 }
 
+/// What is read aloud is not what is written: markdown marks, links and code are not pronounced, and a
+/// pause is made between lines. Nothing is added, so the spoken words are always words of the text.
+pub fn speakable(text: &str) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    let mut in_code = false;
+    for line in text.lines() {
+        let t = line.trim();
+        if t.starts_with("```") {
+            in_code = !in_code;
+            if in_code {
+                parts.push("Code omitted.".to_string());
+            }
+            continue;
+        }
+        if in_code || t.is_empty() {
+            continue;
+        }
+        let t = t.trim_start_matches(['#', '>']).trim_start();
+        let t = t
+            .strip_prefix("- ")
+            .or_else(|| t.strip_prefix("* "))
+            .unwrap_or(t);
+        let words: Vec<String> = t
+            .split_whitespace()
+            .map(|w| {
+                if w.starts_with("http://") || w.starts_with("https://") {
+                    "link".to_string()
+                } else {
+                    w.chars()
+                        .filter(|c| !matches!(c, '*' | '_' | '`' | '~' | '|'))
+                        .collect()
+                }
+            })
+            .filter(|w| !w.is_empty())
+            .collect();
+        if !words.is_empty() {
+            parts.push(words.join(" "));
+        }
+    }
+    if parts.is_empty() {
+        return text.trim().to_string();
+    }
+    // A pause between lines: a full stop where the line has none. The last line is left as written.
+    let last = parts.len() - 1;
+    for p in parts.iter_mut().take(last) {
+        if !p.ends_with(['.', '!', '?', ':', ';']) {
+            p.push('.');
+        }
+    }
+    parts.join(" ")
+}
+
 struct Process(Child);
 
 impl Utterance for Process {
@@ -289,6 +341,7 @@ impl Speech {
     /// Queue a sentence. Refused when the text is not plain text or the queue is full.
     pub fn speak(&self, text: &str) -> Result<(), JarvisError> {
         check_text(text)?;
+        let text = speakable(text);
         let mut s = self.state();
         if s.queue.len() >= MAX_QUEUE {
             return Err(JarvisError::new(
@@ -296,7 +349,7 @@ impl Speech {
                 "too much is waiting to be spoken",
             ));
         }
-        s.queue.push_back(text.to_string());
+        s.queue.push_back(text);
         Ok(())
     }
 
@@ -463,5 +516,25 @@ impl Core {
             jarvis_store::events::publish_in(tx, "voice", kind, b"{}")?;
             Ok(())
         });
+    }
+}
+
+#[cfg(test)]
+mod speakable_tests {
+    use super::speakable;
+
+    #[test]
+    fn marks_links_and_code_are_not_read_out() {
+        let t = "# Title\n- a **bold** point\nSee https://example.org/x now\n```\nlet x = 1;\n```\nDone";
+        assert_eq!(
+            speakable(t),
+            "Title. a bold point. See link now. Code omitted. Done"
+        );
+    }
+
+    #[test]
+    fn plain_sentences_stay_as_they_are_and_empty_input_stays_empty() {
+        assert_eq!(speakable("Ciao, come stai?"), "Ciao, come stai?");
+        assert_eq!(speakable("  "), "");
     }
 }
