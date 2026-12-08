@@ -65,12 +65,26 @@ export function Workspace(props: {
   const [draft, setDraft] = useState("");
   const [waiting, setWaiting] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
+  const [convId, setConvId] = useState<string | null>(null);
+  const [fresh, setFresh] = useState(false);
+  const [query, setQuery] = useState("");
+  const [copied, setCopied] = useState<string | null>(null);
+  useEffect(() => { setConvId(null); setFresh(false); setQuery(""); }, [id]);
   const endRef = useRef<HTMLDivElement | null>(null);
   const [sayError, setSayError] = useState("");
   const [aloud, setAloud] = useState(() => { try { return localStorage.getItem("jarvis.aloud") !== "off"; } catch { return true; } });
   const chooseAloud = (on: boolean) => { setAloud(on); try { localStorage.setItem("jarvis.aloud", on ? "on" : "off"); } catch { /* the choice lasts until the window closes */ } };
   const [name, setName] = useState("");
   const [preview, setPreview] = useState<{ meta: string; c: ArtifactContent } | null>(null);
+  const convs = open?.conversations ?? [];
+  const active = fresh ? undefined : convs.find((c) => c.id === convId) ?? convs.at(-1);
+  const all = active?.messages ?? [];
+  const needle = query.trim().toLowerCase();
+  const shown = needle ? all.filter((m) => m.body.toLowerCase().includes(needle)) : all;
+  const copy = async (m: { id: string; body: string }) => {
+    try { await navigator.clipboard.writeText(m.body); setCopied(m.id); setTimeout(() => setCopied((c) => (c === m.id ? null : c)), 2000); }
+    catch { setSayError("The answer could not be copied."); }
+  };
   const act = async (f: () => Promise<unknown>) => { try { await f(); } finally { await reload(); } };
   const send = async () => {
     if (!open || !draft.trim()) return;
@@ -79,11 +93,11 @@ export function Workspace(props: {
     setPending(text);
     setWaiting(true);
     setSayError("");
-    try { await act(() => bridge.say(open.id, open.conversations[0]?.id ?? null, text, aloud)); }
+    try { await act(() => bridge.say(open.id, active?.id ?? null, text, aloud)); if (fresh) { setFresh(false); setConvId(null); } }
     catch (e) { setSayError(`JARVIS could not answer. ${reasonOf(e)}`); setDraft(text); }
     finally { setWaiting(false); setPending(null); }
   };
-  const count = open?.conversations.flatMap((c) => c.messages).length ?? 0;
+  const count = all.length;
   // Keep the newest turn in view: after a reload, and while a sent message waits for its answer.
   useEffect(() => { endRef.current?.scrollIntoView?.({ block: "end" }); }, [count, pending]);
   const [fixes, setFixes] = useState<{ from: string; to: string }[] | null>(null);
@@ -127,10 +141,26 @@ export function Workspace(props: {
         <>
           <section aria-label="Conversation" className="panel chat">
             <h2>{open.name}</h2>
-            {open.conversations.flatMap((c) => c.messages).length === 0 && <p>No messages yet.</p>}
-            {open.conversations.flatMap((c) => c.messages).map((m) => (
+            <div className="chat-tools">
+              <label>Conversation{" "}
+                <select value={active?.id ?? ""} disabled={fresh || convs.length === 0}
+                  onChange={(e) => { setConvId(e.target.value); setFresh(false); }}>
+                  {fresh && <option value="">New conversation</option>}
+                  {convs.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
+                </select>
+              </label>
+              <Button onClick={() => { setFresh(true); setQuery(""); }} disabled={fresh || convs.length === 0}>New conversation</Button>
+              <input type="search" aria-label="Search messages" placeholder="Search messages" value={query} onChange={(e) => setQuery(e.target.value)} />
+            </div>
+            {needle && <p role="status" aria-label="Search results" className="note">{shown.length} of {all.length} messages match.</p>}
+            {all.length === 0 && pending === null && <p>No messages yet.</p>}
+            {shown.map((m) => (
               <article key={m.id} className={`msg msg-${m.role}`} aria-label={m.role === "user" ? "You said" : m.role === "assistant" ? "JARVIS said" : "System note"}>
                 <Rendered format={m.format} body={m.body} />
+                <footer className="note msg-meta">
+                  {m.at > 0 && <time dateTime={new Date(m.at).toISOString()}>{new Date(m.at).toLocaleString()}</time>}
+                  {m.role === "assistant" && <Button onClick={() => void copy(m)} aria-label="Copy answer">{copied === m.id ? "Copied" : "Copy"}</Button>}
+                </footer>
               </article>
             ))}
             {pending !== null && (

@@ -54,10 +54,13 @@ export class FakeCore implements CoreBridge {
     this.spoken.push(speak);
     if (this.sayError) throw this.sayError;
     const p = this.projects.find((x) => x.id === project)!;
-    if (!p.conversations.length) p.conversations.push({ id: "c1", title: "Conversation 1", messages: [] });
-    const m = p.conversations[0].messages;
-    m.push({ id: `u${this.said.length}`, role: "user", format: "text", body: text, at: 0 });
-    m.push({ id: `a${this.said.length}`, role: "assistant", format: "text", body: "Here is the answer.", at: 0 });
+    let c = conversation ? p.conversations.find((x) => x.id === conversation) : undefined;
+    if (!c) {
+      c = { id: `c${p.conversations.length + 1}`, title: `Conversation ${p.conversations.length + 1}`, messages: [] };
+      p.conversations.push(c);
+    }
+    c.messages.push({ id: `u${this.said.length}`, role: "user", format: "text", body: text, at: 0 });
+    c.messages.push({ id: `a${this.said.length}`, role: "assistant", format: "text", body: "Here is the answer.", at: 0 });
   }
   async getArtifact(id: string) { return this.artifacts[id]; }
   async pauseTask(id: string) { this.paused.push(id); }

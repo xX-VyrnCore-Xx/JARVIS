@@ -528,3 +528,6 @@ html { scroll-behavior: smooth; }
 @keyframes typing-pulse { 50% { opacity: .5; } }
 @media (prefers-reduced-motion: reduce) { .chat .typing { animation: none; } }
 .chat .msg[data-pending] { opacity: .8; }
+.chat-tools { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; margin-bottom: var(--space-4); }
+.chat-tools input[type="search"] { flex: 1 1 12rem; min-width: 0; }
+.msg-meta { display: flex; gap: var(--space-3); align-items: center; justify-content: flex-end; margin-top: var(--space-2); font-size: .8rem; }

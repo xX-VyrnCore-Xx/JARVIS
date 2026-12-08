@@ -11,6 +11,8 @@ A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/
 ## Release 0.4.17: chat workspace
 - Enter sends, Shift+Enter is a new line, and the Enter that confirms an IME choice never sends (Cmd/Ctrl+Enter still sends).
 - A sent message appears at once, marked pending, and "JARVIS is working" is shown until the answer arrives; a failed send keeps the text in the box. The view scrolls to the newest turn.
+- Search box filters the open conversation's messages and says how many match; each answer has a Copy button; the time of a message is shown when the core recorded one.
+- A conversation picker and a New conversation button: the next message goes to the core without a conversation id, which already creates one (no core change); choosing another conversation sends into that one.
 - No change to the core, security or permissions.
 
 ## Release 0.4.16: native banners owned by JARVIS
