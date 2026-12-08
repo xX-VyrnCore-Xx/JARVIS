@@ -355,7 +355,7 @@ fn test_voice_001_the_wake_word_starts_an_utterance_that_streams_in_order_and_en
             VoiceEvent::Wake,
             VoiceEvent::Partial("hello".into()),
             VoiceEvent::Partial("hello jarvis".into()),
-            VoiceEvent::Final("hello jarvis".into()),
+            VoiceEvent::Final("Hello jarvis".into()),
         ]
     );
     assert!(v.active(), "it keeps listening for the next wake word");
@@ -496,7 +496,7 @@ fn test_voice_001_push_to_talk_works_without_the_wake_word_and_ends_on_release()
     v.release();
     let ev = collect(&v, 3, |e| matches!(e, VoiceEvent::Stopped(_)));
     assert!(
-        ev.contains(&VoiceEvent::Final("hello jarvis".into())),
+        ev.contains(&VoiceEvent::Final("Hello jarvis".into())),
         "{ev:?}"
     );
     assert_eq!(
@@ -783,7 +783,7 @@ fn test_voice_001_the_global_shortcut_reaches_the_voice_input_through_the_core_a
     assert_eq!(call(&mut cl, "voice.release", "k3", &json!("")).0, "OK");
     let ev = collect(&v, 3, |e| matches!(e, VoiceEvent::Stopped(_)));
     assert!(
-        ev.contains(&VoiceEvent::Final("hello jarvis".into())),
+        ev.contains(&VoiceEvent::Final("Hello jarvis".into())),
         "{ev:?}"
     );
     assert_eq!(
