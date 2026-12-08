@@ -343,7 +343,11 @@ fn test_recovery_001_repeated_failures_quarantine_suspend_notify_and_can_resume(
                 && state(&core, &work) == "SUSPENDED"
                 && state(&core, &queued) == "SUSPENDED"
         }),
-        "quarantine must finish: pending work suspended and the incident recorded"
+        "quarantine must finish: pending work suspended and the incident recorded (incidents {}, work {}, queued {}, quarantined {})",
+        core.incidents().len(),
+        state(&core, &work),
+        state(&core, &queued),
+        core.health().quarantined
     );
     // Quarantine: worker isolated, work suspended, owner notified, safe mode, evidence kept and redacted.
     assert_eq!(

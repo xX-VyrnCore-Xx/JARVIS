@@ -218,6 +218,9 @@ fn test_ux_003_a_proposal_that_needs_approval_waits_and_shows_exactly_what_would
     finish(f);
 }
 
+// Needs the macOS sandbox, Swift helpers or Unix tools (/bin/cat, /bin/rm, pgrep): on Windows the
+// sandbox is refused by design (ADR-031), so this runs on macOS only, where it still gates.
+#[cfg(not(windows))]
 #[test]
 fn concurrent_proposals_receive_their_own_worker_replies() {
     let f = fx("reply-correlation", 2);
@@ -258,6 +261,9 @@ fn concurrent_proposals_receive_their_own_worker_replies() {
     finish(f);
 }
 
+// Needs the macOS sandbox, Swift helpers or Unix tools (/bin/cat, /bin/rm, pgrep): on Windows the
+// sandbox is refused by design (ADR-031), so this runs on macOS only, where it still gates.
+#[cfg(not(windows))]
 #[test]
 fn granting_runs_exactly_that_action_once_and_a_second_grant_is_refused() {
     let f = fx("grant", 2);

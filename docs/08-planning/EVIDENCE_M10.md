@@ -618,3 +618,9 @@ Not run: on a real Mac.
 - Browser check on the shared Vite UI at `/#demo`: opened Control Center, navigated to Autonomy, confirmed `control-panel-in` in normal motion and `none` under emulated reduced motion; the dashboard and Control Center screenshots were visually inspected.
 - Full `scripts/check.sh` passed (16 UI test files, 181 tests; 5 Swift tests; configured repository checks). `JARVIS_PACKAGE_ALL=1 scripts/build.sh` also passed with the updated UI. `jarvis-check milestone M10` still fails on 35 carried requirements; this visual task does not close the milestone.
 - No frame-rate, latency, or Windows Tauri runtime claim is made. The same React/CSS assets are shared by both desktop builds; Windows shell/installer CI is tracked separately.
+
+## Windows core test triage (2026-12-08)
+- Source: the `windows` job log of the latest main run (job 147020289128), 15 failing tests in the non-gating `jarvis-core` step.
+- Causes read from the log: 14 tests need the macOS sandbox (`the macOS sandbox must be usable`), the Swift toolchain, or Unix programs (`/bin/cat`, `/bin/rm`, `/bin/sleep`, `/usr/bin/pgrep`). They are now `#[cfg(not(windows))]` (approvals 2, security 1, screen 2, workers 9); nothing changed for macOS, where they still run and gate.
+- 1 real failure remains: `test_recovery_001_repeated_failures_quarantine_suspend_notify_and_can_resume` on Windows. Its assertion message now includes incidents, task states and the quarantine flag. Cause not yet known.
+- Commands run here (Linux): `cargo fmt --all`; `cargo clippy -q -p jarvis-core --all-targets` (clean); `cargo test -q -p jarvis-core --test recovery` (8 passed). The Windows effect is only visible in the CI log.

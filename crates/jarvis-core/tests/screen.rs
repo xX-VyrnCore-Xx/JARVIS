@@ -700,6 +700,9 @@ fn helper() -> &'static Option<PathBuf> {
     })
 }
 
+// Needs the macOS sandbox, Swift helpers or Unix tools (/bin/cat, /bin/rm, pgrep): on Windows the
+// sandbox is refused by design (ADR-031), so this runs on macOS only, where it still gates.
+#[cfg(not(windows))]
 #[test]
 fn the_real_swift_helper_blanks_secrets_itself_and_the_core_drops_the_rest() {
     let Some(h) = helper() else {
@@ -767,6 +770,9 @@ fn the_real_swift_helper_blanks_secrets_itself_and_the_core_drops_the_rest() {
     core.shutdown();
 }
 
+// Needs the macOS sandbox, Swift helpers or Unix tools (/bin/cat, /bin/rm, pgrep): on Windows the
+// sandbox is refused by design (ADR-031), so this runs on macOS only, where it still gates.
+#[cfg(not(windows))]
 #[test]
 fn the_helper_process_is_stopped_with_the_capture() {
     let core = start(&tmp("kill").join("d"));
