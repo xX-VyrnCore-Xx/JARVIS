@@ -1,0 +1,56 @@
+name: mac-preview
+# A macOS build of the INTERFACE ONLY, to look at the graphics (ADR-034). It has no core, no helpers and
+# no sandbox, shows made-up data, is unsigned (ad hoc) and gates nothing. It is attached to the release of
+# the tag as JARVIS-<version>-macos-preview.zip. If it fails, nothing else is affected.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag, for example v0.4.23"
+        required: true
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: macos-latest
+    permissions:
+      contents: write
+    steps:
+      - name: only a version tag that already has a release
+        env:
+          TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          echo "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || { echo "not a version tag: $TAG"; exit 1; }
+          gh api "repos/${GH_REPO}/releases/tags/${TAG}" --jq .tag_name
+      - name: checkout the release tag (sha256 repo)
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --no-tags origin "+refs/heads/*:refs/remotes/origin/*" "+refs/tags/*:refs/tags/*"
+          git checkout --detach "refs/tags/${TAG}"
+      - run: brew install pnpm
+      - name: build the interface-only app
+        env:
+          VITE_PREVIEW: "1"
+        run: |
+          cd apps/desktop
+          pnpm install --frozen-lockfile
+          pnpm tauri build --ci --bundles app --config '{"bundle":{"active":true,"targets":["app"],"icon":["icons/32x32.png","icons/128x128.png","icons/128x128@2x.png","icons/icon.icns","icons/icon.png"]}}'
+      - name: zip it
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          APP=apps/desktop/src-tauri/target/release/bundle/macos/JARVIS.app
+          codesign --force --deep --sign - "$APP"
+          mkdir -p dist-preview
+          ditto -c -k --keepParent "$APP" "dist-preview/JARVIS-${TAG#v}-macos-preview.zip"
+      - name: attach it to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: gh release upload "$TAG" dist-preview/* --clobber

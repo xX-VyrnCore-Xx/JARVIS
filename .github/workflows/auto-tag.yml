@@ -1,7 +1,7 @@
 name: auto-tag
 # Publishing a release needs no manual tag. When `ci` has passed on main and the workspace version
 # (Cargo.toml, [workspace.package]) has no tag yet, this creates the tag `v<version>` on that exact
-# commit and starts `release.yml` on it. To release: raise the version in a pull request and merge it.
+# commit and starts `windows-release.yml` on it (the Windows installer is the release, ADR-034). To release: raise the version in a pull request and merge it.
 # A tag made with the workflow token does not start other workflows by itself, hence the explicit run.
 on:
   workflow_run:
@@ -32,4 +32,4 @@ jobs:
           fi
           gh api "repos/${GH_REPO}/git/refs" -f ref="refs/tags/${TAG}" -f sha="${SHA}" >/dev/null
           echo "created ${TAG} on ${SHA}"
-          gh workflow run release.yml --ref "${TAG}"
+          gh workflow run windows-release.yml --ref main -f tag="${TAG}"

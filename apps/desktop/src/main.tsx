@@ -4,9 +4,10 @@ import "./styles.css";
 import { App } from "./App";
 import { tauriBridge } from "./core/tauri";
 import type { CoreBridge } from "./core/types";
+import { wantsDemo } from "./core/preview";
 
 async function bridge(): Promise<CoreBridge> {
-  if (import.meta.env.DEV && location.hash === "#demo") return (await import("./demo")).demoBridge();
+  if (wantsDemo(import.meta.env, location.hash)) return (await import("./demo")).demoBridge();
   return tauriBridge();
 }
 

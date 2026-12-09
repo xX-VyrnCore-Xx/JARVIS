@@ -24,7 +24,7 @@ Workers emit `PROPOSE <task-id> <tool> <arg>` and receive `REPLY <task-id> <stat
 - `swift build -c release --product jarvis-thermal` (in `native/JarvisNative`), then `jarvisd --thermal-helper PATH` reads the real thermal state.
 - `jarvis-bench --stress [--stress-mem-mib N --stress-seconds N]` adds a load phase; `jarvis-check perf` holds it to the profile's stress budgets.
 - Advisory scan: `scripts/advisory-scan.sh` (outbound calls to OSV; in CI only when variable `JARVIS_ADVISORY_SCAN=1`); allowances in `advisories.allow` as `ID | reason | until YYYY-MM-DD`.
-- Release: tag `v*` runs `.github/workflows/release.yml` and `scripts/ci-sign.sh`, which needs secret `JARVIS_SIGNING_KEY` and variable `JARVIS_TRUST_PUBLIC_KEY` and refuses without them.
+- Release (from 0.4.23, ADR-034): `auto-tag` runs `.github/workflows/windows-release.yml`, which publishes the Windows installer; the text below describes the macOS flow up to 0.4.21 and is removed with the macOS code. Old: tag `v*` runs `.github/workflows/release.yml` and `scripts/ci-sign.sh`, which needs secret `JARVIS_SIGNING_KEY` and variable `JARVIS_TRUST_PUBLIC_KEY` and refuses without them.
 
 ## Capture permissions and data controls (M4 S1)
 

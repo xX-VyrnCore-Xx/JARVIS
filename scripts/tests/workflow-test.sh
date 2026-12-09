@@ -3,38 +3,43 @@
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 fail() { echo "FAIL workflows: $1" >&2; exit 1; }
-rel=.github/workflows/release.yml; ci=.github/workflows/ci.yml
-for f in "$rel" "$ci"; do
+wf=.github/workflows
+ci=$wf/ci.yml; win=$wf/windows-release.yml; mac=$wf/mac-preview.yml; tag=$wf/auto-tag.yml; rel=$wf/release.yml
+for f in "$ci" "$win" "$mac" "$tag"; do
+  [ -f "$f" ] || fail "$f is missing"
   grep -q "pull_request_target" "$f" && fail "$f runs untrusted code with secrets (pull_request_target)"
   grep -qE "^permissions:" "$f" || fail "$f does not restrict its token"
-  grep -qE "contents: read" "$f" || fail "$f token is not read-only"
+  grep -q "secrets\." "$f" && fail "$f must not use secrets"
 done
-grep -qE "^\s+pull_request" "$rel" && fail "the release runs on pull requests"
-[ "$(grep -c 'secrets\.' "$rel")" = "1" ] || fail "the release must reference exactly one secret"
-grep -q 'JARVIS_SIGNING_KEY: ${{ secrets.JARVIS_SIGNING_KEY }}' "$rel" || fail "the signing key is not passed as a step secret"
-grep -q "scripts/ci-sign.sh" "$rel" || fail "the release does not use the signing script"
-grep -qE "echo .*secrets|set -x|ACTIONS_STEP_DEBUG" "$rel" && fail "the release could print a secret"
-grep -q "secrets\." "$ci" && fail "the check workflow must not use secrets"
-grep -q "if: vars.JARVIS_ADVISORY_SCAN == '1'" "$ci" || fail "the advisory scan (network) must be opt-in"
-# Publishing: one job may write, only on a version tag, and it prunes to at least two releases.
-[ "$(grep -c 'contents: write' "$rel")" = "1" ] || fail "the release workflow must have exactly one write permission"
-grep -q 'contents: write' "$ci" && fail "the check workflow must not write"
-grep -q "startsWith(github.ref, 'refs/tags/v')" "$rel" || fail "publishing must be limited to version tags"
-grep -q "KEEP=2 scripts/prune-releases.sh --yes" "$rel" || fail "the release workflow must prune to the newest two"
-grep -qE "KEEP=[01]( |$)" "$rel" && fail "the release workflow must keep at least two"
-grep -q 'GH_TOKEN: ${{ github.token }}' "$rel" || fail "the release token must be the workflow token"
-# The Windows installer is attached by its own workflow: only after a successful release run of a version tag.
-win=.github/workflows/windows-release.yml
-grep -q "pull_request" "$win" && fail "the Windows release workflow must not run on pull requests"
-grep -q "workflow_dispatch" "$win" || fail "the Windows release must be started by name"
-grep -q '\^v\[0-9\]' "$win" || fail "the Windows release must be limited to version tags"
-grep -q "secrets\." "$win" && fail "the Windows release must not use secrets"
-# The macOS gate and the Windows checks are separate workflows (docs/07-engineering/PLATFORM_TEAMS.md).
-cw=.github/workflows/ci-windows.yml
-grep -q "windows-latest" "$ci" && fail "the macOS gate must not contain Windows jobs"
-grep -q "macos-latest" "$cw" && fail "the Windows checks must not run on macOS"
-grep -q "pull_request_target" "$cw" && fail "$cw runs untrusted code with secrets (pull_request_target)"
-grep -q "secrets\." "$cw" && fail "the Windows checks must not use secrets"
-grep -q "contents: write" "$cw" && fail "the Windows checks must not write"
+# The gate (ADR-034): Windows is the product; it checks the interface and the core on Windows, the rest on Linux.
 grep -qE "^name: ci$" "$ci" || fail "auto-tag waits for a workflow named ci"
+grep -q "windows-latest" "$ci" || fail "the gate must run on Windows"
+grep -q "macos-latest" "$ci" && fail "the gate must not depend on a macOS runner"
+grep -qE "contents: read" "$ci" || fail "the gate token is not read-only"
+grep -q "contents: write" "$ci" && fail "the gate must not write"
+grep -q "continue-on-error" "$ci" && fail "no step of the gate may be allowed to fail"
+grep -q "if: vars.JARVIS_ADVISORY_SCAN == '1'" "$ci" || fail "the advisory scan (network) must be opt-in"
+# The release: the Windows installer, published only by a run started by name for a version tag.
+grep -q "pull_request" "$win" && fail "the release workflow must not run on pull requests"
+grep -q "workflow_dispatch" "$win" || fail "the release must be started by name"
+grep -q '\^v\[0-9\]' "$win" || fail "the release must be limited to version tags"
+[ "$(grep -c 'contents: write' "$win")" = "2" ] || fail "the release workflow must have exactly two write permissions (publish, prune)"
+grep -q "KEEP=2 scripts/prune-releases.sh --yes" "$win" || fail "the release workflow must prune to the newest two"
+grep -qE "KEEP=[01]( |$)" "$win" && fail "the release workflow must keep at least two"
+grep -q 'GH_TOKEN: ${{ github.token }}' "$win" || fail "the release token must be the workflow token"
+grep -qE "echo .*secrets|set -x|ACTIONS_STEP_DEBUG" "$win" && fail "the release could print a secret"
+grep -q "windows-release.yml" "$tag" || fail "auto-tag must start the Windows release"
+# The macOS preview: interface only, never a gate, never a signing key, publishes only to a release by tag.
+grep -q "pull_request" "$mac" && fail "the macOS preview must not run on pull requests"
+grep -q '\^v\[0-9\]' "$mac" || fail "the macOS preview must be limited to version tags"
+[ "$(grep -c 'contents: write' "$mac")" = "1" ] || fail "the macOS preview must have exactly one write permission"
+grep -qE "^name: ci$" "$mac" && fail "the macOS preview must not be called ci"
+# The old macOS release workflow, while it still exists, keeps its guards.
+if [ -f "$rel" ]; then
+  grep -qE "^\s+pull_request" "$rel" && fail "the macOS release runs on pull requests"
+  [ "$(grep -c 'secrets\.' "$rel")" = "1" ] || fail "the macOS release must reference exactly one secret"
+  grep -q 'JARVIS_SIGNING_KEY: ${{ secrets.JARVIS_SIGNING_KEY }}' "$rel" || fail "the signing key is not passed as a step secret"
+  grep -qE "echo .*secrets|set -x|ACTIONS_STEP_DEBUG" "$rel" && fail "the macOS release could print a secret"
+  [ "$(grep -c 'contents: write' "$rel")" = "1" ] || fail "the macOS release must have exactly one write permission"
+fi
 echo "PASS workflows"
