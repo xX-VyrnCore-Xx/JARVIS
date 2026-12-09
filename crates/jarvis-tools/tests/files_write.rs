@@ -210,3 +210,67 @@ fn move_renames_inside_the_folders_and_never_overwrites() {
     .is_err());
     assert!(root.join("server.pem").exists() && !root.join("visibile.txt").exists());
 }
+
+#[test]
+fn a_delete_is_checked_and_sized_before_the_owner_is_asked() {
+    use jarvis_tools::files::{check_delete, delete_to_recycle};
+    let root = dir("delete");
+    let roots = [root.clone()];
+    std::fs::create_dir_all(root.join("cartella/sotto")).unwrap();
+    std::fs::write(root.join("cartella/a.txt"), "12345").unwrap();
+    std::fs::write(root.join("cartella/sotto/b.txt"), "123").unwrap();
+    std::fs::write(root.join("file.txt"), "ciao").unwrap();
+    let (path, size) = check_delete(&roots, &s(&root.join("cartella"))).unwrap();
+    assert_eq!(path, root.join("cartella"));
+    assert_eq!(
+        (size.items, size.bytes),
+        (4, 8),
+        "two files and two folders, eight bytes"
+    );
+    assert_eq!(
+        check_delete(&roots, &s(&root.join("file.txt")))
+            .unwrap()
+            .1
+            .items,
+        1
+    );
+    assert!(
+        check_delete(&roots, &s(&root)).is_err(),
+        "an allowed folder itself is never deleted"
+    );
+    assert!(check_delete(&roots, &s(&root.join("manca.txt"))).is_err());
+    std::fs::write(root.join("server.pem"), "x").unwrap();
+    assert!(
+        check_delete(&roots, &s(&root.join("server.pem"))).is_err(),
+        "locked files are not touched"
+    );
+    let other = dir("delete-other");
+    std::fs::write(other.join("f.txt"), "x").unwrap();
+    assert!(check_delete(&roots, &s(&other.join("f.txt"))).is_err());
+    // Too many items for the Recycle Bin: refused rather than risk a permanent delete.
+    std::fs::create_dir(root.join("troppi")).unwrap();
+    for i in 0..1001 {
+        std::fs::write(root.join(format!("troppi/{i}.txt")), "").unwrap();
+    }
+    assert!(check_delete(&roots, &s(&root.join("troppi"))).is_err());
+    // Without a Recycle Bin (not Windows) nothing is deleted.
+    if !cfg!(windows) {
+        assert!(delete_to_recycle(&roots, &s(&root.join("file.txt"))).is_err());
+        assert!(root.join("file.txt").exists());
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_delete_never_follows_a_link_out_of_the_folder() {
+    use jarvis_tools::files::check_delete;
+    let root = dir("delete-link");
+    let other = dir("delete-link-other");
+    std::fs::write(other.join("f.txt"), "x").unwrap();
+    std::os::unix::fs::symlink(&other, root.join("scappatoia")).unwrap();
+    let roots = [root.clone()];
+    assert!(check_delete(&roots, &s(&root.join("scappatoia/f.txt"))).is_err());
+    // The link itself resolves outside, so it is refused too; its target is never counted or touched.
+    assert!(check_delete(&roots, &s(&root.join("scappatoia"))).is_err());
+    assert!(other.join("f.txt").exists());
+}

@@ -12,3 +12,7 @@ workspace = true
 jarvis-contracts = { path = "../jarvis-contracts" }
 jarvis-security = { path = "../jarvis-security" }
 serde_json = "1.0.154"
+
+# Moving to the Recycle Bin needs the one crate that may use `unsafe` (ADR-020, ADR-035).
+[target.'cfg(windows)'.dependencies]
+jarvis-winpipe = { path = "../jarvis-winpipe" }

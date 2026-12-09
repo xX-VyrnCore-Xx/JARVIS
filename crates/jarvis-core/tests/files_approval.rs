@@ -211,3 +211,46 @@ fn a_folder_swapped_for_a_link_between_request_and_grant_is_not_written_through(
     assert_eq!(core.decide_approval(&id, true).unwrap(), Decided::Failed);
     assert!(!other.join("x.txt").exists());
 }
+
+#[test]
+fn a_delete_asks_first_and_only_ever_goes_to_the_recycle_bin() {
+    let (data, docs) = (tmp("h-data"), tmp("h-docs"));
+    let core = start(&data, Some(&docs));
+    let f = docs.join("vecchio.txt");
+    std::fs::write(&f, "da cestinare").unwrap();
+    // Too big or too many items: refused before the owner is asked.
+    std::fs::create_dir(docs.join("troppi")).unwrap();
+    for i in 0..1001 {
+        std::fs::write(docs.join(format!("troppi/{i}.txt")), "").unwrap();
+    }
+    assert!(core
+        .file_request(&json!({"op": "delete", "path": docs.join("troppi")}))
+        .is_err());
+    assert!(
+        core.file_request(&json!({"op": "delete", "path": docs}))
+            .is_err(),
+        "the allowed folder itself"
+    );
+    assert!(core.pending_approvals().unwrap().is_empty());
+
+    let v = core
+        .file_request(&json!({"op": "delete", "path": f}))
+        .unwrap();
+    assert!(f.exists(), "nothing happens before the owner decides");
+    let summary = core.pending_approvals().unwrap()[0].summary.clone();
+    assert!(
+        summary.contains("Recycle Bin") && summary.contains("vecchio.txt"),
+        "{summary}"
+    );
+    let outcome = core.decide_approval(&approval_of(&v), true).unwrap();
+    if cfg!(windows) {
+        assert_eq!(outcome, Decided::Executed { output_len: 0 });
+        assert!(!f.exists());
+        assert!(audit(&core).contains(&("fs.delete".into(), "allowed".into())));
+    } else {
+        // No Recycle Bin here: the delete fails closed and the file stays.
+        assert_eq!(outcome, Decided::Failed);
+        assert!(f.exists());
+        assert!(audit(&core).contains(&("fs.delete".into(), "failed".into())));
+    }
+}

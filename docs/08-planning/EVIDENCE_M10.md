@@ -741,3 +741,8 @@ Commands run in this Linux session (the workflows themselves only run on GitHub)
 - Linux, exact commands: `cargo test -p jarvis-tools --test files_write`, `cargo test -p jarvis-core --test files_approval --test tools --test core_actions --test workflows`, `cargo clippy --workspace --all-targets --locked --offline -- -D warnings`, `cargo run -q --offline -p jarvis-check -- all`: all pass.
 - Known limit: the path is resolved again just before the operation, but between that check and the rename a swap is still theoretically possible (the ADR's handle-based check is not done yet); the test for a swap between request and grant passes.
 - Not verified here: Windows (CI), the interface, delete to the Recycle Bin.
+
+## Slice 3 part 3: delete to the Recycle Bin (ADR-035)
+- Tests first: `files_write.rs` (2 new: sizing and refusals, link never followed), `files_approval.rs` (1 new: delete asks first, expects `Executed` on Windows and `Failed` with the file kept elsewhere), `jarvis-winpipe::shell` tests (a file really lands in `$Recycle.Bin` and not elsewhere; non-plain, UNC and too-long paths are refused). 
+- Linux: `cargo test -p jarvis-tools --test files_write`, `cargo test -p jarvis-core --test files_approval`: pass. Windows target: `cargo check` and `cargo clippy -D warnings --target x86_64-pc-windows-gnu -p jarvis-winpipe --all-targets`: clean (compiled, not run).
+- New CI step on the Windows job runs `cargo test -p jarvis-tools --test files --test files_write`. Not verified until that job runs: the Recycle Bin call, and the Windows path rules for the files tool.

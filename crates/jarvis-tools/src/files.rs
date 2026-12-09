@@ -402,3 +402,59 @@ pub fn check_move(
     }
     Ok((src, dst))
 }
+
+// ---- Delete: only to the Windows Recycle Bin, never for good.
+
+/// The most the Recycle Bin is trusted with in one go; bigger and Windows may delete for good.
+pub const MAX_DELETE_ITEMS: u64 = 1_000;
+pub const MAX_DELETE_BYTES: u64 = 200 << 20;
+
+/// How much a delete would take: files and folders counted, and bytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Size {
+    pub items: u64,
+    pub bytes: u64,
+}
+
+fn measure(path: &Path, size: &mut Size) -> Result<(), &'static str> {
+    let meta = std::fs::symlink_metadata(path).map_err(io)?;
+    size.items += 1;
+    if meta.is_file() {
+        size.bytes += meta.len();
+    }
+    if size.items > MAX_DELETE_ITEMS || size.bytes > MAX_DELETE_BYTES {
+        return Err("too big for the Recycle Bin: do it yourself in File Explorer");
+    }
+    // A link inside is counted as one item and never followed.
+    if meta.is_dir() {
+        for e in std::fs::read_dir(path).map_err(io)?.filter_map(Result::ok) {
+            measure(&e.path(), size)?;
+        }
+    }
+    Ok(())
+}
+
+/// The real path a delete would take to the Recycle Bin, and how big it is.
+pub fn check_delete(roots: &[PathBuf], raw: &str) -> Result<(PathBuf, Size), &'static str> {
+    let target = resolve_existing(roots, raw)?;
+    let mut size = Size { items: 0, bytes: 0 };
+    measure(&target, &mut size)?;
+    Ok((target, size))
+}
+
+#[cfg(windows)]
+fn recycle(path: &Path) -> Result<(), &'static str> {
+    jarvis_winpipe::shell::recycle(path).map_err(|_| "the Recycle Bin did not take it")
+}
+
+#[cfg(not(windows))]
+fn recycle(_path: &Path) -> Result<(), &'static str> {
+    Err("there is no Recycle Bin on this platform")
+}
+
+/// Move to the Recycle Bin (Windows only); the path is checked again first.
+pub fn delete_to_recycle(roots: &[PathBuf], raw: &str) -> Result<PathBuf, &'static str> {
+    let (target, _) = check_delete(roots, raw)?;
+    recycle(&target)?;
+    Ok(target)
+}

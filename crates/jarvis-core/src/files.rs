@@ -43,7 +43,7 @@ impl Core {
         self.data_dir.join("trash")
     }
 
-    /// Ask for a change: `create`, `write`, `move` or `mkdir`. Returns the approval to decide.
+    /// Ask for a change: `create`, `write`, `move`, `mkdir` or `delete` (to the Recycle Bin). Returns the approval to decide.
     pub fn file_request(&self, a: &Value) -> Result<Value, JarvisError> {
         self.admit()?;
         let t = self.tools()?;
@@ -88,6 +88,16 @@ impl Core {
                 );
                 target["path"] = json!(real.display().to_string());
             }
+            "delete" => {
+                let (real, size) = fs::check_delete(&t.roots, path).map_err(bad)?;
+                summary = format!(
+                    "Move \"{}\" to the Recycle Bin ({} item(s), {} bytes). If the Recycle Bin is turned off for that drive, Windows deletes it for good.",
+                    tail(&real.display().to_string()),
+                    size.items,
+                    size.bytes
+                );
+                target["path"] = json!(real.display().to_string());
+            }
             "move" => {
                 let to = a["to"].as_str().ok_or_else(|| invalid("no destination"))?;
                 let (src, dst) = fs::check_move(&t.roots, path, to).map_err(bad)?;
@@ -99,7 +109,11 @@ impl Core {
                 target["path"] = json!(src.display().to_string());
                 target["to"] = json!(dst.display().to_string());
             }
-            _ => return Err(invalid("an operation is create, write, move or mkdir")),
+            _ => {
+                return Err(invalid(
+                    "an operation is create, write, move, mkdir or delete",
+                ))
+            }
         }
         let text = target.to_string();
         let refuse_and_clean = |e: JarvisError| {
@@ -193,6 +207,7 @@ impl Core {
                 }
             }
             "mkdir" => fs::create_folder(roots, path).map(|_| ()).map_err(deny),
+            "delete" => fs::delete_to_recycle(roots, path).map(|_| ()).map_err(deny),
             "move" => {
                 let to = t["to"].as_str().ok_or_else(|| invalid("no destination"))?;
                 fs::move_path(roots, path, to).map(|_| ()).map_err(deny)
