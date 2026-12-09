@@ -107,3 +107,24 @@ describe("the dashboard lists the connectors and what to do about each", () => {
     expect(hintFor("something odd")).toBeNull();
   });
 });
+
+describe("the overview says which models answer", () => {
+  it("lists each model with what it is for, and how many answers worked", () => {
+    const view = fromSnapshot(snapshot());
+    const models = [
+      { id: "nim-fast", tier: "fast" as const, model: "google/gemma-3-12b-it" },
+      { id: "nim-strong", tier: "strong" as const, model: "mistralai/mistral-large-4-1t-a52b" },
+    ];
+    render(<Overview view={view} policy={policy} ai={ai({ models, link: { ok: 4, failed: 1, last_ok_at: 1, last_latency_ms: 2300, last_error: null } })} memories={0} host={null} />);
+    const m = within(screen.getByRole("region", { name: "Models" }));
+    expect(m.getByText("Short chat")).toBeTruthy();
+    expect(m.getByText("mistralai/mistral-large-4-1t-a52b")).toBeTruthy();
+    expect(m.getByText("Long and analytical")).toBeTruthy();
+    expect(m.getByText(/4 answered, 1 failed; last one took 2.3 s/)).toBeTruthy();
+  });
+
+  it("shows no models panel when none are known", () => {
+    render(<Overview view={fromSnapshot(snapshot())} policy={policy} ai={ai()} memories={0} host={null} />);
+    expect(screen.queryByRole("region", { name: "Models" })).toBeNull();
+  });
+});

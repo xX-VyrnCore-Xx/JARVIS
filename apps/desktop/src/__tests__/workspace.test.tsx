@@ -366,3 +366,18 @@ describe("links in answers open only after the owner confirms", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("The link was not opened");
   });
 });
+
+describe("code in answers can be copied", () => {
+  it("shows the language, copies exactly the code and says so", async () => {
+    const code = "let x = 1;\nprintln!(\"{x}\");";
+    const core = new FakeCore();
+    core.projects = [project("p1", "Alpha", { conversations: [{ id: "c1", title: "C", messages: [{ id: "m1", role: "assistant", format: "markdown", body: "Fai così:\n\n```rust\n" + code + "\n```\n", at: 0 }] }] })];
+    const written: string[] = [];
+    const { user } = setup(core);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (t: string) => { written.push(t); } } });
+    expect((await screen.findAllByText("rust")).length).toBeGreaterThan(0);
+    await user.click(screen.getByRole("button", { name: "Copy code" }));
+    expect(written).toEqual([code]);
+    expect(screen.getByRole("button", { name: "Copy code" }).textContent).toBe("Copied");
+  });
+});

@@ -1,33 +1,31 @@
 name: windows-release
-# Build the Windows installer (unsigned preview, ADR-030) from a release tag and attach it to that release.
-# The release workflow starts it by name when it has published (a run started by the workflow token does not
-# trigger `workflow_run`), and the owner can start it by hand for any tag. It is a separate workflow so the release
-# workflow keeps its single write permission, and a failure here never withdraws the macOS release.
+# The release (ADR-034): builds the Windows installer (unsigned preview, ADR-030) from a version tag, creates the
+# GitHub release for that tag if it does not exist and attaches the installer and its checksum. `auto-tag`
+# starts it after `ci` passes on main and the version is new; the owner can start it by hand for any tag.
+# Afterwards `finish` keeps the newest two releases and asks for the macOS interface preview.
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag, for example v0.4.0"
+        description: "Release tag, for example v0.4.23"
         required: true
 permissions:
   contents: read
 jobs:
   installer:
     runs-on: windows-latest
+    # The only job that publishes.
     permissions:
       contents: write
     defaults:
       run:
         shell: bash
     steps:
-      - name: only a version tag that already has a release
+      - name: only a version tag
         env:
           TAG: ${{ inputs.tag }}
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
         run: |
           echo "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || { echo "not a version tag: $TAG"; exit 1; }
-          gh api "repos/${GH_REPO}/releases/tags/${TAG}" --jq .tag_name
       - name: checkout the release tag (sha256 repo)
         env:
           TAG: ${{ inputs.tag }}
@@ -38,9 +36,43 @@ jobs:
           git checkout --detach "refs/tags/${TAG}"
       - run: npm install -g pnpm
       - run: scripts/build-windows.sh
-      - name: attach the installer to the release
+      - name: the release is one installer
+        run: |
+          test "$(ls dist-windows/*-setup.exe | wc -l | tr -d ' ')" = "1" || { echo "expected exactly one setup.exe"; ls dist-windows; exit 1; }
+      - name: create the release if needed and attach the installer
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ inputs.tag }}
-        run: gh release upload "$TAG" dist-windows/* --clobber
+        run: |
+          cat > notes.md <<TXT
+          JARVIS $TAG for Windows 10 and 11 (x64). Run the installer; it installs for the current user. **Unsigned preview**: Windows SmartScreen will warn that the publisher is unknown. Compare the installer with the .sha256 file before running it.
+          TXT
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --verify-tag --title "JARVIS $TAG" --notes-file notes.md
+          gh release upload "$TAG" dist-windows/* --clobber
+  finish:
+    needs: installer
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - name: checkout (sha256 repo)
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --no-tags origin "+refs/heads/*:refs/remotes/origin/*"
+          git checkout --detach "refs/remotes/origin/main"
+      # At least two releases are always kept; older ones and their tags are deleted to free space.
+      - name: keep the newest two releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: KEEP=2 scripts/prune-releases.sh --yes
+      - name: ask for the macOS interface preview
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: gh workflow run mac-preview.yml --ref main -f tag="$TAG"

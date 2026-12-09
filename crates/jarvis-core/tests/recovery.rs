@@ -320,7 +320,10 @@ fn test_recovery_001_repeated_failures_quarantine_suspend_notify_and_can_resume(
     let work = core
         .submit("20000 secret-canary-xyz", "work", 60_000)
         .unwrap();
-    let queued = core.submit("100", "queued-behind", 60_000).unwrap();
+    // Long enough that no slow machine can finish it between a worker's start and the next kill (on a
+    // Windows runner a kill takes far longer than the 100 ms this used to be, and the task completed
+    // before the quarantine could suspend it).
+    let queued = core.submit("5000", "queued-behind", 60_000).unwrap();
     assert!(wait(5, || core.health().inflight == 2));
     for _ in 0..2 {
         let old = core.health().worker_pid.unwrap();

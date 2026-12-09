@@ -61,6 +61,8 @@ export interface Prefs {
   /** Text scale, 1 = 100 %. Applied to the root font size; all sizes are in rem. */
   textScale: number;
   reducedMotion: boolean;
+  /** Follow the system's light or dark setting instead of the chosen theme (the choice is kept). */
+  followSystem: boolean;
 }
 
 export const MIN_SCALE = 0.8;
@@ -74,8 +76,16 @@ export function parsePrefs(raw: unknown, systemReducedMotion: boolean): Prefs {
     theme: isThemeName(o.theme) ? o.theme : DEFAULT_THEME,
     textScale: Math.min(MAX_SCALE, Math.max(MIN_SCALE, s)),
     reducedMotion: typeof o.reducedMotion === "boolean" ? o.reducedMotion : systemReducedMotion,
+    followSystem: o.followSystem === true,
   };
 }
+
+/** The theme to draw: the chosen one, or light/dark from the system when following it. */
+export function effectiveTheme(p: Prefs, systemLight: boolean): ThemeName {
+  return p.followSystem ? (systemLight ? "light" : "dark") : p.theme;
+}
+
+export const THEME_LABELS: Record<ThemeName, string> = { dark: "Dark", midnight: "Midnight", light: "Light", contrast: "High contrast" };
 
 /** Write the tokens on the root element. */
 export function applyPrefs(root: HTMLElement, p: Prefs): void {

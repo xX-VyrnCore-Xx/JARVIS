@@ -1,12 +1,25 @@
 # Releases
 
-**Current published release: v0.4.17 (2026-12-08).** Each macOS release has one disk image, `JARVIS-<version>-macos-arm64.dmg`, plus `SHA256SUMS`, `SHA256SUMS.sig`, `RELEASE` and `sbom.json`. The detached signature covers the checksum manifest; it does not mean Apple notarized the app. A Windows x64 installer is attached separately when its build succeeds. Everything needed to run the macOS app, including the core, workers and helpers, is inside the disk image. The loose files from preview 0.0.1 are superseded.
+**Current published release: see the newest section below.** From 0.4.23 the release is the Windows installer (ADR-034); macOS releases up to 0.4.21 are described below. Each macOS release has one disk image, `JARVIS-<version>-macos-arm64.dmg`, plus `SHA256SUMS`, `SHA256SUMS.sig`, `RELEASE` and `sbom.json`. The detached signature covers the checksum manifest; it does not mean Apple notarized the app. A Windows x64 installer is attached separately when its build succeeds. Everything needed to run the macOS app, including the core, workers and helpers, is inside the disk image. The loose files from preview 0.0.1 are superseded.
 
 Distribution terms are proprietary: all rights reserved, with no open-source license granted.
 
 Local builds without the signing key are **unsigned and not notarized** and must not be presented as signed releases. Published macOS releases are signed by the project's release key but are not notarized by Apple; macOS still asks the owner to allow the app. The Windows installer is an unsigned preview with limited features. **How a release starts.** `auto-tag.yml` creates the tag `v<version>` when CI passes on `main` and the workspace version (`Cargo.toml`) has no tag yet, then runs `release.yml` on it. To release: raise the version in a pull request and merge it; nothing is tagged by hand. A merge that leaves the version unchanged releases nothing. (A tag made with the workflow token does not start other workflows, so the run is requested explicitly.)
 
 A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/SECURITY.md)): see [BUILD.md](BUILD.md).
+
+## Release 0.4.23: the release moves to Windows (ADR-034, slice 1)
+- **Gate:** the workflow `ci` (the one `auto-tag` waits for) now runs a `windows` job (interface, desktop shell tests and lint, the `jarvis-core` tests, pipe/IPC and isolation tests) and a Linux `portable` job (format, lint, the tests of the platform-neutral crates, `jarvis-check`, secret scan, workflow and script tests, the cognition service). Nothing depends on a macOS runner any more. `ci-windows.yml` was merged into it.
+- **Release:** `windows-release.yml` builds the installer from the tag, creates the GitHub release if it does not exist, attaches `JARVIS-<version>-x64-setup.exe` and its `.sha256`, then keeps the newest two releases. `auto-tag` starts it. The installer is still an unsigned preview.
+- **macOS:** `mac-preview.yml` builds the interface only (no core, demo data, ad hoc signature) and attaches `JARVIS-<version>-macos-preview.zip` to the release, to look at the graphics. It gates nothing and may fail without consequence. The old `release.yml` is no longer started by anything and is removed with the macOS code (slice 2).
+- Not verified here: all of the new workflow runs; the first real evidence is the CI run of this change and the release after it.
+
+## Release 0.4.22: appearance, command palette, code copy, models panel
+- **Appearance** (Control Center, new page): choose the theme (Dark, Midnight, Light, High contrast) or follow the system's light/dark setting, change the text size (80 % to 200 %) and reduce motion. The choices apply at once and stay on this computer. The themes and the scale already existed in the code but had no screen.
+- **Command palette:** Cmd+K (Ctrl+K on Windows) opens a search box from anywhere: go to JARVIS, the Workspace or any Control Center page, switch theme, change the text size or motion. Nothing runs until Enter or a click.
+- **Code in answers** has a Copy button and shows its language.
+- **Overview** has a Models panel: which models answer, for what, and how many answers worked or failed.
+- Interface only (shared by macOS and Windows): no core, permission, network or cost change; no new dependency. Nothing was added to the parity ledger because both platforms get all of it from the same code.
 
 ## Release 0.4.21: answers are drawn as Markdown
 - JARVIS's answers are stored as Markdown instead of plain text, so headings, lists, tables and code blocks in an answer are drawn properly in the chat (safe rendering as before: HTML is shown as text, nothing is run). Code blocks scroll sideways instead of overflowing.

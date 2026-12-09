@@ -5,7 +5,7 @@ import type { CoreBridge, ProjectSummary, ProjectTask, ProjectView, ArtifactCont
 import type { View } from "../core/state";
 import { Button } from "../ui/Button";
 import { Live } from "../ui/Live";
-import { ArtifactBody, OpenLink, Rendered } from "../render/Safe";
+import { ArtifactBody, CopyCode, OpenLink, Rendered } from "../render/Safe";
 import { DecisionDialog } from "../ui/Dialog";
 import { ApprovalDialog } from "./CoreScreen";
 import { STATE_WORDS } from "./format";
@@ -150,6 +150,7 @@ export function Workspace(props: {
       {(error || sayError) && <p role="alert" className="problem">{error || sayError}</p>}
       {open && (
         <>
+          <CopyCode.Provider value={true}>
           <OpenLink.Provider value={setLink}>
           <section aria-label="Conversation" className="panel chat">
             <h2>{open.name}</h2>
@@ -199,6 +200,7 @@ export function Workspace(props: {
             </form>
           </section>
           </OpenLink.Provider>
+          </CopyCode.Provider>
           <section aria-label="Files" className="panel">
             <h2>Files</h2>
             {open.artifacts.length === 0 ? <p>No files yet.</p> : (

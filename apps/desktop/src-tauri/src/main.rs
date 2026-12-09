@@ -489,7 +489,9 @@ mod tests {
         std::fs::write(d.join(format!("{}{}", "jarvis-worker", std::env::consts::EXE_SUFFIX)), b"x").unwrap();
         let (cmd, args) = bundled_core(&exe, Path::new("/s")).unwrap();
         assert_eq!(cmd, d.join(format!("{}{}", "jarvisd", std::env::consts::EXE_SUFFIX)));
-        assert_eq!(&args[..4], ["--data", "/s/data", "--ipc", "/s/ipc"]);
+        // The separator is the platform's: `/` on macOS, `\` on Windows.
+        let sub = |n: &str| Path::new("/s").join(n).display().to_string();
+        assert_eq!(&args[..4], ["--data".to_string(), sub("data"), "--ipc".to_string(), sub("ipc")]);
         assert!(args.contains(&"--exit-with-parent".to_string()));
         assert!(!args.contains(&"--thermal-helper".to_string()));
         std::fs::write(d.join(format!("{}{}", "jarvis-thermal", std::env::consts::EXE_SUFFIX)), b"x").unwrap();
@@ -515,7 +517,7 @@ mod tests {
         std::fs::write(s.join("config/default.toml"), b"x").unwrap();
         let with = bundled_core(&exe, &s).unwrap().1;
         let at = with.iter().position(|a| a == "--config").unwrap();
-        assert_eq!(with[at + 1], s.join("config/default.toml").display().to_string());
+        assert_eq!(with[at + 1], s.join("config").join("default.toml").display().to_string());
         assert!(!with.contains(&"--providers".to_string()));
     }
 
