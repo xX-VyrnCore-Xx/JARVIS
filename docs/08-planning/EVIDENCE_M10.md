@@ -968,3 +968,9 @@ Run `48398044972` of workflow `ci`: **success** (the Windows job included: frame
 - Test first, `crates/jarvis-core/tests/agent_memory.rs` (5): default withheld; switch needs the owner and a refusal leaves it off; with the switch on the model sees wrapped normal items and never sensitive ones; role without the tool refused and the audit keeps no query; taint after memory shown (and no taint when withheld). Desktop test "keeps memory from the cloud model by default...".
 - Actually run: those 5 pass; `agent_loop` 19, `agent_ui` 7, `agent_ui_act` 12, `agent_web` 12, `agent_run` 5 (the researcher's allowed extra tools now include `memory.search`), `jarvis-store` 22 pass; workspace clippy `-D warnings` clean; vitest 242 pass; tsc clean; `jarvis-check all` PASS. The agent eval gate (10-2) caught the intended role change (`role_policy` 1.0 -> 0.9844) until its independent spec was updated: it works as a guard.
 - Not run here: the shell change (`memory.cloud` in the allowlist) compiles only in the Windows CI.
+
+## macOS M-2: socket client (written, not yet run)
+
+- `apps/macos/Sources/JarvisKit/Client.swift`: `CoreClient` connects to `core.sock`, reads `token`, does the Hello handshake and `call(method, payload, key)`; typed errors (`noToken`, `pathTooLong`, `notReachable`, `connectionLost`, `refused`).
+- `ClientTests.swift` runs it against a stand-in core on a real Unix socket (handshake, request fields, refused handshake, missing token/core/too-long path).
+- **Not run**: no Swift here. Evidence will be the `macos` workflow on this commit. The earlier M-1 rerun of the old run failed at checkout (stale merge ref after PR #45 merged), not on tests, so M-1 and M-2 are judged together on the new run.
