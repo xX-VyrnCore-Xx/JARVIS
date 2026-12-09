@@ -8,6 +8,7 @@ pub mod manifest;
 pub mod proc;
 pub mod registry;
 pub mod schema;
+pub mod ui;
 pub mod web;
 
 pub use catalog::{builtin_catalog, Category};
