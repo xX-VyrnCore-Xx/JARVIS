@@ -703,3 +703,9 @@ Commands run in this Linux session (macOS/Windows code is checked by CI):
 - `cd apps/desktop && npx vitest run`: 196 passed (the design-system test rejected a hex colour in my first CSS; replaced by a token). `npx tsc --noEmit`: clean.
 - Links: `cargo test --offline -p jarvis-core --lib link` (address checks: 3 accepted forms, 18 refused forms including `javascript:`, `file:`, `mailto:`, user-name tricks, non-ASCII host, overlong); UI (vitest, now 200 passed): Open button only for http/https, the dialog shows domain and full address, focus on Cancel, nothing opens on Cancel/Escape, `mailto`/`javascript`/`file` get no button, a refusal from the core is shown. The existing attack corpus still passes (no provider means no button).
 - Not verified: how it looks in the real window; that the real browser opens on macOS (`/usr/bin/open`) and Windows (`rundll32`) — no way to run either here. Speech already strips Markdown marks (`speakable`), so no change was needed there.
+
+## Release 0.4.22 (appearance, palette, code copy, models panel)
+Commands run in this Linux session (the interface is checked here; macOS/Windows packaging by CI):
+- `cd apps/desktop && npx vitest run`: 212 passed (new: appearance, palette, code copy, link dialog kept, models panel). `npx tsc --noEmit`: clean.
+- Found while testing: a Copy button inside rendered content broke the attack-corpus audit (no buttons in untrusted content), so the Copy button exists only where a screen allows it (Workspace), as with the Open button for links.
+- Not verified: how it looks in the real window; Cmd+K inside the packaged macOS app (a key the webview may use for itself); system light/dark switching in the real app.

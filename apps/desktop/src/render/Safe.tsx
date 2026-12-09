@@ -1,4 +1,4 @@
-import { Component, Fragment, createContext, useContext, type ReactNode } from "react";
+import { Component, Fragment, createContext, useContext, useState, type ReactNode } from "react";
 import { Lexer, type Token, type Tokens } from "marked";
 import type { MessageFormat } from "../core/types";
 
@@ -24,6 +24,29 @@ function LinkView({ href, children }: { href: string; children: ReactNode }) {
     <span className="link">{children}{shown}
       {open && WEB_LINK.test(href) && <button type="button" className="linkopen" aria-label={`Open ${href}`} onClick={() => open(href)}>Open</button>}
     </span>
+  );
+}
+
+/** Where a screen allows a Copy button on code blocks. Without a provider a code block is only text. */
+export const CopyCode = createContext(false);
+
+/** A code block with a Copy button: the text goes to the clipboard as text, nothing is run. */
+function CodeBlock({ text, lang }: { text: string; lang?: string }) {
+  const allowed = useContext(CopyCode);
+  const [done, setDone] = useState<"" | "copied" | "failed">("");
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(text); setDone("copied"); } catch { setDone("failed"); }
+    setTimeout(() => setDone(""), 2000);
+  };
+  if (!allowed) return <pre className="code"><code>{text}</code></pre>;
+  return (
+    <div className="codeblock">
+      <div className="codebar">
+        <span className="note">{lang ? lang.slice(0, 24) : "code"}</span>
+        <button type="button" className="linkopen" aria-label="Copy code" onClick={() => void copy()}>{done === "copied" ? "Copied" : done === "failed" ? "Not copied" : "Copy"}</button>
+      </div>
+      <pre className="code"><code>{text}</code></pre>
+    </div>
   );
 }
 
@@ -57,7 +80,7 @@ function block(t: Token, k: string, d: number): ReactNode {
     case "heading": { const h = t as Tokens.Heading; const L = (`h${Math.min(6, Math.max(1, h.depth))}`) as "h1"; return <L>{inline(h.tokens, k, d)}</L>; }
     case "paragraph": return <p>{inline((t as Tokens.Paragraph).tokens, k, d)}</p>;
     case "text": { const x = t as Tokens.Text; return <p>{x.tokens ? inline(x.tokens, k, d) : x.text}</p>; }
-    case "code": return <pre className="code"><code>{(t as Tokens.Code).text}</code></pre>;
+    case "code": { const c = t as Tokens.Code; return <CodeBlock text={c.text} lang={c.lang?.split(/\s/)[0]} />; }
     case "blockquote": return <blockquote>{blocks((t as Tokens.Blockquote).tokens, k, d)}</blockquote>;
     case "hr": return <hr />;
     case "html": return <pre className="code" data-html-as-text="true">{(t as Tokens.HTML).raw}</pre>;

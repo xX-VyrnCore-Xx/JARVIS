@@ -87,6 +87,31 @@ export function creditUse(ai: AiStatus | null): number | null {
   return Math.min(100, Math.round(Math.max(...shares) * 100));
 }
 
+const TIER_WORDS = { fast: "Short chat", general: "General", strong: "Long and analytical" } as const;
+
+/** Which models answer, and for what; the orchestrator picks one per request (ADR-033). Read only. */
+function Models({ ai }: { ai: AiStatus | null }) {
+  const list = ai?.models ?? [];
+  if (!ai || list.length === 0) return null;
+  const link = ai.link;
+  return (
+    <section className="overview-console" role="region" aria-label="Models">
+      <h3><Icon name="spark" size={18} />Models</h3>
+      <ul className="connectors">
+        {list.map((m) => (
+          <li key={m.id} className="conn">
+            <span><span className="note">{TIER_WORDS[m.tier] ?? m.tier}</span> <span className="mono">{m.model}</span></span>
+          </li>
+        ))}
+      </ul>
+      {link && (link.ok > 0 || link.failed > 0) && (
+        <p className="note">{link.ok} answered, {link.failed} failed{link.last_latency_ms != null ? `; last one took ${(link.last_latency_ms / 1000).toFixed(1)} s` : ""}.</p>
+      )}
+      <a href="#sec-cloud">Manage Cloud AI</a>
+    </section>
+  );
+}
+
 function Connectors({ ai, google, creds }: { ai: AiStatus | null; google: GoogleView | null; creds: CredentialsView | null }) {
   const github = creds?.slots.find((x) => x.id === "connector:github");
   const rows: { key: string; name: string; state: string; tone: Tone; href: string }[] = [
@@ -144,6 +169,7 @@ export function Overview(props: { view: View; policy: PolicyView; ai: AiStatus |
       <div className="overview-consoles">
         <Workload running={running} queued={queued} stopping={stopping} />
         <HostTelemetry host={host} />
+        <Models ai={ai} />
         <Connectors ai={ai} google={props.google ?? null} creds={props.creds ?? null} />
       </div>
       <ul className="cards">

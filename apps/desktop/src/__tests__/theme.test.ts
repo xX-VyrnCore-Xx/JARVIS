@@ -35,7 +35,7 @@ describe("test_design_system_001_themes", () => {
   it("switching theme changes colors only: spacing, radius, type and motion are shared", () => {
     const seen = names.map((n) => {
       const root = document.createElement("html");
-      applyPrefs(root, { theme: n, textScale: 1, reducedMotion: false });
+      applyPrefs(root, { theme: n, textScale: 1, reducedMotion: false, followSystem: false });
       const layout = Object.fromEntries(Object.keys(LAYOUT).map((k) => [k, root.style.getPropertyValue(`--${k}`)]));
       const colors = Object.fromEntries(COLOR_KEYS.map((k) => [k, root.style.getPropertyValue(`--c-${k}`)]));
       return { layout, colors, root };
@@ -58,10 +58,10 @@ describe("test_design_system_001_themes", () => {
 
 describe("test_design_system_002_preferences", () => {
   it("clamps and sanitizes stored preferences", () => {
-    expect(parsePrefs(null, false)).toEqual({ theme: "dark", textScale: 1, reducedMotion: false });
-    expect(parsePrefs({ theme: "evil", textScale: 99 }, true)).toEqual({ theme: "dark", textScale: MAX_SCALE, reducedMotion: true });
+    expect(parsePrefs(null, false)).toEqual({ theme: "dark", textScale: 1, reducedMotion: false, followSystem: false });
+    expect(parsePrefs({ theme: "evil", textScale: 99 }, true)).toEqual({ theme: "dark", textScale: MAX_SCALE, reducedMotion: true, followSystem: false });
     expect(parsePrefs({ textScale: 0.1 }, false).textScale).toBe(MIN_SCALE);
-    expect(parsePrefs({ textScale: "big", reducedMotion: false }, true)).toEqual({ theme: "dark", textScale: 1, reducedMotion: false });
+    expect(parsePrefs({ textScale: "big", reducedMotion: false }, true)).toEqual({ theme: "dark", textScale: 1, reducedMotion: false, followSystem: false });
     expect(parsePrefs({ textScale: NaN }, false).textScale).toBe(1);
     expect(parsePrefs({ theme: "__proto__" }, false).theme).toBe("dark");
     expect(parsePrefs("junk", false).theme).toBe("dark");
@@ -69,11 +69,11 @@ describe("test_design_system_002_preferences", () => {
 
   it("text scale and reduced motion reach the document", () => {
     const root = document.createElement("html");
-    applyPrefs(root, { theme: "contrast", textScale: 1.5, reducedMotion: true });
+    applyPrefs(root, { theme: "contrast", textScale: 1.5, reducedMotion: true, followSystem: false });
     expect(root.style.fontSize).toBe("150%");
     expect(root.dataset.motion).toBe("reduced");
     expect(root.style.colorScheme).toBe("dark");
-    applyPrefs(root, { theme: "light", textScale: 1, reducedMotion: false });
+    applyPrefs(root, { theme: "light", textScale: 1, reducedMotion: false, followSystem: false });
     expect(root.dataset.motion).toBe("full");
     expect(root.style.colorScheme).toBe("light");
   });

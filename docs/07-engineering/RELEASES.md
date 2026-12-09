@@ -8,6 +8,13 @@ Local builds without the signing key are **unsigned and not notarized** and must
 
 A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/SECURITY.md)): see [BUILD.md](BUILD.md).
 
+## Release 0.4.22: appearance, command palette, code copy, models panel
+- **Appearance** (Control Center, new page): choose the theme (Dark, Midnight, Light, High contrast) or follow the system's light/dark setting, change the text size (80 % to 200 %) and reduce motion. The choices apply at once and stay on this computer. The themes and the scale already existed in the code but had no screen.
+- **Command palette:** Cmd+K (Ctrl+K on Windows) opens a search box from anywhere: go to JARVIS, the Workspace or any Control Center page, switch theme, change the text size or motion. Nothing runs until Enter or a click.
+- **Code in answers** has a Copy button and shows its language.
+- **Overview** has a Models panel: which models answer, for what, and how many answers worked or failed.
+- Interface only (shared by macOS and Windows): no core, permission, network or cost change; no new dependency. Nothing was added to the parity ledger because both platforms get all of it from the same code.
+
 ## Release 0.4.21: answers are drawn as Markdown
 - JARVIS's answers are stored as Markdown instead of plain text, so headings, lists, tables and code blocks in an answer are drawn properly in the chat (safe rendering as before: HTML is shown as text, nothing is run). Code blocks scroll sideways instead of overflowing.
 - Conversation history sent back to the model includes these answers (the filter used to accept only plain-text messages; the new test caught that). Answers saved by older versions stay plain text.

@@ -12,13 +12,15 @@ import { Overview } from "./Overview";
 import { hintFor } from "../core/hint";
 import { Logo } from "../ui/Brand";
 import { Icon } from "../ui/Icon";
+import { Appearance } from "./Appearance";
+import type { Prefs } from "../theme";
 import { AgentsPanel, DevicesPanel, GithubPanel, GooglePanel, KeysPanel, LearningPanel, ReconcilePanel, WorkflowsPanel } from "./EnginePanels";
 
-const NAV: [string, string, string][] = [
+export const NAV: [string, string, string][] = [
   ["overview", "Overview", "core"], ["autonomy", "Autonomy", "autonomy"], ["work", "Running work", "work"],
   ["memory", "Memory", "memory"], ["knowledge", "Knowledge", "book"], ["tools", "Tools", "tool"],
   ["workflows", "Workflows", "flow"], ["agents", "Agents", "agent"], ["learning", "Learning", "spark"], ["devices", "Devices", "mac"], ["voice", "Voice", "mic"],
-  ["cloud", "Cloud AI", "cloud"], ["keys", "API keys", "key"], ["apps", "Connections", "plug"], ["emergency", "Emergency", "stop"],
+  ["cloud", "Cloud AI", "cloud"], ["keys", "API keys", "key"], ["apps", "Connections", "plug"], ["appearance", "Appearance", "palette"], ["emergency", "Emergency", "stop"],
 ];
 
 /** What each page is for, in one line (shown under the page title). */
@@ -37,6 +39,7 @@ const PAGE_NOTE: Record<string, string> = {
   cloud: "The cloud answer path (NVIDIA NIM): status and an optional usage ceiling.",
   keys: "Keys kept in the macOS Keychain, never shown again.",
   apps: "Read-only connections to GitHub, Gmail and Calendar.",
+  appearance: "Theme, text size and motion.",
   emergency: "Stop everything, now.",
 };
 
@@ -47,7 +50,7 @@ const LEVEL_HELP: Record<string, string> = {
 
 /** The Control Center: what JARVIS remembers, how much it may do by itself, what is running, and
  *  the stop button. Everything here is the owner's; nothing is shown as markup from the core. */
-export function ControlCenter(props: { bridge: CoreBridge; view: View; host?: Host | null; now?: number; onDecide?: (id: string, grant: boolean) => void; onBack: () => void; onCancel: (id: string) => void }) {
+export function ControlCenter(props: { bridge: CoreBridge; view: View; host?: Host | null; now?: number; onDecide?: (id: string, grant: boolean) => void; onBack: () => void; onCancel: (id: string) => void; prefs?: Prefs; onPrefs?: (p: Prefs) => void }) {
   const { bridge } = props;
   const [policy, setPolicy] = useState<PolicyView>({ ceilings: [], safe_mode: false });
   const [items, setItems] = useState<MemoryItem[]>([]);
@@ -116,7 +119,7 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; host?: Ho
       <div className="brand"><Logo size={36} /><span className="brand-word">JARVIS</span></div>
       <nav aria-label="Sections">
         <ul>
-          {NAV.map(([id, label, icon]) => (
+          {NAV.filter(([id]) => id !== "appearance" || props.prefs).map(([id, label, icon]) => (
             <li key={id}><a href={`#sec-${id}`} aria-current={page === id ? "page" : undefined} onClick={(e) => { e.preventDefault(); go(id); }}><Icon name={icon} size={18} /><span>{label}</span></a></li>
           ))}
         </ul>
@@ -157,6 +160,8 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; host?: Ho
           {upd && <p role="status">{upd.available ? `Version ${upd.latest} is available (you have ${upd.current}).` : `You have the latest version (${upd.current}).`}</p>}
         </div></div>
       )}
+
+      {page === "appearance" && props.prefs && props.onPrefs && <Appearance prefs={props.prefs} onChange={props.onPrefs} />}
 
       {page === "autonomy" && (
         <section id="sec-autonomy" className="panel" aria-label="Autonomy">
