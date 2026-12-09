@@ -374,9 +374,6 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("the desktop shell failed to start");
     app.run(|handle, event| match event {
-        // Clicking the Dock icon brings the hidden window back.
-        #[cfg(target_os = "macos")]
-        tauri::RunEvent::Reopen { .. } => show_window(handle),
         tauri::RunEvent::Exit => {
             if let Some(c) = handle.try_state::<CoreChild>() {
                 if let Ok(mut g) = c.0.lock() {

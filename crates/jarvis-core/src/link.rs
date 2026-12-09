@@ -67,24 +67,16 @@ impl Core {
     }
 }
 
-#[cfg(target_os = "macos")]
-fn open_in_browser(url: &str) -> std::io::Result<()> {
-    std::process::Command::new("/usr/bin/open")
-        .arg(url)
-        .status()
-        .map(|_| ())
-}
-
 #[cfg(windows)]
-fn open_in_browser(url: &str) -> std::io::Result<()> {
+pub(crate) fn open_in_browser(url: &str) -> std::io::Result<()> {
     std::process::Command::new("rundll32.exe")
         .args(["url.dll,FileProtocolHandler", url])
         .status()
         .map(|_| ())
 }
 
-#[cfg(not(any(target_os = "macos", windows)))]
-fn open_in_browser(_url: &str) -> std::io::Result<()> {
+#[cfg(not(windows))]
+pub(crate) fn open_in_browser(_url: &str) -> std::io::Result<()> {
     Err(std::io::Error::other("no opener on this platform"))
 }
 

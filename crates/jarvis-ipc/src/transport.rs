@@ -76,13 +76,6 @@ mod unix {
 
     /// The user id of the process on the other end of the socket, or `None` when it cannot be
     /// determined, which callers must treat as a refusal.
-    #[cfg(target_os = "macos")]
-    pub fn peer_uid(s: &Stream) -> Option<u32> {
-        nix::sys::socket::getsockopt(s, nix::sys::socket::sockopt::LocalPeerCred)
-            .ok()
-            .map(|c| c.uid())
-    }
-
     #[cfg(target_os = "linux")]
     pub fn peer_uid(s: &Stream) -> Option<u32> {
         nix::sys::socket::getsockopt(s, nix::sys::socket::sockopt::PeerCredentials)
@@ -90,7 +83,7 @@ mod unix {
             .map(|c| c.uid())
     }
 
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    #[cfg(not(target_os = "linux"))]
     pub fn peer_uid(_s: &Stream) -> Option<u32> {
         None
     }

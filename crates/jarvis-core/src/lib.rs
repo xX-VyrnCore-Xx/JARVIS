@@ -19,7 +19,6 @@ pub mod enforce;
 pub mod github;
 pub mod google;
 pub mod knowledge;
-pub mod launchd;
 pub mod learning;
 pub mod lifecycle;
 pub mod link;

@@ -725,3 +725,7 @@ Commands run in this Linux session (the workflows themselves only run on GitHub)
 - `cargo run -q --offline -p jarvis-check -- all`: all PASS (ADR lock regenerated because ADR-034 named the archive branch).
 - `bash scripts/tests/workflow-test.sh`: PASS, now also fails if `release.yml` comes back.
 - Not verified here: the Windows build after the removal (CI).
+
+## Slice 2b, first part (ADR-034)
+- `cargo clippy --workspace --all-targets --locked --offline -- -D warnings`: clean; `jarvis-check all`: PASS; `cargo test -p jarvis-ipc` and `-p jarvis-core --lib` on Linux: see CI.
+- Not verified here: the Windows build and the Windows opener (`rundll32`); CI is the evidence.
