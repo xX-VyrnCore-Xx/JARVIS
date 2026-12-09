@@ -12,7 +12,7 @@ pub struct Migration {
     pub down: &'static str,
 }
 
-pub const LATEST: u32 = 43;
+pub const LATEST: u32 = 44;
 
 pub static MIGRATIONS: &[Migration] = &[
     Migration {
@@ -953,6 +953,12 @@ pub static MIGRATIONS: &[Migration] = &[
         version: 43,
         up: "CREATE TABLE web_hosts(host TEXT PRIMARY KEY, added_at INTEGER NOT NULL);",
         down: "DROP TABLE web_hosts;",
+    },
+    Migration {
+        // Whether text read from the owner's windows may be shown to the cloud model (ADR-039). Off by default.
+        version: 44,
+        up: "CREATE TABLE ui_settings(id INTEGER PRIMARY KEY CHECK(id = 1), on_ INTEGER NOT NULL DEFAULT 0 CHECK(on_ IN (0, 1))); INSERT INTO ui_settings(id) VALUES (1);",
+        down: "DROP TABLE ui_settings;",
     },
 ];
 

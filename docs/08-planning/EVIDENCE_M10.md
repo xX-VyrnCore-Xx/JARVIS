@@ -850,3 +850,26 @@ reads at most 1 MiB + 1 byte, downloads nothing for a non-200 answer). Wired in 
 Local proof is limited to a unit test (localhost resolves to loopback, a closed port is a quick plain error) and the type/lint checks:
 `cargo test -p jarvis-gateway` passed, `cargo clippy --workspace --all-targets -- -D warnings` clean, `jarvis-check deps` and `docs-status` pass.
 **Not proven:** a real page fetched over TLS from the owner's PC; that is the owner's check (set Cloud AI, allow a host, ask the Researcher to read a page).
+
+## Windows CI result for e4fc4bb (run 48361023678) and the TEMP finding
+
+The diagnostic output showed the cause of `an_isolated_run_cleans_up_after_itself`: **Windows sets an AppContainer process's `TEMP` and `TMP` itself**, to
+`%LOCALAPPDATA%\Packages\<profile>\AC\Temp`, built from the `LOCALAPPDATA` in the worker's environment block; the `TEMP` value we pass is overridden.
+That folder did not exist, so every write to `%TEMP%` failed ("path not found"). Fix: `run_isolated` creates that folder inside the private TEMP, after
+the grant so it inherits it (production already points `LOCALAPPDATA` at the private TEMP); the test now uses that environment. Result pending the next CI run.
+Also in that run: `capture::a_grant_that_expires_while_streaming_ends_the_capture` failed once ("the permission has expired": a 400 ms grant against a
+loaded runner, the whole capture file took 49 s). It is an old timing test unrelated to this work; it passed in the three earlier runs of this branch. Not
+skipped or changed; the next run decides whether it is a flake (one rerun allowed) or a regression.
+
+## Slice 8a-1/8a-2: looking at windows (ADR-039 accepted, owner approval 2026-12-09)
+
+`jarvis-tools::ui`: the policy (denied programs incl. JARVIS itself by process id and name, windows the core did not list cannot be looked at, password fields never show a
+value, off-screen/empty/bad-id elements dropped, 300 elements / 20 KiB / 200-character text caps, control characters flattened) behind a `Ui` trait; 6 tests.
+`jarvis-core::ui`: `attach_ui`, the owner's switch "screen text may be sent to the cloud model" (migration 44 `ui_settings`, off by default, ON needs an approval,
+OFF none; IPC `ui.cloud`; `tools_status.screen_cloud`), tools `ui.windows` and `ui.look` in the agent loop (roles: programmer, system, game developer, researcher,
+game designer), results withheld from the model while the switch is off, a result the model saw taints the run (so every web read asks), audit = tool and outcome
+only. 7 tests in `crates/jarvis-core/tests/agent_ui.rs`. UI: a "Screen" card in Delegate with the switch (+1 test).
+Commands run: `cargo test -p jarvis-tools --test ui` -> 6; `cargo test -p jarvis-core --test agent_ui --test agent_loop --test agent_run --test agent_web --test proc_approval`
+-> all passed; `cargo test -p jarvis-store` -> 22; `cargo clippy --workspace --all-targets -- -D warnings` -> clean; `npx vitest run` -> 236 passed; `npx tsc --noEmit` -> clean.
+**Not done:** the real helper (`jarvis-uia`, crate `jarvis-winui`) that does the UI Automation calls, so on a real PC `ui.*` answers "not set up" until it exists (8a-3);
+acting (`ui.invoke`, `ui.type`, `ui.key`, indicator, kill key) is 8b.

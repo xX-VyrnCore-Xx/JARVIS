@@ -89,4 +89,16 @@ describe("TEST-UX-907 the owner delegates a goal to an agent and watches it (ADR
     expect(core.webCalls[1]).toEqual(["docs.rs", false]);
     await waitFor(() => expect(box.queryByText("docs.rs")).toBeNull());
   });
+
+  it("keeps screen text from the cloud model by default and asks for approval to allow it", async () => {
+    const core = new FakeCore();
+    render(<Agent bridge={core} />);
+    const box = within(await screen.findByLabelText("Screen"));
+    const check = box.getByLabelText("Screen text may be sent to the cloud model") as HTMLInputElement;
+    expect(check.checked).toBe(false);
+    await userEvent.click(check);
+    expect(core.screenCalls).toEqual([true]);
+    expect(await screen.findByText(/Waiting for your approval in Approvals/)).toBeTruthy();
+    expect(check.checked).toBe(false);
+  });
 });

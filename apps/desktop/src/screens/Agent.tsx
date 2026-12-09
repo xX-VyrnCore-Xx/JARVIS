@@ -16,9 +16,10 @@ export function Agent({ bridge, pollMs = 1000 }: { bridge: ControlBridge; pollMs
   const [problem, setProblem] = useState("");
   const [hosts, setHosts] = useState<string[]>([]);
   const [host, setHost] = useState("");
+  const [screenCloud, setScreenCloud] = useState(false);
 
   const refresh = useCallback(async () => { try { setView(await bridge.agent()); } catch { setProblem("The core did not answer."); } }, [bridge]);
-  const loadHosts = useCallback(async () => { try { setHosts((await bridge.tools()).web_hosts ?? []); } catch { /* the list stays as it was */ } }, [bridge]);
+  const loadHosts = useCallback(async () => { try { const t = await bridge.tools(); setHosts(t.web_hosts ?? []); setScreenCloud(t.screen_cloud === true); } catch { /* the list stays as it was */ } }, [bridge]);
   useEffect(() => { void refresh(); void loadHosts(); }, [refresh, loadHosts]);
   const running = view?.run?.running === true;
   useEffect(() => {
@@ -43,6 +44,14 @@ export function Agent({ bridge, pollMs = 1000 }: { bridge: ControlBridge; pollMs
     } catch { setProblem("The core refused that host."); }
   };
 
+  const changeScreen = async (on: boolean) => {
+    setProblem("");
+    try {
+      const r = await bridge.setScreenCloud(on);
+      if ("approval" in r) setNote(`${r.summary} Waiting for your approval in Approvals.`); else await loadHosts();
+    } catch { setProblem("The core refused that."); }
+  };
+
   const run = view?.run;
   return (
     <section id="sec-agent" className="panel" aria-label="Agent">
@@ -60,6 +69,12 @@ export function Agent({ bridge, pollMs = 1000 }: { bridge: ControlBridge; pollMs
       {running
         ? <Button tone="danger" onClick={() => void stop()}>Stop</Button>
         : <Button tone="primary" onClick={() => void start()} disabled={!view?.cloud || !goal.trim() || !chosen}>Start</Button>}
+      <div aria-label="Screen">
+        <h3>Screen</h3>
+        <p className="note">An agent can look at the text of your open windows (never password fields, password managers or JARVIS itself). What it reads is shown to you, and kept from the cloud model unless you switch this on.</p>
+        <label className="check"><input type="checkbox" checked={screenCloud} aria-label="Screen text may be sent to the cloud model"
+          onChange={(e) => void changeScreen(e.target.checked)} /> Screen text may be sent to the cloud model</label>
+      </div>
       <div aria-label="Web pages">
         <h3>Web pages</h3>
         <p className="note">An agent with web access asks you before it reads any page, showing the exact address. A host listed here is read without asking, but only until the agent has seen something from your files or a program: after that every page asks again.</p>

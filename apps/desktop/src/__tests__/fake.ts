@@ -165,6 +165,12 @@ export class FakeCore implements CoreBridge {
   cloudCalls: [string, boolean][] = [];
   agentNow: import("../core/types").AgentView = { cloud: true, roles: [{ name: "programmer", tools: ["fs.list", "fs.read", "shell.run"] }, { name: "researcher", tools: ["fs.list", "fs.read"] }], run: null };
   agentCalls: string[] = [];
+  screenCalls: boolean[] = [];
+  async setScreenCloud(on: boolean) {
+    this.screenCalls.push(on);
+    if (!on) { this.toolsNow = { ...this.toolsNow, screen_cloud: false }; return { screen_cloud: false as const }; }
+    return { approval: "ap-6", summary: "Allow screen text to be sent to the cloud model." };
+  }
   webCalls: [string, boolean][] = [];
   async setWebHost(host: string, on: boolean) {
     this.webCalls.push([host, on]);

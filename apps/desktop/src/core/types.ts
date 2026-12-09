@@ -79,7 +79,7 @@ export interface KnowledgeStatus { enabled: boolean; reason?: string; folders: s
 export interface KnowledgePassage { chunk_id: string; path: string; text: string; score: number; untrusted: boolean }
 export interface SyncReport { added: number; changed: number; removed: number; unchanged: number; skipped: number }
 export interface ToolInfo { id: string; version: string; risk: string; effects: string; status: string }
-export interface ToolsStatus { enabled: boolean; reason?: string; folders: string[]; owner_folders?: string[]; cloud_folders?: string[]; web_hosts?: string[]; tools: ToolInfo[] }
+export interface ToolsStatus { enabled: boolean; reason?: string; folders: string[]; owner_folders?: string[]; cloud_folders?: string[]; web_hosts?: string[]; screen_cloud?: boolean; tools: ToolInfo[] }
 /** A change to a file, asked for and then approved by the owner in Approvals; nothing happens before. */
 export type FileRequest =
   | { op: "create" | "write"; path: string; content: string }
@@ -171,6 +171,8 @@ export interface ControlBridge {
   /** Turning it on only asks (the owner approves); turning it off takes effect at once. */
   setFolderCloud(path: string, on: boolean): Promise<Requested | { cloud: false }>;
   /** Put a host on the list of web pages an agent may read without asking (adding needs your approval). */
+  /** Whether text read from your windows may be sent to the cloud model (off by default; turning it on needs your approval). */
+  setScreenCloud(on: boolean): Promise<Requested | { screen_cloud: false }>;
   setWebHost(host: string, on: boolean): Promise<Requested | { web: false }>;
   agent(): Promise<AgentView>;
   startAgent(role: string, goal: string): Promise<void>;

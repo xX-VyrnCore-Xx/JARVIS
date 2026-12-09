@@ -63,7 +63,7 @@ pub struct Role {
 }
 
 /// How a tool is run and which arguments it takes: (name, keys that must be text, keys that may be absent).
-pub const TOOLS: [(&str, &[&str], &[&str]); 10] = [
+pub const TOOLS: [(&str, &[&str], &[&str]); 12] = [
     ("fs.list", &["path"], &[]),
     ("fs.read", &["path"], &["offset", "length"]),
     ("fs.search", &["path", "mode", "query"], &[]),
@@ -78,6 +78,8 @@ pub const TOOLS: [(&str, &[&str], &[&str]); 10] = [
         &["args", "timeout_s", "write"],
     ),
     ("web.fetch", &["url"], &[]),
+    ("ui.windows", &[], &[]),
+    ("ui.look", &["window"], &[]),
 ];
 
 fn is_change(tool: &str) -> bool {
@@ -413,6 +415,7 @@ impl Core {
                         .as_str()
                         .or_else(|| args["cwd"].as_str())
                         .or_else(|| args["url"].as_str())
+                        .or_else(|| args["window"].as_str())
                         .unwrap_or("")
                         .to_string();
                     let web = tool == "web.fetch";
@@ -425,14 +428,23 @@ impl Core {
                         self.agent_call(&tool, &args, stop, tree.t0, tree.tainted.get())
                     };
                     // A page from the web is public data the model asked for; only local results can be kept back.
-                    let withheld = !web && !(tree.may_send)(&target);
+                    // Text read from the screen follows its own switch, off unless the owner approved it (ADR-039).
+                    let screen = tool.starts_with("ui.");
+                    let withheld = if web {
+                        false
+                    } else if screen {
+                        !self.screen_cloud_ok()
+                    } else {
+                        !(tree.may_send)(&target)
+                    };
                     if !web
                         && !withheld
                         && outcome == "ok"
-                        && matches!(
-                            tool.as_str(),
-                            "fs.list" | "fs.read" | "fs.search" | "shell.run"
-                        )
+                        && (screen
+                            || matches!(
+                                tool.as_str(),
+                                "fs.list" | "fs.read" | "fs.search" | "shell.run"
+                            ))
                     {
                         tree.tainted.set(true);
                     }
@@ -443,6 +455,8 @@ impl Core {
                 jarvis_tools::web::parse_url(&target)
                     .map(|u| u.host)
                     .unwrap_or_default()
+            } else if tool.starts_with("ui.") {
+                String::new() // a window handle says nothing, and nothing from the screen is recorded
             } else {
                 target.clone()
             };
@@ -499,6 +513,11 @@ impl Core {
                     Err(e) => fail(e),
                 };
             }
+        } else if tool.starts_with("ui.") {
+            return match self.ui_call(tool, args) {
+                Ok(t) => ("ok".into(), t),
+                Err(e) => fail(e),
+            };
         } else if !is_change(tool) {
             return match self.tool_run(tool, args) {
                 Ok(v) => ("ok".into(), v["data"].to_string()),
@@ -603,6 +622,8 @@ pub fn roles() -> Vec<Role> {
         "file.move",
         "file.delete",
         "shell.run",
+        "ui.windows",
+        "ui.look",
     ];
     let programmer = [
         "fs.list",
@@ -615,15 +636,17 @@ pub fn roles() -> Vec<Role> {
         "file.delete",
         "shell.run",
         "web.fetch",
+        "ui.windows",
+        "ui.look",
     ];
     vec![
         r("programmer", &programmer, "Role: software developer. Read the code first, make small changes, and run the project's own tests with shell.run to check your work. You may read public documentation with web.fetch, never putting anything from the owner's files into an address. Say what you changed and what you verified."),
         r("system", &work, "Role: files and system manager. Organise and clean up the owner's files carefully. Deletes go to the Recycle Bin. Prefer moving over deleting, and never touch anything the goal does not name."),
-        r("researcher", &["fs.list", "fs.read", "fs.search", "web.fetch"], "Role: researcher. Find and read the owner's documents and public web pages and report what they say, with the file names or addresses. web.fetch reads one https page; it may ask the owner, and you must never put anything from the owner's files into an address."),
+        r("researcher", &["fs.list", "fs.read", "fs.search", "web.fetch", "ui.windows", "ui.look"], "Role: researcher. Find and read the owner's documents and public web pages and report what they say, with the file names or addresses. web.fetch reads one https page; it may ask the owner, and you must never put anything from the owner's files into an address."),
         r("planner", &[], "Role: coordinator. You have no tools of your own: split the goal, hand each part to the right specialist, then give the owner one short, concrete answer. Specialists share your budget of 12 steps and 5 minutes, and their changes still wait for the owner."),
         r("finance", &["fs.list", "fs.read", "fs.search"], "Role: financial analyst, analysis only. Read and explain figures, never move, spend or trade money, and never advise an action as certain."),
         r("game_developer", &work, "Role: game developer. Implement gameplay and tooling in the owner's project, test with shell.run, keep changes small."),
-        r("game_designer", &["fs.list", "fs.read", "fs.search", "file.create", "file.write", "file.mkdir"], "Role: game designer. Write design documents, levels and balance notes as files; you do not run programs."),
+        r("game_designer", &["fs.list", "fs.read", "fs.search", "file.create", "file.write", "file.mkdir", "ui.windows", "ui.look"], "Role: game designer. Write design documents, levels and balance notes as files; you do not run programs."),
         r("cybersecurity", &["fs.list", "fs.read", "fs.search"], "Role: defensive security reviewer. Review the owner's code and configuration for weaknesses and explain how to harden them. Never attack, scan or help with exploitation."),
     ]
 }

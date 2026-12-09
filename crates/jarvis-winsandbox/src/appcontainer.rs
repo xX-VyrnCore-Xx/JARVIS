@@ -279,6 +279,18 @@ pub fn run_isolated(r: &IsolatedRun<'_>) -> io::Result<Captured> {
     guard.granted.push(r.temp.to_path_buf());
     ac.grant(r.temp, true)
         .map_err(stage("granting the private TEMP"))?;
+    // Windows gives every AppContainer process its own TEMP and TMP, whatever the environment block says:
+    // `%LOCALAPPDATA%\Packages\<profile>\AC\Temp`, built from the LOCALAPPDATA the worker was given. The
+    // worker's environment points LOCALAPPDATA at the private TEMP, so that folder is made here, after the
+    // grant, so it inherits it, and it goes away with the rest when the run ends.
+    std::fs::create_dir_all(
+        r.temp
+            .join("Packages")
+            .join(r.profile)
+            .join("AC")
+            .join("Temp"),
+    )
+    .map_err(stage("creating the container's TEMP"))?;
     run_captured_in(
         &ac,
         r.program,
@@ -543,10 +555,14 @@ mod tests {
         let name = format!("jarvis.test.iso.{}", std::process::id());
         let args = [
             "/c".to_string(),
-            "type in.txt & echo TEMP=%TEMP% & dir /b \"%TEMP%\" & icacls \"%TEMP%\" & echo scratch> %TEMP%\\t.txt & type %TEMP%\\t.txt".to_string(),
+            "type in.txt & echo scratch> %TEMP%\\t.txt & type %TEMP%\\t.txt".to_string(),
         ];
-        let mut env = test_env();
-        env.push(("TEMP".into(), tmp.to_string_lossy().into_owned()));
+        // As in production: the worker's LOCALAPPDATA is the private TEMP, which is where Windows puts its TEMP.
+        let mut env: Vec<(String, String)> = test_env()
+            .into_iter()
+            .filter(|(k, _)| k != "LOCALAPPDATA")
+            .collect();
+        env.push(("LOCALAPPDATA".into(), tmp.to_string_lossy().into_owned()));
         let c = run_isolated(&IsolatedRun {
             profile: &name,
             program: &cmd_exe(),

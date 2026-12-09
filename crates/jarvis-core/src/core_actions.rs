@@ -300,6 +300,7 @@ impl Core {
                 &serde_json::from_str(&p.target)
                     .map_err(|_| invalid("the action is not readable"))?,
             ),
+            t if t.starts_with(crate::ui::PREFIX) => self.run_ui(p),
             t if t.starts_with(crate::web::PREFIX) => self.run_web(
                 p,
                 &serde_json::from_str(&p.target)

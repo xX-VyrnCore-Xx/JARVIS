@@ -37,6 +37,7 @@ pub mod recovery;
 pub mod screen;
 pub mod speech;
 pub mod tools;
+pub mod ui;
 pub mod update;
 pub mod voice;
 pub mod wake;
@@ -210,6 +211,7 @@ pub struct Core {
     credentials: Mutex<Option<Arc<dyn jarvis_privacy::keystore::KeyStore>>>,
     github: Mutex<Option<Arc<github::Github>>>,
     web: Mutex<Option<Arc<web::WebNet>>>,
+    ui: Mutex<Option<Arc<dyn jarvis_tools::ui::Ui>>>,
     google: Mutex<Option<Arc<google::Google>>>,
 }
 
@@ -354,6 +356,7 @@ impl Core {
             credentials: Mutex::new(None),
             github: Mutex::new(None),
             web: Mutex::new(None),
+            ui: Mutex::new(None),
             google: Mutex::new(None),
         });
         core.close_stale_captures()?;
@@ -1280,6 +1283,11 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
             let v = json_of(&text()?)?;
             let on = v.get("on").and_then(serde_json::Value::as_bool).ok_or_else(|| JarvisError::new(ErrorCode::InvalidArgument, "on is true or false"))?;
             Ok(core.folder_cloud(str_of(&v, "path")?, on)?.to_string().into_bytes())
+        }
+        "ui.cloud" => {
+            let v = json_of(&text()?)?;
+            let on = v.get("on").and_then(serde_json::Value::as_bool).ok_or_else(|| JarvisError::new(ErrorCode::InvalidArgument, "on is true or false"))?;
+            Ok(core.ui_cloud(on)?.to_string().into_bytes())
         }
         "web.host" => {
             let v = json_of(&text()?)?;
