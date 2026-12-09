@@ -15,6 +15,7 @@ Owner decision of 2026-12-09, see [ADR-034](../09-decisions/ADR-034.md) (accepte
 | 8 | Screen, mouse and keyboard | Visible indicator, global kill key, nothing typed into password fields, screenshots local unless separately consented | Yes: safety design and egress |
 | 9 | New interface | Fluent with HUD touches: materials, transitions, animated core; reduced motion respected | Preview first |
 | 10 | Core improvements | Memory, planning and tool selection quality, evaluations in `evals/` | Per change |
+| 11 | macOS client returns (ADR-040, proposed) | Native SwiftUI client plus the complete core on macOS, after the Windows slices are done and checked; proof is a macOS CI job; slice 2b (macOS cleanup) is suspended | Yes: ADR-040 needs the owner's approval of its open points |
 
 Slices 9 can run alongside 3 to 8. A Mac build of the interface alone is kept for looking (slice 1).
 
