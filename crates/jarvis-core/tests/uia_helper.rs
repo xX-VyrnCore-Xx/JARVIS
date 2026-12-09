@@ -132,3 +132,23 @@ fn an_action_reaches_the_helper_with_the_control_it_was_planned_for_and_its_answ
         );
     }
 }
+
+#[test]
+fn the_owners_idle_time_is_read_from_the_helper_and_an_unreadable_answer_means_unknown() {
+    let ok = UiaHelper::new(script(
+        "idleok",
+        "read line\necho '{\"ok\":true,\"idle_ms\":1234}'",
+    ));
+    assert_eq!(ok.owner_idle_ms(), Some(1234));
+    for (tag, body) in [
+        ("idlebad", "echo nonsense"),
+        ("idleno", "echo '{\"ok\":false}'"),
+        ("idlesilent", "exit 3"),
+    ] {
+        assert_eq!(
+            UiaHelper::new(script(tag, body)).owner_idle_ms(),
+            None,
+            "{tag}"
+        );
+    }
+}

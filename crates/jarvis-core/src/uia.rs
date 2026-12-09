@@ -4,8 +4,8 @@
 //! trusts none of it (the policy in `jarvis-uiwire` runs on it again).
 
 use jarvis_tools::ui::{
-    decode_ack, decode_elements, decode_windows, encode_request, Action, Element, Request, Ui,
-    Window,
+    decode_ack, decode_elements, decode_idle, decode_windows, encode_request, Action, Element,
+    Request, Ui, Window,
 };
 use std::io::{Read, Write};
 use std::path::PathBuf;
@@ -72,6 +72,10 @@ impl Ui for UiaHelper {
     fn tree(&self, window: &str) -> Result<Vec<Element>, String> {
         decode_elements(&self.ask(&Request::Tree(window.to_string()))?)
     }
+    fn owner_idle_ms(&self) -> Option<u64> {
+        decode_idle(&self.ask(&Request::Idle).ok()?).ok()
+    }
+
     fn act(&self, window: &str, action: &Action, expect: Option<&Element>) -> Result<(), String> {
         // The control the plan was made for travels with the action, so the helper can refuse when the
         // element now under that id is a different one. An element action without it is not sent.

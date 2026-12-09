@@ -181,6 +181,25 @@ fn talk_key() -> Shortcut {
     Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::Space)
 }
 
+/// The emergency stop key (ADR-039): Control, Alt, Shift and Q, from anywhere, even when JARVIS is not in
+/// front. It trips the core's emergency stop, which also stops a running agent.
+fn kill_key() -> Shortcut {
+    Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT | Modifiers::SHIFT), Code::KeyQ)
+}
+
+/// What the core is told when the kill key goes down.
+const KILL_METHOD: &str = "emergency.trip";
+
+/// Trip the emergency stop, off the thread the key arrived on.
+fn send_kill(dir: PathBuf) {
+    std::thread::spawn(move || {
+        if let Ok(mut c) = Client::connect(&dir, ACTOR) {
+            let r = jarvis_ipc::request(&jarvis_contracts::new_uuid(), ACTOR, KILL_METHOD, &jarvis_contracts::new_uuid(), 5_000);
+            let _ = c.call(&r);
+        }
+    });
+}
+
 /// What the core is told when the key goes down or up.
 fn key_method(pressed: bool) -> &'static str {
     if pressed {
@@ -324,6 +343,8 @@ fn main() {
                 .with_handler(move |_app, shortcut, event| {
                     if *shortcut == talk_key() {
                         send_key(key_dir.clone(), event.state() == ShortcutState::Pressed);
+                    } else if *shortcut == kill_key() && event.state() == ShortcutState::Pressed {
+                        send_kill(key_dir.clone());
                     }
                 })
                 .build(),
@@ -353,6 +374,9 @@ fn main() {
             tray.build(app)?;
             // Another program may already own the key: the app still works, the key just does nothing.
             let _ = app.global_shortcut().register(talk_key());
+            // The emergency stop must work whenever JARVIS runs; if another program owns the key, the
+            // window's own stop buttons still work.
+            let _ = app.global_shortcut().register(kill_key());
             let label = waiting.clone();
             let handle = app.handle().clone();
             std::thread::spawn(move || {
@@ -433,6 +457,14 @@ mod tests {
         let win = support_dir_for(None, Some(OsStr::new("C:\\Users\\me\\AppData\\Roaming")), true);
         let w = win.to_string_lossy();
         assert!(w.starts_with("C:\\Users\\me") && w.ends_with("JARVIS"), "{w}");
+    }
+
+    #[test]
+    fn the_kill_key_is_control_alt_shift_q_and_trips_the_emergency_stop() {
+        assert_eq!(kill_key(), Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT | Modifiers::SHIFT), Code::KeyQ));
+        assert_ne!(kill_key(), talk_key());
+        assert_eq!(KILL_METHOD, "emergency.trip");
+        assert!(ALLOWED.contains(&KILL_METHOD));
     }
 
     #[test]

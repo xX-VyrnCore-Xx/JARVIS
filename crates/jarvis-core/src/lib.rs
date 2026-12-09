@@ -215,6 +215,8 @@ pub struct Core {
     ui: Mutex<Option<Arc<dyn jarvis_tools::ui::Ui>>>,
     /// When the last action on a window ran: actions are at least 300 ms apart (ADR-039).
     ui_last: Mutex<Option<std::time::Instant>>,
+    /// How long an action waits for the owner to stop using the keyboard and mouse (30 s).
+    ui_owner_wait: Mutex<std::time::Duration>,
     google: Mutex<Option<Arc<google::Google>>>,
 }
 
@@ -361,6 +363,7 @@ impl Core {
             web: Mutex::new(None),
             ui: Mutex::new(None),
             ui_last: Mutex::new(None),
+            ui_owner_wait: Mutex::new(std::time::Duration::from_secs(30)),
             google: Mutex::new(None),
         });
         core.close_stale_captures()?;

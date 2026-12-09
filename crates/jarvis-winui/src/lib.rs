@@ -3,13 +3,15 @@
 //! by the core, one request per run, so a crash in a COM call never takes the core down. It decides
 //! nothing: the core checks the program, the window and the answer again.
 
-use jarvis_uiwire::{encode_ack, encode_elements, encode_error, encode_windows, Request};
+use jarvis_uiwire::{
+    encode_ack, encode_elements, encode_error, encode_idle, encode_windows, Request,
+};
 
 #[cfg(windows)]
 mod uia;
 
 #[cfg(windows)]
-pub use uia::{act, list_windows, read_tree};
+pub use uia::{act, idle_ms, list_windows, read_tree};
 
 #[cfg(not(windows))]
 pub fn list_windows() -> Result<Vec<jarvis_uiwire::Window>, String> {
@@ -18,6 +20,11 @@ pub fn list_windows() -> Result<Vec<jarvis_uiwire::Window>, String> {
 
 #[cfg(not(windows))]
 pub fn read_tree(_window: &str) -> Result<Vec<jarvis_uiwire::Element>, String> {
+    Err("UI Automation exists only on Windows".into())
+}
+
+#[cfg(not(windows))]
+pub fn idle_ms() -> Result<u64, String> {
     Err("UI Automation exists only on Windows".into())
 }
 
@@ -37,6 +44,7 @@ pub fn handle(r: &Request) -> String {
         Request::Windows => {
             list_windows().map_or_else(|e| encode_error(&e), |w| encode_windows(&w))
         }
+        Request::Idle => idle_ms().map_or_else(|e| encode_error(&e), encode_idle),
         Request::Tree(w) => read_tree(w).map_or_else(|e| encode_error(&e), |t| encode_elements(&t)),
         Request::Act {
             window,

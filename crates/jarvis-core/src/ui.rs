@@ -15,6 +15,8 @@ pub(crate) const PREFIX: &str = "core.ui.";
 const ACT: &str = "core.ui.act";
 /// Least time between two actions on windows.
 const MIN_GAP: Duration = Duration::from_millis(300);
+/// The owner must have been idle this long before an action runs.
+const IDLE_NEEDED: Duration = Duration::from_secs(2);
 
 fn invalid(m: &str) -> JarvisError {
     JarvisError::new(ErrorCode::InvalidArgument, m)
@@ -110,6 +112,38 @@ impl Core {
         }
     }
 
+    /// How long an action waits for the owner to stop using the keyboard and mouse before it fails
+    /// (30 s by default).
+    pub fn set_ui_owner_wait(&self, d: Duration) {
+        *self
+            .ui_owner_wait
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = d;
+    }
+
+    /// The owner comes first: while they touched the keyboard or mouse in the last two seconds the action
+    /// waits; if they keep working past the limit, the action fails and is not done.
+    fn wait_for_owner(&self, helper: &dyn Ui) -> Result<(), String> {
+        let limit = *self
+            .ui_owner_wait
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let t0 = Instant::now();
+        loop {
+            match helper.owner_idle_ms() {
+                None => return Ok(()),
+                Some(ms) if ms >= IDLE_NEEDED.as_millis() as u64 => return Ok(()),
+                Some(_) => {}
+            }
+            if t0.elapsed() >= limit {
+                return Err(
+                    "you were using the keyboard or mouse, so the action was not done".into(),
+                );
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+
     /// `ui.invoke`, `ui.type` and `ui.key` for the agent loop: check the action against the policy, then
     /// ask the owner with a plain description of it. Nothing happens to any window before the grant.
     pub(crate) fn ui_act_request(&self, tool: &str, args: &Value) -> Result<Value, JarvisError> {
@@ -179,13 +213,17 @@ impl Core {
         };
         let kind = s("kind");
         let tool = format!("ui.{kind}");
-        let now = ui::plan_action(
-            helper.as_ref(),
-            &s("window"),
-            &action,
-            std::process::id(),
-            &[],
-        );
+        // The owner comes first: wait (up to the limit) until they have stopped using the keyboard and mouse,
+        // and only then look at the screen again, because the wait can be long.
+        let now = self.wait_for_owner(helper.as_ref()).and_then(|()| {
+            ui::plan_action(
+                helper.as_ref(),
+                &s("window"),
+                &action,
+                std::process::id(),
+                &[],
+            )
+        });
         let outcome: Result<String, String> = match now {
             Ok(plan)
                 if plan.summary == s("summary")

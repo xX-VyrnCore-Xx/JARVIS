@@ -23,6 +23,8 @@ struct Shared {
     done: Mutex<Vec<(Instant, String)>>,
     /// When set, the "Save" button turns into another one: the screen changed after the owner was asked.
     swapped: AtomicBool,
+    /// What the owner's idle time reads, one value per question; the last one repeats. Empty: unknown.
+    idle: Mutex<Vec<u64>>,
 }
 struct Fake(Arc<Shared>);
 impl Ui for Fake {
@@ -59,6 +61,14 @@ impl Ui for Fake {
             el("e2", "edit", "Text editor"),
             pw,
         ])
+    }
+    fn owner_idle_ms(&self) -> Option<u64> {
+        let mut v = self.0.idle.lock().unwrap();
+        match v.len() {
+            0 => None,
+            1 => Some(v[0]),
+            _ => Some(v.remove(0)),
+        }
     }
     fn act(&self, w: &str, a: &Action, e: Option<&Element>) -> Result<(), String> {
         self.0.done.lock().unwrap().push((
@@ -304,5 +314,87 @@ fn actions_are_spaced_out_and_the_audit_keeps_no_window_or_typed_text() {
     assert!(
         audit.contains("ui.type") && audit.contains("notepad"),
         "{audit}"
+    );
+}
+
+#[test]
+fn an_action_waits_while_the_owner_is_using_the_keyboard_or_mouse() {
+    let (data, docs) = (tmp("f-data"), tmp("f-docs"));
+    let (core, sh) = start(&data, &docs);
+    // Touched 0.1 s ago, then 0.2 s ago, then idle for 3 s: the action waits for the third answer.
+    *sh.idle.lock().unwrap() = vec![100, 200, 3_000];
+    let m = Script::new(&[
+        tool("ui.key", json!({"window": "100", "keys": "Enter"})),
+        fin("done"),
+    ]);
+    let o = owner(core.clone(), vec![true], None);
+    let t = Instant::now();
+    let r = go(&core, &m);
+    o.join().unwrap();
+    assert_eq!(r.steps[0].outcome, "ok", "{:?}", r.steps[0]);
+    assert!(
+        t.elapsed() >= Duration::from_millis(150),
+        "{:?}",
+        t.elapsed()
+    );
+    assert_eq!(sh.done.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn an_owner_who_never_stops_working_makes_the_action_fail_instead_of_fighting_for_the_cursor() {
+    let (data, docs) = (tmp("g-data"), tmp("g-docs"));
+    let (core, sh) = start(&data, &docs);
+    core.set_ui_owner_wait(Duration::from_millis(400));
+    *sh.idle.lock().unwrap() = vec![0];
+    let m = Script::new(&[
+        tool("ui.key", json!({"window": "100", "keys": "Enter"})),
+        fin("x"),
+    ]);
+    let o = owner(core.clone(), vec![true], None);
+    let r = go(&core, &m);
+    o.join().unwrap();
+    assert_ne!(r.steps[0].outcome, "ok");
+    assert!(
+        r.steps[0].shown.contains("keyboard or mouse"),
+        "{}",
+        r.steps[0].shown
+    );
+    assert!(sh.done.lock().unwrap().is_empty());
+}
+
+#[test]
+fn the_emergency_stop_ends_a_running_agent_and_cancels_what_it_was_waiting_for() {
+    let (data, docs) = (tmp("h-data"), tmp("h-docs"));
+    let (core, sh) = start(&data, &docs);
+    let m = Arc::new(Script::new(&[
+        tool("ui.invoke", json!({"window": "100", "element": "e1"})),
+        fin("x"),
+    ]));
+    // The real way a run is started, so that the owner's stop reaches it.
+    core.agent_start_with(m, "programmer", "work in my editor")
+        .unwrap();
+    for _ in 0..400 {
+        if !core.pending_approvals().unwrap().is_empty() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    assert!(!core.pending_approvals().unwrap().is_empty());
+    // The kill key trips the emergency stop.
+    core.emergency_trip("kill key").unwrap();
+    let mut view = core.agent_status();
+    for _ in 0..200 {
+        if view["run"]["running"] == json!(false) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+        view = core.agent_status();
+    }
+    assert_eq!(view["run"]["running"], json!(false), "{view}");
+    assert_eq!(view["run"]["ending"], json!("stopped"), "{view}");
+    assert!(sh.done.lock().unwrap().is_empty());
+    assert!(
+        core.pending_approvals().unwrap().is_empty(),
+        "nothing is left to be granted later"
     );
 }

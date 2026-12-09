@@ -44,6 +44,11 @@ pub struct Element {
 pub trait Ui: Send + Sync {
     fn windows(&self) -> Result<Vec<Window>, String>;
     fn tree(&self, window: &str) -> Result<Vec<Element>, String>;
+    /// How long ago the owner last touched the keyboard or mouse, in milliseconds; `None` when the
+    /// provider cannot tell (then nothing waits). Actions pause while this is under two seconds.
+    fn owner_idle_ms(&self) -> Option<u64> {
+        None
+    }
     /// Do one already-checked action (slice 8b). The default does nothing and says so: a provider that
     /// cannot act (the read-only ones, the fakes of 8a) can never be used to act by mistake.
     /// `expect` is the control the plan was made for: the helper must find that same control (type and
@@ -492,6 +497,8 @@ const MAX_WIRE_STR: usize = 2000;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Request {
     Windows,
+    /// How long the owner has been idle.
+    Idle,
     Tree(String),
     /// `control` and `name` are what the core saw at the element id (empty for a key): the helper
     /// refuses when the element now there is a different one.
@@ -506,6 +513,7 @@ pub enum Request {
 pub fn encode_request(r: &Request) -> String {
     match r {
         Request::Windows => json!({"op": "windows"}).to_string(),
+        Request::Idle => json!({"op": "idle"}).to_string(),
         Request::Tree(w) => json!({"op": "tree", "window": w}).to_string(),
         Request::Act {
             window,
@@ -533,6 +541,7 @@ pub fn decode_request(line: &str) -> Result<Request, &'static str> {
     let v: Value = serde_json::from_str(line.trim()).map_err(|_| "not a request")?;
     match v["op"].as_str() {
         Some("windows") => Ok(Request::Windows),
+        Some("idle") => Ok(Request::Idle),
         Some("tree") => {
             let w = v["window"].as_str().ok_or("no window")?;
             if !window_ok(w) {
@@ -596,6 +605,19 @@ pub fn decode_request(line: &str) -> Result<Request, &'static str> {
 
 fn window_ok(w: &str) -> bool {
     !w.is_empty() && w.len() <= 20 && w.bytes().all(|b| b.is_ascii_digit())
+}
+
+pub fn encode_idle(ms: u64) -> String {
+    json!({"ok": true, "idle_ms": ms}).to_string()
+}
+
+pub fn decode_idle(line: &str) -> Result<u64, String> {
+    let v: Value = serde_json::from_str(line.trim())
+        .map_err(|_| "the helper's answer is not readable".to_string())?;
+    match (v["ok"].as_bool(), v["idle_ms"].as_u64()) {
+        (Some(true), Some(ms)) => Ok(ms),
+        _ => Err("the helper could not tell".into()),
+    }
 }
 
 /// The helper's answer to an action: `{"ok":true}` or an error line.

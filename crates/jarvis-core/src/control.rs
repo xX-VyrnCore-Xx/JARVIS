@@ -120,6 +120,8 @@ impl Core {
             &NoCredentials,
             Duration::from_millis(500),
         )?;
+        // An agent that is working for the owner stops too (a request it waits on is declined).
+        self.agent_stop();
         let ids: Vec<String> = self.store.read(|c| {
             let mut st =
                 c.prepare("SELECT id FROM tasks WHERE state IN ('QUEUED','RUNNING') ORDER BY id")?;
