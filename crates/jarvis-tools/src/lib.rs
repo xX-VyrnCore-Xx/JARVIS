@@ -3,6 +3,7 @@
 //! validates, authorizes, isolates and verifies every call. Output is always untrusted data.
 
 pub mod catalog;
+pub mod files;
 pub mod manifest;
 pub mod registry;
 pub mod schema;

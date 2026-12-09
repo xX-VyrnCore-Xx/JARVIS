@@ -729,3 +729,9 @@ Commands run in this Linux session (the workflows themselves only run on GitHub)
 ## Slice 2b, first part (ADR-034)
 - `cargo clippy --workspace --all-targets --locked --offline -- -D warnings`: clean; `jarvis-check all`: PASS; `cargo test -p jarvis-ipc` and `-p jarvis-core --lib` on Linux: see CI.
 - Not verified here: the Windows build and the Windows opener (`rundll32`); CI is the evidence.
+
+## Slice 3 part 1: files tool, read side (ADR-035)
+- Tests written first (`crates/jarvis-tools/tests/files.rs`, 7 tests: read/offset/UTF-8 cut, refusals, locked secrets, search, bounds, link escape) failed 7 of 7, then passed after the code.
+- `cargo test -p jarvis-tools -p jarvis-agents`, `cargo test -p jarvis-core --test tools --test workflows` (Linux): pass. Existing catalogue tests updated for 22 tools / 3 implemented (not weakened: counts only).
+- `cargo clippy --workspace --all-targets --locked --offline -- -D warnings`: clean; `jarvis-check all`: PASS.
+- Not verified here: Windows behaviour (junctions, reserved device names, 8.3 names, ADS). The Windows job is the evidence; these cases are still to be added as Windows-only tests.

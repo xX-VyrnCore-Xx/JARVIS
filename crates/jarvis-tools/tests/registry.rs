@@ -79,10 +79,16 @@ fn test_tools_skills_001_all_twenty_categories_have_an_entry_and_a_status() {
     assert_eq!(Category::ALL.len(), 20);
     for c in Category::ALL {
         let n = cat.iter().filter(|m| m.category == c).count();
-        assert_eq!(n, 1, "{}", c.key());
+        // Every category has a tool; the file system has three since ADR-035.
+        assert_eq!(
+            n,
+            if c == Category::FileSystem { 3 } else { 1 },
+            "{}",
+            c.key()
+        );
     }
     let ids: BTreeSet<&str> = cat.iter().map(|m| m.id.as_str()).collect();
-    assert_eq!(ids.len(), 20, "tool ids are unique");
+    assert_eq!(ids.len(), 22, "tool ids are unique");
     let implemented: Vec<&str> = cat
         .iter()
         .filter(|m| m.status == Status::Implemented)
@@ -90,7 +96,7 @@ fn test_tools_skills_001_all_twenty_categories_have_an_entry_and_a_status() {
         .collect();
     assert_eq!(
         implemented,
-        ["fs.list"],
+        ["fs.list", "fs.read", "fs.search"],
         "only what exists is marked implemented"
     );
     for c in Category::ALL {
@@ -102,7 +108,7 @@ fn test_tools_skills_001_all_twenty_categories_have_an_entry_and_a_status() {
 fn the_catalog_registers_and_a_planned_tool_is_refused_not_run() {
     let root = dir("planned");
     let reg = builtin(std::slice::from_ref(&root)).unwrap();
-    assert_eq!(reg.manifests().len(), 20);
+    assert_eq!(reg.manifests().len(), 22);
     let mut e = engine(&reg, &root);
     e.grant(Grant {
         actor: "agent".into(),
@@ -132,7 +138,7 @@ fn the_catalog_registers_and_a_planned_tool_is_refused_not_run() {
 fn a_status_and_an_executor_must_agree() {
     let root = dir("agree");
     let mut r = Registry::new(&[root]).unwrap();
-    let planned = builtin_catalog().remove(1);
+    let planned = builtin_catalog().remove(3); // the first one that is only declared (`shell.run`)
     let reached = Arc::new(AtomicUsize::new(0));
     let ex: Arc<dyn Executor> = Arc::new(Probe {
         reached,

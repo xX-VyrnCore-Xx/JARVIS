@@ -8,6 +8,11 @@ Local builds without the signing key are **unsigned and not notarized** and must
 
 A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/SECURITY.md)): see [BUILD.md](BUILD.md).
 
+## Unreleased: files tool, read side (ADR-035, slice 3 part 1)
+- New tools `fs.read` (UTF-8 text, at most 256 KiB per call, with offset; binary files refused) and `fs.search` (by name or by text; at most 200 results, 8 levels deep, links never followed). Both read-only and risk R0, inside the folders in `tools.roots`.
+- Secrets stay locked even inside an allowed folder: `.env*`, `*.pem`, `*.key`, `*.pfx`, `*.p12`, `*.kdbx`, `*.token`, `id_*`, `credentials*`, `.ssh`, `.aws`, `.gnupg`, `.azure`, `.git/config`, browser `User Data`. The check is in the path resolver, so every tool inherits it.
+- Not done yet in this slice: create, write, move, delete (each needs approval, backup and Recycle Bin), the Control Center page for choosing folders, the per-folder cloud flag.
+
 ## Unreleased: macOS removed from main (ADR-034, slice 2a: files)
 - Archived first: the branch `archive/macos-0.4.21` holds the whole repository as released in v0.4.21 (all macOS code, helpers and scripts).
 - Removed from `main`: `native/` (the Swift helpers: thermal, screen, wake word, microphone, uninstaller, Swift worker), `assets/dmg/`, `scripts/build.sh`, `ci-sign.sh`, `make-dmg.sh`, `launchd-smoke.sh`, its signing test, and the workflow `release.yml`; the three Rust tests that needed the Swift programs (the Swift worker, the screen helper's self-test, the thermal helper against `pmset`).

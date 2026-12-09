@@ -80,7 +80,7 @@ fn tools_are_off_without_folders_and_the_read_only_tool_stays_inside_them_with_a
     let tools = v["tools"].as_array().unwrap();
     assert_eq!(
         tools.len(),
-        20,
+        22,
         "the whole catalog is listed, with honest statuses"
     );
     let fs = tools.iter().find(|t| t["id"] == "fs.list").unwrap();
@@ -91,10 +91,10 @@ fn tools_are_off_without_folders_and_the_read_only_tool_stays_inside_them_with_a
             .iter()
             .filter(|t| t["status"] == "implemented")
             .count(),
-        1
+        3
     );
 
-    // The one real tool lists names, sorted, and says its result is untrusted data.
+    // The first real tool lists names, sorted, and says its result is untrusted data.
     let (st, v) = call(
         &mut cl,
         "tool.run",

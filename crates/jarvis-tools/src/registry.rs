@@ -124,7 +124,11 @@ impl Registry {
             let n = normalize(raw).ok_or_else(bad)?;
             // Canonicalizing resolves every symlink, so a link out of a root is caught here.
             let real = std::fs::canonicalize(os_path(&n)).map_err(|_| bad())?;
-            if !self.roots.iter().any(|r| real.starts_with(r)) {
+            let Some(inside) = self.roots.iter().find_map(|r| real.strip_prefix(r).ok()) else {
+                return Err(bad());
+            };
+            // Secrets stay locked even inside a folder the owner allowed (ADR-035).
+            if crate::files::is_locked(inside) {
                 return Err(bad());
             }
             out.insert(k.clone(), real);
@@ -234,8 +238,12 @@ impl Executor for FsList {
 pub fn builtin(roots: &[PathBuf]) -> Result<Registry, JarvisError> {
     let mut r = Registry::new(roots)?;
     for m in crate::catalog::builtin_catalog() {
-        let exec: Option<Arc<dyn Executor>> =
-            (m.id == "fs.list").then(|| Arc::new(FsList) as Arc<dyn Executor>);
+        let exec: Option<Arc<dyn Executor>> = match m.id.as_str() {
+            "fs.list" => Some(Arc::new(FsList)),
+            "fs.read" => Some(Arc::new(crate::files::FsRead)),
+            "fs.search" => Some(Arc::new(crate::files::FsSearch)),
+            _ => None,
+        };
         r.register(m, exec)?;
     }
     Ok(r)
