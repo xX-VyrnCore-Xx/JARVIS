@@ -293,7 +293,8 @@ fn the_worker_environment_is_built_from_nothing() {
         .any(|(k, v)| k == "TEMP" && v == &tmp.to_string_lossy()));
     // None of the parent's variables, whatever they are, is copied.
     for (k, _) in std::env::vars() {
-        if !keys.contains(&k.as_str()) {
+        // Windows variable names are not case-sensitive (the system may report COMSPEC for ComSpec).
+        if !keys.iter().any(|x| x.eq_ignore_ascii_case(&k)) {
             assert!(!e.iter().any(|(ek, _)| ek.eq_ignore_ascii_case(&k)), "{k}");
         }
     }

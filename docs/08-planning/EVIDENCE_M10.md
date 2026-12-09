@@ -803,3 +803,11 @@ Commands run:
 - `cargo clippy -p jarvis-core --all-targets -- -D warnings` -> clean
 - `cargo fmt -p jarvis-core`
 - `npx vitest run` (apps/desktop) -> 234 passed; `npx tsc --noEmit` -> clean
+
+## Windows CI result for d4c8a4c (run 48354738777) and the fixes
+
+`proc_approval` (6 tests) now passes on Windows: the container launch works with the profile variables. Three failures remained:
+- `a_runaway_worker_is_stopped_at_the_timeout...`: the test used `ping`, which ends at once inside a container with no network. Now a pure cmd busy loop.
+- `an_isolated_run_cleans_up_after_itself`: the working-folder grant was written after the TEMP grant while TEMP sits inside the folder, so the folder's inheritance pass could overwrite it. The folder is now granted first, TEMP last, revoked in reverse; the failure message now includes stderr.
+- `the_worker_environment_is_built_from_nothing`: test bug, Windows reports `COMSPEC` for `ComSpec`; compared case-insensitively.
+Local proof is only `cargo test -p jarvis-tools --test proc` and the windows-gnu type-check; the result is pending the next CI run.

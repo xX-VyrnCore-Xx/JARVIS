@@ -257,7 +257,7 @@ pub fn run_isolated(r: &IsolatedRun<'_>) -> io::Result<Captured> {
     }
     impl Drop for Cleanup<'_> {
         fn drop(&mut self) {
-            for d in &self.granted {
+            for d in self.granted.iter().rev() {
                 let _ = self.ac.revoke(d);
             }
             let _ = std::fs::remove_dir_all(&self.temp);
@@ -267,16 +267,18 @@ pub fn run_isolated(r: &IsolatedRun<'_>) -> io::Result<Captured> {
         |what: &'static str| move |e: io::Error| io::Error::new(e.kind(), format!("{what}: {e}"));
     let ac = AppContainer::open(r.profile).map_err(stage("opening the container profile"))?;
     std::fs::create_dir_all(r.temp).map_err(stage("creating the private TEMP"))?;
+    // The working folder first, then the private TEMP: when one sits inside the other, the more specific
+    // grant must be the last one written, or the folder's inheritance pass could overwrite it.
     let mut guard = Cleanup {
         ac: &ac,
-        granted: vec![r.temp.to_path_buf()],
+        granted: vec![r.cwd.to_path_buf()],
         temp: r.temp.to_path_buf(),
     };
-    ac.grant(r.temp, true)
-        .map_err(stage("granting the private TEMP"))?;
-    guard.granted.push(r.cwd.to_path_buf());
     ac.grant(r.cwd, r.write)
         .map_err(stage("granting the working folder"))?;
+    guard.granted.push(r.temp.to_path_buf());
+    ac.grant(r.temp, true)
+        .map_err(stage("granting the private TEMP"))?;
     run_captured_in(
         &ac,
         r.program,
@@ -565,7 +567,8 @@ mod tests {
         assert!(out.contains("inside-secret"), "{out} / {}", text(&c.stderr));
         assert!(
             out.contains("scratch"),
-            "the private TEMP is writable: {out}"
+            "the private TEMP is writable: {out} / {}",
+            text(&c.stderr)
         );
         assert!(!tmp.exists(), "the private TEMP is deleted afterwards");
         // The grant on the working folder is gone: a fresh run in the same profile cannot read it.
@@ -705,7 +708,10 @@ mod tests {
     #[test]
     fn a_runaway_worker_is_stopped_at_the_timeout_and_dies_with_its_job() {
         let ac = profile("slow");
-        let args = ["/c".to_string(), "ping -n 60 127.0.0.1 >NUL".to_string()];
+        let args = [
+            "/c".to_string(),
+            "for /l %i in (1,1,2000000000) do @rem".to_string(),
+        ];
         let t0 = Instant::now();
         let c = run_captured_in(
             &ac,
