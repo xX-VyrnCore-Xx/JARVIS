@@ -310,3 +310,23 @@ pub fn check(roots: &[PathBuf], env: &ProcEnv, r: &Request) -> Result<Checked, &
         write: r.write,
     })
 }
+
+/// The only environment a worker gets (ADR-036): system variables and its own private `TEMP`.
+/// Nothing from the core's environment (API keys, tokens, user paths) is copied.
+pub fn minimal_env(env: &ProcEnv, temp: &Path) -> Vec<(String, String)> {
+    let root = env
+        .system_dir
+        .parent()
+        .map_or_else(String::new, |p| p.to_string_lossy().into_owned());
+    let sys = env.system_dir.to_string_lossy().into_owned();
+    let t = temp.to_string_lossy().into_owned();
+    vec![
+        ("SystemRoot".into(), root.clone()),
+        ("SystemDrive".into(), root.chars().take(2).collect()),
+        ("ComSpec".into(), format!("{sys}\\cmd.exe")),
+        ("PATH".into(), format!("{sys};{root}")),
+        ("PATHEXT".into(), ".COM;.EXE;.BAT;.CMD".into()),
+        ("TEMP".into(), t.clone()),
+        ("TMP".into(), t),
+    ]
+}

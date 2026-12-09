@@ -9,8 +9,8 @@ use super::*;
 use windows_sys::Win32::Foundation::ERROR_ALREADY_EXISTS;
 use windows_sys::Win32::Security::Authorization::{
     GetNamedSecurityInfoW, SetEntriesInAclW, SetNamedSecurityInfoW, EXPLICIT_ACCESS_W,
-    GRANT_ACCESS, NO_MULTIPLE_TRUSTEE, SE_FILE_OBJECT, TRUSTEE_IS_SID, TRUSTEE_IS_UNKNOWN,
-    TRUSTEE_W,
+    GRANT_ACCESS, NO_MULTIPLE_TRUSTEE, REVOKE_ACCESS, SE_FILE_OBJECT, TRUSTEE_IS_SID,
+    TRUSTEE_IS_UNKNOWN, TRUSTEE_W,
 };
 use windows_sys::Win32::Security::Isolation::{
     CreateAppContainerProfile, DeleteAppContainerProfile, DeriveAppContainerSidFromAppContainerName,
@@ -24,7 +24,7 @@ use windows_sys::Win32::Storage::FileSystem::{
 };
 use windows_sys::Win32::System::Threading::{
     CreateProcessW, DeleteProcThreadAttributeList, InitializeProcThreadAttributeList,
-    UpdateProcThreadAttribute, EXTENDED_STARTUPINFO_PRESENT,
+    UpdateProcThreadAttribute, CREATE_UNICODE_ENVIRONMENT, EXTENDED_STARTUPINFO_PRESENT,
     PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, STARTUPINFOEXW,
 };
 
@@ -97,6 +97,15 @@ impl AppContainer {
         } else {
             FILE_GENERIC_READ | FILE_GENERIC_EXECUTE
         };
+        self.edit_acl(dir, GRANT_ACCESS, mask)
+    }
+
+    /// Take back every grant this container has on `dir` (and what inherited it).
+    pub fn revoke(&self, dir: &Path) -> io::Result<()> {
+        self.edit_acl(dir, REVOKE_ACCESS, 0)
+    }
+
+    fn edit_acl(&self, dir: &Path, mode: i32, mask: u32) -> io::Result<()> {
         let path = wide(&dir.to_string_lossy());
         let mut old: *mut ACL = std::ptr::null_mut();
         let mut sd = std::ptr::null_mut();
@@ -118,7 +127,7 @@ impl AppContainer {
         }
         let ea = EXPLICIT_ACCESS_W {
             grfAccessPermissions: mask,
-            grfAccessMode: GRANT_ACCESS,
+            grfAccessMode: mode,
             grfInheritance: SUB_CONTAINERS_AND_OBJECTS_INHERIT,
             Trustee: TRUSTEE_W {
                 pMultipleTrustee: std::ptr::null_mut(),
@@ -184,19 +193,38 @@ impl Drop for AppContainer {
     }
 }
 
+/// A Unicode environment block: `NAME=value\0` for each pair (sorted by name), then one more `\0`.
+fn env_block(env: &[(String, String)]) -> Vec<u16> {
+    let mut pairs: Vec<&(String, String)> = env.iter().collect();
+    pairs.sort_by_key(|(k, _)| k.to_uppercase());
+    let mut out: Vec<u16> = Vec::new();
+    for (k, v) in pairs {
+        out.extend(format!("{k}={v}").encode_utf16());
+        out.push(0);
+    }
+    out.push(0);
+    if out.len() == 1 {
+        out.push(0); // an empty block is two NULs
+    }
+    out
+}
+
 /// Run `exe` inside `ac` (no capabilities, job limits, no standard input), collect at most `max_out`
-/// bytes of each output stream and stop it after `timeout`.
+/// bytes of each output stream and stop it after `timeout`. The worker gets exactly the environment
+/// in `env` and nothing from ours (ADR-036).
+#[allow(clippy::too_many_arguments)]
 pub fn run_captured_in(
     ac: &AppContainer,
     exe: &Path,
     args: &[String],
     cwd: Option<&Path>,
+    env: &[(String, String)],
     limits: Limits,
     timeout: std::time::Duration,
     max_out: usize,
 ) -> io::Result<Captured> {
     capture_with(timeout, max_out, |oe| {
-        spawn_in(ac, exe, args, cwd, limits, oe)
+        spawn_in(ac, exe, args, cwd, env, limits, oe)
     })
 }
 
@@ -205,6 +233,7 @@ fn spawn_in(
     exe: &Path,
     args: &[String],
     cwd: Option<&Path>,
+    env: &[(String, String)],
     limits: Limits,
     out_err: Option<(HANDLE, HANDLE)>,
 ) -> io::Result<Restricted> {
@@ -216,6 +245,7 @@ fn spawn_in(
     let mut cmdline = wide(&cmdline);
     let exe_w = wide(&exe.to_string_lossy());
     let cwd_w = cwd.map(|c| wide(&c.to_string_lossy()));
+    let env_w = env_block(env);
 
     let mut size = 0usize;
     // SAFETY: the documented size query: a null list with one attribute; it fails and fills `size`.
@@ -269,7 +299,8 @@ fn spawn_in(
     let inherit = i32::from(out_err.is_some());
     let mut pi = PROCESS_INFORMATION::default();
     // SAFETY: all strings are NUL-terminated and outlive the call, `cmdline` is writable as required,
-    // only the two pipe ends marked inheritable are inherited, and the extended startup info carries
+    // only the two pipe ends marked inheritable are inherited, `env_w` is a double-NUL-terminated
+    // Unicode block that outlives the call, and the extended startup info carries
     // the initialised attribute list (the AppContainer identity) with the matching `cb`.
     let ok = unsafe {
         CreateProcessW(
@@ -278,8 +309,11 @@ fn spawn_in(
             std::ptr::null(),
             std::ptr::null(),
             inherit,
-            CREATE_SUSPENDED | CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT,
-            std::ptr::null(),
+            CREATE_SUSPENDED
+                | CREATE_NO_WINDOW
+                | EXTENDED_STARTUPINFO_PRESENT
+                | CREATE_UNICODE_ENVIRONMENT,
+            env_w.as_ptr().cast(),
             cwd_w.as_ref().map_or(std::ptr::null(), |c| c.as_ptr()),
             &si.StartupInfo,
             &mut pi,
@@ -321,6 +355,15 @@ mod tests {
         AppContainer::open(&format!("jarvis.test.{tag}.{}", std::process::id())).expect("profile")
     }
 
+    fn test_env() -> Vec<(String, String)> {
+        let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+        vec![
+            ("SystemRoot".into(), root.clone()),
+            ("ComSpec".into(), format!(r"{root}\System32\cmd.exe")),
+            ("PATH".into(), format!(r"{root}\System32;{root}")),
+        ]
+    }
+
     fn sys32() -> PathBuf {
         PathBuf::from(std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into()))
             .join("System32")
@@ -333,6 +376,7 @@ mod tests {
             &cmd_exe(),
             &args,
             Some(cwd),
+            &test_env(),
             Limits {
                 max_processes: 0,
                 ..Limits::default()
@@ -401,6 +445,39 @@ mod tests {
         assert!(d.join("out.txt").exists());
         let _ = ac.delete_profile();
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_revoked_grant_no_longer_lets_the_worker_in() {
+        let d = scratch("revoke");
+        std::fs::write(d.join("in.txt"), "inside-secret").expect("file");
+        let ac = profile("revoke");
+        ac.grant(&d, false).expect("grant");
+        let before = run(&ac, &d, "type in.txt");
+        assert_eq!(before.status, Some(0), "stderr: {}", text(&before.stderr));
+        ac.revoke(&d).expect("revoke");
+        let after = run(
+            &ac,
+            &sys32(),
+            &format!("type {}", quote_arg(&d.join("in.txt").to_string_lossy())),
+        );
+        assert_ne!(after.status, Some(0), "access must be gone");
+        assert!(!text(&after.stdout).contains("inside-secret"));
+        let _ = ac.delete_profile();
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn the_worker_gets_only_the_environment_it_was_given() {
+        let ac = profile("env");
+        let c = run(&ac, &sys32(), "set");
+        assert_eq!(c.status, Some(0), "stderr: {}", text(&c.stderr));
+        let out = text(&c.stdout).to_uppercase();
+        assert!(out.contains("SYSTEMROOT="));
+        // Present in any logged-in user's own environment, so it must not leak in.
+        assert!(!out.contains("USERPROFILE="), "leaked: {out}");
+        assert!(!out.contains("APPDATA="), "leaked: {out}");
+        let _ = ac.delete_profile();
     }
 
     #[test]
@@ -481,6 +558,7 @@ mod tests {
             &curl,
             &args,
             Some(&sys32()),
+            &test_env(),
             limits,
             Duration::from_secs(30),
             4096,
@@ -505,6 +583,7 @@ mod tests {
             &cmd_exe(),
             &args,
             Some(&sys32()),
+            &test_env(),
             Limits {
                 max_processes: 0,
                 ..Limits::default()
@@ -526,6 +605,7 @@ mod tests {
             Path::new(r"C:\definitely\not\here.exe"),
             &[],
             None,
+            &test_env(),
             Limits::default(),
             Duration::from_secs(5),
             1024,

@@ -245,3 +245,32 @@ fn the_owner_is_told_everything_before_deciding() {
     let t = describe(&check(&w.roots, &w.env, &r).unwrap());
     assert!(t.contains("read and write"));
 }
+
+#[test]
+fn the_worker_environment_is_built_from_nothing() {
+    let w = world("env");
+    let tmp = w.base.join("tmp");
+    let e = jarvis_tools::proc::minimal_env(&w.env, &tmp);
+    let keys: Vec<&str> = e.iter().map(|(k, _)| k.as_str()).collect();
+    assert_eq!(
+        keys,
+        [
+            "SystemRoot",
+            "SystemDrive",
+            "ComSpec",
+            "PATH",
+            "PATHEXT",
+            "TEMP",
+            "TMP"
+        ]
+    );
+    assert!(e
+        .iter()
+        .any(|(k, v)| k == "TEMP" && v == &tmp.to_string_lossy()));
+    // None of the parent's variables, whatever they are, is copied.
+    for (k, _) in std::env::vars() {
+        if !keys.contains(&k.as_str()) {
+            assert!(!e.iter().any(|(ek, _)| ek.eq_ignore_ascii_case(&k)), "{k}");
+        }
+    }
+}
