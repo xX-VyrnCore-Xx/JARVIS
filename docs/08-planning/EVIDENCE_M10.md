@@ -993,3 +993,7 @@ Run `48398044972` of workflow `ci`: **success** (the Windows job included: frame
 - **Proven by the `macos` workflow on e982ea7**: 19 Swift tests pass, 0 failures and `JarvisUI` compiles. The first M-4 run (afcbb02) failed on a real error: `Frame` was declared twice (wire frame and event frame); fixed by naming the second `EventFrame`.
 - M-5: `Panels.swift` ports `noticesOf` and the activity list; `protocols/view.v1.cases.json` gained `notices` (3) and `activity` (1) cases read by both clients (TypeScript 16 cases in total pass here). `CoreScreen` now shows the real "Recent activity" and "Notices" panels; System, Agents, Goals and Projects are still placeholders (they need host/agents/projects data from the core).
 - **Not run for M-5**: Swift side, until the `macos` workflow on this commit.
+
+## CI flake fixed: recovery test
+
+- Run on d2849e6: `test_recovery_001_protocol_violations_isolate_the_worker_and_notify` failed once on Windows (`left: "QUEUED", right: "SUSPENDED"`): the test read the task state right after it saw the quarantine flag, and the state is recorded a moment later. Nothing in the changed code touches recovery. Fix at the root: the test now waits for the state (10 s, with the state in the failure message) instead of reading it once. The check is not weakened: the task must still end SUSPENDED.

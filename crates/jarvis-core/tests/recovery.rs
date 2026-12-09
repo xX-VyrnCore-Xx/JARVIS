@@ -411,8 +411,12 @@ fn test_recovery_001_protocol_violations_isolate_the_worker_and_notify() {
         "a misbehaving worker must be isolated"
     );
     assert_eq!(core.health().worker_pid, None);
-    assert_eq!(state(&core, &id), "SUSPENDED");
-    // The quarantine flag can be seen a moment before the notification is recorded.
+    // The quarantine flag can be seen a moment before the task's state and the notification are recorded.
+    assert!(
+        wait(10, || state(&core, &id) == "SUSPENDED"),
+        "the task must be suspended, was {}",
+        state(&core, &id)
+    );
     assert!(
         wait(10, || !notifier.0.lock().unwrap().is_empty()),
         "the owner must be notified"
