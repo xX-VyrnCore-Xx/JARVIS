@@ -63,7 +63,7 @@ impl Core {
             .store()
             .read(|c| {
                 c.prepare(
-                    "SELECT role, object_id FROM messages WHERE conversation_id=?1 AND id<>?2 AND format='text' \
+                    "SELECT role, object_id FROM messages WHERE conversation_id=?1 AND id<>?2 AND format IN ('text','markdown') \
                      ORDER BY rowid DESC LIMIT ?3",
                 )?
                 .query_map((conv, &current, HISTORY_MESSAGES as i64), |r| {
@@ -213,7 +213,7 @@ impl Core {
                 "the answer was empty",
             ));
         }
-        let answered = self.add_message(project, Some(&conv), "assistant", "text", &reply)?;
+        let answered = self.add_message(project, Some(&conv), "assistant", "markdown", &reply)?;
         let speaker = self
             .speaker
             .lock()

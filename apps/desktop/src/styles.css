@@ -533,3 +533,14 @@ html { scroll-behavior: smooth; }
 .msg-meta { display: flex; gap: var(--space-3); align-items: center; justify-content: flex-end; margin-top: var(--space-2); font-size: .8rem; }
 .connectors { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
 .conn { display: flex; justify-content: space-between; gap: var(--space-3); align-items: center; }
+
+/* Answers written in Markdown: readable code, tables and lists inside a chat bubble */
+.chat .md > * { margin-block: 0 var(--space-3); }
+.chat .md > :last-child { margin-bottom: 0; }
+.chat .md h1, .chat .md h2, .chat .md h3, .chat .md h4 { font-size: 1.05em; margin-block: var(--space-3) var(--space-2); }
+.chat .md ul, .chat .md ol { padding-inline-start: 1.4rem; }
+.chat .md pre.code { overflow-x: auto; white-space: pre; padding: var(--space-3); border-radius: var(--radius); background: var(--c-surface); border: 1px solid var(--line); font-size: .85rem; }
+.chat .md code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .9em; }
+.chat .md :not(pre) > code { padding: .05rem .3rem; border-radius: .25rem; background: color-mix(in srgb, var(--c-accent) 14%, transparent); }
+.chat .md table { display: block; max-width: 100%; overflow-x: auto; }
+.chat .md blockquote { margin-inline: 0; padding-inline-start: var(--space-3); border-inline-start: .2rem solid var(--line); color: var(--c-muted); }

@@ -174,6 +174,17 @@ fn the_cloud_answer_path_fails_closed_then_answers_with_conversation_context_ins
     let r1 = core.converse(&p, None, "first question", false).unwrap();
     assert_eq!(r1["reply"], "Hello from the synthetic fixture.");
     let conv = r1["conversation"].as_str().unwrap().to_string();
+    // The model writes Markdown (headings, lists, code blocks); the app draws it safely, so it is stored as such.
+    let view = core.project_view(&p).unwrap();
+    let msgs = view["conversations"][0]["messages"].as_array().unwrap();
+    assert_eq!(
+        (msgs[0]["role"].clone(), msgs[0]["format"].clone()),
+        (json!("user"), json!("text"))
+    );
+    assert_eq!(
+        (msgs[1]["role"].clone(), msgs[1]["format"].clone()),
+        (json!("assistant"), json!("markdown"))
+    );
     core.converse(&p, Some(&conv), "second question", false)
         .unwrap();
     let sent = net.requests("integrate.api.nvidia.com");

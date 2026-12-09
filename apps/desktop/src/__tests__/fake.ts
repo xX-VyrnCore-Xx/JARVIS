@@ -60,7 +60,7 @@ export class FakeCore implements CoreBridge {
       p.conversations.push(c);
     }
     c.messages.push({ id: `u${this.said.length}`, role: "user", format: "text", body: text, at: 0 });
-    c.messages.push({ id: `a${this.said.length}`, role: "assistant", format: "text", body: "Here is the answer.", at: 0 });
+    c.messages.push({ id: `a${this.said.length}`, role: "assistant", format: "markdown", body: "Here is the answer.", at: 0 });
   }
   async getArtifact(id: string) { return this.artifacts[id]; }
   async pauseTask(id: string) { this.paused.push(id); }

@@ -8,6 +8,11 @@ Local builds without the signing key are **unsigned and not notarized** and must
 
 A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/SECURITY.md)): see [BUILD.md](BUILD.md).
 
+## Release 0.4.21: answers are drawn as Markdown
+- JARVIS's answers are stored as Markdown instead of plain text, so headings, lists, tables and code blocks in an answer are drawn properly in the chat (safe rendering as before: HTML is shown as text, links are shown and never followed, nothing is run). Code blocks scroll sideways instead of overflowing.
+- Conversation history sent back to the model includes these answers (the filter used to accept only plain-text messages; the new test caught that). Answers saved by older versions stay plain text.
+- Reading aloud still reads the raw text of the answer; cleaning Markdown symbols out of speech is not done yet.
+
 ## Release 0.4.20: Test connection per model, macOS and Windows worked on separately
 - Test connection now succeeds when at least one model answers and lists each model that does not, with its reason and a next step; it is an error only when none answers. (Direct check of the old default: NVIDIA answers `410 Gone, end of life on 2026-08-26` for `meta/llama-3.3-70b-instruct`; the new ids pass NVIDIA's key check but chat was not tried without a key.)
 - Platform separation (docs/07-engineering/PLATFORM_TEAMS.md): the Windows CI checks are their own workflow `ci-windows.yml`; `ci` keeps only the macOS gate and its name; the Windows installer settings left the shared `tauri.conf.json` (the Windows build script already passes them); `.github/CODEOWNERS` maps paths to owners. No change to the apps' behaviour.
