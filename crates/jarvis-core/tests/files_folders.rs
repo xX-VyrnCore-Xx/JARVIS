@@ -144,3 +144,69 @@ fn the_owner_can_take_a_folder_away_without_asking_but_not_one_from_the_configur
         .file_request(&json!({"op": "create", "path": docs.join("x.txt"), "content": "x"}))
         .is_err());
 }
+
+#[test]
+fn results_reach_the_cloud_model_only_from_a_folder_the_owner_switched_on_by_approval() {
+    let (data, docs, other) = (tmp("e-data"), tmp("e-docs"), tmp("e-other"));
+    std::fs::create_dir_all(docs.join("sub")).unwrap();
+    let core = start(&data);
+    core.attach_tools(std::slice::from_ref(&docs)).unwrap();
+    let inside = docs.join("sub").join("a.txt");
+    assert!(!core.cloud_ok(inside.to_str().unwrap()), "off by default");
+    // Not an allowed folder: refused, nothing asked.
+    assert!(core.folder_cloud(other.to_str().unwrap(), true).is_err());
+    assert!(core.pending_approvals().unwrap().is_empty());
+    // Asking changes nothing until the owner grants; a denial leaves it off.
+    let v = core.folder_cloud(docs.to_str().unwrap(), true).unwrap();
+    assert!(!core.cloud_ok(inside.to_str().unwrap()));
+    assert_eq!(
+        core.decide_approval(&id_of(&v), false).unwrap(),
+        Decided::Denied
+    );
+    assert!(!core.cloud_ok(inside.to_str().unwrap()));
+    let v = core.folder_cloud(docs.to_str().unwrap(), true).unwrap();
+    assert!(v["summary"].as_str().unwrap().contains("cloud"));
+    core.decide_approval(&id_of(&v), true).unwrap();
+    assert!(core.cloud_ok(inside.to_str().unwrap()));
+    assert!(core.cloud_ok(docs.to_str().unwrap()));
+    assert!(
+        !core.cloud_ok(other.join("x.txt").to_str().unwrap()),
+        "only inside that folder"
+    );
+    assert!(
+        !core.cloud_ok(&format!("{}/../x.txt", docs.display())),
+        "no escape by .."
+    );
+    assert_eq!(
+        core.tools_status().unwrap()["cloud_folders"],
+        json!([docs.display().to_string()])
+    );
+    // Switching off needs no approval and takes effect at once.
+    core.folder_cloud(docs.to_str().unwrap(), false).unwrap();
+    assert!(!core.cloud_ok(inside.to_str().unwrap()));
+    assert_eq!(core.tools_status().unwrap()["cloud_folders"], json!([]));
+}
+
+#[test]
+fn the_cloud_switch_is_remembered_and_dies_with_the_folder() {
+    let (data, docs) = (tmp("f-data"), tmp("f-docs"));
+    {
+        let core = start(&data);
+        let id = id_of(&core.folder_request(docs.to_str().unwrap()).unwrap());
+        core.decide_approval(&id, true).unwrap();
+        let id = id_of(&core.folder_cloud(docs.to_str().unwrap(), true).unwrap());
+        core.decide_approval(&id, true).unwrap();
+        core.shutdown();
+    }
+    let core = start(&data);
+    core.attach_tools(&[]).unwrap();
+    assert!(
+        core.cloud_ok(docs.join("a.txt").to_str().unwrap()),
+        "kept across a restart"
+    );
+    core.folder_remove(docs.to_str().unwrap()).unwrap();
+    assert!(
+        !core.cloud_ok(docs.join("a.txt").to_str().unwrap()),
+        "removing the folder removes the switch"
+    );
+}

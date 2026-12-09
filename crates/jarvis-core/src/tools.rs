@@ -130,7 +130,10 @@ impl Core {
             .collect();
         let folders: Vec<String> = t.roots.iter().map(|r| r.display().to_string()).collect();
         let owner = self.owner_folders()?;
-        Ok(json!({"enabled": true, "folders": folders, "owner_folders": owner, "tools": tools}))
+        let cloud = self.cloud_folders()?;
+        Ok(
+            json!({"enabled": true, "folders": folders, "owner_folders": owner, "cloud_folders": cloud, "tools": tools}),
+        )
     }
 
     pub(crate) fn audit_tool(&self, tool: &str, target: &str, outcome: &str, code: &str) {

@@ -49,11 +49,13 @@ export function Files({ bridge }: { bridge: ControlBridge }) {
 
   const folders = tools?.enabled ? tools.folders : [];
   const owned = new Set(tools?.owner_folders ?? []);
+  const cloud = new Set(tools?.cloud_folders ?? []);
   return (
     <section id="sec-files" className="panel" aria-label="Files">
       <h2>Files</h2>
       <Live text={note} />
       {problem && <p role="alert" className="problem">{problem}</p>}
+      <p className="note">The box next to a folder decides whether what an agent reads there (file text, command output) may be sent to the cloud model. It is off until you approve it, and you can switch it off at any time.</p>
       <p className="note">JARVIS can read and search only inside the folders you allow. Creating, replacing, moving and deleting always wait for your approval, and passwords, keys and similar files stay locked.</p>
 
       <h3>Allowed folders</h3>
@@ -65,6 +67,11 @@ export function Files({ bridge }: { bridge: ControlBridge }) {
               <li key={f} className="row">
                 <span className="mono">{f}</span>
                 <Button onClick={() => void open(f)} aria-label={`Open ${f}`}>Browse</Button>
+                <label className="check"><input type="checkbox" checked={cloud.has(f)} aria-label={`Send results from ${f} to the cloud model`}
+                  onChange={(e) => void attempt(async () => {
+                    const r = await bridge.setFolderCloud(f, e.target.checked);
+                    if ("approval" in r) setNote(`${r.summary} Waiting for your approval in Approvals.`); else await reload();
+                  })} /> Cloud model may see results</label>
                 {owned.has(f)
                   ? <Button onClick={() => void attempt(async () => setTools(await bridge.removeFolder(f)))} aria-label={`Remove ${f}`}>Remove</Button>
                   : <span className="note">set in the configuration</span>}

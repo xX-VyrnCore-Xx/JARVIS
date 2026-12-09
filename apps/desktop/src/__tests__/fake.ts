@@ -162,6 +162,17 @@ export class FakeCore implements CoreBridge {
   commandOutput: import("../core/types").CommandResult | null = null;
   async requestCommand(req: import("../core/types").CommandRequest) { this.commandRequests.push(req); return { approval: "ap-3", summary: `Run ${req.program} ${req.args.map((a) => `[${a}]`).join(" ")} in ${req.cwd}. Network off.` }; }
   async commandResult(_approval: string): Promise<import("../core/types").CommandResult> { if (!this.commandOutput) throw new Error("no result"); return structuredClone(this.commandOutput); }
+  cloudCalls: [string, boolean][] = [];
+  agentNow: import("../core/types").AgentView = { cloud: true, roles: [{ name: "programmer", tools: ["fs.list", "fs.read", "shell.run"] }, { name: "researcher", tools: ["fs.list", "fs.read"] }], run: null };
+  agentCalls: string[] = [];
+  async setFolderCloud(path: string, on: boolean) {
+    this.cloudCalls.push([path, on]);
+    if (!on) { this.toolsNow = { ...this.toolsNow, cloud_folders: (this.toolsNow.cloud_folders ?? []).filter((f) => f !== path) }; return { cloud: false as const }; }
+    return { approval: "ap-4", summary: `Allow results from "${path}" to be sent to the cloud model.` };
+  }
+  async agent() { return structuredClone(this.agentNow); }
+  async startAgent(role: string, goal: string) { this.agentCalls.push(`start ${role}: ${goal}`); }
+  async stopAgent() { this.agentCalls.push("stop"); }
   async removeFolder(path: string) { this.folderRemovals.push(path); this.toolsNow = { ...this.toolsNow, folders: this.toolsNow.folders.filter((f) => f !== path), owner_folders: (this.toolsNow.owner_folders ?? []).filter((f) => f !== path) }; return structuredClone(this.toolsNow); }
   async toolAudit() { return structuredClone(this.audit); }
   credentialsNow: import("../core/types").CredentialsView = { keychain: true, reason: null, slots: [

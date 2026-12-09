@@ -105,12 +105,92 @@ impl Core {
         Ok(real)
     }
 
+    /// Whether results from `path` may be sent to the cloud model: it must lie inside a folder the owner
+    /// switched on (ADR-037). Off by default; an unreadable or relative path is never allowed.
+    pub fn cloud_ok(&self, path: &str) -> bool {
+        if path.split(['/', '\\']).any(|c| c == "..") {
+            return false;
+        }
+        // A path that does not exist yet (a file about to be created) is judged by its folder.
+        let p = std::path::Path::new(path);
+        let real = std::fs::canonicalize(p).or_else(|_| {
+            let name = p.file_name().ok_or(std::io::ErrorKind::NotFound)?;
+            std::fs::canonicalize(p.parent().ok_or(std::io::ErrorKind::NotFound)?)
+                .map(|d| d.join(name))
+        });
+        let Ok(real) = real else {
+            return false;
+        };
+        self.cloud_folders()
+            .unwrap_or_default()
+            .iter()
+            .any(|f| real.starts_with(f))
+    }
+
+    pub(crate) fn cloud_folders(&self) -> Result<Vec<String>, JarvisError> {
+        self.store.read(|c| {
+            let mut st = c.prepare("SELECT path FROM folder_cloud ORDER BY path")?;
+            let rows = st.query_map([], |r| r.get::<_, String>(0))?;
+            rows.collect::<Result<Vec<_>, _>>()
+        })
+    }
+
+    /// Switch "results may be sent to the cloud model" for an allowed folder. Turning it on shows the
+    /// owner exactly which folder and waits for the approval; turning it off needs none.
+    pub fn folder_cloud(&self, path: &str, on: bool) -> Result<Value, JarvisError> {
+        self.admit()?;
+        let t = self.tools()?;
+        let real = std::fs::canonicalize(path)
+            .ok()
+            .filter(|c| t.roots.contains(c))
+            .ok_or_else(|| invalid("that is not one of the allowed folders"))?;
+        let shown = real.display().to_string();
+        if !on {
+            self.store
+                .write(|tx| tx.execute("DELETE FROM folder_cloud WHERE path = ?1", [&shown]))?;
+            self.audit_tool("fs.cloud", &shown, "allowed", "OFF");
+            return Ok(json!({"cloud": false}));
+        }
+        let summary = format!(
+            "Allow what JARVIS reads in \"{}\" (file text, command output) to be sent to the cloud model while an agent works for you. Passwords, keys and locked files are never sent. You can switch this off at any time.",
+            tail(&shown)
+        );
+        let target = json!({"op": "cloud", "path": shown}).to_string();
+        if target.len() > MAX_TARGET {
+            return Err(invalid("the path is too long to be shown for approval"));
+        }
+        let id = self.ask_core(&format!("{PREFIX}cloud"), &target, &summary)?;
+        Ok(json!({"approval": id, "summary": summary}))
+    }
+
+    fn allow_cloud(&self, t: &Value) -> Result<(), JarvisError> {
+        let tools = self.tools()?;
+        // Checked again now, exactly as when it was asked.
+        let real = std::fs::canonicalize(t["path"].as_str().ok_or_else(|| invalid("no path"))?)
+            .ok()
+            .filter(|c| tools.roots.contains(c))
+            .ok_or_else(|| invalid("that is not one of the allowed folders"))?;
+        let now = jarvis_contracts::now_unix_ms();
+        self.store.write(|tx| {
+            tx.execute(
+                "INSERT OR IGNORE INTO folder_cloud(path, allowed_at) VALUES (?1, ?2)",
+                jarvis_store::rusqlite::params![real.display().to_string(), now],
+            )
+        })?;
+        self.audit_tool("fs.cloud", &real.display().to_string(), "allowed", "ON");
+        Ok(())
+    }
+
     /// Take a folder away. It only reduces access, so it needs no approval. A folder that comes from the
     /// configuration is removed there, not here.
     pub fn folder_remove(&self, path: &str) -> Result<Value, JarvisError> {
         let removed = self
             .store
             .write(|tx| tx.execute("DELETE FROM tool_roots WHERE path = ?1", [path]))?;
+        if removed > 0 {
+            self.store
+                .write(|tx| tx.execute("DELETE FROM folder_cloud WHERE path = ?1", [path]))?;
+        }
         if removed == 0 {
             return Err(invalid("that folder was not added here; folders of the configuration are changed in the configuration"));
         }
@@ -244,6 +324,9 @@ impl Core {
     pub(crate) fn run_fs(&self, p: &Pending, t: &Value) -> Result<(), JarvisError> {
         if p.tool == format!("{PREFIX}root") {
             return self.add_folder(t);
+        }
+        if p.tool == format!("{PREFIX}cloud") {
+            return self.allow_cloud(t);
         }
         let tools = self.tools()?;
         let op = p.tool.strip_prefix(PREFIX).unwrap_or("");

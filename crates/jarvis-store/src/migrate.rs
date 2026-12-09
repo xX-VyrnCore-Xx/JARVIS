@@ -12,7 +12,7 @@ pub struct Migration {
     pub down: &'static str,
 }
 
-pub const LATEST: u32 = 41;
+pub const LATEST: u32 = 42;
 
 pub static MIGRATIONS: &[Migration] = &[
     Migration {
@@ -941,6 +941,12 @@ pub static MIGRATIONS: &[Migration] = &[
         version: 41,
         up: "CREATE TABLE tool_roots(path TEXT PRIMARY KEY, added_at INTEGER NOT NULL);",
         down: "DROP TABLE tool_roots;",
+    },
+    Migration {
+        // Folders whose tool results the owner allowed to be sent to the cloud model (ADR-037).
+        version: 42,
+        up: "CREATE TABLE folder_cloud(path TEXT PRIMARY KEY, allowed_at INTEGER NOT NULL);",
+        down: "DROP TABLE folder_cloud;",
     },
 ];
 

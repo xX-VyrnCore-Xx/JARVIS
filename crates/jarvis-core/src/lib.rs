@@ -4,6 +4,7 @@
 
 mod actor;
 pub mod agent_loop;
+pub mod agent_run;
 pub mod agents;
 pub mod ai;
 pub mod api;
@@ -197,6 +198,7 @@ pub struct Core {
     captions: Mutex<converse::Captions>,
     speaking: std::sync::atomic::AtomicBool,
     thinking: std::sync::atomic::AtomicUsize,
+    agent_run: Mutex<Option<agent_run::Session>>,
     responder: Mutex<Arc<dyn converse::Responder>>,
     speaker: Mutex<Option<Arc<dyn converse::Say>>>,
     cloud: Mutex<Option<Arc<ai::CloudAi>>>,
@@ -339,6 +341,7 @@ impl Core {
             captions: Mutex::new(converse::Captions::default()),
             speaking: std::sync::atomic::AtomicBool::new(false),
             thinking: std::sync::atomic::AtomicUsize::new(0),
+            agent_run: Mutex::new(None),
             responder: Mutex::new(Arc::new(converse::NoModel)),
             speaker: Mutex::new(None),
             cloud: Mutex::new(None),
@@ -1263,6 +1266,17 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
         "folder.remove" => {
             let v = json_of(&text()?)?;
             Ok(core.folder_remove(str_of(&v, "path")?)?.to_string().into_bytes())
+        }
+        "agentrun.start" => {
+            let v = json_of(&text()?)?;
+            Ok(core.agent_start(str_of(&v, "role")?, str_of(&v, "goal")?)?.to_string().into_bytes())
+        }
+        "agentrun.stop" => Ok(core.agent_stop().to_string().into_bytes()),
+        "get.agentrun" => Ok(core.agent_status().to_string().into_bytes()),
+        "folder.cloud" => {
+            let v = json_of(&text()?)?;
+            let on = v.get("on").and_then(serde_json::Value::as_bool).ok_or_else(|| JarvisError::new(ErrorCode::InvalidArgument, "on is true or false"))?;
+            Ok(core.folder_cloud(str_of(&v, "path")?, on)?.to_string().into_bytes())
         }
         "file.request" => {
             let v = json_of(&text()?)?;

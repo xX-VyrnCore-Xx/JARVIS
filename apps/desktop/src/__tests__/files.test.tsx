@@ -125,4 +125,31 @@ describe("TEST-UX-905 the owner browses and changes files from the Control Cente
     await userEvent.click(await f.findByRole("button", { name: "Open file readme.txt" }));
     expect((await axe.run(container)).violations).toEqual([]);
   });
+
+  it("lets the owner switch the cloud model on per folder by approval, and off at once", async () => {
+    at("files");
+    const { core, root } = withFiles();
+    core.toolsNow = { ...core.toolsNow, cloud_folders: [] };
+    setup(core);
+    const f = within(await screen.findByRole("region", { name: "Files" }));
+    const box = await f.findByLabelText(`Send results from ${root} to the cloud model`);
+    expect((box as HTMLInputElement).checked).toBe(false);
+    await userEvent.click(box);
+    expect(core.cloudCalls).toEqual([[root, true]]);
+    expect(await f.findByText(/Waiting for your approval in Approvals/)).toBeTruthy();
+    expect((box as HTMLInputElement).checked).toBe(false);
+  });
+
+  it("shows the switch as on and turns it off without asking", async () => {
+    at("files");
+    const { core, root } = withFiles();
+    core.toolsNow = { ...core.toolsNow, cloud_folders: [root] };
+    setup(core);
+    const f = within(await screen.findByRole("region", { name: "Files" }));
+    const box = await f.findByLabelText(`Send results from ${root} to the cloud model`);
+    expect((box as HTMLInputElement).checked).toBe(true);
+    await userEvent.click(box);
+    expect(core.cloudCalls).toEqual([[root, false]]);
+  });
 });
+

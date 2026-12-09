@@ -1,0 +1,71 @@
+import { useCallback, useEffect, useState } from "react";
+import type { AgentView, ControlBridge } from "../core/types";
+import { Button } from "../ui/Button";
+import { Live } from "../ui/Live";
+
+const ENDINGS: Record<string, string> = { done: "Finished", stopped: "Stopped", failed: "Ended early" };
+
+/** Give JARVIS a goal and watch it work, step by step. The agent can only use the tools of its role,
+ *  anything that changes something waits for you in Approvals, and what it reads comes back here as
+ *  plain text (never turned into elements, never an instruction). */
+export function Agent({ bridge, pollMs = 1000 }: { bridge: ControlBridge; pollMs?: number }) {
+  const [view, setView] = useState<AgentView | null>(null);
+  const [role, setRole] = useState("");
+  const [goal, setGoal] = useState("");
+  const [note, setNote] = useState("");
+  const [problem, setProblem] = useState("");
+
+  const refresh = useCallback(async () => { try { setView(await bridge.agent()); } catch { setProblem("The core did not answer."); } }, [bridge]);
+  useEffect(() => { void refresh(); }, [refresh]);
+  const running = view?.run?.running === true;
+  useEffect(() => {
+    if (!running) return;
+    const t = setInterval(() => void refresh(), pollMs);
+    return () => clearInterval(t);
+  }, [running, pollMs, refresh]);
+
+  const chosen = role || view?.roles[0]?.name || "";
+  const start = async () => {
+    setProblem(""); setNote("");
+    try { await bridge.startAgent(chosen, goal.trim()); setNote("Started. Anything that changes something will wait for you in Approvals."); await refresh(); }
+    catch { setProblem("The core did not start the agent."); }
+  };
+  const stop = async () => { try { await bridge.stopAgent(); setNote("Stopping at the next step."); } catch { setProblem("The core did not answer."); } };
+
+  const run = view?.run;
+  return (
+    <section id="sec-agent" className="panel" aria-label="Agent">
+      <h2>Delegate to an agent</h2>
+      <Live text={note} />
+      {problem && <p role="alert" className="problem">{problem}</p>}
+      <p className="note">Describe a goal and pick a role. The agent uses the cloud model, at most 12 steps and 5 minutes, only the tools of its role, and only inside the folders you allowed. Reading a folder's content is hidden from the model unless you switched that folder on in Files.</p>
+      {view && !view.cloud && <p className="note">The cloud model is not set up: connect it in Cloud AI first.</p>}
+      <label>Role
+        <select value={chosen} onChange={(e) => setRole(e.target.value)} disabled={running}>
+          {(view?.roles ?? []).map((r) => <option key={r.name} value={r.name}>{r.name}</option>)}
+        </select>
+      </label>
+      <label>Goal <textarea value={goal} onChange={(e) => setGoal(e.target.value)} rows={3} maxLength={4000} disabled={running} /></label>
+      {running
+        ? <Button tone="danger" onClick={() => void stop()}>Stop</Button>
+        : <Button tone="primary" onClick={() => void start()} disabled={!view?.cloud || !goal.trim() || !chosen}>Start</Button>}
+      {run && (
+        <div aria-label="Run">
+          <h3>{run.running ? "Working" : ENDINGS[run.ending ?? "failed"]}: <span className="mono">{run.role}</span></h3>
+          <p>{run.goal}</p>
+          <ol aria-label="Steps">
+            {run.steps.map((s) => (
+              <li key={s.n}>
+                <span className="mono">{s.tool}</span> <span className="mono">{s.target}</span> — {s.outcome}
+                {s.withheld ? <span className="note"> (kept from the cloud model)</span> : null}
+                <details><summary>Result</summary><pre className="mono">{s.shown}</pre></details>
+              </li>
+            ))}
+          </ol>
+          {!run.running && run.reason && run.ending !== "done" && <p className="problem">{run.reason}</p>}
+          {run.answer && <><h3>Answer</h3><pre className="mono">{run.answer}</pre></>}
+        </div>
+      )}
+    </section>
+  );
+}

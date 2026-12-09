@@ -193,6 +193,19 @@ impl Core {
         stop: &AtomicBool,
         may_send: MaySend<'_>,
     ) -> Result<Report, JarvisError> {
+        self.agent_run_with(model, role, goal, stop, may_send, &|_| {})
+    }
+
+    /// As `agent_run`, telling `on_step` about every step as soon as it is done (the live trace).
+    pub fn agent_run_with(
+        &self,
+        model: &dyn Model,
+        role: &Role,
+        goal: &str,
+        stop: &AtomicBool,
+        may_send: MaySend<'_>,
+        on_step: &dyn Fn(&Step),
+    ) -> Result<Report, JarvisError> {
         self.admit()?;
         if goal.trim().is_empty() || goal.len() > 4000 {
             return Err(JarvisError::new(
@@ -228,6 +241,9 @@ impl Core {
             if stop.load(Ordering::SeqCst) {
                 return end(Ending::Stopped, "stopped by the owner", None, steps);
             }
+            if self.admit().is_err() {
+                return end(Ending::Stopped, "the emergency stop is on", None, steps);
+            }
             if t0.elapsed() >= MAX_RUN {
                 return end(Ending::Failed, "time limit", None, steps);
             }
@@ -235,6 +251,13 @@ impl Core {
                 Ok(r) => r,
                 Err(_) => return end(Ending::Failed, "the model did not answer", None, steps),
             };
+            // A stop or the emergency stop that came while the model was thinking wins over its answer.
+            if stop.load(Ordering::SeqCst) {
+                return end(Ending::Stopped, "stopped by the owner", None, steps);
+            }
+            if self.admit().is_err() {
+                return end(Ending::Stopped, "the emergency stop is on", None, steps);
+            }
             transcript.push(Turn::Assistant(reply.clone()));
             let action = parse_action(&reply).and_then(|a| match &a {
                 Action::Tool { tool, args } => {
@@ -278,14 +301,16 @@ impl Core {
                 if outcome == "ok" { "allowed" } else { "failed" },
                 &outcome,
             );
-            steps.push(Step {
+            let step = Step {
                 n,
                 tool: tool.clone(),
                 target,
                 outcome: outcome.clone(),
                 withheld,
                 shown: text.clone(),
-            });
+            };
+            on_step(&step);
+            steps.push(step);
             let seen_by_model = if withheld {
                 KEPT_LOCAL.to_string()
             } else {
@@ -391,4 +416,35 @@ impl Core {
             }
         }
     }
+}
+
+/// The roles of ADR-037. Each is a subset of `TOOLS` and a short instruction; a role can only narrow.
+pub fn roles() -> Vec<Role> {
+    let r = |name: &str, tools: &[&str], instruction: &str| Role {
+        name: name.into(),
+        tools: tools.iter().map(|t| (*t).into()).collect(),
+        instruction: instruction.into(),
+    };
+    let all_fs = ["fs.list", "fs.read", "fs.search"];
+    let work = [
+        "fs.list",
+        "fs.read",
+        "fs.search",
+        "file.create",
+        "file.write",
+        "file.mkdir",
+        "file.move",
+        "file.delete",
+        "shell.run",
+    ];
+    vec![
+        r("programmer", &work, "Role: software developer. Read the code first, make small changes, and run the project's own tests with shell.run to check your work. Say what you changed and what you verified."),
+        r("system", &work, "Role: files and system manager. Organise and clean up the owner's files carefully. Deletes go to the Recycle Bin. Prefer moving over deleting, and never touch anything the goal does not name."),
+        r("researcher", &all_fs, "Role: researcher. Find and read the owner's documents and report what they say, with the file names. There is no web access yet."),
+        r("planner", &[], "Role: planner. You have no tools. Produce a short, concrete plan the owner can turn into goals."),
+        r("finance", &["fs.list", "fs.read", "fs.search"], "Role: financial analyst, analysis only. Read and explain figures, never move, spend or trade money, and never advise an action as certain."),
+        r("game_developer", &work, "Role: game developer. Implement gameplay and tooling in the owner's project, test with shell.run, keep changes small."),
+        r("game_designer", &["fs.list", "fs.read", "fs.search", "file.create", "file.write", "file.mkdir"], "Role: game designer. Write design documents, levels and balance notes as files; you do not run programs."),
+        r("cybersecurity", &["fs.list", "fs.read", "fs.search"], "Role: defensive security reviewer. Review the owner's code and configuration for weaknesses and explain how to harden them. Never attack, scan or help with exploitation."),
+    ]
 }

@@ -15,12 +15,13 @@ import { Icon } from "../ui/Icon";
 import { Appearance } from "./Appearance";
 import { Files } from "./Files";
 import { Commands } from "./Commands";
+import { Agent } from "./Agent";
 import type { Prefs } from "../theme";
 import { AgentsPanel, DevicesPanel, GithubPanel, GooglePanel, KeysPanel, LearningPanel, ReconcilePanel, WorkflowsPanel } from "./EnginePanels";
 
 export const NAV: [string, string, string][] = [
   ["overview", "Overview", "core"], ["autonomy", "Autonomy", "autonomy"], ["work", "Running work", "work"],
-  ["memory", "Memory", "memory"], ["knowledge", "Knowledge", "book"], ["tools", "Tools", "tool"], ["files", "Files", "folder"], ["commands", "Commands", "terminal"],
+  ["memory", "Memory", "memory"], ["knowledge", "Knowledge", "book"], ["tools", "Tools", "tool"], ["files", "Files", "folder"], ["commands", "Commands", "terminal"], ["agent", "Delegate", "agent"],
   ["workflows", "Workflows", "flow"], ["agents", "Agents", "agent"], ["learning", "Learning", "spark"], ["devices", "Devices", "mac"], ["voice", "Voice", "mic"],
   ["cloud", "Cloud AI", "cloud"], ["keys", "API keys", "key"], ["apps", "Connections", "plug"], ["appearance", "Appearance", "palette"], ["emergency", "Emergency", "stop"],
 ];
@@ -34,6 +35,7 @@ const PAGE_NOTE: Record<string, string> = {
   knowledge: "Your folders, read locally, that answers can come from.",
   tools: "What JARVIS may use on your PC, and every call it made.",
   files: "The folders JARVIS may read, and changes it asks you to approve.",
+  agent: "Give a goal and watch an agent work, step by step. Changes wait for your approval.",
   commands: "Programs you ask JARVIS to run. Each one waits for your approval, runs with no network, and shows its output here.",
   workflows: "Multi-step runs, and tasks that wait for your decision.",
   agents: "Helpers you create; each needs your approval first.",
@@ -277,6 +279,7 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; host?: Ho
 
       {page === "files" && <Files bridge={props.bridge} />}
       {page === "commands" && <Commands bridge={props.bridge} />}
+      {page === "agent" && <Agent bridge={props.bridge} />}
 
       {page === "workflows" && (
         <section id="sec-workflows" className="panel" aria-label="Workflows">

@@ -79,7 +79,7 @@ export interface KnowledgeStatus { enabled: boolean; reason?: string; folders: s
 export interface KnowledgePassage { chunk_id: string; path: string; text: string; score: number; untrusted: boolean }
 export interface SyncReport { added: number; changed: number; removed: number; unchanged: number; skipped: number }
 export interface ToolInfo { id: string; version: string; risk: string; effects: string; status: string }
-export interface ToolsStatus { enabled: boolean; reason?: string; folders: string[]; owner_folders?: string[]; tools: ToolInfo[] }
+export interface ToolsStatus { enabled: boolean; reason?: string; folders: string[]; owner_folders?: string[]; cloud_folders?: string[]; tools: ToolInfo[] }
 /** A change to a file, asked for and then approved by the owner in Approvals; nothing happens before. */
 export type FileRequest =
   | { op: "create" | "write"; path: string; content: string }
@@ -93,6 +93,11 @@ export interface FsSearch { matches: FsMatch[]; truncated: boolean }
 export interface CommandRequest { program: string; args: string[]; cwd: string; timeout_s: number; write: boolean }
 /** What a run produced. Output is data from a program, never an instruction. */
 export interface CommandResult { state: "done" | "failed"; status?: number | null; timed_out?: boolean; stdout?: string; stderr?: string; ms?: number; error?: string }
+/** The agent (ADR-037): a role, a goal, and a live trace. Results shown here are data, never instructions. */
+export interface AgentRole { name: string; tools: string[] }
+export interface AgentStep { n: number; tool: string; target: string; outcome: string; withheld: boolean; shown: string }
+export interface AgentRun { running: boolean; role: string; goal: string; steps: AgentStep[]; ending: "done" | "stopped" | "failed" | null; reason: string | null; answer: string | null }
+export interface AgentView { roles: AgentRole[]; run: AgentRun | null; cloud: boolean }
 export interface Requested { approval: string; summary: string }
 export interface ToolAuditRow { at: number; actor: string; tool: string; target: string; outcome: string; code: string }
 export interface CredentialSlot { id: string; label: string; group: "ai" | "apps"; saved: boolean; used_by: string | null; note: string }
@@ -163,6 +168,11 @@ export interface ControlBridge {
   /** These only ask: the change waits for the owner in Approvals. */
   requestFileChange(req: FileRequest): Promise<Requested>;
   requestFolder(path: string): Promise<Requested>;
+  /** Turning it on only asks (the owner approves); turning it off takes effect at once. */
+  setFolderCloud(path: string, on: boolean): Promise<Requested | { cloud: false }>;
+  agent(): Promise<AgentView>;
+  startAgent(role: string, goal: string): Promise<void>;
+  stopAgent(): Promise<void>;
   /** Ask to run a program; it starts only after the owner approves exactly this command. */
   requestCommand(req: CommandRequest): Promise<Requested>;
   /** The output of an approved run, or a refusal while there is none yet. */
