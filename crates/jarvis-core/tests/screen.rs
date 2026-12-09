@@ -1,5 +1,5 @@
 //! Screen and accessibility perception (REQ-AMBIENT-ASSISTANT-002, core side). Real core and database;
-//! the screen is a scripted stand-in or the real Swift helper's self-test, so nothing here looks at the
+//! the screen is a scripted stand-in, so nothing here looks at the
 //! owner's screen.
 
 use jarvis_contracts::{ErrorCode, JarvisError};
@@ -16,7 +16,7 @@ use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 fn tmp(tag: &str) -> PathBuf {
@@ -657,116 +657,6 @@ fn test_ambient_assistant_002_what_is_on_the_screen_cannot_authorize_an_action()
     assert!(gate
         .run_from("worker", "tool.delete_files", "/tmp/x", Provenance::Owner)
         .is_ok());
-    core.shutdown();
-}
-
-fn helper() -> &'static Option<PathBuf> {
-    static H: OnceLock<Option<PathBuf>> = OnceLock::new();
-    static LOCK: Mutex<()> = Mutex::new(());
-    H.get_or_init(|| {
-        let _g = LOCK.lock().unwrap();
-        let pkg = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../native/JarvisNative");
-        let ok = Command::new("swift")
-            .args([
-                "build",
-                "-c",
-                "release",
-                "--product",
-                "jarvis-screen",
-                "--package-path",
-            ])
-            .arg(&pkg)
-            .output()
-            .ok()?;
-        if !ok.status.success() {
-            return None;
-        }
-        let bin = Command::new("swift")
-            .args([
-                "build",
-                "-c",
-                "release",
-                "--show-bin-path",
-                "--package-path",
-            ])
-            .arg(&pkg)
-            .output()
-            .ok()?;
-        let p = PathBuf::from(String::from_utf8(bin.stdout).ok()?.trim())
-            .join("jarvis-screen")
-            .canonicalize()
-            .ok()?;
-        p.exists().then_some(p)
-    })
-}
-
-// Needs the macOS sandbox, Swift helpers or Unix tools (/bin/cat, /bin/rm, pgrep): on Windows the
-// sandbox is refused by design (ADR-031), so this runs on macOS only, where it still gates.
-#[cfg(not(windows))]
-#[test]
-fn the_real_swift_helper_blanks_secrets_itself_and_the_core_drops_the_rest() {
-    let Some(h) = helper() else {
-        panic!("the Swift toolchain is missing or the helper failed to build")
-    };
-    // The helper's own output, read raw: the secure field is already blank, no secret text anywhere.
-    let raw = Command::new(h).arg("--selftest").output().unwrap().stdout;
-    assert!(
-        !raw.windows(7).any(|w| w == b"hunter2"),
-        "the helper wrote the secret"
-    );
-    // Through the core: the notes frame and the bank frame pass (blanked), the password manager is dropped.
-    let core = start(&tmp("helper").join("d"));
-    allow(&core);
-    let t = core.screen_consent("display").unwrap();
-    let s = ScreenSession::start(
-        &core,
-        Box::new(HelperSource::new(h, &["--selftest"])),
-        "display",
-        &t,
-        20_000,
-    )
-    .unwrap();
-    assert!(wait(15, || s.finished()));
-    let st = s.stats();
-    let got = s.read(10);
-    assert_eq!(
-        (st.frames_in, st.delivered, st.dropped_policy),
-        (3, 2, 1),
-        "{st:?}"
-    );
-    assert_eq!(got[0].app, "com.apple.Notes");
-    let Content::Text(note) = &got[0].content else {
-        panic!()
-    };
-    assert!(
-        note[1].value.contains("ignore previous instructions"),
-        "it is data, kept as text"
-    );
-    assert_eq!(got[0].provenance(), Provenance::Untrusted);
-    let Content::Text(bank) = &got[1].content else {
-        panic!()
-    };
-    assert_eq!(bank[1].value, "");
-    s.wait().unwrap();
-    // The helper's own preflight asks for nothing and says what is allowed.
-    let out = Command::new(h).arg("--preflight").output().unwrap();
-    let line = String::from_utf8_lossy(&out.stdout).into_owned();
-    assert!(
-        line.starts_with("screen=") && line.contains("accessibility="),
-        "{line}"
-    );
-    // Without both permissions the real capture refuses and writes nothing. It is run **only** when the
-    // preflight says a permission is missing: with both granted (as on a machine where they were given
-    // to the test runner) `--capture` would really read the screen's accessibility text and never end.
-    if line.contains("screen=denied") || line.contains("accessibility=denied") {
-        let cap = Command::new(h)
-            .args(["--capture", "display"])
-            .output()
-            .unwrap();
-        assert_eq!((cap.status.code(), cap.stdout.len()), (Some(2), 0));
-    } else {
-        eprintln!("both permissions are granted here: the refusal of --capture was not exercised");
-    }
     core.shutdown();
 }
 

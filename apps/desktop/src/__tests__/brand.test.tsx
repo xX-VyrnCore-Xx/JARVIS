@@ -25,7 +25,7 @@ describe("TEST-UX-902 the dashboard has one navigation, and the app has its own 
     }
   }, 30_000);
 
-  it("the icon is a real 1024-pixel RGBA image, the bundle lists every size, and the disk image has its own background", () => {
+  it("the icon is a real 1024-pixel RGBA image, the bundle lists every size", () => {
     const dir = join(process.cwd(), "src-tauri/icons");
     const png = readFileSync(join(dir, "icon.png"));
     expect(png.subarray(1, 4).toString()).toBe("PNG");
@@ -34,6 +34,5 @@ describe("TEST-UX-902 the dashboard has one navigation, and the app has its own 
     expect(readFileSync(join(dir, "icon.icns")).subarray(0, 4).toString()).toBe("icns");
     const conf = JSON.parse(readFileSync(join(process.cwd(), "src-tauri/tauri.conf.json"), "utf8"));
     for (const f of conf.bundle.icon as string[]) expect(existsSync(join(process.cwd(), "src-tauri", f))).toBe(true);
-    for (const f of ["background.png", "background@2x.png", "VolumeIcon.icns"]) expect(existsSync(join(process.cwd(), "../../assets/dmg", f))).toBe(true);
   });
 });

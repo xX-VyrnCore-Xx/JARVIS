@@ -1,4 +1,6 @@
-# Working on macOS and Windows separately
+# Working on macOS and Windows separately (historical)
+
+> **Superseded on 2026-12-09 by [ADR-034](../09-decisions/ADR-034.md):** Windows is the only supported client. The macOS client is archived in the branch `archive/macos-0.4.21` and removed from `main` (files in this slice; the macOS-only parts of the Rust crates follow). What remains of macOS is `mac-preview.yml`, an interface-only build for looking at the graphics. The page below describes the earlier two-person split and is kept for history.
 
 One repository, two people: one works on the macOS client, another on the Windows client, and neither needs to touch the other's files for ordinary work. This page is the map. It changes no behaviour of the app.
 

@@ -718,3 +718,10 @@ Commands run in this Linux session (the workflows themselves only run on GitHub)
 - `cd services/cognition && uv run --locked python -m unittest discover -s tests`: 11 passed.
 - `bash scripts/tests/workflow-test.sh`: PASS (rewritten for the new workflows); all workflow files parse as YAML.
 - Not verified: every workflow run (the Windows gate with the desktop shell tests, the Linux job with `pip install uv`, `windows-release`, `mac-preview`). Evidence will be the CI run of the pull request and the release after the merge.
+
+## Slice 2a: macOS files removed (ADR-034)
+- `git push origin origin/main:refs/heads/archive/macos-0.4.21` created the archive branch at `811ab55` (the v0.4.21 merge); `git ls-remote` shows it.
+- `cargo clippy --workspace --all-targets --locked --offline -- -D warnings`: clean after removing the Swift-dependent tests and their imports.
+- `cargo run -q --offline -p jarvis-check -- all`: all PASS (ADR lock regenerated because ADR-034 named the archive branch).
+- `bash scripts/tests/workflow-test.sh`: PASS, now also fails if `release.yml` comes back.
+- Not verified here: the Windows build after the removal (CI).

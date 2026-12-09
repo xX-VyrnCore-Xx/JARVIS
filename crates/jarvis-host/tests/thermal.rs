@@ -1,4 +1,4 @@
-//! The precise thermal state from the Swift helper (REQ-PERFORMANCE-001): parsing, fallback to the
+//! The precise thermal state from a helper program (REQ-PERFORMANCE-001): parsing, fallback to the
 //! `pmset` approximation, agreement with the real machine and the governor's reaction.
 
 use jarvis_host::{
@@ -96,59 +96,4 @@ fn test_performance_001_the_governor_reacts_to_the_precise_state_the_helper_repo
         serious >= Level::Reduced,
         "a serious thermal state throttles on the first reading"
     );
-}
-
-fn swift_helper() -> PathBuf {
-    let pkg = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../native/JarvisNative");
-    let ok = Command::new("swift")
-        .args([
-            "build",
-            "-c",
-            "release",
-            "--product",
-            "jarvis-thermal",
-            "--package-path",
-        ])
-        .arg(&pkg)
-        .output()
-        .expect("the swift toolchain is required for this test");
-    assert!(
-        ok.status.success(),
-        "{}",
-        String::from_utf8_lossy(&ok.stderr)
-    );
-    let bin = Command::new("swift")
-        .args([
-            "build",
-            "-c",
-            "release",
-            "--show-bin-path",
-            "--package-path",
-        ])
-        .arg(&pkg)
-        .output()
-        .unwrap();
-    PathBuf::from(String::from_utf8(bin.stdout).unwrap().trim()).join("jarvis-thermal")
-}
-
-#[test]
-fn the_real_helper_reports_the_machines_state_consistently_with_pmset() {
-    let helper = swift_helper();
-    let precise =
-        thermal_from_helper(&helper).expect("the helper answers with one of the four words");
-    let pmset = Command::new("/usr/bin/pmset")
-        .args(["-g", "therm"])
-        .output()
-        .unwrap();
-    let approx = parse_thermal(&String::from_utf8_lossy(&pmset.stdout));
-    // `pmset` only knows the CPU is being limited; the OS state is at least as informative. If the OS
-    // limits the CPU, it must not report a calm machine; if `pmset` sees nothing, the OS is calm or fair.
-    if approx >= Thermal::Serious {
-        assert!(precise >= Thermal::Fair, "{precise:?} vs {approx:?}");
-    } else if approx == Thermal::Nominal {
-        assert!(precise <= Thermal::Fair, "{precise:?} vs {approx:?}");
-    }
-    let s = HelperProbe(helper).read();
-    assert_eq!(s.thermal, precise);
-    assert!(s.swap_used_mib < 1_000_000);
 }

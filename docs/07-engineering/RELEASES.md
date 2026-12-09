@@ -8,6 +8,11 @@ Local builds without the signing key are **unsigned and not notarized** and must
 
 A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/SECURITY.md)): see [BUILD.md](BUILD.md).
 
+## Unreleased: macOS removed from main (ADR-034, slice 2a: files)
+- Archived first: the branch `archive/macos-0.4.21` holds the whole repository as released in v0.4.21 (all macOS code, helpers and scripts).
+- Removed from `main`: `native/` (the Swift helpers: thermal, screen, wake word, microphone, uninstaller, Swift worker), `assets/dmg/`, `scripts/build.sh`, `ci-sign.sh`, `make-dmg.sh`, `launchd-smoke.sh`, its signing test, and the workflow `release.yml`; the three Rust tests that needed the Swift programs (the Swift worker, the screen helper's self-test, the thermal helper against `pmset`).
+- Not removed yet (slice 2b): the macOS-only code paths inside the Rust crates (Keychain, `sandbox-exec`, launchd, `say`, `pmset`), which are compiled out on Windows and Linux. They are removed one crate at a time with the tests green before and after.
+
 ## Release 0.4.23: the release moves to Windows (ADR-034, slice 1)
 - **Gate:** the workflow `ci` (the one `auto-tag` waits for) now runs a `windows` job (interface, desktop shell tests and lint, the `jarvis-core` tests, pipe/IPC and isolation tests) and a Linux `portable` job (format, lint, the tests of the platform-neutral crates, `jarvis-check`, secret scan, workflow and script tests, the cognition service). Nothing depends on a macOS runner any more. `ci-windows.yml` was merged into it.
 - **Release:** `windows-release.yml` builds the installer from the tag, creates the GitHub release if it does not exist, attaches `JARVIS-<version>-x64-setup.exe` and its `.sha256`, then keeps the newest two releases. `auto-tag` starts it. The installer is still an unsigned preview.

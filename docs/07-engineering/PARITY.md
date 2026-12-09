@@ -1,4 +1,6 @@
-# Platform parity ledger
+# Platform parity ledger (retired)
+
+> **Retired on 2026-12-09 ([ADR-034](../09-decisions/ADR-034.md)):** there is one supported platform, so nothing needs to be handed from one side to the other. Rows about macOS are closed as not applicable; the Windows items below stay as open work and are tracked in [WINDOWS_AGENT_PLAN.md](../08-planning/WINDOWS_AGENT_PLAN.md). The text is kept for history.
 
 One person works on the macOS client, another on the Windows client; the core (`jarvis-core`, gateway, IPC, contracts) and the React interface are **shared**, so a change there reaches both automatically. This file lists the changes that **do not** reach both automatically: a part that lives in a platform's own files and has to be done, or checked, by the other side. See [PLATFORM_TEAMS.md](PLATFORM_TEAMS.md) for who owns what.
 
