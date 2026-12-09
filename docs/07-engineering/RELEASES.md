@@ -8,6 +8,14 @@ Local builds without the signing key are **unsigned and not notarized** and must
 
 A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/SECURITY.md)): see [BUILD.md](BUILD.md).
 
+## Unreleased: the agent on Windows (ADR-036 to ADR-039, slices 4 to 8a)
+- **Isolation (slice 4):** commands run inside a Windows AppContainer (`jarvis-winsandbox`): no network, only the granted folder and a private TEMP; the grant is revoked when the run ends. The AppContainer TEMP folder is created up front because the system overrides TEMP/TMP.
+- **Programs (slice 5):** `shell.run` runs a program only after the owner approves the exact command line (15 minute single-use approval).
+- **Agent loop (slice 6a to 6d):** the model answers with one JSON action per step (12 steps, 5 minutes, 20 KiB). Roles: Programmatore, File/System, Ricercatore, Pianificatore, Finanza (analysis only), Game Developer, Game Designer, Cybersecurity (defensive only). The planner can start at most 3 sub-agents, one level deep; each sub-agent has only the tools of its role. Cloud models get local content only where the folder allows it.
+- **Web reading (slice 7a, ADR-038):** `web.fetch` reads public pages as plain text (https only, public addresses only, 5 redirects, 1 MiB). Allowed hosts are read directly; anything else, or any run that has seen local content, asks the owner for the exact URL first. Settings page lists the allowed hosts.
+- **Looking at windows (slice 8a, ADR-039):** `ui.windows` and `ui.look` read the text of visible windows through Windows UI Automation in a separate helper (`jarvis-uia`). Password fields and secret-looking names are hidden; some programs are always refused. No pixels are read. The text goes to a cloud model only if the owner turns on the Screen switch (off by default, turning it on asks for approval).
+- **Not done yet:** clicks, typing and keys (slice 8b), the new interface (slice 9). **Not proven on Windows yet:** everything here is tested on Linux with fakes; the Windows evidence is the CI run and the owner's PC. See `docs/08-planning/EVIDENCE_M10.md`.
+
 ## Unreleased: files tool, read side (ADR-035, slice 3 part 1)
 - New tools `fs.read` (UTF-8 text, at most 256 KiB per call, with offset; binary files refused) and `fs.search` (by name or by text; at most 200 results, 8 levels deep, links never followed). Both read-only and risk R0, inside the folders in `tools.roots`.
 - Secrets stay locked even inside an allowed folder: `.env*`, `*.pem`, `*.key`, `*.pfx`, `*.p12`, `*.kdbx`, `*.token`, `id_*`, `credentials*`, `.ssh`, `.aws`, `.gnupg`, `.azure`, `.git/config`, browser `User Data`. The check is in the path resolver, so every tool inherits it.
