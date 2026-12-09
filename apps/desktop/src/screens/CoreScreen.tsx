@@ -35,7 +35,7 @@ export function CoreScreen(props: {
   const approval = view.approvals[0];
   const status = link === "live" ? MOOD_TEXT[mood] : link === "connecting" ? "Connecting to the core" : "Reconnecting to the core";
   return (
-    <main className="core" aria-label="JARVIS">
+    <main className="core" data-mood={mood} aria-label="JARVIS">
       <Live text={status} />
       <header className="core-top">
         <TopStatus now={props.now} listening={view.listening} speaking={view.speaking} wake={dash.wake} notices={noticesOf(view).length} live={link === "live"} cloud={cloudState(dash.ai)} />

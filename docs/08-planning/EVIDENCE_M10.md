@@ -929,3 +929,10 @@ and expects the window to be listed, the controls read, the password value absen
 - Migration 45 `ui_denied`. `Core::ui_deny(program, on)`: adding a program narrows what an agent may do, so it takes effect at once (audited); taking one off widens it, so it is an approval; the built-in list cannot be taken off; names are 1 to 60 characters of letters, digits, space, `-`, `_`, `.`, not starting with a dot (lowercased, trimmed). The list is applied to `ui.windows`, `ui.look`, to planning an action and to the re-check before an approved action runs. IPC `ui.deny`; `get.tools` shows `ui_denied`; the shell allows `ui.deny`.
 - Interface: a card "Programs never looked at" in the Agent page (list, add, allow again which waits for approval). The approval card for an action already shows the summary (program, window, control, text), so no new card was needed.
 - Tests: `agent_ui_act` 11 (2 new), vitest 237 (1 new), `tsc` clean, workspace clippy clean, `jarvis-check all`. The shell's own tests cannot be compiled offline: its `ALLOWED` list change is judged by the CI `windows` job.
+
+## Slice 9-1: the screen follows the mood (same layout as before)
+
+- Layout kept as is (three-column HUD in `CoreScreen`); only style changes. `main.core` now carries `data-mood` (idle, working, attention, error); CSS tints glow, chip, status and panel borders from tokens, so all four themes keep their contrast rules.
+- Test first: `test_design_system_003_the_screen_carries_the_mood` (4 cases) failed before the change, passes after.
+- Actually run: `npx vitest run` in `apps/desktop`: 22 files, 241 tests pass; `npx tsc --noEmit` clean; `cargo run -q -p jarvis-check -- all` PASS.
+- Not done in this slice: coloured frame around the acted-on window and tray state (need the shell and Windows CI as evidence).

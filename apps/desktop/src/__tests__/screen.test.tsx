@@ -123,3 +123,15 @@ describe("test_ux_003_keyboard_only", () => {
     expect(d.textContent).toContain("<img src=x onerror=alert(1)>");
   });
 });
+
+describe("test_design_system_003_the_screen_carries_the_mood", () => {
+  it.each([
+    ["idle", {}, "idle"],
+    ["working", { tasks: [task("t1", "RUNNING")] }, "working"],
+    ["waiting for a decision", { approvals: [approval()] }, "attention"],
+    ["a problem", { incidents: [{ id: "i", kind: "worker.crash", detail: "", at: 0 }] }, "error"],
+  ])("%s sets data-mood=%s on the main region so the whole screen can be tinted by state", (_n, over, mood) => {
+    const { container } = setup(over);
+    expect(container.querySelector("main")?.getAttribute("data-mood")).toBe(mood);
+  });
+});
