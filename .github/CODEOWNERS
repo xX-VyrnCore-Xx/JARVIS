@@ -11,12 +11,12 @@
 /.github/workflows/ci.yml           @xX-VyrnCore-Xx
 /.github/workflows/release.yml      @xX-VyrnCore-Xx
 
-# WINDOWS side: replace or extend with the Windows developer's handle, for example `@their-handle`
-/crates/jarvis-winpipe/             @xX-VyrnCore-Xx
-/crates/jarvis-winsandbox/          @xX-VyrnCore-Xx
-/scripts/build-windows.sh           @xX-VyrnCore-Xx
-/assets/windows/                    @xX-VyrnCore-Xx
-/apps/desktop/src-tauri/nsis-hooks.nsh @xX-VyrnCore-Xx
-/.github/workflows/ci-windows.yml   @xX-VyrnCore-Xx
-/.github/workflows/windows-*.yml    @xX-VyrnCore-Xx
-/docs/06-platforms/WINDOWS.md       @xX-VyrnCore-Xx
+# WINDOWS side: the owner and the Windows developer both review (GitHub asks both; either may approve per branch rules).
+/crates/jarvis-winpipe/             @xX-VyrnCore-Xx  @u3200323320-crypto
+/crates/jarvis-winsandbox/          @xX-VyrnCore-Xx  @u3200323320-crypto
+/scripts/build-windows.sh           @xX-VyrnCore-Xx  @u3200323320-crypto
+/assets/windows/                    @xX-VyrnCore-Xx  @u3200323320-crypto
+/apps/desktop/src-tauri/nsis-hooks.nsh @xX-VyrnCore-Xx  @u3200323320-crypto
+/.github/workflows/ci-windows.yml   @xX-VyrnCore-Xx  @u3200323320-crypto
+/.github/workflows/windows-*.yml    @xX-VyrnCore-Xx  @u3200323320-crypto
+/docs/06-platforms/WINDOWS.md       @xX-VyrnCore-Xx  @u3200323320-crypto

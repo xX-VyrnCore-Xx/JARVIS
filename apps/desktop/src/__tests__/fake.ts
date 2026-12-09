@@ -45,6 +45,8 @@ export class FakeCore implements CoreBridge {
   said: { project: string; conversation: string | null; text: string }[] = [];
   spoken: boolean[] = [];
   sayError = "";
+  linksOpened: string[] = [];
+  async openLink(url: string) { this.linksOpened.push(url); }
   async polish(text: string) {
     const fixed = text.replace(/\bperche\b/g, "perché");
     return { text: fixed, changes: fixed === text ? [] : [{ from: "perche", to: "perché" }] };
@@ -60,7 +62,7 @@ export class FakeCore implements CoreBridge {
       p.conversations.push(c);
     }
     c.messages.push({ id: `u${this.said.length}`, role: "user", format: "text", body: text, at: 0 });
-    c.messages.push({ id: `a${this.said.length}`, role: "assistant", format: "text", body: "Here is the answer.", at: 0 });
+    c.messages.push({ id: `a${this.said.length}`, role: "assistant", format: "markdown", body: "Here is the answer.", at: 0 });
   }
   async getArtifact(id: string) { return this.artifacts[id]; }
   async pauseTask(id: string) { this.paused.push(id); }

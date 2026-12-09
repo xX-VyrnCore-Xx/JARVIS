@@ -1,4 +1,4 @@
-import { Component, Fragment, type ReactNode } from "react";
+import { Component, Fragment, createContext, useContext, type ReactNode } from "react";
 import { Lexer, type Token, type Tokens } from "marked";
 import type { MessageFormat } from "../core/types";
 
@@ -12,6 +12,20 @@ const MAX_CHARS = 64 * 1024;
 /** Deeper nesting than this is shown as plain characters: nobody writes it, and it is how renderers are crashed. */
 const MAX_DEPTH = 12;
 const SAFE_LINK = /^(https?|mailto):/i;
+
+/** Where a screen says what "Open" does for a web link. Without a provider links stay text only. */
+export const OpenLink = createContext<((url: string) => void) | null>(null);
+const WEB_LINK = /^https?:\/\//i;
+
+function LinkView({ href, children }: { href: string; children: ReactNode }) {
+  const open = useContext(OpenLink);
+  const shown = SAFE_LINK.test(href) ? ` (${href})` : "";
+  return (
+    <span className="link">{children}{shown}
+      {open && WEB_LINK.test(href) && <button type="button" className="linkopen" aria-label={`Open ${href}`} onClick={() => open(href)}>Open</button>}
+    </span>
+  );
+}
 
 function inline(tokens: Token[] | undefined, key = "i", d = 0): ReactNode {
   if (d > MAX_DEPTH) return (tokens ?? []).map((t) => (t as { raw?: string }).raw ?? "").join("");
@@ -29,8 +43,7 @@ function inlineOne(t: Token, k: string, d: number): ReactNode {
     case "br": return <br />;
     case "link": {
       const l = t as Tokens.Link;
-      const shown = SAFE_LINK.test(l.href) ? ` (${l.href})` : "";
-      return <span className="link">{inline(l.tokens, k, d)}{shown}</span>;
+      return <LinkView href={l.href}>{inline(l.tokens, k, d)}</LinkView>;
     }
     case "image": return <span className="link">[image: {(t as Tokens.Image).text || "no description"}]</span>;
     case "html": case "tag": return (t as Tokens.HTML).raw; // shown as the characters it is made of

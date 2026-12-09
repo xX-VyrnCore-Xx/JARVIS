@@ -320,3 +320,49 @@ describe("the two surfaces", () => {
 });
 
 void EMPTY; void act;
+
+describe("links in answers open only after the owner confirms", () => {
+  const withLink = (body: string) => {
+    const core = new FakeCore();
+    core.projects = [project("p1", "Alpha", { conversations: [{ id: "c1", title: "C", messages: [{ id: "m1", role: "assistant", format: "markdown", body, at: 0 }] }] })];
+    return core;
+  };
+  it("shows an Open button for a web link, asks first, and opens it only on 'Open anyway'", async () => {
+    const core = withLink("See [the docs](https://docs.example.com/a?b=1) now.");
+    const { user } = setup(core);
+    await user.click(await screen.findByRole("button", { name: "Open https://docs.example.com/a?b=1" }));
+    expect(core.linksOpened).toEqual([]);
+    const dlg = await screen.findByRole("alertdialog", { name: "Open this link in your browser?" });
+    expect(within(dlg).getByText("docs.example.com")).toBeTruthy();
+    expect(within(dlg).getByText("https://docs.example.com/a?b=1")).toBeTruthy();
+    expect(document.activeElement).toBe(within(dlg).getByRole("button", { name: "Cancel" }));
+    await user.click(within(dlg).getByRole("button", { name: "Open anyway" }));
+    expect(core.linksOpened).toEqual(["https://docs.example.com/a?b=1"]);
+    expect(screen.queryByRole("alertdialog", { name: "Open this link in your browser?" })).toBeNull();
+  });
+  it("opens nothing on Cancel or Escape", async () => {
+    const core = withLink("[x](https://example.com)");
+    const { user } = setup(core);
+    await user.click(await screen.findByRole("button", { name: "Open https://example.com" }));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: "Open https://example.com" }));
+    await user.keyboard("{Escape}");
+    expect(core.linksOpened).toEqual([]);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+  it("gives other schemes no button: mailto, javascript and file stay text", async () => {
+    const core = withLink("[a](mailto:x@y.z) [b](javascript:alert(1)) [c](file:///etc/passwd)");
+    setup(core);
+    await screen.findByRole("region", { name: "Conversation" }).catch(() => undefined);
+    await waitFor(() => expect(screen.getAllByText(/mailto:x@y.z/).length).toBeGreaterThan(0));
+    expect(screen.queryByRole("button", { name: /^Open / })).toBeNull();
+  });
+  it("tells the owner when the core refuses the link", async () => {
+    const core = withLink("[x](https://example.com)");
+    core.openLink = async () => { throw new Error("INVALID_ARGUMENT"); };
+    const { user } = setup(core);
+    await user.click(await screen.findByRole("button", { name: "Open https://example.com" }));
+    await user.click(screen.getByRole("button", { name: "Open anyway" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("The link was not opened");
+  });
+});

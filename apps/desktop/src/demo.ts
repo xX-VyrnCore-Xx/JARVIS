@@ -48,6 +48,7 @@ export function demoBridge(): CoreBridge {
       c.messages.push({ id: `m${c.messages.length}`, role: "user", format: "text", body: text, at: 0 });
       c.messages.push({ id: `m${c.messages.length}`, role: "assistant", format: "markdown", body: "Here is a **short plan**: start with the notes folder, then review what is left.", at: 0 });
     },
+    openLink: async () => {},
     getArtifact: async () => ({ name: "x", media_type: "text/plain", text: "" }),
     pauseTask: async () => {},
     resumeTask: async () => {},
