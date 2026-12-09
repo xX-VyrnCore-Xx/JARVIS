@@ -10,7 +10,7 @@
 #![cfg(windows)]
 
 mod appcontainer;
-pub use appcontainer::{run_captured_in, AppContainer};
+pub use appcontainer::{run_captured_in, run_isolated, AppContainer, IsolatedRun};
 
 use std::io;
 use std::os::windows::io::AsRawHandle;

@@ -611,6 +611,7 @@ dependencies = [
  "jarvis-store",
  "jarvis-tools",
  "jarvis-winpipe",
+ "jarvis-winsandbox",
  "jarvis-workflow",
  "serde_json",
  "sha2 0.10.9",

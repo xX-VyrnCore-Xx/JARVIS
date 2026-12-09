@@ -302,6 +302,14 @@ pub fn check(roots: &[PathBuf], env: &ProcEnv, r: &Request) -> Result<Checked, &
         return Err(why);
     }
     let cwd = resolve_cwd(roots, &r.cwd)?;
+    // A program from an owner folder must lie in the working folder: that is the only owner folder the
+    // container can read, and it has just been checked for secrets.
+    let in_system = canon_all(&env.program_dirs)
+        .iter()
+        .any(|d| program.starts_with(d));
+    if !in_system && !program.starts_with(&cwd) {
+        return Err("a program of your own must be inside the working folder");
+    }
     Ok(Checked {
         program,
         args: r.args.clone(),

@@ -35,6 +35,7 @@ serde_json = "1.0.154"
 # Parent-process watch on Windows, from the one crate allowed `unsafe` (ADR-020, ADR-022).
 [target.'cfg(windows)'.dependencies]
 jarvis-winpipe = { path = "../jarvis-winpipe" }
+jarvis-winsandbox = { path = "../jarvis-winsandbox" }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 whisper-rs = "=0.16.0"

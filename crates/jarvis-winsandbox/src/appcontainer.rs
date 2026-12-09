@@ -6,6 +6,7 @@
 //! processes and memory and kills the worker when it is closed. Any failure is an error; there is no
 //! fallback to a weaker identity.
 use super::*;
+use std::path::PathBuf;
 use windows_sys::Win32::Foundation::ERROR_ALREADY_EXISTS;
 use windows_sys::Win32::Security::Authorization::{
     GetNamedSecurityInfoW, SetEntriesInAclW, SetNamedSecurityInfoW, EXPLICIT_ACCESS_W,
@@ -226,6 +227,62 @@ pub fn run_captured_in(
     capture_with(timeout, max_out, |oe| {
         spawn_in(ac, exe, args, cwd, env, limits, oe)
     })
+}
+
+/// Everything one isolated run needs (ADR-036).
+pub struct IsolatedRun<'a> {
+    /// The container profile name (one per install).
+    pub profile: &'a str,
+    pub program: &'a Path,
+    pub args: &'a [String],
+    /// The working folder: granted for the run, read-write only when `write`.
+    pub cwd: &'a Path,
+    pub write: bool,
+    /// A private folder for the worker's `TEMP`: created, granted read-write, deleted afterwards.
+    pub temp: &'a Path,
+    /// The whole environment of the worker.
+    pub env: &'a [(String, String)],
+    pub limits: Limits,
+    pub timeout: std::time::Duration,
+    pub max_out: usize,
+}
+
+/// Run a program in the container with its folder grants, then take every grant back and delete the
+/// private temporary folder, whether the run worked or not. Fails closed at every step.
+pub fn run_isolated(r: &IsolatedRun<'_>) -> io::Result<Captured> {
+    struct Cleanup<'a> {
+        ac: &'a AppContainer,
+        granted: Vec<PathBuf>,
+        temp: PathBuf,
+    }
+    impl Drop for Cleanup<'_> {
+        fn drop(&mut self) {
+            for d in &self.granted {
+                let _ = self.ac.revoke(d);
+            }
+            let _ = std::fs::remove_dir_all(&self.temp);
+        }
+    }
+    let ac = AppContainer::open(r.profile)?;
+    std::fs::create_dir_all(r.temp)?;
+    let mut guard = Cleanup {
+        ac: &ac,
+        granted: vec![r.temp.to_path_buf()],
+        temp: r.temp.to_path_buf(),
+    };
+    ac.grant(r.temp, true)?;
+    guard.granted.push(r.cwd.to_path_buf());
+    ac.grant(r.cwd, r.write)?;
+    run_captured_in(
+        &ac,
+        r.program,
+        r.args,
+        Some(r.cwd),
+        r.env,
+        r.limits,
+        r.timeout,
+        r.max_out,
+    )
 }
 
 fn spawn_in(
@@ -463,6 +520,53 @@ mod tests {
         );
         assert_ne!(after.status, Some(0), "access must be gone");
         assert!(!text(&after.stdout).contains("inside-secret"));
+        let _ = ac.delete_profile();
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_isolated_run_cleans_up_after_itself() {
+        let d = scratch("iso");
+        let tmp = d.join("run-tmp");
+        std::fs::write(d.join("in.txt"), "inside-secret").expect("file");
+        let name = format!("jarvis.test.iso.{}", std::process::id());
+        let args = [
+            "/c".to_string(),
+            "type in.txt & echo scratch> %TEMP%\\t.txt & type %TEMP%\\t.txt".to_string(),
+        ];
+        let mut env = test_env();
+        env.push(("TEMP".into(), tmp.to_string_lossy().into_owned()));
+        let c = run_isolated(&IsolatedRun {
+            profile: &name,
+            program: &cmd_exe(),
+            args: &args,
+            cwd: &d,
+            write: false,
+            temp: &tmp,
+            env: &env,
+            limits: Limits {
+                max_processes: 0,
+                ..Limits::default()
+            },
+            timeout: Duration::from_secs(30),
+            max_out: 4096,
+        })
+        .expect("run");
+        let out = text(&c.stdout);
+        assert!(out.contains("inside-secret"), "{out} / {}", text(&c.stderr));
+        assert!(
+            out.contains("scratch"),
+            "the private TEMP is writable: {out}"
+        );
+        assert!(!tmp.exists(), "the private TEMP is deleted afterwards");
+        // The grant on the working folder is gone: a fresh run in the same profile cannot read it.
+        let ac = AppContainer::open(&name).expect("profile");
+        let again = run(
+            &ac,
+            &sys32(),
+            &format!("type {}", quote_arg(&d.join("in.txt").to_string_lossy())),
+        );
+        assert_ne!(again.status, Some(0), "the grant must be revoked");
         let _ = ac.delete_profile();
         let _ = std::fs::remove_dir_all(&d);
     }

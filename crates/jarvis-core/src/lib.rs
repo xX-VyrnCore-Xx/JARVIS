@@ -30,6 +30,7 @@ pub mod outcomes;
 pub mod policy;
 pub mod polish;
 pub mod proactive;
+pub mod proc;
 pub mod recovery;
 pub mod screen;
 pub mod speech;
@@ -1265,6 +1266,14 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
         "file.request" => {
             let v = json_of(&text()?)?;
             Ok(core.file_request(&v)?.to_string().into_bytes())
+        }
+        "proc.request" => {
+            let v = json_of(&text()?)?;
+            Ok(core.proc_request(&v)?.to_string().into_bytes())
+        }
+        "get.proc.result" => {
+            let v = json_of(&text()?)?;
+            Ok(core.proc_result(str_of(&v, "approval")?)?.to_string().into_bytes())
         }
         "tool.run" => {
             let v = json_of(&text()?)?;

@@ -140,6 +140,19 @@ fn a_program_is_found_in_the_system_folder_or_an_owner_folder_only() {
         &req(&w, &mine.to_string_lossy(), &[], &work)
     )
     .is_ok());
+    // an owner-folder program outside the working folder
+    std::fs::create_dir_all(work.join("other")).unwrap();
+    std::fs::write(work.join("other/x.exe"), b"x").unwrap();
+    let x = work.join("other/x.exe");
+    let sub = work.join("sub");
+    std::fs::create_dir_all(&sub).unwrap();
+    assert!(check(&w.roots, &w.env, &req(&w, &x.to_string_lossy(), &[], &sub)).is_err());
+    assert!(check(
+        &w.roots,
+        &w.env,
+        &req(&w, &x.to_string_lossy(), &[], &work.join("other"))
+    )
+    .is_ok());
     // absolute path elsewhere
     let elsewhere = w.base.join("elsewhere");
     std::fs::create_dir_all(&elsewhere).unwrap();

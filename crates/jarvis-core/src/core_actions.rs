@@ -295,6 +295,11 @@ impl Core {
                 &serde_json::from_str(&p.target)
                     .map_err(|_| invalid("the action is not readable"))?,
             ),
+            t if t.starts_with(crate::proc::PREFIX) => self.run_proc(
+                p,
+                &serde_json::from_str(&p.target)
+                    .map_err(|_| invalid("the action is not readable"))?,
+            ),
             _ => Err(invalid("unknown action")),
         }
     }
