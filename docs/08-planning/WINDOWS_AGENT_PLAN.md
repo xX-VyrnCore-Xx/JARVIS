@@ -9,7 +9,7 @@ Owner decision of 2026-12-09, see [ADR-034](../09-decisions/ADR-034.md) (accepte
 | 2 | **(2a in review: files)** Archive and remove macOS | Branch `archive/macos-0.4.21` (created 2026-12-09 from `main` at the v0.4.21 release); `native/`, macOS scripts, `release.yml`, macOS-only code removed from `main`; docs and `PARITY.md` rewritten for one platform; CODEOWNERS updated | Yes: destructive change |
 | 3 | Files and folders tool | Read, search, create, move inside owner-allowed folders; writes ask; audited | ADR-035 accepted (with Recycle Bin delete) |
 | 4 | Isolation step C (AppContainer) | Network and file confinement for the worker | Yes: `unsafe` in `jarvis-winsandbox` was approved in ADR-031. Code and tests written; proof is the Windows CI run |
-| 5 | Programs and commands | PowerShell and apps run in the isolated worker; risky commands ask | Yes: safety design. ADR-036 proposed, waiting for approval |
+| 5 | Programs and commands | PowerShell and apps run in the isolated worker; risky commands ask | Yes: safety design. ADR-036 accepted |
 | 6 | Sub-agent framework | Profiles and a coordinator on `jarvis-agents`: Programmer, Files and System, Researcher, Planner, Finance (analysis only), Game Developer, Game Designer, Cybersecurity (defensive only) | Yes: limits per profile |
 | 7 | Browser | A separate browser profile with no saved passwords; confirmation before sending forms, logging in or buying | Yes: safety design |
 | 8 | Screen, mouse and keyboard | Visible indicator, global kill key, nothing typed into password fields, screenshots local unless separately consented | Yes: safety design and egress |

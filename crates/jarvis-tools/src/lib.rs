@@ -5,6 +5,7 @@
 pub mod catalog;
 pub mod files;
 pub mod manifest;
+pub mod proc;
 pub mod registry;
 pub mod schema;
 
