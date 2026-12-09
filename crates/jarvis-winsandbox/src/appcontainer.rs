@@ -543,7 +543,7 @@ mod tests {
         let name = format!("jarvis.test.iso.{}", std::process::id());
         let args = [
             "/c".to_string(),
-            "type in.txt & echo scratch> %TEMP%\\t.txt & type %TEMP%\\t.txt".to_string(),
+            "type in.txt & echo TEMP=%TEMP% & dir /b \"%TEMP%\" & icacls \"%TEMP%\" & echo scratch> %TEMP%\\t.txt & type %TEMP%\\t.txt".to_string(),
         ];
         let mut env = test_env();
         env.push(("TEMP".into(), tmp.to_string_lossy().into_owned()));
