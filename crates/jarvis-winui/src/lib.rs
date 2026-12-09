@@ -28,5 +28,7 @@ pub fn handle(r: &Request) -> String {
             list_windows().map_or_else(|e| encode_error(&e), |w| encode_windows(&w))
         }
         Request::Tree(w) => read_tree(w).map_or_else(|e| encode_error(&e), |t| encode_elements(&t)),
+        // Slice 8b-3 adds the real actions; until then the helper refuses every one.
+        Request::Act { .. } => encode_error("acting on windows is not available yet"),
     }
 }

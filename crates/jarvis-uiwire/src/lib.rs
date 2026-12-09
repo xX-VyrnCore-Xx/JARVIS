@@ -44,6 +44,11 @@ pub struct Element {
 pub trait Ui: Send + Sync {
     fn windows(&self) -> Result<Vec<Window>, String>;
     fn tree(&self, window: &str) -> Result<Vec<Element>, String>;
+    /// Do one already-checked action (slice 8b). The default does nothing and says so: a provider that
+    /// cannot act (the read-only ones, the fakes of 8a) can never be used to act by mistake.
+    fn act(&self, _window: &str, _action: &Action) -> Result<(), String> {
+        Err("this provider cannot act".into())
+    }
 }
 
 /// Programs that are never listed, looked at or acted on: password managers, credential and security
@@ -248,6 +253,209 @@ pub fn look(ui: &dyn Ui, window: &str, self_pid: u32, extra: &[String]) -> Resul
     ))
 }
 
+// ---- Acting (slice 8b-1). Everything here is decided by the core before anything reaches Windows; the
+// helper only does what the core already allowed, and refuses what it would refuse itself.
+
+pub const MAX_TYPED: usize = 2000;
+/// How much of the typed text the approval summary can show; the real length is always told.
+const SUMMARY_TEXT: usize = 120;
+const MAX_SUMMARY: usize = 300;
+
+/// The only keys and chords `ui.key` can send. Alt+F4, Win keys, Ctrl+W and the rest are not here.
+pub const KEYS: [&str; 13] = [
+    "Enter", "Tab", "Esc", "Up", "Down", "Left", "Right", "Ctrl+C", "Ctrl+V", "Ctrl+X", "Ctrl+A",
+    "Ctrl+Z", "Ctrl+S",
+];
+
+/// Controls that `ui.invoke` can press (UIA Invoke, Toggle and Select).
+const PRESSABLE: [&str; 9] = [
+    "button",
+    "link",
+    "menu item",
+    "tab item",
+    "checkbox",
+    "radio button",
+    "list item",
+    "split button",
+    "tree item",
+];
+
+/// Words that make a control look destructive or costly: marked in the approval, never refused.
+const DESTRUCTIVE: [&str; 11] = [
+    "delete",
+    "erase",
+    "format",
+    "uninstall",
+    "pay",
+    "buy",
+    "purchase",
+    "send money",
+    "transfer",
+    "confirm purchase",
+    "remove",
+];
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Action {
+    Invoke { element: String },
+    Type { element: String, text: String },
+    Key { keys: String },
+}
+
+/// The key list spelling of a key the model wrote in any letter case, or `None` when it is not allowed.
+pub fn canonical_keys(keys: &str) -> Option<&'static str> {
+    KEYS.iter()
+        .find(|k| k.eq_ignore_ascii_case(keys.trim()))
+        .copied()
+}
+
+fn text_ok(text: &str) -> Result<(), &'static str> {
+    if text.is_empty() {
+        return Err("there is no text to type");
+    }
+    if text.chars().count() > MAX_TYPED {
+        return Err("that text is too long to type");
+    }
+    if text
+        .chars()
+        .any(|c| c.is_control() && c != '\n' && c != '\t')
+    {
+        return Err("that text has control characters");
+    }
+    Ok(())
+}
+
+fn destructive(name: &str) -> bool {
+    let words: Vec<String> = name
+        .to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .map(String::from)
+        .collect();
+    let joined = format!(" {} ", words.join(" "));
+    DESTRUCTIVE
+        .iter()
+        .any(|d| joined.contains(&format!(" {d} ")))
+}
+
+/// What the owner is asked to approve, and what is checked again just before it runs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Plan {
+    pub window: Window,
+    pub element: Option<Element>,
+    pub action: Action,
+    /// Plain words for the approval card, at most 300 characters.
+    pub summary: String,
+    pub destructive: bool,
+}
+
+fn listed_window(ui: &dyn Ui, id: &str, self_pid: u32, extra: &[String]) -> Result<Window, String> {
+    if !window_ok(id) {
+        return Err("no such window: list the windows first".into());
+    }
+    let all = ui
+        .windows()
+        .map_err(|_| "the screen could not be read".to_string())?;
+    let w = all
+        .into_iter()
+        .find(|w| w.id == id)
+        .ok_or("no such window: list the windows first")?;
+    if let Some(why) = refusal(&w, self_pid, extra) {
+        return Err(why.into());
+    }
+    Ok(w)
+}
+
+fn find_element(ui: &dyn Ui, window: &str, id: &str) -> Result<Element, String> {
+    if !id_ok(id) {
+        return Err("no such control: look at the window first".into());
+    }
+    let tree = ui
+        .tree(window)
+        .map_err(|_| "that window could not be read".to_string())?;
+    tree.into_iter()
+        .find(|e| e.id == id && !e.offscreen && !e.empty)
+        .ok_or_else(|| "no such control: look at the window first".to_string())
+}
+
+fn first(s: &str, n: usize) -> String {
+    clean(s, n)
+}
+
+/// Check an action against the policy and describe it. Does nothing to the window.
+pub fn plan_action(
+    ui: &dyn Ui,
+    window: &str,
+    action: &Action,
+    self_pid: u32,
+    extra: &[String],
+) -> Result<Plan, String> {
+    let w = listed_window(ui, window, self_pid, extra)?;
+    let who = format!("{} \"{}\"", first(&w.program, 40), first(&w.title, 60));
+    let (element, summary, danger) = match action {
+        Action::Invoke { element } => {
+            let e = find_element(ui, &w.id, element)?;
+            if !PRESSABLE.contains(&e.control.as_str()) || !e.enabled {
+                return Err("that control cannot be pressed".into());
+            }
+            let danger = destructive(&e.name);
+            let mut s = format!("Press {} \"{}\" in {}.", e.control, first(&e.name, 80), who);
+            if danger {
+                s.push_str(" WARNING: this looks destructive or costs money.");
+            }
+            (Some(e), s, danger)
+        }
+        Action::Type { element, text } => {
+            text_ok(text).map_err(String::from)?;
+            let e = find_element(ui, &w.id, element)?;
+            if e.control != "edit" || !e.enabled || e.password || secret_name(&e.name) {
+                return Err("that is not an ordinary text box".into());
+            }
+            let n = text.chars().count();
+            let s = format!(
+                "Type {n} characters into the text box \"{}\" in {}: \"{}\"",
+                first(&e.name, 60),
+                who,
+                first(text, SUMMARY_TEXT)
+            );
+            (Some(e), s, false)
+        }
+        Action::Key { keys } => {
+            let k = canonical_keys(keys).ok_or("that key is not on the list")?;
+            (None, format!("Send the key {k} to {who}."), false)
+        }
+    };
+    let action = match action {
+        Action::Key { keys } => Action::Key {
+            keys: canonical_keys(keys).unwrap_or_default().into(),
+        },
+        a => a.clone(),
+    };
+    Ok(Plan {
+        window: w,
+        element,
+        action,
+        summary: summary.chars().take(MAX_SUMMARY).collect(),
+        destructive: danger,
+    })
+}
+
+/// Run an approved plan: the plan is made again from what is on the screen now, and it only runs when
+/// it is the same one the owner saw (same program, process, window title and control).
+pub fn perform(ui: &dyn Ui, plan: &Plan, self_pid: u32, extra: &[String]) -> Result<(), String> {
+    let now = plan_action(ui, &plan.window.id, &plan.action, self_pid, extra)?;
+    let same_control = match (&now.element, &plan.element) {
+        (Some(a), Some(b)) => a.id == b.id && a.control == b.control && a.name == b.name,
+        (None, None) => true,
+        _ => false,
+    };
+    if now.window != plan.window || now.action != plan.action || !same_control {
+        return Err("the window changed since it was approved".into());
+    }
+    ui.act(&plan.window.id, &plan.action)
+        .map_err(|_| "the action could not be done".to_string())
+}
+
 // ---- The wire format between the core and the helper (one JSON line each way). The helper is a
 // separate program the core does not trust: every answer is decoded with caps and nothing is taken as is.
 
@@ -262,12 +470,25 @@ const MAX_WIRE_STR: usize = 2000;
 pub enum Request {
     Windows,
     Tree(String),
+    Act { window: String, action: Action },
 }
 
 pub fn encode_request(r: &Request) -> String {
     match r {
         Request::Windows => json!({"op": "windows"}).to_string(),
         Request::Tree(w) => json!({"op": "tree", "window": w}).to_string(),
+        Request::Act { window, action } => match action {
+            Action::Invoke { element } => {
+                json!({"op": "act", "window": window, "kind": "invoke", "element": element})
+            }
+            Action::Type { element, text } => {
+                json!({"op": "act", "window": window, "kind": "type", "element": element, "text": text})
+            }
+            Action::Key { keys } => {
+                json!({"op": "act", "window": window, "kind": "key", "keys": keys})
+            }
+        }
+        .to_string(),
     }
 }
 
@@ -277,12 +498,71 @@ pub fn decode_request(line: &str) -> Result<Request, &'static str> {
         Some("windows") => Ok(Request::Windows),
         Some("tree") => {
             let w = v["window"].as_str().ok_or("no window")?;
-            if w.is_empty() || w.len() > 20 || !w.bytes().all(|b| b.is_ascii_digit()) {
+            if !window_ok(w) {
                 return Err("a window handle is a number");
             }
             Ok(Request::Tree(w.into()))
         }
+        Some("act") => {
+            let w = v["window"].as_str().ok_or("no window")?;
+            if !window_ok(w) {
+                return Err("a window handle is a number");
+            }
+            let element = || -> Result<String, &'static str> {
+                let e = v["element"].as_str().ok_or("no element")?;
+                if id_ok(e) {
+                    Ok(e.into())
+                } else {
+                    Err("not an element id")
+                }
+            };
+            let action = match v["kind"].as_str() {
+                Some("invoke") => Action::Invoke {
+                    element: element()?,
+                },
+                Some("type") => {
+                    let text = v["text"].as_str().ok_or("no text")?;
+                    text_ok(text)?;
+                    Action::Type {
+                        element: element()?,
+                        text: text.into(),
+                    }
+                }
+                Some("key") => Action::Key {
+                    keys: canonical_keys(v["keys"].as_str().ok_or("no keys")?)
+                        .ok_or("that key is not on the list")?
+                        .into(),
+                },
+                _ => return Err("unknown action"),
+            };
+            Ok(Request::Act {
+                window: w.into(),
+                action,
+            })
+        }
         _ => Err("unknown operation"),
+    }
+}
+
+fn window_ok(w: &str) -> bool {
+    !w.is_empty() && w.len() <= 20 && w.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// The helper's answer to an action: `{"ok":true}` or an error line.
+pub fn encode_ack(r: Result<(), &str>) -> String {
+    match r {
+        Ok(()) => json!({"ok": true}).to_string(),
+        Err(why) => encode_error(why),
+    }
+}
+
+pub fn decode_ack(line: &str) -> Result<(), String> {
+    let v: Value = serde_json::from_str(line.trim())
+        .map_err(|_| "the helper's answer is not readable".to_string())?;
+    if v["ok"] == json!(true) {
+        Ok(())
+    } else {
+        Err("the helper could not do that".into())
     }
 }
 
