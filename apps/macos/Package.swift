@@ -5,9 +5,13 @@ import PackageDescription
 let package = Package(
     name: "JarvisMac",
     platforms: [.macOS(.v15)],
-    products: [.library(name: "JarvisKit", targets: ["JarvisKit"])],
+    products: [
+        .library(name: "JarvisKit", targets: ["JarvisKit"]),
+        .library(name: "JarvisUI", targets: ["JarvisUI"]),
+    ],
     targets: [
         .target(name: "JarvisKit"),
+        .target(name: "JarvisUI", dependencies: ["JarvisKit"]),
         .testTarget(name: "JarvisKitTests", dependencies: ["JarvisKit"]),
     ],
     swiftLanguageModes: [.v5]

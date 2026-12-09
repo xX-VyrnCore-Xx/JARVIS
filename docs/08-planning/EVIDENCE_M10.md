@@ -980,3 +980,10 @@ Run `48398044972` of workflow `ci`: **success** (the Windows job included: frame
 - `apps/macos/Sources/JarvisKit/State.swift`: `CoreView` (cursor, tasks, approvals, incidents, listening/speaking/thinking, voice error, stale), `Mood`, `CoreView(snapshot:)`, `applying(events)` / `applying(frame)`: a port of `apps/desktop/src/core/state.ts` (same mood order, same task-state table, same "ignore events at or before the cursor", same snapshot-needed kinds). Named `CoreView` so it does not clash with SwiftUI's `View`.
 - One shared file of cases, `protocols/view.v1.cases.json` (9 snapshot cases, 3 event cases), read by both clients: TypeScript `src/__tests__/parity.test.ts` and Swift `StateTests.swift`. If one client's rule drifts, its test fails.
 - Actually run here: the TypeScript side, 12 cases pass. **Not run**: the Swift side (no Swift here); proof is the `macos` workflow on this commit.
+
+## macOS M-4: first SwiftUI screen (written, not yet run)
+
+- New target `JarvisUI` (`CoreScreen`, `Theme`): same layout as the Windows Core Interface (header with brand and status chip, Activity bar, three columns with the stage in the middle, decision dialog), same colour tokens, tinted by the core's mood, with materials and glow. The side panels are placeholders until their data is ported (next slices); the avatar is a simple glowing orb for now, not the Windows animation.
+- Pure logic is in `JarvisKit/Status.swift` (`statusLine`, `problemLine`, `activeCount`, with `StatusTests`), so it is testable without a screen. `Link` is named `CoreLink` to avoid SwiftUI's `Link`.
+- `macos.yml` gained a `swift build --product JarvisUI` step.
+- **Not run**: no Swift here. A screenshot is not available either (it needs a Mac). Proof of M-4 is only that it compiles and `StatusTests` pass in the `macos` workflow; how it looks is unverified.
