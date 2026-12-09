@@ -735,3 +735,9 @@ Commands run in this Linux session (the workflows themselves only run on GitHub)
 - `cargo test -p jarvis-tools -p jarvis-agents`, `cargo test -p jarvis-core --test tools --test workflows` (Linux): pass. Existing catalogue tests updated for 22 tools / 3 implemented (not weakened: counts only).
 - `cargo clippy --workspace --all-targets --locked --offline -- -D warnings`: clean; `jarvis-check all`: PASS.
 - Not verified here: Windows behaviour (junctions, reserved device names, 8.3 names, ADS). The Windows job is the evidence; these cases are still to be added as Windows-only tests.
+
+## Slice 3 part 2: changing files with approval (ADR-035)
+- Tests written first: `crates/jarvis-tools/tests/files_write.rs` (7: names, create, outside/locked, link escape, replace + backup, prune, move) and `crates/jarvis-core/tests/files_approval.rs` (7: refusals ask nothing, create waits for the owner and runs once, denial cleans up, write keeps the old version, content changed after the request is refused, move never replaces, folder swapped for a link is refused). Both files failed to compile or ran red before the code, then passed.
+- Linux, exact commands: `cargo test -p jarvis-tools --test files_write`, `cargo test -p jarvis-core --test files_approval --test tools --test core_actions --test workflows`, `cargo clippy --workspace --all-targets --locked --offline -- -D warnings`, `cargo run -q --offline -p jarvis-check -- all`: all pass.
+- Known limit: the path is resolved again just before the operation, but between that check and the rename a swap is still theoretically possible (the ADR's handle-based check is not done yet); the test for a swap between request and grant passes.
+- Not verified here: Windows (CI), the interface, delete to the Recycle Bin.

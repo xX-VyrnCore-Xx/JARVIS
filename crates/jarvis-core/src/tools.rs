@@ -19,7 +19,7 @@ const GRANT_MS: i64 = 60_000;
 
 pub(crate) struct Tools {
     registry: Registry,
-    roots: Vec<PathBuf>,
+    pub(crate) roots: Vec<PathBuf>,
 }
 
 fn invalid(m: &str) -> JarvisError {
@@ -88,7 +88,7 @@ impl Core {
         Ok(json!({"enabled": true, "folders": folders, "tools": tools}))
     }
 
-    fn audit_tool(&self, tool: &str, target: &str, outcome: &str, code: &str) {
+    pub(crate) fn audit_tool(&self, tool: &str, target: &str, outcome: &str, code: &str) {
         let at = jarvis_contracts::now_unix_ms();
         let target: String = target.chars().take(500).collect();
         let tool: String = tool.chars().take(100).collect();

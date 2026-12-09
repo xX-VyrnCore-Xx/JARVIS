@@ -11,7 +11,8 @@ A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/
 ## Unreleased: files tool, read side (ADR-035, slice 3 part 1)
 - New tools `fs.read` (UTF-8 text, at most 256 KiB per call, with offset; binary files refused) and `fs.search` (by name or by text; at most 200 results, 8 levels deep, links never followed). Both read-only and risk R0, inside the folders in `tools.roots`.
 - Secrets stay locked even inside an allowed folder: `.env*`, `*.pem`, `*.key`, `*.pfx`, `*.p12`, `*.kdbx`, `*.token`, `id_*`, `credentials*`, `.ssh`, `.aws`, `.gnupg`, `.azure`, `.git/config`, browser `User Data`. The check is in the path resolver, so every tool inherits it.
-- Not done yet in this slice: create, write, move, delete (each needs approval, backup and Recycle Bin), the Control Center page for choosing folders, the per-folder cloud flag.
+- Changing files: `file.request` (IPC) with `create`, `write`, `move` or `mkdir` checks the request, stages the new content under its SHA-256 and puts the exact change in front of the owner as an approval; nothing happens until the owner grants it, once. At grant the core compares the staged content with the hash that was shown and resolves the paths again. `write` copies the old content to `<data>/trash` first (kept 30 days) and replaces the file atomically; `create` and `move` never replace anything. Every outcome is audited (paths, not content).
+- Not done yet in this slice: delete to the Windows Recycle Bin, the Control Center page (choosing folders, approving, showing the audit), exposing the methods to the window, the per-folder cloud flag.
 
 ## Unreleased: macOS removed from main (ADR-034, slice 2a: files)
 - Archived first: the branch `archive/macos-0.4.21` holds the whole repository as released in v0.4.21 (all macOS code, helpers and scripts).

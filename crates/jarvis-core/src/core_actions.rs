@@ -91,7 +91,12 @@ fn days_ok(days: i64) -> Result<i64, JarvisError> {
 }
 
 impl Core {
-    fn ask_core(&self, tool: &str, target: &str, summary: &str) -> Result<String, JarvisError> {
+    pub(crate) fn ask_core(
+        &self,
+        tool: &str,
+        target: &str,
+        summary: &str,
+    ) -> Result<String, JarvisError> {
         request_core(
             &self.store,
             self.notifier.as_ref(),
@@ -285,6 +290,11 @@ impl Core {
                     .ok_or_else(|| invalid("voice models are not available"))?
                     .install(id)
             }
+            t if t.starts_with(crate::files::PREFIX) => self.run_fs(
+                p,
+                &serde_json::from_str(&p.target)
+                    .map_err(|_| invalid("the action is not readable"))?,
+            ),
             _ => Err(invalid("unknown action")),
         }
     }

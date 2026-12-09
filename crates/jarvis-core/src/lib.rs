@@ -16,6 +16,7 @@ pub mod core_actions;
 pub mod credentials;
 pub mod devices;
 pub mod enforce;
+pub mod files;
 pub mod github;
 pub mod google;
 pub mod knowledge;
@@ -174,6 +175,7 @@ pub struct WorkerSandbox {
 pub struct Core {
     shared: Arc<Shared>,
     store: Arc<Store>,
+    data_dir: PathBuf,
     session_id: String,
     default_deadline_ms: i64,
     proactive_allowed: bool,
@@ -296,6 +298,7 @@ impl Core {
         let (recovered, _report) = recovery::reconcile(&store)?;
         let resume = Arc::new(tokio::sync::Notify::new());
         let (probe, throttle) = (cfg.probe.clone(), cfg.throttle.clone());
+        let data_dir = cfg.data_dir.clone();
         let actor = Actor {
             cfg: Arc::new(cfg),
             shared: shared.clone(),
@@ -313,6 +316,7 @@ impl Core {
         let core = Arc::new(Self {
             shared,
             store,
+            data_dir,
             session_id,
             default_deadline_ms,
             proactive_allowed,
@@ -1247,6 +1251,10 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
         }
         "get.agents" => Ok(core.agents_view()?.to_string().into_bytes()),
         // Effectful by contract (idempotency key required); only implemented, read-only tools run.
+        "file.request" => {
+            let v = json_of(&text()?)?;
+            Ok(core.file_request(&v)?.to_string().into_bytes())
+        }
         "tool.run" => {
             let v = json_of(&text()?)?;
             let args = v.get("args").cloned().unwrap_or_else(|| serde_json::json!({}));

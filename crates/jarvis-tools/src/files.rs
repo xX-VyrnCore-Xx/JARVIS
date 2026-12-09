@@ -368,3 +368,37 @@ pub fn move_path(roots: &[PathBuf], from: &str, to: &str) -> Result<PathBuf, &'s
     std::fs::rename(&src, &dst).map_err(io)?;
     Ok(dst)
 }
+
+// ---- Checks made when a change is asked for, before the owner is asked. They change nothing.
+
+/// Where a new file would go; refuses when the name is taken.
+pub fn check_create(roots: &[PathBuf], raw: &str) -> Result<PathBuf, &'static str> {
+    let target = resolve_new(roots, raw)?;
+    if std::fs::symlink_metadata(&target).is_ok() {
+        return Err("that name already exists");
+    }
+    Ok(target)
+}
+
+/// The existing file a replace would touch.
+pub fn check_write(roots: &[PathBuf], raw: &str) -> Result<PathBuf, &'static str> {
+    let target = resolve_existing(roots, raw)?;
+    if !std::fs::metadata(&target).map_err(io)?.is_file() {
+        return Err("only a file can be replaced");
+    }
+    Ok(target)
+}
+
+/// What a move would do: the real source and the destination, which must not exist.
+pub fn check_move(
+    roots: &[PathBuf],
+    from: &str,
+    to: &str,
+) -> Result<(PathBuf, PathBuf), &'static str> {
+    let src = resolve_existing(roots, from)?;
+    let dst = check_create(roots, to)?;
+    if dst.starts_with(&src) {
+        return Err("a folder cannot be moved into itself");
+    }
+    Ok((src, dst))
+}
