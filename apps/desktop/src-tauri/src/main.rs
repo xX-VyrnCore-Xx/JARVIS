@@ -98,6 +98,18 @@ fn bundled_core(exe: &Path, support: &Path) -> Option<(PathBuf, Vec<String>)> {
 /// Nothing leaves the Mac until the owner stores a key in the Control Center.
 const DEFAULT_CONFIG: &str = include_str!("../../../../config/app/default.toml");
 const DEFAULT_PROVIDERS: &str = include_str!("../../../../config/app/providers.toml");
+/// The one-model file earlier versions wrote. Its model is no longer in the NVIDIA catalogue.
+const OLD_MODEL_LINE: &str = "model = \"meta/llama-3.3-70b-instruct\"";
+
+/// A providers file that still holds the retired default model and has not been given the new entries is the
+/// app's own old default: it is replaced, and the old text is kept next to it as `providers.toml.bak`.
+fn migrate_providers(file: &Path) {
+    let Ok(text) = std::fs::read_to_string(file) else { return };
+    if text.contains(OLD_MODEL_LINE) && !text.contains("nvidia-nim-fast") {
+        let _ = std::fs::write(file.with_extension("toml.bak"), &text);
+        let _ = std::fs::write(file, DEFAULT_PROVIDERS);
+    }
+}
 
 fn write_default_settings(support: &Path) {
     let dir = support.join("config");
@@ -108,6 +120,8 @@ fn write_default_settings(support: &Path) {
         let p = dir.join(file);
         if !p.exists() {
             let _ = std::fs::write(&p, text);
+        } else if file == "providers.toml" {
+            migrate_providers(&p);
         }
     }
 }
@@ -391,6 +405,25 @@ mod tests {
         std::fs::write(d.join("config/default.toml"), "mine").unwrap();
         write_default_settings(&d);
         assert_eq!(std::fs::read_to_string(d.join("config/default.toml")).unwrap(), "mine");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn the_retired_default_model_is_replaced_once_with_a_backup_and_an_edited_file_is_left_alone() {
+        let d = std::env::temp_dir().join(format!("jarvis-migrate-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("config")).unwrap();
+        let old = include_str!("../../../../config/app/legacy/providers-single-model.toml");
+        std::fs::write(d.join("config/providers.toml"), old).unwrap();
+        write_default_settings(&d);
+        let now = std::fs::read_to_string(d.join("config/providers.toml")).unwrap();
+        assert!(now.contains("nvidia-nim-fast") && !now.contains(OLD_MODEL_LINE));
+        assert_eq!(std::fs::read_to_string(d.join("config/providers.toml.bak")).unwrap(), old);
+        // The owner's own choice of model is never touched.
+        let mine = old.replace("meta/llama-3.3-70b-instruct", "my/own-model");
+        std::fs::write(d.join("config/providers.toml"), &mine).unwrap();
+        write_default_settings(&d);
+        assert_eq!(std::fs::read_to_string(d.join("config/providers.toml")).unwrap(), mine);
         let _ = std::fs::remove_dir_all(&d);
     }
 

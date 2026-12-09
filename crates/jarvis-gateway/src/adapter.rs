@@ -115,6 +115,7 @@ pub struct CloudAdapter {
     pub timeout_ms: u64,
     pub transport: Arc<dyn Transport>,
     pub keys: Arc<dyn KeyStore>,
+    key_from: Option<String>,
     auth_failed: AtomicBool,
 }
 
@@ -141,12 +142,20 @@ impl CloudAdapter {
             timeout_ms,
             transport,
             keys,
+            key_from: None,
             auth_failed: AtomicBool::new(false),
         }
     }
 
+    /// Use the credential of another entry of the same family (checked when the config is loaded).
+    #[must_use]
+    pub fn with_key_from(mut self, family: Option<&str>) -> Self {
+        self.key_from = family.map(str::to_string);
+        self
+    }
+
     pub fn key_id(&self) -> String {
-        format!("provider:{}", self.id)
+        format!("provider:{}", self.key_from.as_deref().unwrap_or(&self.id))
     }
 }
 

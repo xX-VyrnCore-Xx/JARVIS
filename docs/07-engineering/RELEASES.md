@@ -8,6 +8,12 @@ Local builds without the signing key are **unsigned and not notarized** and must
 
 A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/SECURITY.md)): see [BUILD.md](BUILD.md).
 
+## Release 0.4.19: model orchestrator and a working default model
+- Likely cause of the NVIDIA error: the default model `meta/llama-3.3-70b-instruct` is not in NVIDIA's live model list (read from the public `/v1/models` endpoint on 2026-12-09). The default is now three models that share one key: `google/gemma-3-12b-it` (short chat), `nvidia/nemotron-3.5-lightning-30b-a3b` (general), `mistralai/mistral-large-4-1t-a52b` (long or analytical requests). See ADR-033.
+- JARVIS picks the model per request by a local rule and tries the others if one fails; the Cloud AI page lists the models; Test connection checks each and names the failing one. Privacy, quotas and the no-money rule are unchanged.
+- The app replaces its own old default providers file (keeping `providers.toml.bak`); a file you edited is never touched.
+- Not tried against the real NVIDIA service (no key here).
+
 ## Release 0.4.18: connectors on the dashboard
 - The Overview has a Connectors panel: Cloud AI, Gmail, Calendar and GitHub, each with its state in words and a link to the place that fixes it. The last cloud problem is shown with a next step (add credit, choose another model, check the key, wait, check the connection); the same step is added to the chat error and the Cloud AI page. Unknown reasons get no hint.
 - UI only; no core, permission or network change. Message links stay shown as text, not followed (REQ-UX-002); opening them needs an owner decision.

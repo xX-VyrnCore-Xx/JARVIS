@@ -145,6 +145,17 @@ describe("TEST-UX-900 the owner can configure policy, inspect memory and cancel 
     expect(core.aiTestCalls).toBe(2);
   });
 
+  it("lists every model with the kind of request it handles", async () => {
+    at("cloud");
+    const models = [{ id: "nvidia-nim", tier: "general", model: "m/general" }, { id: "nvidia-nim-fast", tier: "fast", model: "m/fast" }, { id: "nvidia-nim-strong", tier: "strong", model: "m/strong" }];
+    const core = Object.assign(new FakeCore(), { aiNow: { configured: true, ready: true, provider: "nvidia-nim", model: "m/general", models, key_present: true, prompt_only: true, blockers: [], credits: [] } });
+    setup(core);
+    const list = await screen.findByRole("list", { name: "Models" });
+    const rows = within(list).getAllByRole("listitem").map((li) => li.textContent);
+    expect(rows).toEqual([expect.stringMatching(/general.*m\/general/), expect.stringMatching(/fast.*m\/fast/), expect.stringMatching(/strong.*m\/strong/)]);
+    expect(screen.getByText(/short chat goes to the fast model/i)).toBeTruthy();
+  });
+
   it("shows the last working answer and the last problem of the cloud link", async () => {
     at("cloud");
     const base = { configured: true, ready: true, provider: "nvidia-nim", model: "m/x", key_present: true, prompt_only: true, blockers: [], credits: [] };

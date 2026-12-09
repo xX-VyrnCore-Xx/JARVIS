@@ -6,7 +6,7 @@ Owner decision D2 (2026-12-04), [ADR-019](../09-decisions/ADR-019.md) and [ADR-0
 1. Open the Control Center, section "API keys", paste your NVIDIA API key into the NVIDIA NIM slot and save. It goes to the macOS Keychain and is never shown again.
 2. Quit and reopen the app once, then write to JARVIS in the Workspace.
 
-The app writes two settings files on its first start, only if they do not exist yet: `~/Library/Application Support/JARVIS/config/default.toml` (cloud on, no money limit) and `providers.toml` (NVIDIA NIM with the model `meta/llama-3.3-70b-instruct`). Edit `model` there to use another model from the NVIDIA catalogue; the app never overwrites a file you changed. **The default model id has not been checked against the live NVIDIA catalogue**: if an answer fails with a "model" error, change it.
+The app writes two settings files on its first start, only if they do not exist yet: `~/Library/Application Support/JARVIS/config/default.toml` (cloud on, no money limit) and `providers.toml` (NVIDIA NIM with three models that share your one key, see ADR-033). Edit `model` there to use another model from the NVIDIA catalogue; the app never overwrites a file you changed. The shipped model ids were checked against NVIDIA's public model list on 2026-12-09 but not answered against the real service from the build environment: the Control Center's Test connection checks each model and names the one that fails. An old default file that still holds the retired model `meta/llama-3.3-70b-instruct` is replaced at the next start, and the old text is kept as `providers.toml.bak`.
 
 ## What it does and does not do
 - Without a key nothing leaves the Mac. Connections go only to `integrate.api.nvidia.com` over https, with no redirect and no proxy.
