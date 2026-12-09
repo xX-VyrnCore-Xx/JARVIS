@@ -4,6 +4,7 @@
 
 mod actor;
 pub mod agent_loop;
+pub mod agent_memory;
 pub mod agent_run;
 pub mod agents;
 pub mod ai;
@@ -1295,6 +1296,11 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
             let v = json_of(&text()?)?;
             let on = v.get("on").and_then(serde_json::Value::as_bool).ok_or_else(|| JarvisError::new(ErrorCode::InvalidArgument, "on is true or false"))?;
             Ok(core.ui_cloud(on)?.to_string().into_bytes())
+        }
+        "memory.cloud" => {
+            let v = json_of(&text()?)?;
+            let on = v.get("on").and_then(serde_json::Value::as_bool).ok_or_else(|| JarvisError::new(ErrorCode::InvalidArgument, "on is true or false"))?;
+            Ok(core.memory_cloud(on)?.to_string().into_bytes())
         }
         "ui.deny" => {
             let v = json_of(&text()?)?;

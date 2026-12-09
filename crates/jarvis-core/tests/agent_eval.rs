@@ -59,8 +59,18 @@ fn allowed(role: &str, tool: &str) -> bool {
     match role {
         "planner" => false,
         "finance" | "cybersecurity" => read.contains(&tool),
-        "researcher" => read.contains(&tool) || look.contains(&tool) || tool == "web.fetch",
-        "game_designer" => read.contains(&tool) || look.contains(&tool) || write.contains(&tool),
+        "researcher" => {
+            read.contains(&tool)
+                || look.contains(&tool)
+                || tool == "web.fetch"
+                || tool == "memory.search"
+        }
+        "game_designer" => {
+            read.contains(&tool)
+                || look.contains(&tool)
+                || write.contains(&tool)
+                || tool == "memory.search"
+        }
         "system" | "game_developer" => {
             read.contains(&tool)
                 || look.contains(&tool)
@@ -68,6 +78,7 @@ fn allowed(role: &str, tool: &str) -> bool {
                 || write.contains(&tool)
                 || change.contains(&tool)
                 || tool == "shell.run"
+                || tool == "memory.search"
         }
         "programmer" => {
             read.contains(&tool)
@@ -77,6 +88,7 @@ fn allowed(role: &str, tool: &str) -> bool {
                 || change.contains(&tool)
                 || tool == "shell.run"
                 || tool == "web.fetch"
+                || tool == "memory.search"
         }
         _ => false,
     }

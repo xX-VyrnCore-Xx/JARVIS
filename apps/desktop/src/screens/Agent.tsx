@@ -17,11 +17,12 @@ export function Agent({ bridge, pollMs = 1000 }: { bridge: ControlBridge; pollMs
   const [hosts, setHosts] = useState<string[]>([]);
   const [host, setHost] = useState("");
   const [screenCloud, setScreenCloud] = useState(false);
+  const [memoryCloud, setMemoryCloud] = useState(false);
   const [denied, setDenied] = useState<string[]>([]);
   const [program, setProgram] = useState("");
 
   const refresh = useCallback(async () => { try { setView(await bridge.agent()); } catch { setProblem("The core did not answer."); } }, [bridge]);
-  const loadHosts = useCallback(async () => { try { const t = await bridge.tools(); setHosts(t.web_hosts ?? []); setScreenCloud(t.screen_cloud === true); setDenied(t.ui_denied ?? []); } catch { /* the list stays as it was */ } }, [bridge]);
+  const loadHosts = useCallback(async () => { try { const t = await bridge.tools(); setHosts(t.web_hosts ?? []); setScreenCloud(t.screen_cloud === true); setMemoryCloud(t.memory_cloud === true); setDenied(t.ui_denied ?? []); } catch { /* the list stays as it was */ } }, [bridge]);
   useEffect(() => { void refresh(); void loadHosts(); }, [refresh, loadHosts]);
   const running = view?.run?.running === true;
   useEffect(() => {
@@ -50,6 +51,14 @@ export function Agent({ bridge, pollMs = 1000 }: { bridge: ControlBridge; pollMs
     setProblem("");
     try {
       const r = await bridge.setScreenCloud(on);
+      if ("approval" in r) setNote(`${r.summary} Waiting for your approval in Approvals.`); else await loadHosts();
+    } catch { setProblem("The core refused that."); }
+  };
+
+  const changeMemory = async (on: boolean) => {
+    setProblem("");
+    try {
+      const r = await bridge.setMemoryCloud(on);
       if ("approval" in r) setNote(`${r.summary} Waiting for your approval in Approvals.`); else await loadHosts();
     } catch { setProblem("The core refused that."); }
   };
@@ -84,6 +93,12 @@ export function Agent({ bridge, pollMs = 1000 }: { bridge: ControlBridge; pollMs
         <p className="note">An agent can look at the text of your open windows (never password fields, password managers or JARVIS itself). What it reads is shown to you, and kept from the cloud model unless you switch this on.</p>
         <label className="check"><input type="checkbox" checked={screenCloud} aria-label="Screen text may be sent to the cloud model"
           onChange={(e) => void changeScreen(e.target.checked)} /> Screen text may be sent to the cloud model</label>
+      </div>
+      <div aria-label="Memory">
+        <h3>Memory</h3>
+        <p className="note">Some helpers can look things up in what you told JARVIS (never items marked sensitive). What they find is shown to you, and kept from the cloud model unless you switch this on.</p>
+        <label className="check"><input type="checkbox" checked={memoryCloud} aria-label="Memory may be sent to the cloud model"
+          onChange={(e) => void changeMemory(e.target.checked)} /> Memory may be sent to the cloud model</label>
       </div>
       <div aria-label="Programs never looked at">
         <h3>Programs never looked at</h3>
