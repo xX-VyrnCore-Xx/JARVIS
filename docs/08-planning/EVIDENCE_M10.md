@@ -987,3 +987,9 @@ Run `48398044972` of workflow `ci`: **success** (the Windows job included: frame
 - Pure logic is in `JarvisKit/Status.swift` (`statusLine`, `problemLine`, `activeCount`, with `StatusTests`), so it is testable without a screen. `Link` is named `CoreLink` to avoid SwiftUI's `Link`.
 - `macos.yml` gained a `swift build --product JarvisUI` step.
 - **Not run**: no Swift here. A screenshot is not available either (it needs a Mac). Proof of M-4 is only that it compiles and `StatusTests` pass in the `macos` workflow; how it looks is unverified.
+
+## macOS M-3/M-4 result, then M-5 (panels)
+
+- **Proven by the `macos` workflow on e982ea7**: 19 Swift tests pass (envelope 6... all suites: 0 failures) and `JarvisUI` compiles. The first M-4 run (afcbb02) failed on a real error: `Frame` was declared twice (wire frame and event frame); fixed by naming the second `EventFrame`.
+- M-5: `Panels.swift` ports `noticesOf` and the activity list; `protocols/view.v1.cases.json` gained `notices` (3) and `activity` (1) cases read by both clients (TypeScript 16 cases in total pass here). `CoreScreen` now shows the real "Recent activity" and "Notices" panels; System, Agents, Goals and Projects are still placeholders (they need host/agents/projects data from the core).
+- **Not run for M-5**: Swift side, until the `macos` workflow on this commit.

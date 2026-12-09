@@ -1,37 +1,505 @@
 {
   "note": "Shared cases for the interface's picture of the core. The TypeScript (apps/desktop) and Swift (apps/macos) clients must both turn each snapshot into the same mood and flags, and apply the same events the same way.",
   "snapshots": [
-    {"name": "idle", "snapshot": {"cursor": 5, "state": "READY", "tasks": [], "approvals": [], "incidents": []},
-     "expect": {"mood": "idle", "listening": false, "speaking": false, "thinking": false}},
-    {"name": "a task is running", "snapshot": {"cursor": 6, "state": "READY", "tasks": [{"id": "t1", "state": "RUNNING"}], "approvals": [], "incidents": []},
-     "expect": {"mood": "working", "listening": false, "speaking": false, "thinking": false}},
-    {"name": "a task is queued", "snapshot": {"cursor": 6, "state": "READY", "tasks": [{"id": "t1", "state": "QUEUED"}], "approvals": [], "incidents": []},
-     "expect": {"mood": "working", "listening": false, "speaking": false, "thinking": false}},
-    {"name": "a finished task is idle", "snapshot": {"cursor": 6, "state": "READY", "tasks": [{"id": "t1", "state": "DONE"}], "approvals": [], "incidents": []},
-     "expect": {"mood": "idle", "listening": false, "speaking": false, "thinking": false}},
-    {"name": "an approval waits", "snapshot": {"cursor": 7, "state": "READY", "tasks": [{"id": "t1", "state": "RUNNING"}], "approvals": [{"id": "a1", "tool": "file.write", "summary": "Write a file"}], "incidents": []},
-     "expect": {"mood": "attention", "listening": false, "speaking": false, "thinking": false}},
-    {"name": "an incident beats an approval", "snapshot": {"cursor": 8, "state": "READY", "tasks": [], "approvals": [{"id": "a1", "tool": "file.write", "summary": "Write a file"}], "incidents": [{"id": "i1", "kind": "worker.crash", "detail": ""}]},
-     "expect": {"mood": "error", "listening": false, "speaking": false, "thinking": false}},
-    {"name": "a core that is not ready is an error", "snapshot": {"cursor": 0, "state": "STARTING", "tasks": [], "approvals": [], "incidents": []},
-     "expect": {"mood": "error", "listening": false, "speaking": false, "thinking": false}},
-    {"name": "only a microphone counts as listening", "snapshot": {"cursor": 9, "state": "READY", "tasks": [], "approvals": [], "incidents": [], "capture": {"active": [{"id": "c1", "kind": "screen", "scope": "display", "since": 1}]}},
-     "expect": {"mood": "idle", "listening": false, "speaking": false, "thinking": false}},
-    {"name": "microphone open, speaking and thinking", "snapshot": {"cursor": 9, "state": "READY", "tasks": [], "approvals": [], "incidents": [], "capture": {"active": [{"id": "c2", "kind": "microphone", "scope": "default", "since": 1}]}, "speech": {"speaking": true, "thinking": true}},
-     "expect": {"mood": "idle", "listening": true, "speaking": true, "thinking": true}}
+    {
+      "name": "idle",
+      "snapshot": {
+        "cursor": 5,
+        "state": "READY",
+        "tasks": [],
+        "approvals": [],
+        "incidents": []
+      },
+      "expect": {
+        "mood": "idle",
+        "listening": false,
+        "speaking": false,
+        "thinking": false
+      }
+    },
+    {
+      "name": "a task is running",
+      "snapshot": {
+        "cursor": 6,
+        "state": "READY",
+        "tasks": [
+          {
+            "id": "t1",
+            "state": "RUNNING"
+          }
+        ],
+        "approvals": [],
+        "incidents": []
+      },
+      "expect": {
+        "mood": "working",
+        "listening": false,
+        "speaking": false,
+        "thinking": false
+      }
+    },
+    {
+      "name": "a task is queued",
+      "snapshot": {
+        "cursor": 6,
+        "state": "READY",
+        "tasks": [
+          {
+            "id": "t1",
+            "state": "QUEUED"
+          }
+        ],
+        "approvals": [],
+        "incidents": []
+      },
+      "expect": {
+        "mood": "working",
+        "listening": false,
+        "speaking": false,
+        "thinking": false
+      }
+    },
+    {
+      "name": "a finished task is idle",
+      "snapshot": {
+        "cursor": 6,
+        "state": "READY",
+        "tasks": [
+          {
+            "id": "t1",
+            "state": "DONE"
+          }
+        ],
+        "approvals": [],
+        "incidents": []
+      },
+      "expect": {
+        "mood": "idle",
+        "listening": false,
+        "speaking": false,
+        "thinking": false
+      }
+    },
+    {
+      "name": "an approval waits",
+      "snapshot": {
+        "cursor": 7,
+        "state": "READY",
+        "tasks": [
+          {
+            "id": "t1",
+            "state": "RUNNING"
+          }
+        ],
+        "approvals": [
+          {
+            "id": "a1",
+            "tool": "file.write",
+            "summary": "Write a file"
+          }
+        ],
+        "incidents": []
+      },
+      "expect": {
+        "mood": "attention",
+        "listening": false,
+        "speaking": false,
+        "thinking": false
+      }
+    },
+    {
+      "name": "an incident beats an approval",
+      "snapshot": {
+        "cursor": 8,
+        "state": "READY",
+        "tasks": [],
+        "approvals": [
+          {
+            "id": "a1",
+            "tool": "file.write",
+            "summary": "Write a file"
+          }
+        ],
+        "incidents": [
+          {
+            "id": "i1",
+            "kind": "worker.crash",
+            "detail": ""
+          }
+        ]
+      },
+      "expect": {
+        "mood": "error",
+        "listening": false,
+        "speaking": false,
+        "thinking": false
+      }
+    },
+    {
+      "name": "a core that is not ready is an error",
+      "snapshot": {
+        "cursor": 0,
+        "state": "STARTING",
+        "tasks": [],
+        "approvals": [],
+        "incidents": []
+      },
+      "expect": {
+        "mood": "error",
+        "listening": false,
+        "speaking": false,
+        "thinking": false
+      }
+    },
+    {
+      "name": "only a microphone counts as listening",
+      "snapshot": {
+        "cursor": 9,
+        "state": "READY",
+        "tasks": [],
+        "approvals": [],
+        "incidents": [],
+        "capture": {
+          "active": [
+            {
+              "id": "c1",
+              "kind": "screen",
+              "scope": "display",
+              "since": 1
+            }
+          ]
+        }
+      },
+      "expect": {
+        "mood": "idle",
+        "listening": false,
+        "speaking": false,
+        "thinking": false
+      }
+    },
+    {
+      "name": "microphone open, speaking and thinking",
+      "snapshot": {
+        "cursor": 9,
+        "state": "READY",
+        "tasks": [],
+        "approvals": [],
+        "incidents": [],
+        "capture": {
+          "active": [
+            {
+              "id": "c2",
+              "kind": "microphone",
+              "scope": "default",
+              "since": 1
+            }
+          ]
+        },
+        "speech": {
+          "speaking": true,
+          "thinking": true
+        }
+      },
+      "expect": {
+        "mood": "idle",
+        "listening": true,
+        "speaking": true,
+        "thinking": true
+      }
+    }
   ],
   "events": [
-    {"name": "a task event moves its state and the cursor",
-     "snapshot": {"cursor": 5, "state": "READY", "tasks": [{"id": "t1", "state": "QUEUED"}], "approvals": [], "incidents": []},
-     "events": [{"gseq": 6, "aggregate": "t1", "seq": 1, "kind": "task.running", "payload": "", "at": 1}, {"gseq": 7, "aggregate": "t1", "seq": 2, "kind": "task.done", "payload": "", "at": 2}],
-     "expect": {"cursor": 7, "task_states": {"t1": "DONE"}, "stale": false}},
-    {"name": "an event at or before the cursor is ignored",
-     "snapshot": {"cursor": 5, "state": "READY", "tasks": [{"id": "t1", "state": "QUEUED"}], "approvals": [], "incidents": []},
-     "events": [{"gseq": 5, "aggregate": "t1", "seq": 1, "kind": "task.done", "payload": "", "at": 1}],
-     "expect": {"cursor": 5, "task_states": {"t1": "QUEUED"}, "stale": false}},
-    {"name": "an approval event asks for a new snapshot",
-     "snapshot": {"cursor": 5, "state": "READY", "tasks": [], "approvals": [], "incidents": []},
-     "events": [{"gseq": 6, "aggregate": "a1", "seq": 1, "kind": "approval.requested", "payload": "", "at": 1}],
-     "expect": {"cursor": 6, "task_states": {}, "stale": true}}
+    {
+      "name": "a task event moves its state and the cursor",
+      "snapshot": {
+        "cursor": 5,
+        "state": "READY",
+        "tasks": [
+          {
+            "id": "t1",
+            "state": "QUEUED"
+          }
+        ],
+        "approvals": [],
+        "incidents": []
+      },
+      "events": [
+        {
+          "gseq": 6,
+          "aggregate": "t1",
+          "seq": 1,
+          "kind": "task.running",
+          "payload": "",
+          "at": 1
+        },
+        {
+          "gseq": 7,
+          "aggregate": "t1",
+          "seq": 2,
+          "kind": "task.done",
+          "payload": "",
+          "at": 2
+        }
+      ],
+      "expect": {
+        "cursor": 7,
+        "task_states": {
+          "t1": "DONE"
+        },
+        "stale": false
+      }
+    },
+    {
+      "name": "an event at or before the cursor is ignored",
+      "snapshot": {
+        "cursor": 5,
+        "state": "READY",
+        "tasks": [
+          {
+            "id": "t1",
+            "state": "QUEUED"
+          }
+        ],
+        "approvals": [],
+        "incidents": []
+      },
+      "events": [
+        {
+          "gseq": 5,
+          "aggregate": "t1",
+          "seq": 1,
+          "kind": "task.done",
+          "payload": "",
+          "at": 1
+        }
+      ],
+      "expect": {
+        "cursor": 5,
+        "task_states": {
+          "t1": "QUEUED"
+        },
+        "stale": false
+      }
+    },
+    {
+      "name": "an approval event asks for a new snapshot",
+      "snapshot": {
+        "cursor": 5,
+        "state": "READY",
+        "tasks": [],
+        "approvals": [],
+        "incidents": []
+      },
+      "events": [
+        {
+          "gseq": 6,
+          "aggregate": "a1",
+          "seq": 1,
+          "kind": "approval.requested",
+          "payload": "",
+          "at": 1
+        }
+      ],
+      "expect": {
+        "cursor": 6,
+        "task_states": {},
+        "stale": true
+      }
+    }
+  ],
+  "notices": [
+    {
+      "name": "nothing new",
+      "snapshot": {
+        "cursor": 1,
+        "state": "READY",
+        "tasks": [],
+        "approvals": [],
+        "incidents": []
+      },
+      "expect": []
+    },
+    {
+      "name": "approvals, problems and finished tasks, in that order, text cut",
+      "snapshot": {
+        "cursor": 2,
+        "state": "READY",
+        "tasks": [
+          {
+            "id": "abcdefghijkl",
+            "state": "DONE"
+          },
+          {
+            "id": "t2",
+            "state": "RUNNING"
+          },
+          {
+            "id": "t3",
+            "state": "DEADLINE_EXCEEDED"
+          },
+          {
+            "id": "t4",
+            "state": "DONE"
+          }
+        ],
+        "approvals": [
+          {
+            "id": "a1",
+            "tool": "file.write",
+            "summary": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          }
+        ],
+        "incidents": [
+          {
+            "id": "i1",
+            "kind": "worker.crash",
+            "detail": ""
+          }
+        ]
+      },
+      "expect": [
+        [
+          "Decision waiting",
+          "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        ],
+        [
+          "Problem",
+          "worker.crash"
+        ],
+        [
+          "Task finished",
+          "abcdefgh"
+        ],
+        [
+          "Task timed out",
+          "t3"
+        ]
+      ]
+    },
+    {
+      "name": "at most five notices",
+      "snapshot": {
+        "cursor": 3,
+        "state": "READY",
+        "tasks": [],
+        "approvals": [
+          {
+            "id": "a0",
+            "tool": "t",
+            "summary": "s0"
+          },
+          {
+            "id": "a1",
+            "tool": "t",
+            "summary": "s1"
+          },
+          {
+            "id": "a2",
+            "tool": "t",
+            "summary": "s2"
+          },
+          {
+            "id": "a3",
+            "tool": "t",
+            "summary": "s3"
+          },
+          {
+            "id": "a4",
+            "tool": "t",
+            "summary": "s4"
+          },
+          {
+            "id": "a5",
+            "tool": "t",
+            "summary": "s5"
+          },
+          {
+            "id": "a6",
+            "tool": "t",
+            "summary": "s6"
+          }
+        ],
+        "incidents": []
+      },
+      "expect": [
+        [
+          "Decision waiting",
+          "s0"
+        ],
+        [
+          "Decision waiting",
+          "s1"
+        ],
+        [
+          "Decision waiting",
+          "s2"
+        ],
+        [
+          "Decision waiting",
+          "s3"
+        ],
+        [
+          "Decision waiting",
+          "s4"
+        ]
+      ]
+    }
+  ],
+  "activity": [
+    {
+      "name": "four most recent tasks with plain words",
+      "snapshot": {
+        "cursor": 4,
+        "state": "READY",
+        "tasks": [
+          {
+            "id": "aaaaaaaa11",
+            "state": "DONE",
+            "origin": "owner"
+          },
+          {
+            "id": "bbbbbbbb22",
+            "state": "RUNNING",
+            "origin": "autonomous"
+          },
+          {
+            "id": "cccccccc33",
+            "state": "CANCEL_REQUESTED"
+          },
+          {
+            "id": "dddddddd44",
+            "state": "DEADLINE_EXCEEDED"
+          },
+          {
+            "id": "eeeeeeee55",
+            "state": "QUEUED"
+          }
+        ],
+        "approvals": [],
+        "incidents": []
+      },
+      "expect": [
+        [
+          "aaaaaaaa",
+          "done",
+          "ok"
+        ],
+        [
+          "bbbbbbbb",
+          "running, by JARVIS",
+          "warn"
+        ],
+        [
+          "cccccccc",
+          "stopping",
+          "idle"
+        ],
+        [
+          "dddddddd",
+          "timed out",
+          "idle"
+        ]
+      ]
+    }
   ]
 }

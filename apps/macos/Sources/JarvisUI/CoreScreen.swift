@@ -28,9 +28,9 @@ public struct CoreScreen: View {
                 header
                 bar
                 HStack(alignment: .top, spacing: 16) {
-                    column(["System", "Agents", "Activity"])
+                    leftColumn
                     stage
-                    column(["Goals", "Projects", "Notices"])
+                    rightColumn
                 }
                 .frame(maxHeight: .infinity)
             }
@@ -89,16 +89,62 @@ public struct CoreScreen: View {
         .tint(tint)
     }
 
-    private func column(_ titles: [String]) -> some View {
+    private var leftColumn: some View {
         VStack(spacing: 12) {
-            ForEach(titles, id: \.self) { t in
-                Panel(title: t, icon: "circle.grid.2x2", tint: tint) {
-                    Text("—").foregroundStyle(Theme.muted)
+            placeholder("System")
+            placeholder("Agents")
+            Panel(title: "Recent activity", icon: "bolt", tint: tint) {
+                if view.activity.isEmpty {
+                    Text("Nothing has run yet.").foregroundStyle(Theme.muted)
+                } else {
+                    ForEach(view.activity, id: \.id) { row in
+                        HStack(spacing: 8) {
+                            Circle().fill(color(row.tone)).frame(width: 8, height: 8)
+                            Text(row.id).font(.system(.callout, design: .monospaced)).foregroundStyle(Theme.text)
+                            Spacer()
+                            Text(row.words).font(.caption).foregroundStyle(Theme.muted)
+                        }
+                    }
                 }
             }
             Spacer(minLength: 0)
         }
         .frame(width: 280)
+    }
+
+    private var rightColumn: some View {
+        VStack(spacing: 12) {
+            placeholder("Goals")
+            placeholder("Projects")
+            Panel(title: "Notices", icon: "exclamationmark.bubble", tint: tint) {
+                if view.notices.isEmpty {
+                    Text("Nothing new.").foregroundStyle(Theme.muted)
+                } else {
+                    ForEach(view.notices, id: \.key) { n in
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(n.title).font(.caption).foregroundStyle(Theme.muted)
+                            Text(n.text).foregroundStyle(Theme.text)
+                        }
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(width: 280)
+    }
+
+    private func placeholder(_ title: String) -> some View {
+        Panel(title: title, icon: "circle.grid.2x2", tint: tint) {
+            Text("—").foregroundStyle(Theme.muted)
+        }
+    }
+
+    private func color(_ tone: Tone) -> Color {
+        switch tone {
+        case .ok: return Theme.accent
+        case .warn: return Theme.focus
+        case .idle: return Theme.border
+        }
     }
 
     private var stage: some View {

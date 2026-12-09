@@ -6,6 +6,7 @@ import Foundation
 public struct TaskRow: Codable, Equatable, Sendable {
     public var id: String
     public var state: String
+    public var origin: String?
 }
 public struct ApprovalRow: Codable, Equatable, Sendable {
     public var id: String
