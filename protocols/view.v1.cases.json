@@ -1,0 +1,37 @@
+{
+  "note": "Shared cases for the interface's picture of the core. The TypeScript (apps/desktop) and Swift (apps/macos) clients must both turn each snapshot into the same mood and flags, and apply the same events the same way.",
+  "snapshots": [
+    {"name": "idle", "snapshot": {"cursor": 5, "state": "READY", "tasks": [], "approvals": [], "incidents": []},
+     "expect": {"mood": "idle", "listening": false, "speaking": false, "thinking": false}},
+    {"name": "a task is running", "snapshot": {"cursor": 6, "state": "READY", "tasks": [{"id": "t1", "state": "RUNNING"}], "approvals": [], "incidents": []},
+     "expect": {"mood": "working", "listening": false, "speaking": false, "thinking": false}},
+    {"name": "a task is queued", "snapshot": {"cursor": 6, "state": "READY", "tasks": [{"id": "t1", "state": "QUEUED"}], "approvals": [], "incidents": []},
+     "expect": {"mood": "working", "listening": false, "speaking": false, "thinking": false}},
+    {"name": "a finished task is idle", "snapshot": {"cursor": 6, "state": "READY", "tasks": [{"id": "t1", "state": "DONE"}], "approvals": [], "incidents": []},
+     "expect": {"mood": "idle", "listening": false, "speaking": false, "thinking": false}},
+    {"name": "an approval waits", "snapshot": {"cursor": 7, "state": "READY", "tasks": [{"id": "t1", "state": "RUNNING"}], "approvals": [{"id": "a1", "tool": "file.write", "summary": "Write a file"}], "incidents": []},
+     "expect": {"mood": "attention", "listening": false, "speaking": false, "thinking": false}},
+    {"name": "an incident beats an approval", "snapshot": {"cursor": 8, "state": "READY", "tasks": [], "approvals": [{"id": "a1", "tool": "file.write", "summary": "Write a file"}], "incidents": [{"id": "i1", "kind": "worker.crash", "detail": ""}]},
+     "expect": {"mood": "error", "listening": false, "speaking": false, "thinking": false}},
+    {"name": "a core that is not ready is an error", "snapshot": {"cursor": 0, "state": "STARTING", "tasks": [], "approvals": [], "incidents": []},
+     "expect": {"mood": "error", "listening": false, "speaking": false, "thinking": false}},
+    {"name": "only a microphone counts as listening", "snapshot": {"cursor": 9, "state": "READY", "tasks": [], "approvals": [], "incidents": [], "capture": {"active": [{"id": "c1", "kind": "screen", "scope": "display", "since": 1}]}},
+     "expect": {"mood": "idle", "listening": false, "speaking": false, "thinking": false}},
+    {"name": "microphone open, speaking and thinking", "snapshot": {"cursor": 9, "state": "READY", "tasks": [], "approvals": [], "incidents": [], "capture": {"active": [{"id": "c2", "kind": "microphone", "scope": "default", "since": 1}]}, "speech": {"speaking": true, "thinking": true}},
+     "expect": {"mood": "idle", "listening": true, "speaking": true, "thinking": true}}
+  ],
+  "events": [
+    {"name": "a task event moves its state and the cursor",
+     "snapshot": {"cursor": 5, "state": "READY", "tasks": [{"id": "t1", "state": "QUEUED"}], "approvals": [], "incidents": []},
+     "events": [{"gseq": 6, "aggregate": "t1", "seq": 1, "kind": "task.running", "payload": "", "at": 1}, {"gseq": 7, "aggregate": "t1", "seq": 2, "kind": "task.done", "payload": "", "at": 2}],
+     "expect": {"cursor": 7, "task_states": {"t1": "DONE"}, "stale": false}},
+    {"name": "an event at or before the cursor is ignored",
+     "snapshot": {"cursor": 5, "state": "READY", "tasks": [{"id": "t1", "state": "QUEUED"}], "approvals": [], "incidents": []},
+     "events": [{"gseq": 5, "aggregate": "t1", "seq": 1, "kind": "task.done", "payload": "", "at": 1}],
+     "expect": {"cursor": 5, "task_states": {"t1": "QUEUED"}, "stale": false}},
+    {"name": "an approval event asks for a new snapshot",
+     "snapshot": {"cursor": 5, "state": "READY", "tasks": [], "approvals": [], "incidents": []},
+     "events": [{"gseq": 6, "aggregate": "a1", "seq": 1, "kind": "approval.requested", "payload": "", "at": 1}],
+     "expect": {"cursor": 6, "task_states": {}, "stale": true}}
+  ]
+}

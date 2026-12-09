@@ -974,3 +974,9 @@ Run `48398044972` of workflow `ci`: **success** (the Windows job included: frame
 - `apps/macos/Sources/JarvisKit/Client.swift`: `CoreClient` connects to `core.sock`, reads `token`, does the Hello handshake and `call(method, payload, key)`; typed errors (`noToken`, `pathTooLong`, `notReachable`, `connectionLost`, `refused`).
 - `ClientTests.swift` runs it against a stand-in core on a real Unix socket (handshake, request fields, refused handshake, missing token/core/too-long path).
 - **Not run**: no Swift here. Evidence will be the `macos` workflow on this commit. The earlier M-1 rerun of the old run failed at checkout (stale merge ref after PR #45 merged), not on tests, so M-1 and M-2 are judged together on the new run.
+
+## macOS M-3: the state model in Swift (written, not yet run)
+
+- `apps/macos/Sources/JarvisKit/State.swift`: `CoreView` (cursor, tasks, approvals, incidents, listening/speaking/thinking, voice error, stale), `Mood`, `CoreView(snapshot:)`, `applying(events)` / `applying(frame)`: a port of `apps/desktop/src/core/state.ts` (same mood order, same task-state table, same "ignore events at or before the cursor", same snapshot-needed kinds). Named `CoreView` so it does not clash with SwiftUI's `View`.
+- One shared file of cases, `protocols/view.v1.cases.json` (9 snapshot cases, 3 event cases), read by both clients: TypeScript `src/__tests__/parity.test.ts` and Swift `StateTests.swift`. If one client's rule drifts, its test fails.
+- Actually run here: the TypeScript side, 12 cases pass. **Not run**: the Swift side (no Swift here); proof is the `macos` workflow on this commit.
