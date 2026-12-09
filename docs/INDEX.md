@@ -35,6 +35,7 @@
 - [Performance and resources](07-engineering/PERFORMANCE.md)
 - [Build and release](07-engineering/BUILD_AND_RELEASE.md)
 - [Working on macOS and Windows separately](07-engineering/PLATFORM_TEAMS.md)
+- [Platform parity ledger: what the other side must implement or check](07-engineering/PARITY.md)
 - [Roadmap (normative requirement)](08-planning/ROADMAP.md)
 - [Development roadmap and milestone plan](08-planning/DEVELOPMENT_ROADMAP.md)
 - [Acceptance governance](08-planning/ACCEPTANCE_CRITERIA.md)

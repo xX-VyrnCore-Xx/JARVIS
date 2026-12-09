@@ -18,7 +18,8 @@ One repository, two people: one works on the macOS client, another on the Window
 2. A change to a shared file (core logic, gateway, interface, versions, `tauri.conf.json`) is reviewed by both. If it must behave differently per platform, put the difference behind `#[cfg(windows)]` / `#[cfg(target_os = "macos")]` in the platform's own file, not in the shared one.
 3. `ci` (macOS) gates merges and starts the release; `ci-windows` and the Windows installer job are informational until the Windows side says they are ready to gate.
 4. Releases stay one version number: the macOS dmg and the Windows installer are attached to the same `v<version>` tag, each built by its own workflow.
-5. Nothing here lets one side weaken the other's safety controls: the Windows fail-closed isolation (ADR-031) and the macOS sandbox stay as they are.
+5. When a change leaves a part for the other platform, add a row to [PARITY.md](PARITY.md) in the same pull request; the other side reads that file to know what to implement or check.
+6. Nothing here lets one side weaken the other's safety controls: the Windows fail-closed isolation (ADR-031) and the macOS sandbox stay as they are.
 
 ## What was separated now
 - The Windows checks moved from a job of `ci` into their own workflow `ci-windows.yml`; `ci` keeps only the macOS gate (its name is unchanged, because `auto-tag` waits for it).
