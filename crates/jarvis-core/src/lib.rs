@@ -213,6 +213,8 @@ pub struct Core {
     github: Mutex<Option<Arc<github::Github>>>,
     web: Mutex<Option<Arc<web::WebNet>>>,
     ui: Mutex<Option<Arc<dyn jarvis_tools::ui::Ui>>>,
+    /// When the last action on a window ran: actions are at least 300 ms apart (ADR-039).
+    ui_last: Mutex<Option<std::time::Instant>>,
     google: Mutex<Option<Arc<google::Google>>>,
 }
 
@@ -358,6 +360,7 @@ impl Core {
             github: Mutex::new(None),
             web: Mutex::new(None),
             ui: Mutex::new(None),
+            ui_last: Mutex::new(None),
             google: Mutex::new(None),
         });
         core.close_stale_captures()?;
