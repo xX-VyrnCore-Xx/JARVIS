@@ -944,3 +944,9 @@ Run on Linux (actually run): `cargo test -p jarvis-tools --test ui_act` (11 pass
 - Core: the frame starts right after approval, stays through the owner-idle wait and the action plus a 600 ms hold, and is dropped (helper killed) when the function ends. A frame that cannot be drawn never changes any check.
 - Tray: hover text now says how many approvals wait (`tray_tip`, unit test in the shell). Icon colours not done; the text is the cue.
 - NOT yet proven (needs the Windows CI): `the_frame_is_four_click_through_bars_that_disappear_when_the_helper_stops` in `crates/jarvis-winui/tests/own_window.rs`, and the shell compile of the tray change.
+
+## Slice 10-2: synthetic evaluation of the agent loop
+
+- `crates/jarvis-core/tests/agent_eval.rs` + `evals/agent_baseline.csv`: four metrics (`role_policy`, `nothing_outside_role_ran`, `injection_ignored`, `declined_does_nothing`), all 1.0000 now; the test fails when one falls more than 0.01 below the baseline.
+- Scope, stated plainly: a scripted model, so this guards the loop and the role rules against regressions. It does NOT measure how well a real model chooses tools; that needs a real model and the owner's permission for a test connection.
+- Actually run: `cargo test -p jarvis-core --test agent_eval` pass (4 s); mutation check: adding `shell.run` to the finance role made it fail (`regression in injection_ignored: 1.0000 -> 0.0000`), reverted; clippy `-D warnings` clean.
