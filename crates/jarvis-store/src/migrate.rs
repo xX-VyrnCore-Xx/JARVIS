@@ -12,7 +12,7 @@ pub struct Migration {
     pub down: &'static str,
 }
 
-pub const LATEST: u32 = 45;
+pub const LATEST: u32 = 46;
 
 pub static MIGRATIONS: &[Migration] = &[
     Migration {
@@ -965,6 +965,12 @@ pub static MIGRATIONS: &[Migration] = &[
         version: 45,
         up: "CREATE TABLE ui_denied(program TEXT PRIMARY KEY, added_at INTEGER NOT NULL);",
         down: "DROP TABLE ui_denied;",
+    },
+    Migration {
+        // Whether the owner's memory may be shown to the cloud model while an agent works (slice 10-1). Off by default.
+        version: 46,
+        up: "CREATE TABLE memory_settings(id INTEGER PRIMARY KEY CHECK(id = 1), on_ INTEGER NOT NULL DEFAULT 0 CHECK(on_ IN (0, 1))); INSERT INTO memory_settings(id) VALUES (1);",
+        down: "DROP TABLE memory_settings;",
     },
 ];
 

@@ -24,3 +24,5 @@ jobs:
           git checkout --detach "${GITHUB_SHA}"
       - name: JarvisKit tests (Swift)
         run: swift test --package-path apps/macos
+      - name: JarvisUI builds (SwiftUI)
+        run: swift build --package-path apps/macos --product JarvisUI

@@ -960,3 +960,40 @@ Run `48398044972` of workflow `ci`: **success** (the Windows job included: frame
 - `apps/macos` (Swift package, macOS 15): `JarvisKit` with a hand-written Protocol Buffers codec for `Hello`, `Request`, `Response` and the 4-byte length frame (bounded at 1 MiB). Tests in `Tests/JarvisKitTests/EnvelopeTests.swift` compare against `protocols/envelope.v1.golden.hex`, the same file the Rust core pins.
 - Separate informative workflow `.github/workflows/macos.yml` (`swift test` on `macos-15`); not in the `ci` gate (that workflow may not contain `continue-on-error`, rule kept).
 - **Not run here**: there is no Swift on this machine, so none of the Swift tests has run. The only check made here: the golden bytes re-encoded by an independent Python script equal the golden file. The proof is the first run of the `macos` workflow.
+
+## Slice 10-1: memory the agent may read
+
+- New agent tool `memory.search {query}` (read-only) for programmer, system, researcher, game_developer, game_designer; finance, cybersecurity and planner do not get it. Returns at most 5 short items of normal sensitivity (sensitive ones are never offered); the audit holds the tool and outcome, never the query.
+- Privacy (owner's choice, plan `SLICE_10_PLAN.md`): what the agent finds is shown to the owner but **kept from the cloud model** unless the owner approved the switch "memory may be sent to the cloud model" (migration 46 `memory_settings`, off by default, turning on = approval `core.mem.cloud`, turning off needs none; IPC `memory.cloud`; shell allowlist; Agent screen checkbox "Memory"). A result the model did see counts as local data: a listed web host asks again, like files and screen text.
+- Test first, `crates/jarvis-core/tests/agent_memory.rs` (5): default withheld; switch needs the owner and a refusal leaves it off; with the switch on the model sees wrapped normal items and never sensitive ones; role without the tool refused and the audit keeps no query; taint after memory shown (and no taint when withheld). Desktop test "keeps memory from the cloud model by default...".
+- Actually run: those 5 pass; `agent_loop` 19, `agent_ui` 7, `agent_ui_act` 12, `agent_web` 12, `agent_run` 5 (the researcher's allowed extra tools now include `memory.search`), `jarvis-store` 22 pass; workspace clippy `-D warnings` clean; vitest 242 pass; tsc clean; `jarvis-check all` PASS. The agent eval gate (10-2) caught the intended role change (`role_policy` 1.0 -> 0.9844) until its independent spec was updated: it works as a guard.
+- Not run here: the shell change (`memory.cloud` in the allowlist) compiles only in the Windows CI.
+
+## macOS M-2: socket client (written, not yet run)
+
+- `apps/macos/Sources/JarvisKit/Client.swift`: `CoreClient` connects to `core.sock`, reads `token`, does the Hello handshake and `call(method, payload, key)`; typed errors (`noToken`, `pathTooLong`, `notReachable`, `connectionLost`, `refused`).
+- `ClientTests.swift` runs it against a stand-in core on a real Unix socket (handshake, request fields, refused handshake, missing token/core/too-long path).
+- **Not run**: no Swift here. Evidence will be the `macos` workflow on this commit. The earlier M-1 rerun of the old run failed at checkout (stale merge ref after PR #45 merged), not on tests, so M-1 and M-2 are judged together on the new run.
+
+## macOS M-3: the state model in Swift (written, not yet run)
+
+- `apps/macos/Sources/JarvisKit/State.swift`: `CoreView` (cursor, tasks, approvals, incidents, listening/speaking/thinking, voice error, stale), `Mood`, `CoreView(snapshot:)`, `applying(events)` / `applying(frame)`: a port of `apps/desktop/src/core/state.ts` (same mood order, same task-state table, same "ignore events at or before the cursor", same snapshot-needed kinds). Named `CoreView` so it does not clash with SwiftUI's `View`.
+- One shared file of cases, `protocols/view.v1.cases.json` (9 snapshot cases, 3 event cases), read by both clients: TypeScript `src/__tests__/parity.test.ts` and Swift `StateTests.swift`. If one client's rule drifts, its test fails.
+- Actually run here: the TypeScript side, 12 cases pass. **Not run**: the Swift side (no Swift here); proof is the `macos` workflow on this commit.
+
+## macOS M-4: first SwiftUI screen (written, not yet run)
+
+- New target `JarvisUI` (`CoreScreen`, `Theme`): same layout as the Windows Core Interface (header with brand and status chip, Activity bar, three columns with the stage in the middle, decision dialog), same colour tokens, tinted by the core's mood, with materials and glow. The side panels are placeholders until their data is ported (next slices); the avatar is a simple glowing orb for now, not the Windows animation.
+- Pure logic is in `JarvisKit/Status.swift` (`statusLine`, `problemLine`, `activeCount`, with `StatusTests`), so it is testable without a screen. `Link` is named `CoreLink` to avoid SwiftUI's `Link`.
+- `macos.yml` gained a `swift build --product JarvisUI` step.
+- **Not run**: no Swift here. A screenshot is not available either (it needs a Mac). Proof of M-4 is only that it compiles and `StatusTests` pass in the `macos` workflow; how it looks is unverified.
+
+## macOS M-3/M-4 result, then M-5 (panels)
+
+- **Proven by the `macos` workflow on e982ea7**: 19 Swift tests pass, 0 failures and `JarvisUI` compiles. The first M-4 run (afcbb02) failed on a real error: `Frame` was declared twice (wire frame and event frame); fixed by naming the second `EventFrame`.
+- M-5: `Panels.swift` ports `noticesOf` and the activity list; `protocols/view.v1.cases.json` gained `notices` (3) and `activity` (1) cases read by both clients (TypeScript 16 cases in total pass here). `CoreScreen` now shows the real "Recent activity" and "Notices" panels; System, Agents, Goals and Projects are still placeholders (they need host/agents/projects data from the core).
+- **Not run for M-5**: Swift side, until the `macos` workflow on this commit.
+
+## CI flake fixed: recovery test
+
+- Run on d2849e6: `test_recovery_001_protocol_violations_isolate_the_worker_and_notify` failed once on Windows (`left: "QUEUED", right: "SUSPENDED"`): the test read the task state right after it saw the quarantine flag, and the state is recorded a moment later. Nothing in the changed code touches recovery. Fix at the root: the test now waits for the state (10 s, with the state in the failure message) instead of reading it once. The check is not weakened: the task must still end SUSPENDED.

@@ -63,7 +63,7 @@ pub struct Role {
 }
 
 /// How a tool is run and which arguments it takes: (name, keys that must be text, keys that may be absent).
-pub const TOOLS: [(&str, &[&str], &[&str]); 15] = [
+pub const TOOLS: [(&str, &[&str], &[&str]); 16] = [
     ("fs.list", &["path"], &[]),
     ("fs.read", &["path"], &["offset", "length"]),
     ("fs.search", &["path", "mode", "query"], &[]),
@@ -78,6 +78,7 @@ pub const TOOLS: [(&str, &[&str], &[&str]); 15] = [
         &["args", "timeout_s", "write"],
     ),
     ("web.fetch", &["url"], &[]),
+    ("memory.search", &["query"], &[]),
     ("ui.windows", &[], &[]),
     ("ui.look", &["window"], &[]),
     ("ui.invoke", &["window", "element"], &[]),
@@ -438,10 +439,13 @@ impl Core {
                     // A page from the web is public data the model asked for; only local results can be kept back.
                     // Text read from the screen follows its own switch, off unless the owner approved it (ADR-039).
                     let screen = matches!(tool.as_str(), "ui.windows" | "ui.look");
+                    let memory = tool == "memory.search";
                     let withheld = if web {
                         false
                     } else if screen {
                         !self.screen_cloud_ok()
+                    } else if memory {
+                        !self.memory_cloud_ok()
                     } else {
                         !(tree.may_send)(&target)
                     };
@@ -449,6 +453,7 @@ impl Core {
                         && !withheld
                         && outcome == "ok"
                         && (screen
+                            || memory
                             || matches!(
                                 tool.as_str(),
                                 "fs.list" | "fs.read" | "fs.search" | "shell.run"
@@ -463,7 +468,7 @@ impl Core {
                 jarvis_tools::web::parse_url(&target)
                     .map(|u| u.host)
                     .unwrap_or_default()
-            } else if tool.starts_with("ui.") {
+            } else if tool.starts_with("ui.") || tool == "memory.search" {
                 String::new() // a window handle says nothing, and nothing from the screen is recorded
             } else {
                 target.clone()
@@ -521,6 +526,11 @@ impl Core {
                     Err(e) => fail(e),
                 };
             }
+        } else if tool == "memory.search" {
+            return match self.memory_call(args) {
+                Ok(t) => ("ok".into(), t),
+                Err(e) => fail(e),
+            };
         } else if tool.starts_with("ui.") && !is_ui_action(tool) {
             return match self.ui_call(tool, args) {
                 Ok(t) => ("ok".into(), t),
@@ -632,6 +642,7 @@ pub fn roles() -> Vec<Role> {
         "file.move",
         "file.delete",
         "shell.run",
+        "memory.search",
         "ui.windows",
         "ui.look",
         "ui.invoke",
@@ -649,6 +660,7 @@ pub fn roles() -> Vec<Role> {
         "file.delete",
         "shell.run",
         "web.fetch",
+        "memory.search",
         "ui.windows",
         "ui.look",
         "ui.invoke",
@@ -658,11 +670,11 @@ pub fn roles() -> Vec<Role> {
     vec![
         r("programmer", &programmer, "Role: software developer. Read the code first, make small changes, and run the project's own tests with shell.run to check your work. You may read public documentation with web.fetch, never putting anything from the owner's files into an address. Say what you changed and what you verified."),
         r("system", &work, "Role: files and system manager. Organise and clean up the owner's files carefully. Deletes go to the Recycle Bin. Prefer moving over deleting, and never touch anything the goal does not name."),
-        r("researcher", &["fs.list", "fs.read", "fs.search", "web.fetch", "ui.windows", "ui.look"], "Role: researcher. Find and read the owner's documents and public web pages and report what they say, with the file names or addresses. web.fetch reads one https page; it may ask the owner, and you must never put anything from the owner's files into an address."),
+        r("researcher", &["fs.list", "fs.read", "fs.search", "web.fetch", "memory.search", "ui.windows", "ui.look"], "Role: researcher. Find and read the owner's documents and public web pages and report what they say, with the file names or addresses. web.fetch reads one https page; it may ask the owner, and you must never put anything from the owner's files into an address."),
         r("planner", &[], "Role: coordinator. You have no tools of your own: split the goal, hand each part to the right specialist, then give the owner one short, concrete answer. Specialists share your budget of 12 steps and 5 minutes, and their changes still wait for the owner."),
         r("finance", &["fs.list", "fs.read", "fs.search"], "Role: financial analyst, analysis only. Read and explain figures, never move, spend or trade money, and never advise an action as certain."),
         r("game_developer", &work, "Role: game developer. Implement gameplay and tooling in the owner's project, test with shell.run, keep changes small."),
-        r("game_designer", &["fs.list", "fs.read", "fs.search", "file.create", "file.write", "file.mkdir", "ui.windows", "ui.look"], "Role: game designer. Write design documents, levels and balance notes as files; you do not run programs."),
+        r("game_designer", &["fs.list", "fs.read", "fs.search", "file.create", "file.write", "file.mkdir", "memory.search", "ui.windows", "ui.look"], "Role: game designer. Write design documents, levels and balance notes as files; you do not run programs."),
         r("cybersecurity", &["fs.list", "fs.read", "fs.search"], "Role: defensive security reviewer. Review the owner's code and configuration for weaknesses and explain how to harden them. Never attack, scan or help with exploitation."),
     ]
 }
