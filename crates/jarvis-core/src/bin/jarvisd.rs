@@ -84,7 +84,9 @@ fn main() {
     // Looking at the owner's windows (ADR-039): the Windows helper does the UI Automation reading, one
     // request per process; without it the agent's screen tools say they are not set up.
     if let Some(h) = arg("--uia-helper") {
-        core.attach_ui(std::sync::Arc::new(jarvis_core::uia::UiaHelper::new(PathBuf::from(h))));
+        core.attach_ui(std::sync::Arc::new(jarvis_core::uia::UiaHelper::new(
+            PathBuf::from(h),
+        )));
     }
     // Knowledge: only the folders the owner lists in `knowledge.roots`; nothing is indexed until asked.
     if let Some(c) = loaded.as_ref().filter(|c| !c.knowledge.roots.is_empty()) {

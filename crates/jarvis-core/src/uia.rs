@@ -3,7 +3,9 @@
 //! call costs one request and never the core. The answer is size-capped and decoded with caps; the core
 //! trusts none of it (the policy in `jarvis-uiwire` runs on it again).
 
-use jarvis_tools::ui::{decode_elements, decode_windows, encode_request, Element, Request, Ui, Window};
+use jarvis_tools::ui::{
+    decode_elements, decode_windows, encode_request, Element, Request, Ui, Window,
+};
 use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
@@ -29,13 +31,17 @@ impl UiaHelper {
 
     fn ask(&self, r: &Request) -> Result<String, String> {
         let mut cmd = Command::new(&self.exe);
-        cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+        cmd.stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
             cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
         }
-        let mut child = cmd.spawn().map_err(|_| "the screen helper did not start".to_string())?;
+        let mut child = cmd
+            .spawn()
+            .map_err(|_| "the screen helper did not start".to_string())?;
         if let Some(mut stdin) = child.stdin.take() {
             let _ = writeln!(stdin, "{}", encode_request(r));
         }
@@ -50,7 +56,9 @@ impl UiaHelper {
         let _ = child.kill();
         let _ = child.wait();
         match got {
-            Ok(Ok(s)) if (s.len() as u64) <= MAX_ANSWER => Ok(s.lines().next().unwrap_or_default().to_string()),
+            Ok(Ok(s)) if (s.len() as u64) <= MAX_ANSWER => {
+                Ok(s.lines().next().unwrap_or_default().to_string())
+            }
             _ => Err("the screen helper did not answer".into()),
         }
     }
