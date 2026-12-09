@@ -43,6 +43,81 @@ impl Core {
         self.data_dir.join("trash")
     }
 
+    /// Ask to allow a folder for the files tool. Whole drives, the user's home itself, system folders and
+    /// the core's own data can never be allowed. The owner must approve; nothing changes before.
+    pub fn folder_request(&self, path: &str) -> Result<Value, JarvisError> {
+        self.admit()?;
+        let real = self.checked_folder(path)?;
+        let shown = tail(&real.display().to_string());
+        let summary = format!(
+            "Allow JARVIS to read and search files inside \"{shown}\". Creating, replacing, moving and deleting there still ask you every time; passwords, keys and similar files stay locked."
+        );
+        let target = json!({"op": "root", "path": real.display().to_string()}).to_string();
+        if target.len() > MAX_TARGET {
+            return Err(invalid("the path is too long to be shown for approval"));
+        }
+        let id = self.ask_core(&format!("{PREFIX}root"), &target, &summary)?;
+        Ok(json!({"approval": id, "summary": summary}))
+    }
+
+    fn checked_folder(&self, path: &str) -> Result<PathBuf, JarvisError> {
+        let deny = |m: &str| JarvisError::new(ErrorCode::PermissionDenied, m);
+        let p = std::path::Path::new(path);
+        if !p.is_absolute()
+            || path.chars().any(char::is_control)
+            || path.split(['/', '\\']).any(|c| c == "..")
+        {
+            return Err(invalid("a folder is an absolute path without .."));
+        }
+        let real = std::fs::canonicalize(p)
+            .ok()
+            .filter(|c| c.is_dir())
+            .ok_or_else(|| invalid("that folder does not exist"))?;
+        if real.parent().is_none() || (cfg!(windows) && real.components().count() <= 2) {
+            return Err(deny("a whole drive cannot be allowed: choose a folder"));
+        }
+        let data = std::fs::canonicalize(&self.data_dir).unwrap_or_else(|_| self.data_dir.clone());
+        if real.starts_with(&data) || data.starts_with(&real) {
+            return Err(deny(
+                "JARVIS's own data folder, or one that contains it, cannot be allowed",
+            ));
+        }
+        let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"));
+        if home
+            .and_then(|h| std::fs::canonicalize(h).ok())
+            .is_some_and(|h| h == real)
+        {
+            return Err(deny(
+                "choose a folder inside your home folder, such as Documents",
+            ));
+        }
+        for var in [
+            "SystemRoot",
+            "ProgramFiles",
+            "ProgramFiles(x86)",
+            "ProgramData",
+        ] {
+            let sys = std::env::var_os(var).and_then(|v| std::fs::canonicalize(v).ok());
+            if sys.is_some_and(|s| real.starts_with(&s)) {
+                return Err(deny("a system folder cannot be allowed"));
+            }
+        }
+        Ok(real)
+    }
+
+    /// Take a folder away. It only reduces access, so it needs no approval. A folder that comes from the
+    /// configuration is removed there, not here.
+    pub fn folder_remove(&self, path: &str) -> Result<Value, JarvisError> {
+        let removed = self
+            .store
+            .write(|tx| tx.execute("DELETE FROM tool_roots WHERE path = ?1", [path]))?;
+        if removed == 0 {
+            return Err(invalid("that folder was not added here; folders of the configuration are changed in the configuration"));
+        }
+        self.reload_tools()?;
+        self.tools_status()
+    }
+
     /// Ask for a change: `create`, `write`, `move`, `mkdir` or `delete` (to the Recycle Bin). Returns the approval to decide.
     pub fn file_request(&self, a: &Value) -> Result<Value, JarvisError> {
         self.admit()?;
@@ -167,6 +242,9 @@ impl Core {
 
     /// Run an approved change. Called by the approval flow after the grant is consumed.
     pub(crate) fn run_fs(&self, p: &Pending, t: &Value) -> Result<(), JarvisError> {
+        if p.tool == format!("{PREFIX}root") {
+            return self.add_folder(t);
+        }
         let tools = self.tools()?;
         let op = p.tool.strip_prefix(PREFIX).unwrap_or("");
         let path = t["path"].as_str().unwrap_or("");
@@ -178,6 +256,20 @@ impl Core {
         }
         self.fs_cleanup(p);
         result
+    }
+
+    fn add_folder(&self, t: &Value) -> Result<(), JarvisError> {
+        // Checked again now, exactly as when it was asked.
+        let real = self.checked_folder(t["path"].as_str().ok_or_else(|| invalid("no path"))?)?;
+        let now = jarvis_contracts::now_unix_ms();
+        self.store.write(|tx| {
+            tx.execute(
+                "INSERT OR IGNORE INTO tool_roots(path, added_at) VALUES (?1, ?2)",
+                jarvis_store::rusqlite::params![real.display().to_string(), now],
+            )
+        })?;
+        self.audit_tool("fs.folder", &real.display().to_string(), "allowed", "OK");
+        self.reload_tools()
     }
 
     fn run_fs_inner(&self, roots: &[PathBuf], op: &str, t: &Value) -> Result<(), JarvisError> {

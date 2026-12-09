@@ -27,11 +27,10 @@ fn invalid(m: &str) -> JarvisError {
 }
 
 impl Core {
-    /// Authorize the folders tools may touch. Each must be an existing absolute directory.
+    /// Authorize the folders tools may touch: those in the configuration, which must each be an existing
+    /// absolute directory, and those the owner added through an approval (ADR-035), which are skipped
+    /// when they have disappeared. With none of either the engine stays off.
     pub fn attach_tools(&self, roots: &[PathBuf]) -> Result<(), JarvisError> {
-        if roots.is_empty() {
-            return Err(invalid(OFF));
-        }
         let mut canon = Vec::new();
         for r in roots {
             if !r.is_absolute() {
@@ -43,15 +42,58 @@ impl Core {
                 .ok_or_else(|| invalid("a tool folder does not exist or is not a directory"))?;
             canon.push(c);
         }
-        let registry = jarvis_tools::builtin(&canon)?;
+        let mut all = canon.clone();
+        for p in self.owner_folders()? {
+            if let Some(c) = std::fs::canonicalize(&p).ok().filter(|c| c.is_dir()) {
+                if !all.contains(&c) {
+                    all.push(c);
+                }
+            }
+        }
+        if all.is_empty() {
+            return Err(invalid(OFF));
+        }
+        let registry = jarvis_tools::builtin(&all)?;
+        *self
+            .tool_cfg
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = canon;
         *self
             .tools
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Arc::new(Tools {
             registry,
-            roots: canon,
+            roots: all,
         }));
         Ok(())
+    }
+
+    /// The folders the owner added, oldest first.
+    pub(crate) fn owner_folders(&self) -> Result<Vec<String>, JarvisError> {
+        self.store.read(|c| {
+            let mut st = c.prepare("SELECT path FROM tool_roots ORDER BY added_at, path")?;
+            let rows = st.query_map([], |r| r.get::<_, String>(0))?;
+            rows.collect::<Result<Vec<_>, _>>()
+        })
+    }
+
+    /// Build the tool registry again after the owner's folders changed.
+    pub(crate) fn reload_tools(&self) -> Result<(), JarvisError> {
+        let cfg = self
+            .tool_cfg
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        match self.attach_tools(&cfg) {
+            Err(e) if e.message == OFF => {
+                *self
+                    .tools
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+                Ok(())
+            }
+            other => other,
+        }
     }
 
     pub(crate) fn tools(&self) -> Result<Arc<Tools>, JarvisError> {
@@ -73,7 +115,9 @@ impl Core {
 
     pub fn tools_status(&self) -> Result<Value, JarvisError> {
         let Ok(t) = self.tools() else {
-            return Ok(json!({"enabled": false, "reason": OFF, "folders": [], "tools": []}));
+            return Ok(
+                json!({"enabled": false, "reason": OFF, "folders": [], "owner_folders": [], "tools": []}),
+            );
         };
         let tools: Vec<Value> = t
             .registry
@@ -85,7 +129,8 @@ impl Core {
             })
             .collect();
         let folders: Vec<String> = t.roots.iter().map(|r| r.display().to_string()).collect();
-        Ok(json!({"enabled": true, "folders": folders, "tools": tools}))
+        let owner = self.owner_folders()?;
+        Ok(json!({"enabled": true, "folders": folders, "owner_folders": owner, "tools": tools}))
     }
 
     pub(crate) fn audit_tool(&self, tool: &str, target: &str, outcome: &str, code: &str) {

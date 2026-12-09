@@ -12,7 +12,7 @@ pub struct Migration {
     pub down: &'static str,
 }
 
-pub const LATEST: u32 = 40;
+pub const LATEST: u32 = 41;
 
 pub static MIGRATIONS: &[Migration] = &[
     Migration {
@@ -935,6 +935,12 @@ pub static MIGRATIONS: &[Migration] = &[
         CREATE TABLE learn_mark(source TEXT PRIMARY KEY, last_id INTEGER NOT NULL);
         ",
         down: "DROP TABLE learn_mark; DROP TABLE learn_seen; DROP TABLE learn_outcomes;",
+    },
+    Migration {
+        // The folders the owner allowed the files tool to use (ADR-035), added through an approval.
+        version: 41,
+        up: "CREATE TABLE tool_roots(path TEXT PRIMARY KEY, added_at INTEGER NOT NULL);",
+        down: "DROP TABLE tool_roots;",
     },
 ];
 

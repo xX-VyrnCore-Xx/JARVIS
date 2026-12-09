@@ -83,12 +83,16 @@ fn main() {
             Err(e) => eprintln!("knowledge not attached: {e}"),
         }
     }
-    // Tools: only the folders listed in `tools.roots`; read-only tools, audited, nothing without them.
-    if let Some(c) = loaded.as_ref().filter(|c| !c.tools.roots.is_empty()) {
-        let roots: Vec<PathBuf> = c.tools.roots.iter().map(PathBuf::from).collect();
+    // Tools: only the folders listed in `tools.roots` and those the owner added through an approval
+    // (ADR-035); audited, nothing without them. With none of either the engine stays off.
+    {
+        let roots: Vec<PathBuf> = loaded
+            .as_ref()
+            .map(|c| c.tools.roots.iter().map(PathBuf::from).collect())
+            .unwrap_or_default();
         match core.attach_tools(&roots) {
             Ok(()) => {
-                println!("tools attached ({} folder(s))", roots.len());
+                println!("tools attached");
                 // Workflow runs left unfinished by the last stop are picked up again.
                 match core.resume_workflows() {
                     Ok(n) if n > 0 => println!("workflows resumed: {n}"),
@@ -96,6 +100,7 @@ fn main() {
                     Err(e) => eprintln!("workflows not resumed: {e}"),
                 }
             }
+            Err(e) if e.message.starts_with("tools are off") => {}
             Err(e) => eprintln!("tools not attached: {e}"),
         }
     }

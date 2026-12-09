@@ -746,3 +746,8 @@ Commands run in this Linux session (the workflows themselves only run on GitHub)
 - Tests first: `files_write.rs` (2 new: sizing and refusals, link never followed), `files_approval.rs` (1 new: delete asks first, expects `Executed` on Windows and `Failed` with the file kept elsewhere), `jarvis-winpipe::shell` tests (a file really lands in `$Recycle.Bin` and not elsewhere; non-plain, UNC and too-long paths are refused). 
 - Linux: `cargo test -p jarvis-tools --test files_write`, `cargo test -p jarvis-core --test files_approval`: pass. Windows target: `cargo check` and `cargo clippy -D warnings --target x86_64-pc-windows-gnu -p jarvis-winpipe --all-targets`: clean (compiled, not run).
 - New CI step on the Windows job runs `cargo test -p jarvis-tools --test files --test files_write`. Not verified until that job runs: the Recycle Bin call, and the Windows path rules for the files tool.
+
+## Slice 3 part 4: folders the owner allows (ADR-035)
+- Tests first: `crates/jarvis-core/tests/files_folders.rs` (4: added only after approval and kept across a restart; a denial adds nothing; whole drive, home, data folder, parent of it, relative, missing, file, `..` all refused; removal without asking, configuration folders not removable). It failed (store version gate) until `LATEST` was raised to 41.
+- Linux: `cargo test -p jarvis-store`, `-p jarvis-core --test files_folders --test files_approval --test tools --test core_actions`, clippy, `jarvis-check all`: pass.
+- Not verified here: Windows system-folder refusal (`SystemRoot`, `ProgramFiles`) and drive-root detection on a real Windows path; the Windows job runs this test file.
