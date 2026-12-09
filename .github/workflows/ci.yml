@@ -48,10 +48,13 @@ jobs:
       - name: jarvis-core tests
         run: cargo test --locked --no-fail-fast -p jarvis-core
       - name: Windows pipe and IPC tests
+        if: ${{ !cancelled() }}
         run: cargo test --locked -p jarvis-winpipe -p jarvis-winsandbox -p jarvis-ipc -p jarvis-privacy
       - name: Windows files tool (ADR-035, paths, locked names, Recycle Bin)
+        if: ${{ !cancelled() }}
         run: cargo test --locked -p jarvis-tools --test files --test files_write --test proc
       - name: Windows confined run path (ADR-031)
+        if: ${{ !cancelled() }}
         run: cargo test --locked -p jarvis-security --lib windows_tests
   portable:
     runs-on: ubuntu-latest

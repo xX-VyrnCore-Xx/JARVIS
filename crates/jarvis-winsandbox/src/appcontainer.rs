@@ -263,16 +263,20 @@ pub fn run_isolated(r: &IsolatedRun<'_>) -> io::Result<Captured> {
             let _ = std::fs::remove_dir_all(&self.temp);
         }
     }
-    let ac = AppContainer::open(r.profile)?;
-    std::fs::create_dir_all(r.temp)?;
+    let stage =
+        |what: &'static str| move |e: io::Error| io::Error::new(e.kind(), format!("{what}: {e}"));
+    let ac = AppContainer::open(r.profile).map_err(stage("opening the container profile"))?;
+    std::fs::create_dir_all(r.temp).map_err(stage("creating the private TEMP"))?;
     let mut guard = Cleanup {
         ac: &ac,
         granted: vec![r.temp.to_path_buf()],
         temp: r.temp.to_path_buf(),
     };
-    ac.grant(r.temp, true)?;
+    ac.grant(r.temp, true)
+        .map_err(stage("granting the private TEMP"))?;
     guard.granted.push(r.cwd.to_path_buf());
-    ac.grant(r.cwd, r.write)?;
+    ac.grant(r.cwd, r.write)
+        .map_err(stage("granting the working folder"))?;
     run_captured_in(
         &ac,
         r.program,
@@ -283,6 +287,7 @@ pub fn run_isolated(r: &IsolatedRun<'_>) -> io::Result<Captured> {
         r.timeout,
         r.max_out,
     )
+    .map_err(stage("starting the program in the container"))
 }
 
 fn spawn_in(
@@ -414,10 +419,14 @@ mod tests {
 
     fn test_env() -> Vec<(String, String)> {
         let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+        let private = std::env::temp_dir().to_string_lossy().into_owned();
         vec![
             ("SystemRoot".into(), root.clone()),
             ("ComSpec".into(), format!(r"{root}\System32\cmd.exe")),
             ("PATH".into(), format!(r"{root}\System32;{root}")),
+            ("LOCALAPPDATA".into(), private.clone()),
+            ("APPDATA".into(), private.clone()),
+            ("USERPROFILE".into(), private),
         ]
     }
 
@@ -578,9 +587,25 @@ mod tests {
         assert_eq!(c.status, Some(0), "stderr: {}", text(&c.stderr));
         let out = text(&c.stdout).to_uppercase();
         assert!(out.contains("SYSTEMROOT="));
-        // Present in any logged-in user's own environment, so it must not leak in.
-        assert!(!out.contains("USERPROFILE="), "leaked: {out}");
-        assert!(!out.contains("APPDATA="), "leaked: {out}");
+        // The real values of the owner's profile must not leak in (private stand-ins are given).
+        for var in [
+            "USERPROFILE",
+            "APPDATA",
+            "LOCALAPPDATA",
+            "USERNAME",
+            "COMPUTERNAME",
+        ] {
+            if let Ok(real) = std::env::var(var) {
+                assert!(
+                    !out.contains(&real.to_uppercase())
+                        || real.len() < 4
+                        || test_env()
+                            .iter()
+                            .any(|(_, v)| v.to_uppercase() == real.to_uppercase()),
+                    "{var} leaked: {out}"
+                );
+            }
+        }
         let _ = ac.delete_profile();
     }
 

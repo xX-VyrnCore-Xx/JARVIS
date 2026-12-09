@@ -334,6 +334,11 @@ pub fn minimal_env(env: &ProcEnv, temp: &Path) -> Vec<(String, String)> {
         ("ComSpec".into(), format!("{sys}\\cmd.exe")),
         ("PATH".into(), format!("{sys};{root}")),
         ("PATHEXT".into(), ".COM;.EXE;.BAT;.CMD".into()),
+        // Starting an AppContainer process looks for these; they point at the private folder, never
+        // at the owner's real profile.
+        ("LOCALAPPDATA".into(), t.clone()),
+        ("APPDATA".into(), t.clone()),
+        ("USERPROFILE".into(), t.clone()),
         ("TEMP".into(), t.clone()),
         ("TMP".into(), t),
     ]

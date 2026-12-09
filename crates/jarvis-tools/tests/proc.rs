@@ -273,10 +273,21 @@ fn the_worker_environment_is_built_from_nothing() {
             "ComSpec",
             "PATH",
             "PATHEXT",
+            "LOCALAPPDATA",
+            "APPDATA",
+            "USERPROFILE",
             "TEMP",
             "TMP"
         ]
     );
+    // Everything profile-like points at the private folder, never at the owner's real profile.
+    for k in ["LOCALAPPDATA", "APPDATA", "USERPROFILE"] {
+        assert!(
+            e.iter()
+                .any(|(ek, v)| ek == k && v == &tmp.to_string_lossy()),
+            "{k}"
+        );
+    }
     assert!(e
         .iter()
         .any(|(k, v)| k == "TEMP" && v == &tmp.to_string_lossy()));
