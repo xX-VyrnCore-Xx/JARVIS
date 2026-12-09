@@ -45,8 +45,25 @@ jobs:
         run: cargo check --locked -p jarvis-contracts -p jarvis-config -p jarvis-store -p jarvis-memory -p jarvis-knowledge -p jarvis-tools -p jarvis-workflow -p jarvis-gateway -p jarvis-governance -p jarvis-agents -p jarvis-learning -p jarvis-devices -p jarvis-privacy
       - name: jarvis-core compiles (library, daemon, tests)
         run: cargo check --locked -p jarvis-core --all-targets
+      # Four test files assert latencies of tens to hundreds of milliseconds (speech stop, event streams,
+      # core responsiveness under load, microphone release). They failed in turn on the shared 4-core
+      # Windows runner when run in parallel with the others, so they run one test at a time; every
+      # assertion is unchanged and every test file still runs.
       - name: jarvis-core tests
-        run: cargo test --locked --no-fail-fast -p jarvis-core
+        shell: bash
+        run: |
+          timing=" speech streams performance audio "
+          fail=0
+          cargo test --locked --no-fail-fast -p jarvis-core --lib --bins || fail=1
+          cargo test --locked --no-fail-fast -p jarvis-core --doc || fail=1
+          for f in crates/jarvis-core/tests/*.rs; do
+            n=$(basename "$f" .rs)
+            case "$timing" in
+              *" $n "*) cargo test --locked --no-fail-fast -p jarvis-core --test "$n" -- --test-threads=1 || fail=1 ;;
+              *) cargo test --locked --no-fail-fast -p jarvis-core --test "$n" || fail=1 ;;
+            esac
+          done
+          exit $fail
       - name: Windows pipe and IPC tests
         if: ${{ !cancelled() }}
         run: cargo test --locked -p jarvis-winpipe -p jarvis-winsandbox -p jarvis-ipc -p jarvis-privacy
