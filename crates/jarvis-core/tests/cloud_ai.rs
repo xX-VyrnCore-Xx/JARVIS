@@ -389,3 +389,216 @@ fn the_status_remembers_the_last_answer_and_the_last_failure_without_secrets() {
     assert_eq!(s["link"]["last_error"], Value::Null);
     core.shutdown();
 }
+
+const FAMILY: &str = r#"
+[[provider]]
+id = "nvidia-nim"
+kind = "cloud"
+api = "openai"
+base_url = "https://integrate.api.nvidia.com/v1"
+model = "m/general"
+enabled = true
+modalities = ["text"]
+tools = false
+context_tokens = 8192
+eval_score = 0.5
+latency_ms = 100
+
+[[provider]]
+id = "nvidia-nim-fast"
+kind = "cloud"
+api = "openai"
+base_url = "https://integrate.api.nvidia.com/v1"
+model = "m/fast"
+key_from = "nvidia-nim"
+enabled = true
+modalities = ["text"]
+tools = false
+context_tokens = 8192
+eval_score = 0.4
+latency_ms = 50
+
+[[provider]]
+id = "nvidia-nim-strong"
+kind = "cloud"
+api = "openai"
+base_url = "https://integrate.api.nvidia.com/v1"
+model = "m/strong"
+key_from = "nvidia-nim"
+enabled = true
+modalities = ["text"]
+tools = false
+context_tokens = 8192
+eval_score = 0.9
+latency_ms = 900
+"#;
+
+fn models_used(net: &FixtureTransport) -> Vec<String> {
+    net.requests("integrate.api.nvidia.com")
+        .iter()
+        .map(|r| {
+            let b: Value = serde_json::from_str(&r.body).unwrap();
+            b["model"].as_str().unwrap().to_string()
+        })
+        .collect()
+}
+
+#[test]
+fn the_orchestrator_picks_the_model_by_the_kind_of_request_and_falls_back_when_one_fails() {
+    let dir = tmp("orch");
+    let core = start(&dir.join("d"));
+    let p = core.create_project("Orch").unwrap();
+    let net = Arc::new(FixtureTransport::default());
+    net.always(
+        "integrate.api.nvidia.com",
+        Step::Respond {
+            status: 200,
+            body: REPLY.into(),
+        },
+    );
+    let keys = Arc::new(MemoryKeyStore::default());
+    keys.put("provider:nvidia-nim", b"test-key").unwrap();
+    core.attach_cloud_ai(&ai(true, false), FAMILY, net.clone(), keys)
+        .unwrap();
+
+    // A greeting is quick work, a plain question is general work, a long analysis is hard work.
+    core.converse(&p, None, "ciao jarvis", false).unwrap();
+    core.converse(
+        &p,
+        None,
+        "what is the capital of Australia and why was it chosen",
+        false,
+    )
+    .unwrap();
+    core.converse(
+        &p,
+        None,
+        "Analizza i pro e i contro di cambiare piano tariffario e ragiona passo passo",
+        false,
+    )
+    .unwrap();
+    assert_eq!(models_used(&net), ["m/fast", "m/general", "m/strong"]);
+
+    // The status lists every model with its role and still says ready with the one shared key.
+    let v = core.ai_status().unwrap();
+    assert_eq!(v["ready"], json!(true), "{v}");
+    let roles: Vec<(String, String)> = v["models"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| {
+            (
+                m["tier"].as_str().unwrap().into(),
+                m["model"].as_str().unwrap().into(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        roles,
+        [
+            ("general".to_string(), "m/general".to_string()),
+            ("fast".into(), "m/fast".into()),
+            ("strong".into(), "m/strong".into())
+        ]
+    );
+    assert!(!v.to_string().contains("test-key"));
+    core.shutdown();
+}
+
+#[test]
+fn when_the_chosen_model_is_gone_the_next_one_answers_and_a_total_failure_is_reported() {
+    let dir = tmp("orch-fail");
+    let core = start(&dir.join("d"));
+    let p = core.create_project("Orch").unwrap();
+    let net = Arc::new(FixtureTransport::default());
+    // The first call (the fast model) is refused as gone; every later call works.
+    net.push(
+        "integrate.api.nvidia.com",
+        Step::Respond {
+            status: 410,
+            body: "{}".into(),
+        },
+    );
+    net.always(
+        "integrate.api.nvidia.com",
+        Step::Respond {
+            status: 200,
+            body: REPLY.into(),
+        },
+    );
+    let keys = Arc::new(MemoryKeyStore::default());
+    keys.put("provider:nvidia-nim", b"test-key").unwrap();
+    core.attach_cloud_ai(&ai(true, false), FAMILY, net.clone(), keys)
+        .unwrap();
+    core.converse(&p, None, "ciao", false).unwrap();
+    assert_eq!(
+        models_used(&net),
+        ["m/fast", "m/general"],
+        "fast was tried first, then the general model answered"
+    );
+
+    let net2 = Arc::new(FixtureTransport::default());
+    net2.always(
+        "integrate.api.nvidia.com",
+        Step::Respond {
+            status: 410,
+            body: "{}".into(),
+        },
+    );
+    let core2 = start(&dir.join("d2"));
+    let p2 = core2.create_project("Orch").unwrap();
+    let keys2 = Arc::new(MemoryKeyStore::default());
+    keys2.put("provider:nvidia-nim", b"test-key").unwrap();
+    core2
+        .attach_cloud_ai(&ai(true, false), FAMILY, net2.clone(), keys2)
+        .unwrap();
+    let e = core2.converse(&p2, None, "ciao", false).unwrap_err();
+    assert!(
+        e.message.contains("410") || e.message.contains("no longer offered"),
+        "{}",
+        e.message
+    );
+    assert_eq!(models_used(&net2).len(), 3, "each model was tried once");
+    core.shutdown();
+    core2.shutdown();
+}
+
+#[test]
+fn the_connection_test_checks_every_model_and_names_the_one_that_fails() {
+    let dir = tmp("orch-test");
+    let core = start(&dir.join("d"));
+    let net = Arc::new(FixtureTransport::default());
+    net.push(
+        "integrate.api.nvidia.com",
+        Step::Respond {
+            status: 200,
+            body: REPLY.into(),
+        },
+    ); // general
+    net.push(
+        "integrate.api.nvidia.com",
+        Step::Respond {
+            status: 410,
+            body: "{}".into(),
+        },
+    ); // fast
+    net.always(
+        "integrate.api.nvidia.com",
+        Step::Respond {
+            status: 200,
+            body: REPLY.into(),
+        },
+    );
+    let keys = Arc::new(MemoryKeyStore::default());
+    keys.put("provider:nvidia-nim", b"test-key").unwrap();
+    core.attach_cloud_ai(&ai(true, false), FAMILY, net.clone(), keys)
+        .unwrap();
+    let e = core.ai_test().unwrap_err();
+    assert!(
+        e.message.contains("m/fast"),
+        "the failing model is named: {}",
+        e.message
+    );
+    assert!(!e.message.contains("test-key"));
+    core.shutdown();
+}

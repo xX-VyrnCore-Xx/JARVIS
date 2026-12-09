@@ -684,3 +684,10 @@ Not run: on a real Mac.
 ## Release 0.4.18 (connectors panel, provider hints)
 - Tests first in `overview.test.tsx` (connector rows with links, last problem with hint, `hintFor` known/unknown) and `workspace.test.tsx` (chat error carries the hint); then `core/hint.ts`, `Overview.tsx`, `ControlCenter.tsx`, `Workspace.tsx`. `vitest` 194 passed, `tsc` clean. One existing assertion was widened because "Not ready" now appears in the card and the connector row.
 - Not done: opening message links (needs owner decision: new capability). Not tried on a real screen.
+
+## Release 0.4.19 (orchestrator, default model)
+- Finding: `curl https://integrate.api.nvidia.com/v1/models` (public, no key) lists 32 models and does not contain `meta/llama-3.3-70b-instruct`. That explains the provider error of the owner's trial. Other models in the list were used for the new default.
+- Tests first: `jarvis-gateway/tests/config.rs` (`key_from` shares the family key and is refused for unknown, self, chained or other-host entries; red before the loader change), `jarvis-core/tests/cloud_ai.rs` (model chosen by request kind, fallback after a 410, total failure lists models, Test connection names the failing model), `control.test.tsx` (models list). Results: `cargo test -p jarvis-gateway` all passed, `--test cloud_ai` 8 passed, `vitest` 195 passed, clippy `-D warnings` clean.
+- Shell test `the_retired_default_model_is_replaced_once_with_a_backup...` was written but cannot be built here; only the CI macOS/Windows jobs compile it.
+- On this Linux machine `cargo test --workspace --no-fail-fast` also fails tests that need macOS (sandbox-exec, launchd, Swift helpers, pmset) in cognition, approvals, launchd, plugin_sandbox, screen, security, workers, governance and thermal; none touch the AI path and the macOS CI runs them.
+- Not tried: a real answer from any NVIDIA model.

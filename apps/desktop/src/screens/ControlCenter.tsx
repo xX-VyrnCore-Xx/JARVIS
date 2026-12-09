@@ -343,6 +343,14 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; host?: Ho
             <>
               <p>{ai.ready ? "Ready: JARVIS can answer with the cloud model." : ai.configured ? "Not ready yet." : "Off."}{ai.model ? ` Model: ${ai.model}.` : ""}</p>
               <p className="note">Your message and up to 10 earlier turns of this conversation are sent (restricted text is held back): never memory, knowledge or files. No limit is needed: set a ceiling below only if you want one. NVIDIA limits or bills your key; JARVIS cannot see it.</p>
+              {ai.models && ai.models.length > 1 && (
+                <>
+                  <p className="note">JARVIS picks the model for each request: short chat goes to the fast model, long or analytical requests to the strong one, the rest to the general one. If a model fails the others are tried.</p>
+                  <ul aria-label="Models">
+                    {ai.models.map((m) => <li key={m.id}><strong>{m.tier}</strong>: {m.model}</li>)}
+                  </ul>
+                </>
+              )}
               {ai.blockers.length > 0 && <ul aria-label="What is missing">{ai.blockers.map((b) => <li key={b}>{b}</li>)}</ul>}
               {ai.credits.length > 0 && (
                 <ul aria-label="Usage this period">

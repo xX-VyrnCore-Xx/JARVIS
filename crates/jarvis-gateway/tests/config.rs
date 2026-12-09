@@ -109,3 +109,89 @@ fn invalid_provider_configs_are_rejected() {
         assert!(load_config(b).is_err(), "case {i} must be rejected:\n{b}");
     }
 }
+
+const FAMILY: &str = r#"
+[[provider]]
+id = "nvidia-nim"
+kind = "cloud"
+api = "openai"
+base_url = "https://integrate.api.nvidia.com/v1"
+model = "m-general"
+enabled = true
+modalities = ["text"]
+tools = false
+context_tokens = 8192
+eval_score = 0.5
+latency_ms = 500
+
+[[provider]]
+id = "nvidia-nim-fast"
+kind = "cloud"
+api = "openai"
+base_url = "https://integrate.api.nvidia.com/v1"
+model = "m-fast"
+key_from = "nvidia-nim"
+enabled = true
+modalities = ["text"]
+tools = false
+context_tokens = 8192
+eval_score = 0.4
+latency_ms = 200
+
+[[provider]]
+id = "alone"
+kind = "cloud"
+api = "openai"
+base_url = "https://api.example.com/v1"
+model = "m"
+enabled = true
+modalities = ["text"]
+tools = false
+context_tokens = 8192
+eval_score = 0.4
+latency_ms = 200
+"#;
+
+#[test]
+fn a_model_entry_may_use_the_key_of_its_family_and_no_other_entry_may() {
+    let cfg = load_config(FAMILY).unwrap();
+    let keys = MemoryKeyStore::default();
+    use jarvis_privacy::keystore::KeyStore as _;
+    keys.put("provider:nvidia-nim", b"k").unwrap();
+    let reg = build_registry(
+        &cfg,
+        Arc::new(DisabledTransport),
+        Arc::new(keys),
+        BreakerCfg::default(),
+    );
+    let configured = |id: &str| {
+        reg.entries()
+            .iter()
+            .find(|e| e.info.id == id)
+            .unwrap()
+            .adapter
+            .is_configured()
+    };
+    assert!(configured("nvidia-nim"));
+    assert!(configured("nvidia-nim-fast"), "shares the family key");
+    assert!(
+        !configured("alone"),
+        "a separate entry has no key of its own"
+    );
+}
+
+#[test]
+fn key_from_must_name_another_declared_provider_of_the_same_host() {
+    let dangling = FAMILY.replace("key_from = \"nvidia-nim\"", "key_from = \"ghost\"");
+    assert!(load_config(&dangling).is_err(), "unknown family");
+    let other_host = FAMILY.replace("key_from = \"nvidia-nim\"", "key_from = \"alone\"");
+    assert!(
+        load_config(&other_host).is_err(),
+        "a key is never sent to another host"
+    );
+    let to_self = FAMILY.replace(
+        "key_from = \"nvidia-nim\"",
+        "key_from = \"nvidia-nim-fast\"",
+    );
+    assert!(load_config(&to_self).is_err(), "not itself");
+}

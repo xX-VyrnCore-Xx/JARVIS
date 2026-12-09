@@ -175,6 +175,8 @@ pub struct ProviderCfg {
     pub api: Option<String>,
     pub base_url: Option<String>,
     pub model: Option<String>,
+    /// Another entry of the same host whose key this entry uses (several models, one key).
+    pub key_from: Option<String>,
     pub enabled: bool,
     pub modalities: Vec<String>,
     pub tools: bool,
@@ -247,6 +249,24 @@ pub fn load_config(text: &str) -> Result<ProvidersConfig, JarvisError> {
             }
             _ => return Err(bad(format!("{}: kind must be local or cloud", p.id))),
         }
+        if let Some(from) = p.key_from.as_deref() {
+            // A key is only ever shared inside one host and one api, so it can never reach another service.
+            let ok = from != p.id
+                && p.kind == "cloud"
+                && cfg.provider.iter().any(|q| {
+                    q.id == from
+                        && q.key_from.is_none()
+                        && q.kind == "cloud"
+                        && q.base_url == p.base_url
+                        && q.api == p.api
+                });
+            if !ok {
+                return Err(bad(format!(
+                    "{}: key_from must name another cloud entry with the same base_url and api",
+                    p.id
+                )));
+            }
+        }
         if p.confidential
             .as_deref()
             .is_some_and(|c| c != "deny" && c != "redact")
@@ -302,17 +322,20 @@ pub fn build_registry(
             };
             let adapter: Arc<dyn Adapter> = match kind {
                 Kind::Local => Arc::new(MockLocalAdapter::new(&p.id, cap.clone())),
-                Kind::Cloud => Arc::new(CloudAdapter::new(
-                    &p.id,
-                    p.api.as_deref().and_then(Api::parse).unwrap_or(Api::OpenAi),
-                    p.base_url.as_deref().unwrap_or(""),
-                    p.model.as_deref().unwrap_or(""),
-                    cap.clone(),
-                    price.clone(),
-                    p.timeout_ms.unwrap_or(30_000),
-                    transport.clone(),
-                    keys.clone(),
-                )),
+                Kind::Cloud => Arc::new(
+                    CloudAdapter::new(
+                        &p.id,
+                        p.api.as_deref().and_then(Api::parse).unwrap_or(Api::OpenAi),
+                        p.base_url.as_deref().unwrap_or(""),
+                        p.model.as_deref().unwrap_or(""),
+                        cap.clone(),
+                        price.clone(),
+                        p.timeout_ms.unwrap_or(30_000),
+                        transport.clone(),
+                        keys.clone(),
+                    )
+                    .with_key_from(p.key_from.as_deref()),
+                ),
             };
             let confidential = if p.confidential.as_deref() == Some("redact") {
                 ConfidentialMode::Redact

@@ -52,6 +52,88 @@ concise rationale and uncertainty when useful, not hidden chain-of-thought.";
 const DEADLINE_MS: u64 = 60_000;
 const WITHHELD_CODE: &str = "[withheld: source-like content kept local]";
 
+/// What a request asks of a model. Chosen by a local rule (no network call, no model): the words and the
+/// length of the message only.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Tier {
+    Fast,
+    General,
+    Strong,
+}
+
+impl Tier {
+    fn of_entry(id: &str) -> Self {
+        if id.ends_with("-fast") {
+            Self::Fast
+        } else if id.ends_with("-strong") {
+            Self::Strong
+        } else {
+            Self::General
+        }
+    }
+    fn name(self) -> &'static str {
+        match self {
+            Self::Fast => "fast",
+            Self::General => "general",
+            Self::Strong => "strong",
+        }
+    }
+}
+
+const HARD: [&str; 16] = [
+    "analizza",
+    "analyze",
+    "analyse",
+    "confronta",
+    "compare",
+    "pro e contro",
+    "pros and cons",
+    "passo passo",
+    "step by step",
+    "ragiona",
+    "reason through",
+    "strategia",
+    "strategy",
+    "dimostra",
+    "in dettaglio",
+    "in detail",
+];
+
+/// Short chat is quick work; long or analytical requests are hard work; the rest is general.
+pub(crate) fn wanted_tier(text: &str) -> Tier {
+    let lower = text.to_lowercase();
+    if text.chars().count() > 500
+        || HARD.iter().any(|k| lower.contains(k))
+        || lower.contains("plan ")
+    {
+        return Tier::Strong;
+    }
+    if text.chars().count() <= 40 && text.split_whitespace().count() <= 6 {
+        return Tier::Fast;
+    }
+    Tier::General
+}
+
+/// The entries to try, the best fit first, then the others as fallbacks.
+pub(crate) fn try_order(models: &[Model], want: Tier) -> Vec<&Model> {
+    let rank = |t: Tier| match (want, t) {
+        (a, b) if a == b => 0,
+        (Tier::Fast, Tier::General)
+        | (Tier::Strong, Tier::General)
+        | (Tier::General, Tier::Strong) => 1,
+        _ => 2,
+    };
+    let mut v: Vec<&Model> = models.iter().collect();
+    v.sort_by_key(|m| rank(m.tier));
+    v
+}
+
+pub(crate) struct Model {
+    pub id: String,
+    pub tier: Tier,
+    pub name: String,
+}
+
 fn bad(m: &str) -> JarvisError {
     JarvisError::new(ErrorCode::InvalidArgument, m)
 }
@@ -114,9 +196,71 @@ pub(crate) struct CloudAi {
     credits: Arc<FreeCredits>,
     keys: Arc<dyn KeyStore>,
     model: String,
+    models: Vec<Model>,
 }
 
 struct CloudResponder(Arc<CloudAi>);
+
+impl CloudResponder {
+    /// What the window may show about the link: counts and the last result of each kind.
+    fn record(
+        &self,
+        result: &Result<jarvis_gateway::gateway::Outcome, JarvisError>,
+        now: i64,
+        started: std::time::Instant,
+    ) {
+        let mut link = self
+            .0
+            .link
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        match result {
+            Ok(_) => {
+                link.ok += 1;
+                link.last_ok_at = Some(now);
+                link.last_latency_ms =
+                    Some(u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX));
+            }
+            Err(e) => {
+                link.failed += 1;
+                link.last_error = Some((now, e.message.chars().take(300).collect()));
+            }
+        }
+    }
+
+    /// One model after the other until one answers. The deadline is shared, so fallbacks never stretch the
+    /// wait. With a single model the gateway's own error is returned unchanged; with several, the reasons
+    /// are listed per model (the messages never carry a key or a reply body).
+    fn try_models(
+        &self,
+        req: &GenRequest,
+        order: Vec<&Model>,
+        deadline: u64,
+    ) -> Result<jarvis_gateway::gateway::Outcome, JarvisError> {
+        let mut failures: Vec<String> = Vec::new();
+        let mut only = None;
+        for m in &order {
+            let opts = Options {
+                agent: "conversation".into(),
+                task_id: "turn".into(),
+                override_provider: Some(m.id.clone()),
+                deadline_ms: Some(deadline),
+                ..Options::default()
+            };
+            match self.0.gateway.generate(req, &opts, &mut |_| {}) {
+                Ok(o) => return Ok(o),
+                Err(e) => {
+                    failures.push(format!("{}: {}", m.name, e.message));
+                    only = Some(e);
+                }
+            }
+        }
+        match (order.len(), only) {
+            (1, Some(e)) => Err(e),
+            _ => Err(unavailable(&failures.join("; "))),
+        }
+    }
+}
 
 impl Responder for CloudResponder {
     fn respond(&self, text: &str) -> Result<String, JarvisError> {
@@ -150,32 +294,10 @@ impl Responder for CloudResponder {
         req.messages = messages;
         req.max_output_tokens = MAX_ANSWER_TOKENS;
         let now = jarvis_contracts::now_unix_ms();
-        let opts = Options {
-            agent: "conversation".into(),
-            task_id: "turn".into(),
-            override_provider: Some(PROVIDER.into()),
-            deadline_ms: Some(u64::try_from(now).unwrap_or(0) + DEADLINE_MS),
-            ..Options::default()
-        };
+        let deadline = u64::try_from(now).unwrap_or(0) + DEADLINE_MS;
         let started = std::time::Instant::now();
-        let result = self.0.gateway.generate(&req, &opts, &mut |_| {});
-        let mut link = self
-            .0
-            .link
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        match &result {
-            Ok(_) => {
-                link.ok += 1;
-                link.last_ok_at = Some(now);
-                link.last_latency_ms =
-                    Some(u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX));
-            }
-            Err(e) => {
-                link.failed += 1;
-                link.last_error = Some((now, e.message.chars().take(300).collect()));
-            }
-        }
+        let result = self.try_models(&req, try_order(&self.0.models, wanted_tier(text)), deadline);
+        self.record(&result, now, started);
         Ok(result?.text)
     }
 }
@@ -211,6 +333,30 @@ impl Core {
                 "nvidia-nim must be enabled with a model and the official https host",
             ));
         }
+        // The same key may serve more entries of this host (key_from): quick, general and hard work each get
+        // a model. The primary entry owns the key and the quota shown in the window.
+        let mut models = vec![Model {
+            id: PROVIDER.into(),
+            tier: Tier::of_entry(PROVIDER),
+            name: model.clone(),
+        }];
+        for q in &cfg.provider {
+            let same_host = q
+                .base_url
+                .as_deref()
+                .and_then(|u| u.strip_prefix("https://"))
+                .is_some_and(|r| r.split('/').next() == Some(HOST));
+            if q.id != PROVIDER && q.enabled && same_host && q.key_from.as_deref() == Some(PROVIDER)
+            {
+                if let Some(name) = q.model.clone().filter(|m| !m.is_empty()) {
+                    models.push(Model {
+                        id: q.id.clone(),
+                        tier: Tier::of_entry(&q.id),
+                        name,
+                    });
+                }
+            }
+        }
         // A key stored in an earlier run is hidden from the log and the cloud filter by its exact value too.
         if let Ok(k) = keys.get(&format!("provider:{PROVIDER}")) {
             if let Ok(text) = std::str::from_utf8(k.as_ref()) {
@@ -227,9 +373,11 @@ impl Core {
             Arc::new(money) as Arc<dyn BudgetView>,
         ));
         // No setup step: until the owner sets a quota, the highest ceiling applies (ADR-024).
-        if credits.view()?.iter().all(|v| v.provider != PROVIDER) {
-            for window in ["day", "month"] {
-                credits.set_quota(PROVIDER, window, DEFAULT_MAX_REQUESTS, DEFAULT_MAX_TOKENS)?;
+        for m in &models {
+            if credits.view()?.iter().all(|v| v.provider != m.id) {
+                for window in ["day", "month"] {
+                    credits.set_quota(&m.id, window, DEFAULT_MAX_REQUESTS, DEFAULT_MAX_TOKENS)?;
+                }
             }
         }
         let classifier: Classifier = self.classifier().clone();
@@ -250,6 +398,7 @@ impl Core {
             credits,
             keys,
             model,
+            models,
         });
         self.set_responder(Arc::new(CloudResponder(cloud.clone())));
         *self
@@ -303,7 +452,8 @@ impl Core {
         };
         Ok(json!({
             "configured": true, "ready": blockers.is_empty(), "provider": PROVIDER, "link": link,
-            "model": c.model, "key_present": key_present, "prompt_only": true, "blockers": blockers,
+            "model": c.model, "key_present": key_present,
+            "models": c.models.iter().map(|m| json!({"id": m.id, "tier": m.tier.name(), "model": m.name})).collect::<Vec<_>>(), "prompt_only": true, "blockers": blockers,
             "credits": credits.iter().filter(|v| v.provider == PROVIDER).map(|v| json!({
                 "window": v.window, "requests": v.requests, "max_requests": v.max_requests,
                 "tokens": v.tokens, "max_tokens": v.max_tokens,
@@ -319,10 +469,32 @@ impl Core {
             .ok_or_else(|| unavailable("cloud AI is off or not set up"))?;
         let model = c.model.clone();
         let started = std::time::Instant::now();
-        let reply = CloudResponder(c).respond_in(&[], "Reply with the single word: ready")?;
-        let sample: String = reply.trim().chars().take(80).collect();
+        let responder = CloudResponder(c.clone());
+        let mut sample = String::new();
+        let mut bad: Vec<String> = Vec::new();
+        for m in &c.models {
+            let mut req = GenRequest::text("Reply with the single word: ready");
+            req.max_output_tokens = 16;
+            let deadline =
+                u64::try_from(jarvis_contracts::now_unix_ms()).unwrap_or(0) + DEADLINE_MS;
+            let (now, began) = (jarvis_contracts::now_unix_ms(), std::time::Instant::now());
+            let result = responder.try_models(&req, vec![m], deadline);
+            responder.record(&result, now, began);
+            match result {
+                Ok(o) if sample.is_empty() => sample = o.text.trim().chars().take(80).collect(),
+                Ok(_) => {}
+                Err(e) => bad.push(format!("{} ({}): {}", m.name, m.tier.name(), e.message)),
+            }
+        }
+        if !bad.is_empty() {
+            return Err(unavailable(&format!(
+                "these models did not answer: {}",
+                bad.join("; ")
+            )));
+        }
         Ok(json!({
             "ok": true, "model": model, "sample": sample,
+            "models": c.models.iter().map(|m| m.name.clone()).collect::<Vec<_>>(),
             "latency_ms": u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
         }))
     }
@@ -340,8 +512,10 @@ impl Core {
         if max_requests > 1_000_000 || max_tokens > 1_000_000_000 {
             return Err(bad("quota is out of range"));
         }
-        c.credits
-            .set_quota(PROVIDER, window, max_requests, max_tokens)?;
+        for m in &c.models {
+            c.credits
+                .set_quota(&m.id, window, max_requests, max_tokens)?;
+        }
         self.ai_status()
     }
 }
