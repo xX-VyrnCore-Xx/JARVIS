@@ -75,6 +75,13 @@ fn bundled_core(exe: &Path, support: &Path) -> Option<(PathBuf, Vec<String>)> {
         args.push("--wake-helper".to_string());
         args.push(wake.display().to_string());
     }
+    // Looking at the owner's windows (ADR-039, Windows): the core runs this helper, one request per run, only
+    // when an agent with a screen tool asks.
+    let uia = exe_name("jarvis-uia");
+    if uia.is_file() {
+        args.push("--uia-helper".to_string());
+        args.push(uia.display().to_string());
+    }
     // The owner's own settings, when they exist: `config/default.toml` (for example to switch on the
     // cloud answer path, which is off otherwise) and `config/providers.toml`, both in the app's support
     // folder. Nothing is created here and nothing is sent anywhere unless the owner wrote it.

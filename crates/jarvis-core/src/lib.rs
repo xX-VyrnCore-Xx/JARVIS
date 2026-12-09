@@ -38,6 +38,7 @@ pub mod screen;
 pub mod speech;
 pub mod tools;
 pub mod ui;
+pub mod uia;
 pub mod update;
 pub mod voice;
 pub mod wake;

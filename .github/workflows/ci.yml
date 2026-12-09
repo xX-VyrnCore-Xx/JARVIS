@@ -56,6 +56,11 @@ jobs:
       - name: Windows confined run path (ADR-031)
         if: ${{ !cancelled() }}
         run: cargo test --locked -p jarvis-security --lib windows_tests
+      - name: Windows screen helper (ADR-039, UI Automation against a window the test creates)
+        if: ${{ !cancelled() }}
+        run: |
+          cargo clippy --locked -p jarvis-winui -p jarvis-uiwire --all-targets -- -D warnings
+          cargo test --locked -p jarvis-winui -p jarvis-uiwire
   portable:
     runs-on: ubuntu-latest
     steps:

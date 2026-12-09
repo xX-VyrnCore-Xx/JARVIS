@@ -8,7 +8,10 @@ pub mod manifest;
 pub mod proc;
 pub mod registry;
 pub mod schema;
-pub mod ui;
+/// Looking at windows (ADR-039): the policy and the wire format live in `jarvis-uiwire`.
+pub mod ui {
+    pub use jarvis_uiwire::*;
+}
 pub mod web;
 
 pub use catalog::{builtin_catalog, Category};

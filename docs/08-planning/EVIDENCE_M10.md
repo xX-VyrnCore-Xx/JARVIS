@@ -873,3 +873,18 @@ Commands run: `cargo test -p jarvis-tools --test ui` -> 6; `cargo test -p jarvis
 -> all passed; `cargo test -p jarvis-store` -> 22; `cargo clippy --workspace --all-targets -- -D warnings` -> clean; `npx vitest run` -> 236 passed; `npx tsc --noEmit` -> clean.
 **Not done:** the real helper (`jarvis-uia`, crate `jarvis-winui`) that does the UI Automation calls, so on a real PC `ui.*` answers "not set up" until it exists (8a-3);
 acting (`ui.invoke`, `ui.type`, `ui.key`, indicator, kill key) is 8b.
+
+## Slice 8a-3: the Windows helper for UI Automation (ADR-039)
+
+New crates: `jarvis-uiwire` (no unsafe: the policy, the outline and the one-line JSON wire format, moved out of `jarvis-tools`, which re-exports it as `jarvis_tools::ui`) and
+`jarvis-winui` (the third crate allowed `unsafe`, with `undocumented_unsafe_blocks = deny`; lib + the program `jarvis-uia`: one request line on stdin, one answer line on stdout, exits).
+`jarvis-winui` lists visible, un-cloaked, un-owned, titled top-level windows (program name from the process image) and walks one window's UI Automation control view
+(depth 12, 3000 elements, 8 s), reading name, control type, enabled/focus/off-screen, the Value of ordinary text boxes, and the password flag (an error reading it counts as a password).
+The core side: `jarvis-core::uia::UiaHelper` (one process per request, 12 s deadline, 2 MiB cap, kills a hang, plain errors that carry nothing from the helper), `jarvisd --uia-helper PATH`,
+the desktop shell passes it when `jarvis-uia.exe` sits next to the app, `scripts/build-windows.sh` builds and ships it as a sidecar. The outline also hides the value of a text box whose name says it is a
+secret (password, PIN, token, OTP, CVV, ... as words) even if the program did not flag it.
+Commands run (Linux): `cargo test -p jarvis-tools --test ui` -> 10 passed (policy + wire: round trip, hostile answers capped, missing flags mean "password / off-screen / empty");
+`cargo test -p jarvis-core --test uia_helper` -> 4 passed (answers, hang stopped at the deadline, flood/lie/failure/missing helper); agent_ui/agent_loop/agent_run/agent_web all pass;
+`cargo check` and `cargo clippy -D warnings` of `jarvis-winui` for `x86_64-pc-windows-gnu` including its tests -> clean; `cargo clippy --workspace --all-targets -- -D warnings` -> clean; `jarvis-check all` -> PASS.
+**Not proven here:** that the COM calls work. The CI job step "Windows screen helper" runs `crates/jarvis-winui/tests/own_window.rs`: it creates its own window (an edit box, a password edit box, a button), runs the real `jarvis-uia`,
+and expects the window to be listed, the controls read, the password value absent and a never-listed handle refused; if no interactive desktop exists it fails with BLOCKED rather than passing.

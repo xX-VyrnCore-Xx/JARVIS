@@ -1,4 +1,4 @@
-//! JARVIS core daemon: `jarvisd --data DIR --worker PATH --ipc DIR [--config FILE] [--providers FILE] [--http-port N] [--os-notify] [--exit-with-parent] [--thermal-helper PATH] [--wake-helper PATH]`.
+//! JARVIS core daemon: `jarvisd --data DIR --worker PATH --ipc DIR [--config FILE] [--providers FILE] [--http-port N] [--os-notify] [--exit-with-parent] [--thermal-helper PATH] [--wake-helper PATH] [--uia-helper PATH]`.
 //! Runs until SIGTERM/SIGINT, then shuts down gracefully (exit 0). Not installed or loaded by this repo.
 
 use jarvis_core::{policy::Gate, Core, CoreConfig};
@@ -81,6 +81,11 @@ fn main() {
         resolver: std::sync::Arc::new(jarvis_gateway::web_net::SystemResolver),
         transport: std::sync::Arc::new(jarvis_gateway::web_net::HttpsGet),
     }));
+    // Looking at the owner's windows (ADR-039): the Windows helper does the UI Automation reading, one
+    // request per process; without it the agent's screen tools say they are not set up.
+    if let Some(h) = arg("--uia-helper") {
+        core.attach_ui(std::sync::Arc::new(jarvis_core::uia::UiaHelper::new(PathBuf::from(h))));
+    }
     // Knowledge: only the folders the owner lists in `knowledge.roots`; nothing is indexed until asked.
     if let Some(c) = loaded.as_ref().filter(|c| !c.knowledge.roots.is_empty()) {
         let roots: Vec<PathBuf> = c.knowledge.roots.iter().map(PathBuf::from).collect();

@@ -1,0 +1,66 @@
+//! The client of the Windows helper `jarvis-uia` (ADR-039). One helper process per request: it gets one
+//! JSON line on standard input, answers one on standard output and exits, so a crash or a hang in a COM
+//! call costs one request and never the core. The answer is size-capped and decoded with caps; the core
+//! trusts none of it (the policy in `jarvis-uiwire` runs on it again).
+
+use jarvis_tools::ui::{decode_elements, decode_windows, encode_request, Element, Request, Ui, Window};
+use std::io::{Read, Write};
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+use std::sync::mpsc;
+use std::time::Duration;
+
+const MAX_ANSWER: u64 = 2 << 20;
+const TIMEOUT: Duration = Duration::from_secs(12);
+
+pub struct UiaHelper {
+    exe: PathBuf,
+    timeout: Duration,
+}
+
+impl UiaHelper {
+    pub fn new(exe: PathBuf) -> Self {
+        Self::with_timeout(exe, TIMEOUT)
+    }
+
+    pub fn with_timeout(exe: PathBuf, timeout: Duration) -> Self {
+        Self { exe, timeout }
+    }
+
+    fn ask(&self, r: &Request) -> Result<String, String> {
+        let mut cmd = Command::new(&self.exe);
+        cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        }
+        let mut child = cmd.spawn().map_err(|_| "the screen helper did not start".to_string())?;
+        if let Some(mut stdin) = child.stdin.take() {
+            let _ = writeln!(stdin, "{}", encode_request(r));
+        }
+        let mut out = child.stdout.take().ok_or("no output")?;
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let mut s = String::new();
+            let n = (&mut out).take(MAX_ANSWER + 1).read_to_string(&mut s);
+            let _ = tx.send(n.map(|_| s));
+        });
+        let got = rx.recv_timeout(self.timeout);
+        let _ = child.kill();
+        let _ = child.wait();
+        match got {
+            Ok(Ok(s)) if (s.len() as u64) <= MAX_ANSWER => Ok(s.lines().next().unwrap_or_default().to_string()),
+            _ => Err("the screen helper did not answer".into()),
+        }
+    }
+}
+
+impl Ui for UiaHelper {
+    fn windows(&self) -> Result<Vec<Window>, String> {
+        decode_windows(&self.ask(&Request::Windows)?)
+    }
+    fn tree(&self, window: &str) -> Result<Vec<Element>, String> {
+        decode_elements(&self.ask(&Request::Tree(window.to_string()))?)
+    }
+}

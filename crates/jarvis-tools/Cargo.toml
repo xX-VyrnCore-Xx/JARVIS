@@ -11,6 +11,7 @@ workspace = true
 [dependencies]
 jarvis-contracts = { path = "../jarvis-contracts" }
 jarvis-security = { path = "../jarvis-security" }
+jarvis-uiwire = { path = "../jarvis-uiwire" }
 serde_json = "1.0.154"
 
 # Moving to the Recycle Bin needs the one crate that may use `unsafe` (ADR-020, ADR-035).
