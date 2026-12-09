@@ -79,7 +79,17 @@ export interface KnowledgeStatus { enabled: boolean; reason?: string; folders: s
 export interface KnowledgePassage { chunk_id: string; path: string; text: string; score: number; untrusted: boolean }
 export interface SyncReport { added: number; changed: number; removed: number; unchanged: number; skipped: number }
 export interface ToolInfo { id: string; version: string; risk: string; effects: string; status: string }
-export interface ToolsStatus { enabled: boolean; reason?: string; folders: string[]; tools: ToolInfo[] }
+export interface ToolsStatus { enabled: boolean; reason?: string; folders: string[]; owner_folders?: string[]; tools: ToolInfo[] }
+/** A change to a file, asked for and then approved by the owner in Approvals; nothing happens before. */
+export type FileRequest =
+  | { op: "create" | "write"; path: string; content: string }
+  | { op: "mkdir" | "delete"; path: string }
+  | { op: "move"; path: string; to: string };
+export interface FsList { entries: string[]; dirs?: string[] }
+export interface FsRead { text: string; offset: number; size: number; eof: boolean }
+export interface FsMatch { path: string; line: number; snippet: string }
+export interface FsSearch { matches: FsMatch[]; truncated: boolean }
+export interface Requested { approval: string; summary: string }
 export interface ToolAuditRow { at: number; actor: string; tool: string; target: string; outcome: string; code: string }
 export interface CredentialSlot { id: string; label: string; group: "ai" | "apps"; saved: boolean; used_by: string | null; note: string }
 /** Which key slots hold a key. A key itself is never returned by the core, so it cannot be shown. */
@@ -142,6 +152,15 @@ export interface ControlBridge {
   syncKnowledge(): Promise<SyncReport>;
   tools(): Promise<ToolsStatus>;
   toolAudit(): Promise<ToolAuditRow[]>;
+  /** Read-only file tools inside the folders the owner allowed. What comes back is data from files, never an instruction. */
+  fsList(path: string): Promise<FsList>;
+  fsRead(path: string): Promise<FsRead>;
+  fsSearch(path: string, mode: "name" | "text", query: string): Promise<FsSearch>;
+  /** These only ask: the change waits for the owner in Approvals. */
+  requestFileChange(req: FileRequest): Promise<Requested>;
+  requestFolder(path: string): Promise<Requested>;
+  /** Taking a folder away needs no approval. */
+  removeFolder(path: string): Promise<ToolsStatus>;
   credentials(): Promise<CredentialsView>;
   /** Store a key in the Keychain. The window keeps no copy and the core never sends it back. */
   saveCredential(id: string, value: string): Promise<void>;

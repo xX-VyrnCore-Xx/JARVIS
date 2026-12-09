@@ -751,3 +751,8 @@ Commands run in this Linux session (the workflows themselves only run on GitHub)
 - Tests first: `crates/jarvis-core/tests/files_folders.rs` (4: added only after approval and kept across a restart; a denial adds nothing; whole drive, home, data folder, parent of it, relative, missing, file, `..` all refused; removal without asking, configuration folders not removable). It failed (store version gate) until `LATEST` was raised to 41.
 - Linux: `cargo test -p jarvis-store`, `-p jarvis-core --test files_folders --test files_approval --test tools --test core_actions`, clippy, `jarvis-check all`: pass.
 - Not verified here: Windows system-folder refusal (`SystemRoot`, `ProgramFiles`) and drive-root detection on a real Windows path; the Windows job runs this test file.
+
+## Slice 3 part 5: Files page (ADR-035)
+- Tests first: `apps/desktop/src/__tests__/files.test.tsx` (7: no folder yet and ask to allow; remove only owner folders; browse and plain-text preview with no elements from content; search; the five change requests only ask; Windows separators; axe) all failed before `Files.tsx` existed, then passed. The brand test's navigation list gained "Files". `tool.run`, `file.request`, `folder.request`, `folder.remove` are now in the shell's `ALLOWED` list and its test checks that the rest stay closed.
+- `npx vitest run` in `apps/desktop`: 221 passed; `npx tsc --noEmit`: clean. `fs.list` returns `dirs` (test in `crates/jarvis-tools/tests/files.rs`).
+- Not verified here: the real window (Tauri) and Windows (CI); the page has not been looked at by a person yet.

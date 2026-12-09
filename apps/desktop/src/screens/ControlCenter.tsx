@@ -13,12 +13,13 @@ import { hintFor } from "../core/hint";
 import { Logo } from "../ui/Brand";
 import { Icon } from "../ui/Icon";
 import { Appearance } from "./Appearance";
+import { Files } from "./Files";
 import type { Prefs } from "../theme";
 import { AgentsPanel, DevicesPanel, GithubPanel, GooglePanel, KeysPanel, LearningPanel, ReconcilePanel, WorkflowsPanel } from "./EnginePanels";
 
 export const NAV: [string, string, string][] = [
   ["overview", "Overview", "core"], ["autonomy", "Autonomy", "autonomy"], ["work", "Running work", "work"],
-  ["memory", "Memory", "memory"], ["knowledge", "Knowledge", "book"], ["tools", "Tools", "tool"],
+  ["memory", "Memory", "memory"], ["knowledge", "Knowledge", "book"], ["tools", "Tools", "tool"], ["files", "Files", "folder"],
   ["workflows", "Workflows", "flow"], ["agents", "Agents", "agent"], ["learning", "Learning", "spark"], ["devices", "Devices", "mac"], ["voice", "Voice", "mic"],
   ["cloud", "Cloud AI", "cloud"], ["keys", "API keys", "key"], ["apps", "Connections", "plug"], ["appearance", "Appearance", "palette"], ["emergency", "Emergency", "stop"],
 ];
@@ -30,7 +31,8 @@ const PAGE_NOTE: Record<string, string> = {
   work: "Tasks that are running or waiting, and the ones you can stop.",
   memory: "What JARVIS remembers, where it came from, and how to forget it.",
   knowledge: "Your folders, read locally, that answers can come from.",
-  tools: "What JARVIS may use on your Mac, and every call it made.",
+  tools: "What JARVIS may use on your PC, and every call it made.",
+  files: "The folders JARVIS may read, and changes it asks you to approve.",
   workflows: "Multi-step runs, and tasks that wait for your decision.",
   agents: "Helpers you create; each needs your approval first.",
   learning: "Learning from how work ends, only if you allow it.",
@@ -270,6 +272,8 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; host?: Ho
           )}
         </section>
       )}
+
+      {page === "files" && <Files bridge={props.bridge} />}
 
       {page === "workflows" && (
         <section id="sec-workflows" className="panel" aria-label="Workflows">
