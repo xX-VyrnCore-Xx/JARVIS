@@ -88,22 +88,6 @@ fn the_catalogue_pins_every_file_on_an_allowed_https_host() {
     assert!(!host_allowed("evil.example"));
     assert!(!host_allowed("hf.co.evil.example"));
     assert!(!host_allowed("huggingface.co.evil.example"));
-    #[cfg(target_os = "macos")]
-    {
-        let whisper = CATALOG
-            .iter()
-            .find(|e| e.id == "whisper-tiny-q5_1")
-            .expect("the offline recognizer model is catalogued");
-        assert_eq!(whisper.kind, "recognizer");
-        assert_eq!(whisper.files[0].bytes, 32_152_673);
-        assert_eq!(
-            whisper.files[0].sha256,
-            "818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7"
-        );
-        assert!(whisper.files[0]
-            .url
-            .starts_with("https://huggingface.co/ggerganov/whisper.cpp/resolve/main/"));
-    }
 }
 
 #[test]

@@ -1,4 +1,4 @@
-//! JARVIS core daemon: `jarvisd --data DIR --worker PATH --ipc DIR [--config FILE] [--providers FILE] [--http-port N] [--os-notify] [--exit-with-parent] [--thermal-helper PATH] [--wake-helper PATH] [--mic-helper PATH]`.
+//! JARVIS core daemon: `jarvisd --data DIR --worker PATH --ipc DIR [--config FILE] [--providers FILE] [--http-port N] [--os-notify] [--exit-with-parent] [--thermal-helper PATH] [--wake-helper PATH]`.
 //! Runs until SIGTERM/SIGINT, then shuts down gracefully (exit 0). Not installed or loaded by this repo.
 
 use jarvis_core::{policy::Gate, Core, CoreConfig};
@@ -19,7 +19,7 @@ fn die(msg: &str) -> ! {
 fn main() {
     let (Some(data), Some(worker), Some(ipc)) = (arg("--data"), arg("--worker"), arg("--ipc"))
     else {
-        die("usage: jarvisd --data DIR --worker PATH --ipc DIR [--config FILE] [--http-port N] [--os-notify] [--wake-helper PATH] [--mic-helper PATH]");
+        die("usage: jarvisd --data DIR --worker PATH --ipc DIR [--config FILE] [--http-port N] [--os-notify] [--wake-helper PATH]");
     };
     let mut limits = None;
     let thermal_helper = arg("--thermal-helper");
@@ -140,63 +140,6 @@ fn main() {
     ));
     core.set_speaker(speech.clone());
     let _speech = speech.clone();
-    #[cfg(target_os = "macos")]
-    if let Some(helper) = arg("--mic-helper")
-        .map(PathBuf::from)
-        .filter(|p| p.is_file())
-    {
-        use jarvis_core::capture::CaptureSource;
-        use jarvis_core::voice::{Deps, ToneWake, VoiceEvent, VoiceInput};
-        use std::sync::Arc;
-        use std::time::Duration;
-
-        let model_catalog = models.clone();
-        let input = Arc::new(VoiceInput::new(
-            core.clone(),
-            Deps {
-                source: Box::new(move || {
-                    Box::new(jarvis_core::microphone::MicrophoneSource::new(&helper))
-                        as Box<dyn CaptureSource + Send>
-                }),
-                detector: Box::new(|sensitivity| Box::new(ToneWake::new(sensitivity))),
-                recognizer: Box::new(move || {
-                    let model = model_catalog.whisper_model().ok_or_else(|| {
-                        jarvis_contracts::JarvisError::new(
-                            jarvis_contracts::ErrorCode::CapabilityUnavailable,
-                            "install the Whisper.cpp model from Control Center before using push-to-talk",
-                        )
-                    })?;
-                    Ok(Box::new(jarvis_core::whisper::WhisperRecognizer::new(
-                        &model,
-                    )?))
-                }),
-                sink: speech.clone(),
-                no_speech: Duration::from_secs(5),
-            },
-        ));
-        core.set_voice_key(input.clone());
-        let voice_core = core.clone();
-        std::thread::spawn(move || {
-            while let Some(event) = input.next_event(Duration::from_millis(250)) {
-                match event {
-                    VoiceEvent::Final(text) => {
-                        if let Some(project) = voice_project_id(&voice_core) {
-                            if let Err(e) = voice_core.converse(&project, None, &text, true) {
-                                eprintln!("jarvisd: voice turn failed: {}", e.message);
-                            }
-                        } else {
-                            eprintln!("jarvisd: could not open the Voice project");
-                        }
-                    }
-                    VoiceEvent::Error(message) => {
-                        eprintln!("jarvisd: voice input failed: {message}");
-                    }
-                    _ => {}
-                }
-            }
-        });
-        println!("Voice input Whisper.cpp attached");
-    }
     // JARVIS speaks up (ADR-029): reminders for waiting decisions, finished tasks, and a briefing once.
     let _attention = core.run_attention(jarvis_core::attention::system_lang());
     // The experimental wake word (ADR-025): the helper runs only while the owner has it switched on.
@@ -260,17 +203,6 @@ fn main() {
     });
     core.shutdown();
     svc.stop("owner");
-}
-
-#[cfg(target_os = "macos")]
-fn voice_project_id(core: &Core) -> Option<String> {
-    let projects = core.list_projects().ok()?;
-    let found = projects
-        .as_array()?
-        .iter()
-        .find(|project| project["name"] == "Voice")
-        .and_then(|project| project["id"].as_str().map(str::to_string));
-    found.or_else(|| core.create_project("Voice").ok())
 }
 
 /// A check that says whether the process that started this one has gone; `None` when the platform

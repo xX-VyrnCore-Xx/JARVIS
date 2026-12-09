@@ -75,11 +75,6 @@ fn bundled_core(exe: &Path, support: &Path) -> Option<(PathBuf, Vec<String>)> {
         args.push("--wake-helper".to_string());
         args.push(wake.display().to_string());
     }
-    let mic = exe_name("jarvis-mic");
-    if mic.is_file() {
-        args.push("--mic-helper".to_string());
-        args.push(mic.display().to_string());
-    }
     // The owner's own settings, when they exist: `config/default.toml` (for example to switch on the
     // cloud answer path, which is off otherwise) and `config/providers.toml`, both in the app's support
     // folder. Nothing is created here and nothing is sent anywhere unless the owner wrote it.
@@ -502,11 +497,6 @@ mod tests {
         assert_eq!(w[at + 1], d.join(format!("{}{}", "jarvis-wake", std::env::consts::EXE_SUFFIX)).display().to_string());
         assert!(!ALLOWED.contains(&"set.voice"), "the window can never switch the microphone on by itself");
         assert!(ALLOWED.contains(&"voice.wake.request") && ALLOWED.contains(&"get.voice"));
-        assert!(!w.contains(&"--mic-helper".to_string()));
-        std::fs::write(d.join(format!("{}{}", "jarvis-mic", std::env::consts::EXE_SUFFIX)), b"x").unwrap();
-        let m = bundled_core(&exe, Path::new("/s")).unwrap().1;
-        let at = m.iter().position(|a| a == "--mic-helper").unwrap();
-        assert_eq!(m[at + 1], d.join(format!("{}{}", "jarvis-mic", std::env::consts::EXE_SUFFIX)).display().to_string());
         // The owner's settings are passed only when the files exist.
         assert!(!args.contains(&"--config".to_string()));
         let s = d.join("support");

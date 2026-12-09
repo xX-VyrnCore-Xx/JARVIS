@@ -37,19 +37,6 @@ macro_rules! concat_hf {
 }
 
 pub const CATALOG: &[Entry] = &[
-    #[cfg(target_os = "macos")]
-    Entry {
-        id: "whisper-tiny-q5_1",
-        kind: "recognizer",
-        title: "Offline speech recognition: Whisper.cpp multilingual tiny (Q5_1)",
-        note: "Italian and other languages, processed on this Mac only. About 32 MB. Model weights from OpenAI Whisper, converted by ggml-org/whisper.cpp (MIT).",
-        files: &[FileSpec {
-            name: "ggml-tiny-q5_1.bin",
-            url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny-q5_1.bin",
-            sha256: "818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7",
-            bytes: 32_152_673,
-        }],
-    },
     Entry {
         id: "piper-engine",
         kind: "engine",
@@ -227,7 +214,8 @@ impl Models {
             .iter()
             .any(|e| e.kind == "voice" && self.installed(e))
             && self.piper().is_some();
-        let recognition_ready = entry("whisper-tiny-q5_1").is_some_and(|e| self.installed(e));
+        // No speech recogniser is shipped on Windows yet (planned), so it is never ready.
+        let recognition_ready = false;
         json!({"models": items, "voice_ready": ready, "recognition_ready": recognition_ready})
     }
 
@@ -324,13 +312,6 @@ impl Models {
             .map(|e| self.at(e.id).join("voice.onnx"))
             .next()?;
         Some((exe, voice))
-    }
-
-    /// The installed, verified multilingual Whisper model, if present.
-    pub fn whisper_model(&self) -> Option<PathBuf> {
-        let e = entry("whisper-tiny-q5_1")?;
-        self.installed(e)
-            .then(|| self.at(e.id).join(e.files[0].name))
     }
 
     fn scratch(&self) -> PathBuf {
