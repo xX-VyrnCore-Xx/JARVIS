@@ -79,3 +79,56 @@ fn a_flood_a_lie_a_failure_or_a_missing_helper_is_a_plain_error() {
         .windows()
         .is_err());
 }
+
+#[test]
+fn an_action_reaches_the_helper_with_the_control_it_was_planned_for_and_its_answer_is_checked() {
+    use jarvis_tools::ui::{Action, Element};
+    let dir = std::env::temp_dir().join(format!("juh-{}-act", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let log = dir.join("line.txt");
+    let ok = UiaHelper::new(script(
+        "actok",
+        &format!(
+            "read line\necho \"$line\" > {}\necho '{{\"ok\":true}}'",
+            log.display()
+        ),
+    ));
+    let e = Element {
+        id: "e2".into(),
+        control: "edit".into(),
+        name: "Name".into(),
+        ..Element::default()
+    };
+    let a = Action::Type {
+        element: "e2".into(),
+        text: "hi".into(),
+    };
+    ok.act("42", &a, Some(&e)).unwrap();
+    let sent = std::fs::read_to_string(&log).unwrap();
+    for part in [
+        "\"op\":\"act\"",
+        "\"window\":\"42\"",
+        "\"kind\":\"type\"",
+        "\"control\":\"edit\"",
+        "\"name\":\"Name\"",
+        "\"text\":\"hi\"",
+    ] {
+        assert!(sent.contains(part), "{part} in {sent}");
+    }
+    // An element action without the planned control is not sent at all.
+    assert!(ok.act("42", &a, None).is_err());
+    // A refusal, garbage or a hang from the helper is an error.
+    for (tag, body) in [
+        ("actno", "echo '{\"ok\":false,\"error\":\"no\"}'"),
+        ("actgarbage", "echo nonsense"),
+        ("actsilent", "exit 3"),
+    ] {
+        assert!(
+            UiaHelper::new(script(tag, body))
+                .act("42", &a, Some(&e))
+                .is_err(),
+            "{tag}"
+        );
+    }
+}

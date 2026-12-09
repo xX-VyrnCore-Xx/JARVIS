@@ -60,12 +60,11 @@ impl Ui for Fake {
             pw,
         ])
     }
-    fn act(&self, w: &str, a: &Action) -> Result<(), String> {
-        self.0
-            .done
-            .lock()
-            .unwrap()
-            .push((Instant::now(), format!("{w} {a:?}")));
+    fn act(&self, w: &str, a: &Action, e: Option<&Element>) -> Result<(), String> {
+        self.0.done.lock().unwrap().push((
+            Instant::now(),
+            format!("{w} {a:?} {:?}", e.map(|x| &x.name)),
+        ));
         Ok(())
     }
 }

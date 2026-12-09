@@ -4,7 +4,9 @@
 //! BLOCKED rather than passing silently.
 #![cfg(windows)]
 
-use jarvis_uiwire::{decode_elements, decode_windows, encode_request, outline, Request};
+use jarvis_uiwire::{
+    decode_ack, decode_elements, decode_windows, encode_request, outline, Action, Element, Request,
+};
 use std::io::{Read, Write};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -12,9 +14,10 @@ use windows::core::{w, HSTRING};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DispatchMessageW, GetMessageW, PostMessageW, PostThreadMessageW,
-    TranslateMessage, ES_AUTOHSCROLL, ES_PASSWORD, MSG, WINDOW_EX_STYLE, WM_CLOSE, WM_QUIT,
-    WS_CHILD, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
+    CreateWindowExW, DispatchMessageW, FindWindowExW, GetMessageW, PostMessageW,
+    PostThreadMessageW, SendMessageW, TranslateMessage, BM_GETCHECK, BS_AUTOCHECKBOX,
+    ES_AUTOHSCROLL, ES_PASSWORD, MSG, WINDOW_EX_STYLE, WM_CLOSE, WM_QUIT, WS_CHILD,
+    WS_OVERLAPPEDWINDOW, WS_VISIBLE,
 };
 
 fn helper(line: &str) -> String {
@@ -103,6 +106,13 @@ impl TestWindow {
                 50,
             );
             child(parent, w!("BUTTON"), "Press-marker", 0, 90);
+            child(
+                parent,
+                w!("BUTTON"),
+                "Check-marker",
+                BS_AUTOCHECKBOX as u32,
+                130,
+            );
             // SAFETY: reads this thread's id.
             let tid = unsafe { GetCurrentThreadId() };
             tx.send((parent.0 as isize, tid)).unwrap();
@@ -122,6 +132,23 @@ impl TestWindow {
             hwnd,
             thread,
             join: Some(join),
+        }
+    }
+}
+
+impl TestWindow {
+    /// Is the check box of this window ticked? Asks the control itself, not UI Automation.
+    fn checked(&self) -> bool {
+        // SAFETY: finds a child of a window this test owns and asks it for its check state.
+        unsafe {
+            let c = FindWindowExW(
+                Some(HWND(self.hwnd as *mut _)),
+                None,
+                w!("BUTTON"),
+                &HSTRING::from("Check-marker"),
+            )
+            .expect("the check box exists");
+            SendMessageW(c, BM_GETCHECK, Some(WPARAM(0)), Some(LPARAM(0))).0 == 1
         }
     }
 }
@@ -187,4 +214,140 @@ fn the_helper_lists_a_window_reads_its_controls_and_hides_a_password() {
     assert!(decode_elements(&helper(&encode_request(&Request::Tree("1".into())))).is_err());
     let junk = helper("not json");
     assert!(junk.contains("\"ok\":false"), "{junk}");
+}
+
+fn tree_of(window: &str) -> Vec<Element> {
+    decode_elements(&helper(&encode_request(&Request::Tree(window.into()))))
+        .expect("the helper reads the tree")
+}
+
+fn act(window: &str, action: Action, e: &Element) -> Result<(), String> {
+    decode_ack(&helper(&encode_request(&Request::Act {
+        window: window.into(),
+        action,
+        control: e.control.clone(),
+        name: e.name.clone(),
+    })))
+}
+
+#[test]
+fn the_helper_presses_a_control_and_types_into_a_text_box_only_when_what_was_approved_is_still_there(
+) {
+    let marker = format!("JarvisUiaAct-{}", std::process::id());
+    let win = TestWindow::open(&marker);
+    let t0 = Instant::now();
+    let id = loop {
+        let ws = decode_windows(&helper(&encode_request(&Request::Windows)))
+            .expect("the helper lists windows");
+        if let Some(w) = ws.into_iter().find(|w| w.title.contains(&marker)) {
+            break w.id;
+        }
+        assert!(t0.elapsed() < Duration::from_secs(15), "BLOCKED: the test window never showed up in the desktop's window list (no interactive desktop?)");
+        std::thread::sleep(Duration::from_millis(300));
+    };
+    let els = tree_of(&id);
+    let check = els
+        .iter()
+        .find(|e| e.name == "Check-marker")
+        .expect("the check box is in the tree")
+        .clone();
+    let edit = els
+        .iter()
+        .find(|e| {
+            e.control == "edit" && !e.password && e.text.as_deref() == Some("visible-marker-abc")
+        })
+        .expect("the ordinary text box is in the tree")
+        .clone();
+    let pw = els
+        .iter()
+        .find(|e| e.password)
+        .expect("the password box is in the tree")
+        .clone();
+
+    // The approved control is not the one under that id any more: nothing happens.
+    let mut other = check.clone();
+    other.name = "Something else".into();
+    assert!(act(
+        &id,
+        Action::Invoke {
+            element: check.id.clone()
+        },
+        &other
+    )
+    .is_err());
+    assert!(!win.checked(), "a mismatched control must not be pressed");
+    // The real one is toggled.
+    act(
+        &id,
+        Action::Invoke {
+            element: check.id.clone(),
+        },
+        &check,
+    )
+    .expect("the check box is toggled");
+    assert!(win.checked(), "the check box is ticked after the press");
+
+    // Text goes into an ordinary text box...
+    act(
+        &id,
+        Action::Type {
+            element: edit.id.clone(),
+            text: "typed-by-jarvis".into(),
+        },
+        &edit,
+    )
+    .expect("the text is written");
+    let after = tree_of(&id);
+    assert!(
+        after
+            .iter()
+            .any(|e| e.text.as_deref() == Some("typed-by-jarvis")),
+        "the text box now holds the typed text: {}",
+        outline(&after)
+    );
+    // ...never into a password field, and never into something that is not a text box.
+    assert!(act(
+        &id,
+        Action::Type {
+            element: pw.id.clone(),
+            text: "x".into()
+        },
+        &pw
+    )
+    .is_err());
+    assert!(act(
+        &id,
+        Action::Type {
+            element: check.id.clone(),
+            text: "x".into()
+        },
+        &check
+    )
+    .is_err());
+    // A window that was never listed, or an element that is not there, is refused.
+    assert!(act(
+        "1",
+        Action::Invoke {
+            element: check.id.clone()
+        },
+        &check
+    )
+    .is_err());
+    assert!(act(
+        &id,
+        Action::Invoke {
+            element: "e9999".into()
+        },
+        &check
+    )
+    .is_err());
+    // A key to a window handle that was never listed is refused (keys to a real window depend on which
+    // window is in front, so that part is judged on the owner's PC, not here).
+    let k = decode_ack(&helper(&encode_request(&Request::Act {
+        window: "1".into(),
+        action: Action::Key { keys: "Esc".into() },
+        control: String::new(),
+        name: String::new(),
+    })));
+    assert!(k.is_err());
 }

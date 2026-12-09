@@ -203,7 +203,7 @@ impl Core {
                         std::thread::sleep(wait);
                     }
                 }
-                let done = helper.act(&plan.window.id, &plan.action);
+                let done = helper.act(&plan.window.id, &plan.action, plan.element.as_ref());
                 *last = Some(Instant::now());
                 done.map(|()| program)
                     .map_err(|_| "the action could not be done".to_string())

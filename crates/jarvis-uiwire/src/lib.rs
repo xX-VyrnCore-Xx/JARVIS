@@ -46,7 +46,14 @@ pub trait Ui: Send + Sync {
     fn tree(&self, window: &str) -> Result<Vec<Element>, String>;
     /// Do one already-checked action (slice 8b). The default does nothing and says so: a provider that
     /// cannot act (the read-only ones, the fakes of 8a) can never be used to act by mistake.
-    fn act(&self, _window: &str, _action: &Action) -> Result<(), String> {
+    /// `expect` is the control the plan was made for: the helper must find that same control (type and
+    /// name) under the element id, or do nothing.
+    fn act(
+        &self,
+        _window: &str,
+        _action: &Action,
+        _expect: Option<&Element>,
+    ) -> Result<(), String> {
         Err("this provider cannot act".into())
     }
 }
@@ -280,6 +287,22 @@ const PRESSABLE: [&str; 9] = [
     "tree item",
 ];
 
+/// May `ui.invoke` press this control? The core and the Windows helper both ask this.
+pub fn can_press(e: &Element) -> bool {
+    PRESSABLE.contains(&e.control.as_str()) && e.enabled && !e.offscreen && !e.empty
+}
+
+/// May `ui.type` write into this control? Only an enabled, visible, ordinary text box: never a password
+/// field and never one named like a secret. The core and the Windows helper both ask this.
+pub fn can_type(e: &Element) -> bool {
+    e.control == "edit"
+        && e.enabled
+        && !e.offscreen
+        && !e.empty
+        && !e.password
+        && !secret_name(&e.name)
+}
+
 /// Words that make a control look destructive or costly: marked in the approval, never refused.
 const DESTRUCTIVE: [&str; 11] = [
     "delete",
@@ -395,7 +418,7 @@ pub fn plan_action(
     let (element, summary, danger) = match action {
         Action::Invoke { element } => {
             let e = find_element(ui, &w.id, element)?;
-            if !PRESSABLE.contains(&e.control.as_str()) || !e.enabled {
+            if !can_press(&e) {
                 return Err("that control cannot be pressed".into());
             }
             let danger = destructive(&e.name);
@@ -408,7 +431,7 @@ pub fn plan_action(
         Action::Type { element, text } => {
             text_ok(text).map_err(String::from)?;
             let e = find_element(ui, &w.id, element)?;
-            if e.control != "edit" || !e.enabled || e.password || secret_name(&e.name) {
+            if !can_type(&e) {
                 return Err("that is not an ordinary text box".into());
             }
             let n = text.chars().count();
@@ -452,7 +475,7 @@ pub fn perform(ui: &dyn Ui, plan: &Plan, self_pid: u32, extra: &[String]) -> Res
     if now.window != plan.window || now.action != plan.action || !same_control {
         return Err("the window changed since it was approved".into());
     }
-    ui.act(&plan.window.id, &plan.action)
+    ui.act(&plan.window.id, &plan.action, plan.element.as_ref())
         .map_err(|_| "the action could not be done".to_string())
 }
 
@@ -470,19 +493,33 @@ const MAX_WIRE_STR: usize = 2000;
 pub enum Request {
     Windows,
     Tree(String),
-    Act { window: String, action: Action },
+    /// `control` and `name` are what the core saw at the element id (empty for a key): the helper
+    /// refuses when the element now there is a different one.
+    Act {
+        window: String,
+        action: Action,
+        control: String,
+        name: String,
+    },
 }
 
 pub fn encode_request(r: &Request) -> String {
     match r {
         Request::Windows => json!({"op": "windows"}).to_string(),
         Request::Tree(w) => json!({"op": "tree", "window": w}).to_string(),
-        Request::Act { window, action } => match action {
+        Request::Act {
+            window,
+            action,
+            control,
+            name,
+        } => match action {
             Action::Invoke { element } => {
-                json!({"op": "act", "window": window, "kind": "invoke", "element": element})
+                json!({"op": "act", "window": window, "kind": "invoke", "element": element,
+                    "control": control, "name": name})
             }
             Action::Type { element, text } => {
-                json!({"op": "act", "window": window, "kind": "type", "element": element, "text": text})
+                json!({"op": "act", "window": window, "kind": "type", "element": element, "text": text,
+                    "control": control, "name": name})
             }
             Action::Key { keys } => {
                 json!({"op": "act", "window": window, "kind": "key", "keys": keys})
@@ -516,6 +553,17 @@ pub fn decode_request(line: &str) -> Result<Request, &'static str> {
                     Err("not an element id")
                 }
             };
+            let (control, name) = (
+                v["control"].as_str().unwrap_or_default(),
+                v["name"].as_str().unwrap_or_default(),
+            );
+            let needs_control = matches!(v["kind"].as_str(), Some("invoke" | "type"));
+            if needs_control && (control.is_empty() || control.len() > 24) {
+                return Err("the control the action was planned for is missing");
+            }
+            if name.chars().count() > MAX_WIRE_STR {
+                return Err("that control name is too long");
+            }
             let action = match v["kind"].as_str() {
                 Some("invoke") => Action::Invoke {
                     element: element()?,
@@ -538,6 +586,8 @@ pub fn decode_request(line: &str) -> Result<Request, &'static str> {
             Ok(Request::Act {
                 window: w.into(),
                 action,
+                control: control.into(),
+                name: name.into(),
             })
         }
         _ => Err("unknown operation"),

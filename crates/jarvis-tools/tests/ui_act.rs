@@ -48,7 +48,7 @@ impl Ui for Fake {
     fn tree(&self, _w: &str) -> Result<Vec<Element>, String> {
         Ok(self.tree.clone())
     }
-    fn act(&self, w: &str, a: &Action) -> Result<(), String> {
+    fn act(&self, w: &str, a: &Action, _e: Option<&Element>) -> Result<(), String> {
         self.done.lock().unwrap().push(format!("{w} {a:?}"));
         Ok(())
     }
@@ -239,6 +239,8 @@ fn the_wire_carries_actions_with_the_same_limits() {
             element: "e2".into(),
             text: "hi \"there\"".into(),
         },
+        control: "edit".into(),
+        name: "Name".into(),
     };
     assert_eq!(decode_request(&encode_request(&a)).unwrap(), a);
     let k = Request::Act {
@@ -246,6 +248,8 @@ fn the_wire_carries_actions_with_the_same_limits() {
         action: Action::Key {
             keys: "Ctrl+C".into(),
         },
+        control: String::new(),
+        name: String::new(),
     };
     assert_eq!(decode_request(&encode_request(&k)).unwrap(), k);
     // The helper end refuses what the core would refuse.
@@ -255,6 +259,9 @@ fn the_wire_carries_actions_with_the_same_limits() {
         r#"{"op":"act","window":"1","kind":"invoke","element":"../x"}"#,
         r#"{"op":"act","window":"1","kind":"type","element":"e1","text":""}"#,
         r#"{"op":"act","window":"1","kind":"fly"}"#,
+        // An element action must say which control it was planned for.
+        r#"{"op":"act","window":"1","kind":"invoke","element":"e1"}"#,
+        r#"{"op":"act","window":"1","kind":"type","element":"e1","text":"x","control":"","name":"n"}"#,
     ] {
         assert!(decode_request(bad).is_err(), "{bad}");
     }

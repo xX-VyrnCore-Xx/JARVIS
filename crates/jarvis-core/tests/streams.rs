@@ -106,7 +106,18 @@ fn test_communication_003_a_client_that_keeps_disconnecting_sees_every_event_onc
         .unwrap();
     let mut seen: Vec<i64> = vec![];
     let mut cursor = start_cursor;
-    for round in 0..12 {
+    // At least 12 disconnecting rounds; on a slow machine (a loaded Windows runner writes far fewer
+    // events per second) keep going, up to 30 s, until the load is real (the assertion below is unchanged).
+    let began = Instant::now();
+    let mut round = 0u64;
+    while round < 12
+        || (began.elapsed() < Duration::from_secs(30)
+            && core
+                .store()
+                .log_after(start_cursor, 100)
+                .map_or(true, |l| l.len() <= 50))
+    {
+        round += 1;
         let mut cl = subscribe(&ipc, cursor);
         let window = Duration::from_millis(80 + (round * 37) % 200);
         let c = collect(&mut cl, window, &mut seen);
