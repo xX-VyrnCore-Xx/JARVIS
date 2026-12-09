@@ -1253,6 +1253,15 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
         }
         "get.agents" => Ok(core.agents_view()?.to_string().into_bytes()),
         // Effectful by contract (idempotency key required); only implemented, read-only tools run.
+        // Effectful by contract. Asking only puts the folder in front of the owner; removing reduces access.
+        "folder.request" => {
+            let v = json_of(&text()?)?;
+            Ok(core.folder_request(str_of(&v, "path")?)?.to_string().into_bytes())
+        }
+        "folder.remove" => {
+            let v = json_of(&text()?)?;
+            Ok(core.folder_remove(str_of(&v, "path")?)?.to_string().into_bytes())
+        }
         "file.request" => {
             let v = json_of(&text()?)?;
             Ok(core.file_request(&v)?.to_string().into_bytes())
