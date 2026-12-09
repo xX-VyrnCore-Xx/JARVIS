@@ -2,7 +2,7 @@
 
 A private, autonomous digital companion for one owner, built from scratch. It runs on your own Mac, keeps what it learns on that Mac, and acts only inside the limits you set.
 
-**Current release: [v0.4.12](https://github.com/xX-VyrnCore-Xx/JARVIS/releases/tag/v0.4.12) for macOS on Apple silicon.** Its release manifest is signed with the project key, but it is not notarized by Apple, so macOS asks you to allow it. A Windows x64 installer is also attached as an unsigned preview; see the [Windows build status](docs/06-platforms/WINDOWS.md).
+**JARVIS is built for Windows 10 and 11 (x64)** ([ADR-034](docs/09-decisions/ADR-034.md)). The latest release is on the [releases page](https://github.com/xX-VyrnCore-Xx/JARVIS/releases); its Windows installer is an unsigned preview, so SmartScreen warns about an unknown publisher. A Mac build of the interface alone is attached for looking at the graphics (demo data, no core). The macOS client was archived in the branch `archive/macos-0.4.21` and removed from `main`. See the [Windows build status](docs/06-platforms/WINDOWS.md) and the [plan](docs/08-planning/WINDOWS_AGENT_PLAN.md).
 
 ## What it does today
 | Area | State |
@@ -27,4 +27,4 @@ Milestones M0 to M9 are delivered; M10 (connecting the engines to the daemon, sp
 4. Build and check with the [build instructions](docs/07-engineering/BUILD.md).
 
 ## Technology
-macOS first. Rust and Tokio core, Python cognition, Tauri and React interface. The public repository is temporary: never commit personal data or credentials. Distribution is proprietary; all rights reserved, with no open-source license granted.
+Windows first. Rust and Tokio core, Python cognition, Tauri and React interface. The public repository is temporary: never commit personal data or credentials. Distribution is proprietary; all rights reserved, with no open-source license granted.

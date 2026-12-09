@@ -176,6 +176,9 @@ impl Core {
         }
         if !grant {
             ap.deny(id, now)?;
+            if p.tool.starts_with(crate::files::PREFIX) {
+                self.fs_cleanup(&p);
+            }
             self.store
                 .write(|tx| publish_in(tx, id, "approval.denied", p.tool.as_bytes()).map(|_| ()))?;
             return Ok(Decided::Denied);

@@ -718,3 +718,183 @@ Commands run in this Linux session (the workflows themselves only run on GitHub)
 - `cd services/cognition && uv run --locked python -m unittest discover -s tests`: 11 passed.
 - `bash scripts/tests/workflow-test.sh`: PASS (rewritten for the new workflows); all workflow files parse as YAML.
 - Not verified: every workflow run (the Windows gate with the desktop shell tests, the Linux job with `pip install uv`, `windows-release`, `mac-preview`). Evidence will be the CI run of the pull request and the release after the merge.
+
+## Slice 2a: macOS files removed (ADR-034)
+- `git push origin origin/main:refs/heads/archive/macos-0.4.21` created the archive branch at `811ab55` (the v0.4.21 merge); `git ls-remote` shows it.
+- `cargo clippy --workspace --all-targets --locked --offline -- -D warnings`: clean after removing the Swift-dependent tests and their imports.
+- `cargo run -q --offline -p jarvis-check -- all`: all PASS (ADR lock regenerated because ADR-034 named the archive branch).
+- `bash scripts/tests/workflow-test.sh`: PASS, now also fails if `release.yml` comes back.
+- Not verified here: the Windows build after the removal (CI).
+
+## Slice 2b, first part (ADR-034)
+- `cargo clippy --workspace --all-targets --locked --offline -- -D warnings`: clean; `jarvis-check all`: PASS; `cargo test -p jarvis-ipc` and `-p jarvis-core --lib` on Linux: see CI.
+- Not verified here: the Windows build and the Windows opener (`rundll32`); CI is the evidence.
+
+## Slice 3 part 1: files tool, read side (ADR-035)
+- Tests written first (`crates/jarvis-tools/tests/files.rs`, 7 tests: read/offset/UTF-8 cut, refusals, locked secrets, search, bounds, link escape) failed 7 of 7, then passed after the code.
+- `cargo test -p jarvis-tools -p jarvis-agents`, `cargo test -p jarvis-core --test tools --test workflows` (Linux): pass. Existing catalogue tests updated for 22 tools / 3 implemented (not weakened: counts only).
+- `cargo clippy --workspace --all-targets --locked --offline -- -D warnings`: clean; `jarvis-check all`: PASS.
+- Not verified here: Windows behaviour (junctions, reserved device names, 8.3 names, ADS). The Windows job is the evidence; these cases are still to be added as Windows-only tests.
+
+## Slice 3 part 2: changing files with approval (ADR-035)
+- Tests written first: `crates/jarvis-tools/tests/files_write.rs` (7: names, create, outside/locked, link escape, replace + backup, prune, move) and `crates/jarvis-core/tests/files_approval.rs` (7: refusals ask nothing, create waits for the owner and runs once, denial cleans up, write keeps the old version, content changed after the request is refused, move never replaces, folder swapped for a link is refused). Both files failed to compile or ran red before the code, then passed.
+- Linux, exact commands: `cargo test -p jarvis-tools --test files_write`, `cargo test -p jarvis-core --test files_approval --test tools --test core_actions --test workflows`, `cargo clippy --workspace --all-targets --locked --offline -- -D warnings`, `cargo run -q --offline -p jarvis-check -- all`: all pass.
+- Known limit: the path is resolved again just before the operation, but between that check and the rename a swap is still theoretically possible (the ADR's handle-based check is not done yet); the test for a swap between request and grant passes.
+- Not verified here: Windows (CI), the interface, delete to the Recycle Bin.
+
+## Slice 3 part 3: delete to the Recycle Bin (ADR-035)
+- Tests first: `files_write.rs` (2 new: sizing and refusals, link never followed), `files_approval.rs` (1 new: delete asks first, expects `Executed` on Windows and `Failed` with the file kept elsewhere), `jarvis-winpipe::shell` tests (a file really lands in `$Recycle.Bin` and not elsewhere; non-plain, UNC and too-long paths are refused). 
+- Linux: `cargo test -p jarvis-tools --test files_write`, `cargo test -p jarvis-core --test files_approval`: pass. Windows target: `cargo check` and `cargo clippy -D warnings --target x86_64-pc-windows-gnu -p jarvis-winpipe --all-targets`: clean (compiled, not run).
+- New CI step on the Windows job runs `cargo test -p jarvis-tools --test files --test files_write`. Not verified until that job runs: the Recycle Bin call, and the Windows path rules for the files tool.
+
+## Slice 3 part 4: folders the owner allows (ADR-035)
+- Tests first: `crates/jarvis-core/tests/files_folders.rs` (4: added only after approval and kept across a restart; a denial adds nothing; whole drive, home, data folder, parent of it, relative, missing, file, `..` all refused; removal without asking, configuration folders not removable). It failed (store version gate) until `LATEST` was raised to 41.
+- Linux: `cargo test -p jarvis-store`, `-p jarvis-core --test files_folders --test files_approval --test tools --test core_actions`, clippy, `jarvis-check all`: pass.
+- Not verified here: Windows system-folder refusal (`SystemRoot`, `ProgramFiles`) and drive-root detection on a real Windows path; the Windows job runs this test file.
+
+## Slice 3 part 5: Files page (ADR-035)
+- Tests first: `apps/desktop/src/__tests__/files.test.tsx` (7: no folder yet and ask to allow; remove only owner folders; browse and plain-text preview with no elements from content; search; the five change requests only ask; Windows separators; axe) all failed before `Files.tsx` existed, then passed. The brand test's navigation list gained "Files". `tool.run`, `file.request`, `folder.request`, `folder.remove` are now in the shell's `ALLOWED` list and its test checks that the rest stay closed.
+- `npx vitest run` in `apps/desktop`: 221 passed; `npx tsc --noEmit`: clean. `fs.list` returns `dirs` (test in `crates/jarvis-tools/tests/files.rs`).
+- Not verified here: the real window (Tauri) and Windows (CI); the page has not been looked at by a person yet.
+
+## Slice 4: AppContainer (ADR-031 step C)
+- Tests first (Windows only, `crates/jarvis-winsandbox/src/appcontainer.rs`): runs and reports its exit code; profile name validation; read-only grant reads but cannot write; read-write grant writes; an ungranted folder cannot be read; no network, not even loopback (a control run of the same `curl.exe` under the restricted token must reach the local server, the container run must not and the server must see no connection); a runaway worker stops at the timeout; a missing program is an error (fail closed).
+- Code: `AppContainer::open` (create or derive the SID, no capabilities), `grant(dir, write)` (ACL entry for the container SID merged into the folder DACL, plus the low-integrity label for write), `run_captured_in` (CreateProcessW with `PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES`, same job object). The capture loop and the job adoption are shared with the restricted-token path.
+- Linux session: `cargo clippy --target x86_64-pc-windows-gnu -p jarvis-winsandbox --all-targets -- -D warnings`: clean (type-checked, not run). Not verified until the Windows CI job runs the new tests. Nothing calls it yet: wiring it into `tool.run` is slice 5.
+
+## Slice 5: programs and commands (ADR-036, accepted 2026-12-09)
+- Tests first: `crates/jarvis-tools/tests/proc.rs` (13: request defaults and limits, approval-size limit, 24 refused commands, ordinary commands not refused, program resolution, working folder inside an owner folder, link escape, secret anywhere below the folder, too big or too deep, what the owner reads, the worker environment built from nothing). Two real bugs found by them and fixed: `cipher /w` as the program itself, and PowerShell `-ec`/`.DownloadString(` forms.
+- `crates/jarvis-core/tests/proc_approval.rs` (6: off or refused asks nothing, a secret in the folder, the whole command is shown and nothing starts before the grant, denial and single use, the audit holds the command not the output, result ids). On Linux a grant ends `Failed` and starts nothing; the Windows job expects `Executed` with the real output.
+- Windows (`jarvis-winsandbox`): `run_isolated` (container, grants, private TEMP, explicit environment, grants removed afterwards) with tests for revoke, environment (no `USERPROFILE`/`APPDATA` leak) and cleanup. Type-checked with `cargo clippy --target x86_64-pc-windows-gnu -p jarvis-winsandbox --all-targets -D warnings`: clean. `jarvis-core` cannot be type-checked on that target here (sqlite needs a mingw C compiler), so its small Windows branch is proven only by the Windows job.
+- Linux: `cargo test -p jarvis-tools --test proc`, `-p jarvis-core --test proc_approval`, clippy `-D warnings`: pass.
+- Found while running the whole `jarvis-core` suite on Linux: `approvals` (2 tests) and `plugin_sandbox` (1) fail because they need the macOS sandbox and Unix tools; they are `cfg(not(windows))` leftovers of the removed macOS path (not caused by this slice; not checked on `main`). They belong to the 2b clean-up list, not to be skipped silently.
+- Known limit: a read-write grant also puts the low-integrity label on the folder, and the label stays after the grant is revoked (the ACL grant itself is removed). Recorded for ADR-031.
+- First Windows run of the core test (CI run 48351689453) failed: the program could not be started in the container, `os error 203` (ERROR_ENVVAR_NOT_FOUND). Cause not proven; the working theory is that starting an AppContainer process looks for profile variables that the minimal environment lacked. Change: `LOCALAPPDATA`, `APPDATA`, `USERPROFILE` now point at the private temporary folder (never the real profile), errors name the stage that failed, and later Windows test steps run even if an earlier one failed so one failure no longer hides the rest. Whether this fixes it is shown only by the next Windows run.
+- Commands page (`Commands.tsx`, `commands.test.tsx`, 5 tests: needs a folder first, only asks and sends the exact command once, no result before approval then plain-text output with no elements from it, a core refusal, axe). `npx vitest run`: 226 passed; `npx tsc --noEmit`: clean. Not looked at in the real window.
+
+## Slice 6a: the agent loop engine (ADR-037, accepted 2026-12-09)
+- Tests first: `crates/jarvis-core/tests/agent_loop.rs` (13, with a scripted model): only a single JSON object is an action (11 malformed forms refused); a normal run reads then answers with the result wrapped as untrusted data; one bad step is corrected and two in a row end the run; unknown tool, tool outside the role, missing/extra/non-text arguments never run anything; step limit (12), repeat guard, stop button (a stopped run asks the model nothing); a model that cannot answer ends the run (no fallback); a result from a folder without the switch is kept from the model but shown to the owner, and sent when the switch is on; text inside a file cannot give the model a tool its role lacks; a big result is cut at 20 KiB; a change waits for the owner and the run goes on after a grant; a decline does nothing and the model is told; stopping while waiting cancels the approval so it cannot be granted later; the audit holds targets and outcomes, never content. One run of the tests failed on the first attempt (the cancel-on-stop path was not applied because my edit missed a formatted block); fixed, then 13 passed.
+- Linux: `cargo test -p jarvis-core --test agent_loop`, `cargo clippy -p jarvis-core --all-targets -D warnings`: pass.
+- Not done yet (slices 6b to 6d): the cloud adapter for `Model`, the per-folder "may be sent to the cloud model" switch (the engine takes it as a function), the Agent page with the live trace, the role presets, the coordinator. The 5-minute and per-step time bounds are in the engine; the per-step 30 s model deadline belongs to the cloud adapter.
+
+## Slice 6b and 6c: cloud adapter, per-folder switch, Delegate page, roles (ADR-037)
+- Tests first: `files_folders.rs` +2 (the switch is on only after the owner approves, a denial leaves it off, only an allowed folder, nothing outside it or by `..`, off at once without asking, remembered across a restart, removed with the folder); `agent_run.rs` 5 (needs a known role, a goal, tools on, and the cloud for the real model; runs in the background and its steps can be watched; one run at a time and Stop; the emergency stop ends a run; roles only narrow: planner has no tools, finance, cybersecurity and researcher are read-only, designer runs no programs); `agent_loop.rs` still 13. Interface: `agent.test.tsx` 6 and 2 new Files tests; `npx vitest run`: 234 passed, `tsc` clean.
+- Fixed by the tests: a Stop or an emergency stop that arrives while the model is thinking now wins over its answer (it used to let a final answer through).
+- Migration 42 `folder_cloud`. IPC: `folder.cloud`, `agentrun.start`, `agentrun.stop`, `get.agentrun`, all four opened to the window (it can only ask, start a goal or stop).
+- Interpretation to confirm with the owner: the cloud adapter does not apply the chat rule that holds source code back, because the owner chose per folder what may be sent; the gateway's own secret filter still runs. The real cloud call is not tested here (no paid API in CI): the owner checks it with Test connection and a first small goal.
+- Linux: `cargo test -p jarvis-core --test agent_run --test agent_loop --test files_folders`, clippy `-D warnings`: pass. Not verified: Windows, the real window, the real model's compliance with the JSON protocol.
+
+## Slice 6d: coordinator (ADR-037)
+
+Date: 2026-12-09, Linux session (the Windows behaviour of the tools underneath is proven by CI, not here).
+
+What changed: the `planner` role is now the coordinator. It may reply `{"spawn": role, "goal": text}`; the core runs that
+specialist through the same loop, same model, same stop flag, and gives its answer back as `<untrusted-data tool="spawn">`.
+One budget for the whole tree (12 model calls, one 5-minute clock), depth 1, at most 3 sub-agents, only the planner may
+spawn, never a planner or an unknown role, a repeated spawn ends the run. Sub-agents keep only their own role tools and their
+changes still wait for the owner. Stop and the emergency stop end the whole tree. Every step now records `by` (the role).
+
+Tests (6 new in `crates/jarvis-core/tests/agent_loop.rs`, written first and seen failing to compile before the engine change):
+hand-off and untrusted wrapping; only the planner spawns; at most 3; shared 12-call budget (model asked exactly 12 times);
+sub-agent tools and approvals; stop stops the tree.
+
+Commands run:
+- `cargo test -p jarvis-core --test agent_loop --test agent_run` -> 19 + 5 passed
+- `cargo clippy -p jarvis-core --all-targets -- -D warnings` -> clean
+- `cargo fmt -p jarvis-core`
+- `npx vitest run` (apps/desktop) -> 234 passed; `npx tsc --noEmit` -> clean
+
+## Windows CI result for d4c8a4c (run 48354738777) and the fixes
+
+`proc_approval` (6 tests) now passes on Windows: the container launch works with the profile variables. Three failures remained:
+- `a_runaway_worker_is_stopped_at_the_timeout...`: the test used `ping`, which ends at once inside a container with no network. Now a pure cmd busy loop.
+- `an_isolated_run_cleans_up_after_itself`: the working-folder grant was written after the TEMP grant while TEMP sits inside the folder, so the folder's inheritance pass could overwrite it. The folder is now granted first, TEMP last, revoked in reverse; the failure message now includes stderr.
+- `the_worker_environment_is_built_from_nothing`: test bug, Windows reports `COMSPEC` for `ComSpec`; compared case-insensitively.
+Local proof is only `cargo test -p jarvis-tools --test proc` and the windows-gnu type-check; the result is pending the next CI run.
+
+## Slice 7a-1: web reading rules (ADR-038 accepted, owner approval 2026-12-09)
+
+`crates/jarvis-tools/src/web.rs` holds only the pure rules; the network sits behind a `Resolver` and a `Transport` trait.
+Tests (`crates/jarvis-tools/tests/web.rs`, 11, all synthetic, no network): accepted/refused address shapes (28 bad forms incl.
+credentials, ports, IP literals in decimal/hex/short form, local names, non-ASCII, too long); 35 blocked and 8 allowed IP
+addresses (loopback, private, link-local/metadata, CGNAT, documentation, Teredo, 6to4, NAT64, IPv4-mapped); redirects
+(same scheme only, rechecked, at most 5); content types; HTML to text (scripts, styles, comments, hidden elements,
+`noscript` removed; entities; links listed only if safe); broken HTML does not hang; the fetch loop connects only to the
+checked address, refuses a name with any internal address before any connection, and rechecks every redirect.
+Commands: `cargo test -p jarvis-tools --test web` -> 11 passed; `cargo clippy -p jarvis-tools --all-targets -- -D warnings` -> clean.
+Not done yet: the core integration (approval, allowlist, taint), the real network transport, the UI.
+
+## Slice 7a-2: web reading in the agent loop (ADR-038)
+
+The tool `web.fetch {url}` (Researcher and Programmer only) is in the agent loop. `crates/jarvis-core/src/web.rs`: `attach_web(WebNet)`
+(resolver + transport, none attached = "not set up"), the owner's host list (migration 43 `web_hosts`; adding a host is an approval,
+removing is not; IPC `web.host`; `tools_status.web_hosts`), `web_request` (always an approval showing the exact address, 300-character
+summary limit), `web_read_now`, `run_web` (result file like programs). Rule in the loop: a listed host is read directly only while the
+run is not tainted; a run is tainted once the model was shown a local read or program output (a result kept from the model does not
+taint); every other read asks; at most 6 pages per run; a refused address neither asks nor connects; the audit keeps the host only;
+pages are never withheld by the folder switch (public data) and are wrapped as untrusted data. The UI (Delegate page) has a "Web pages"
+card: list, Allow host (approval), Remove.
+Tests: `crates/jarvis-core/tests/agent_web.rs` (12), `apps/desktop` agent.test.tsx (+1); `agent_run.rs` updated: the researcher is read-only
+plus `web.fetch`.
+Commands run: `cargo test -p jarvis-core --test agent_web --test agent_loop --test agent_run --test proc_approval --test files_folders` -> all passed;
+`cargo test -p jarvis-store` -> 22 passed (migration up/down for 43); `cargo clippy -p jarvis-core -p jarvis-store -p jarvis-tools --all-targets -- -D warnings`
+-> clean; `npx vitest run` -> 235 passed; `npx tsc --noEmit` -> clean. The Tauri shell tests cannot run offline here (missing crate), the allowlist
+edit (`web.host` open; `web.request`/`web.fetch` closed) is checked by CI only.
+Not done: the real network transport (7a-3) and wiring it in `jarvisd`.
+
+## Slice 7a-3: the real network for web reading (ADR-038)
+
+`crates/jarvis-gateway/src/web_net.rs`: `SystemResolver` (system lookup, abandoned after 8 s) and `HttpsGet` (ureq: https only, no redirect, no proxy,
+no cookies, fixed `JARVIS/<version>` agent, GET only, connects only to the one address the core already checked through a pinned resolver, 15 s,
+reads at most 1 MiB + 1 byte, downloads nothing for a non-200 answer). Wired in `jarvisd` through `attach_web`.
+Local proof is limited to a unit test (localhost resolves to loopback, a closed port is a quick plain error) and the type/lint checks:
+`cargo test -p jarvis-gateway` passed, `cargo clippy --workspace --all-targets -- -D warnings` clean, `jarvis-check deps` and `docs-status` pass.
+**Not proven:** a real page fetched over TLS from the owner's PC; that is the owner's check (set Cloud AI, allow a host, ask the Researcher to read a page).
+
+## Windows CI result for e4fc4bb (run 48361023678) and the TEMP finding
+
+The diagnostic output showed the cause of `an_isolated_run_cleans_up_after_itself`: **Windows sets an AppContainer process's `TEMP` and `TMP` itself**, to
+`%LOCALAPPDATA%\Packages\<profile>\AC\Temp`, built from the `LOCALAPPDATA` in the worker's environment block; the `TEMP` value we pass is overridden.
+That folder did not exist, so every write to `%TEMP%` failed ("path not found"). Fix: `run_isolated` creates that folder inside the private TEMP, after
+the grant so it inherits it (production already points `LOCALAPPDATA` at the private TEMP); the test now uses that environment. Result pending the next CI run.
+Also in that run: `capture::a_grant_that_expires_while_streaming_ends_the_capture` failed once ("the permission has expired": a 400 ms grant against a
+loaded runner, the whole capture file took 49 s). It is an old timing test unrelated to this work; it passed in the three earlier runs of this branch. Not
+skipped or changed; the next run decides whether it is a flake (one rerun allowed) or a regression.
+
+## Slice 8a-1/8a-2: looking at windows (ADR-039 accepted, owner approval 2026-12-09)
+
+`jarvis-tools::ui`: the policy (denied programs incl. JARVIS itself by process id and name, windows the core did not list cannot be looked at, password fields never show a
+value, off-screen/empty/bad-id elements dropped, 300 elements / 20 KiB / 200-character text caps, control characters flattened) behind a `Ui` trait; 6 tests.
+`jarvis-core::ui`: `attach_ui`, the owner's switch "screen text may be sent to the cloud model" (migration 44 `ui_settings`, off by default, ON needs an approval,
+OFF none; IPC `ui.cloud`; `tools_status.screen_cloud`), tools `ui.windows` and `ui.look` in the agent loop (roles: programmer, system, game developer, researcher,
+game designer), results withheld from the model while the switch is off, a result the model saw taints the run (so every web read asks), audit = tool and outcome
+only. 7 tests in `crates/jarvis-core/tests/agent_ui.rs`. UI: a "Screen" card in Delegate with the switch (+1 test).
+Commands run: `cargo test -p jarvis-tools --test ui` -> 6; `cargo test -p jarvis-core --test agent_ui --test agent_loop --test agent_run --test agent_web --test proc_approval`
+-> all passed; `cargo test -p jarvis-store` -> 22; `cargo clippy --workspace --all-targets -- -D warnings` -> clean; `npx vitest run` -> 236 passed; `npx tsc --noEmit` -> clean.
+**Not done:** the real helper (`jarvis-uia`, crate `jarvis-winui`) that does the UI Automation calls, so on a real PC `ui.*` answers "not set up" until it exists (8a-3);
+acting (`ui.invoke`, `ui.type`, `ui.key`, indicator, kill key) is 8b.
+
+## Slice 8a-3: the Windows helper for UI Automation (ADR-039)
+
+New crates: `jarvis-uiwire` (no unsafe: the policy, the outline and the one-line JSON wire format, moved out of `jarvis-tools`, which re-exports it as `jarvis_tools::ui`) and
+`jarvis-winui` (the third crate allowed `unsafe`, with `undocumented_unsafe_blocks = deny`; lib + the program `jarvis-uia`: one request line on stdin, one answer line on stdout, exits).
+`jarvis-winui` lists visible, un-cloaked, un-owned, titled top-level windows (program name from the process image) and walks one window's UI Automation control view
+(depth 12, 3000 elements, 8 s), reading name, control type, enabled/focus/off-screen, the Value of ordinary text boxes, and the password flag (an error reading it counts as a password).
+The core side: `jarvis-core::uia::UiaHelper` (one process per request, 12 s deadline, 2 MiB cap, kills a hang, plain errors that carry nothing from the helper), `jarvisd --uia-helper PATH`,
+the desktop shell passes it when `jarvis-uia.exe` sits next to the app, `scripts/build-windows.sh` builds and ships it as a sidecar. The outline also hides the value of a text box whose name says it is a
+secret (password, PIN, token, OTP, CVV, ... as words) even if the program did not flag it.
+Commands run (Linux): `cargo test -p jarvis-tools --test ui` -> 10 passed (policy + wire: round trip, hostile answers capped, missing flags mean "password / off-screen / empty");
+`cargo test -p jarvis-core --test uia_helper` -> 4 passed (answers, hang stopped at the deadline, flood/lie/failure/missing helper); agent_ui/agent_loop/agent_run/agent_web all pass;
+`cargo check` and `cargo clippy -D warnings` of `jarvis-winui` for `x86_64-pc-windows-gnu` including its tests -> clean; `cargo clippy --workspace --all-targets -- -D warnings` -> clean; `jarvis-check all` -> PASS.
+**Not proven here:** that the COM calls work. The CI job step "Windows screen helper" runs `crates/jarvis-winui/tests/own_window.rs`: it creates its own window (an edit box, a password edit box, a button), runs the real `jarvis-uia`,
+and expects the window to be listed, the controls read, the password value absent and a never-listed handle refused; if no interactive desktop exists it fails with BLOCKED rather than passing.
+
+## Windows CI result for slices 4 to 8a (run 48369633242, commit 741bfbf)
+- Jobs `portable`, `windows` and `installer` all passed. In the `windows` job: `jarvis-core tests` passed, `appcontainer::tests::an_isolated_run_cleans_up_after_itself` passed (the AppContainer TEMP folder fix), the confined run path passed, and the new step "Windows screen helper" passed: `the_helper_lists_a_window_reads_its_controls_and_hides_a_password` ran against a window the test creates (a desktop was available on the runner).
+- Earlier run 7a7db0a failed `jarvis-core tests` on three timing tests (`test_voice_002_interrupting_stops_the_speech_and_forgets_what_was_waiting`, `a_stop_that_comes_while_a_voice_is_still_starting_wins`, `test_communication_003_a_client_that_keeps_disconnecting_sees_every_event_once_in_order`); they passed on the next run with no code change to them. Treated as slow-runner timing, not fixed at the root: if they recur, tighten them.
+- The `installer` job failed once on 93c3a1a ("application directory remained after uninstallation") and passed on 741bfbf and on three earlier runs; it has `continue-on-error`. Unexplained; watch for repeats.
+- Still not proven: real TLS fetch (`web.fetch`) and UI Automation on the owner's own programs; only the owner's PC can show these.
+
+## Installer smoke and stress test on slow runners (commit after 23b4782)
+- The `installer` job failed twice ("application directory remained after uninstallation", on 93c3a1a and e3ae108, the second on a documentation-only change) and passed on 23b4782 after the smoke script began waiting up to 30 s for the uninstaller to finish (it still requires the directory to be gone and the app to be stopped; it now also lists what is left). Cause (the uninstaller returning before it finishes deleting) is likely, not proven.
+- `test_performance_001_the_core_stays_responsive_while_stressed` failed on 23b4782: only 23 jobs were submitted in the fixed 3 s flood on the Windows runner, so admission control was never saturated (latency was fine: p95 8.6 ms). The flood now runs at least 3 s and, until it has caused a rejection, up to 30 s; every assertion is unchanged. Local run: 7 passed.

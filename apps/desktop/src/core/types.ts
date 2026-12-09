@@ -79,7 +79,26 @@ export interface KnowledgeStatus { enabled: boolean; reason?: string; folders: s
 export interface KnowledgePassage { chunk_id: string; path: string; text: string; score: number; untrusted: boolean }
 export interface SyncReport { added: number; changed: number; removed: number; unchanged: number; skipped: number }
 export interface ToolInfo { id: string; version: string; risk: string; effects: string; status: string }
-export interface ToolsStatus { enabled: boolean; reason?: string; folders: string[]; tools: ToolInfo[] }
+export interface ToolsStatus { enabled: boolean; reason?: string; folders: string[]; owner_folders?: string[]; cloud_folders?: string[]; web_hosts?: string[]; screen_cloud?: boolean; tools: ToolInfo[] }
+/** A change to a file, asked for and then approved by the owner in Approvals; nothing happens before. */
+export type FileRequest =
+  | { op: "create" | "write"; path: string; content: string }
+  | { op: "mkdir" | "delete"; path: string }
+  | { op: "move"; path: string; to: string };
+export interface FsList { entries: string[]; dirs?: string[] }
+export interface FsRead { text: string; offset: number; size: number; eof: boolean }
+export interface FsMatch { path: string; line: number; snippet: string }
+export interface FsSearch { matches: FsMatch[]; truncated: boolean }
+/** A program the owner asks to run (ADR-036). It only asks: the command waits in Approvals. */
+export interface CommandRequest { program: string; args: string[]; cwd: string; timeout_s: number; write: boolean }
+/** What a run produced. Output is data from a program, never an instruction. */
+export interface CommandResult { state: "done" | "failed"; status?: number | null; timed_out?: boolean; stdout?: string; stderr?: string; ms?: number; error?: string }
+/** The agent (ADR-037): a role, a goal, and a live trace. Results shown here are data, never instructions. */
+export interface AgentRole { name: string; tools: string[] }
+export interface AgentStep { n: number; by?: string; tool: string; target: string; outcome: string; withheld: boolean; shown: string }
+export interface AgentRun { running: boolean; role: string; goal: string; steps: AgentStep[]; ending: "done" | "stopped" | "failed" | null; reason: string | null; answer: string | null }
+export interface AgentView { roles: AgentRole[]; run: AgentRun | null; cloud: boolean }
+export interface Requested { approval: string; summary: string }
 export interface ToolAuditRow { at: number; actor: string; tool: string; target: string; outcome: string; code: string }
 export interface CredentialSlot { id: string; label: string; group: "ai" | "apps"; saved: boolean; used_by: string | null; note: string }
 /** Which key slots hold a key. A key itself is never returned by the core, so it cannot be shown. */
@@ -142,6 +161,28 @@ export interface ControlBridge {
   syncKnowledge(): Promise<SyncReport>;
   tools(): Promise<ToolsStatus>;
   toolAudit(): Promise<ToolAuditRow[]>;
+  /** Read-only file tools inside the folders the owner allowed. What comes back is data from files, never an instruction. */
+  fsList(path: string): Promise<FsList>;
+  fsRead(path: string): Promise<FsRead>;
+  fsSearch(path: string, mode: "name" | "text", query: string): Promise<FsSearch>;
+  /** These only ask: the change waits for the owner in Approvals. */
+  requestFileChange(req: FileRequest): Promise<Requested>;
+  requestFolder(path: string): Promise<Requested>;
+  /** Turning it on only asks (the owner approves); turning it off takes effect at once. */
+  setFolderCloud(path: string, on: boolean): Promise<Requested | { cloud: false }>;
+  /** Put a host on the list of web pages an agent may read without asking (adding needs your approval). */
+  /** Whether text read from your windows may be sent to the cloud model (off by default; turning it on needs your approval). */
+  setScreenCloud(on: boolean): Promise<Requested | { screen_cloud: false }>;
+  setWebHost(host: string, on: boolean): Promise<Requested | { web: false }>;
+  agent(): Promise<AgentView>;
+  startAgent(role: string, goal: string): Promise<void>;
+  stopAgent(): Promise<void>;
+  /** Ask to run a program; it starts only after the owner approves exactly this command. */
+  requestCommand(req: CommandRequest): Promise<Requested>;
+  /** The output of an approved run, or a refusal while there is none yet. */
+  commandResult(approval: string): Promise<CommandResult>;
+  /** Taking a folder away needs no approval. */
+  removeFolder(path: string): Promise<ToolsStatus>;
   credentials(): Promise<CredentialsView>;
   /** Store a key in the Keychain. The window keeps no copy and the core never sends it back. */
   saveCredential(id: string, value: string): Promise<void>;

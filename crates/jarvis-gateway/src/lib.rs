@@ -16,3 +16,4 @@ pub mod selfmodel;
 pub mod sse;
 pub mod transport;
 pub mod types;
+pub mod web_net;

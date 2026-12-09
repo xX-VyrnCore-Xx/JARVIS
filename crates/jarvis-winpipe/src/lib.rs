@@ -10,6 +10,7 @@
 
 pub mod cred;
 pub mod process;
+pub mod shell;
 
 use std::fs;
 use std::io::{Read, Write};

@@ -4,12 +4,8 @@
 # Shared by default: the owner
 *                                   @xX-VyrnCore-Xx
 
-# macOS side
-/native/                            @xX-VyrnCore-Xx
-/scripts/build.sh                   @xX-VyrnCore-Xx
-/scripts/ci-sign.sh                 @xX-VyrnCore-Xx
+# macOS side: removed from main (ADR-034); only the interface preview workflow remains
 /.github/workflows/ci.yml           @xX-VyrnCore-Xx  @u3200323320-crypto
-/.github/workflows/release.yml      @xX-VyrnCore-Xx
 
 # WINDOWS side: the owner and the Windows developer both review (GitHub asks both; either may approve per branch rules).
 /crates/jarvis-winpipe/             @xX-VyrnCore-Xx  @u3200323320-crypto

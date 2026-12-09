@@ -3,9 +3,16 @@
 //! validates, authorizes, isolates and verifies every call. Output is always untrusted data.
 
 pub mod catalog;
+pub mod files;
 pub mod manifest;
+pub mod proc;
 pub mod registry;
 pub mod schema;
+/// Looking at windows (ADR-039): the policy and the wire format live in `jarvis-uiwire`.
+pub mod ui {
+    pub use jarvis_uiwire::*;
+}
+pub mod web;
 
 pub use catalog::{builtin_catalog, Category};
 pub use manifest::{Effects, Manifest, Status};

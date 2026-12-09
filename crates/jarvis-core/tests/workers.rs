@@ -1,4 +1,4 @@
-//! Real Python and Swift workers under the supervisor: sandbox confinement, fail-closed startup,
+//! Real Python workers under the supervisor: sandbox confinement, fail-closed startup,
 //! resource limits, deadlines and the supervision behaviors (REQ-ARCHITECTURE-001/002,
 //! REQ-SECURITY-003, REQ-SYSTEM-CORE-003).
 
@@ -8,7 +8,7 @@ use jarvis_security::sandbox::Sandbox;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 fn tmp(tag: &str) -> PathBuf {
@@ -401,100 +401,6 @@ fn python_worker_is_supervised_like_any_other() {
         .iter()
         .any(|i| i.1 == "worker.protocol_violations")));
     core.shutdown();
-}
-
-// ---- Swift worker -------------------------------------------------------------------------
-
-fn swift_worker() -> &'static Option<PathBuf> {
-    static W: OnceLock<Option<PathBuf>> = OnceLock::new();
-    static LOCK: Mutex<()> = Mutex::new(());
-    W.get_or_init(|| {
-        let _g = LOCK.lock().unwrap();
-        let pkg = repo().join("native/JarvisNative");
-        let ok = Command::new("swift")
-            .args(["build", "-c", "release", "--product", "jarvis-swift-worker"])
-            .arg("--package-path")
-            .arg(&pkg)
-            .output()
-            .ok()?;
-        if !ok.status.success() {
-            return None;
-        }
-        let bin = Command::new("swift")
-            .args(["build", "-c", "release", "--show-bin-path"])
-            .arg("--package-path")
-            .arg(&pkg)
-            .output()
-            .ok()?;
-        let p = PathBuf::from(String::from_utf8(bin.stdout).ok()?.trim())
-            .join("jarvis-swift-worker")
-            .canonicalize()
-            .ok()?;
-        p.exists().then_some(p)
-    })
-}
-
-// Needs the macOS sandbox, Swift helpers or Unix tools (/bin/cat, /bin/rm, pgrep): on Windows the
-// sandbox is refused by design (ADR-031), so this runs on macOS only, where it still gates.
-#[cfg(not(windows))]
-#[test]
-fn swift_worker_serves_tasks_plain_and_sandboxed() {
-    let Some(bin) = swift_worker() else {
-        panic!("swift toolchain missing or the Swift worker failed to build");
-    };
-    for sandboxed in [false, true] {
-        let root = tmp(&format!("swift-{sandboxed}"));
-        let scratch = root.join("scratch");
-        std::fs::create_dir_all(&scratch).unwrap();
-        let mut cfg = base_cfg(&root.join("data"), bin);
-        cfg.max_active = 2;
-        if sandboxed {
-            cfg.worker_sandbox = Some(WorkerSandbox {
-                sandbox: Arc::new(Sandbox::system()),
-                read_only: vec![],
-                extra_exec: vec![],
-                scratch,
-            });
-            cfg.sandbox_required = true;
-        }
-        let (gate, executed) = gate_count();
-        let core = Core::start(cfg, gate).unwrap();
-        assert_eq!(core.health().worker_env_leaks, Some(0));
-        assert!(run_to_done(&core, "a", "30").contains("ok"));
-        let r = run_to_done(&core, "b", "30 propose:tool.echo:hi");
-        assert!(r.contains("proposed:ALLOWED"), "{r}");
-        assert_eq!(executed.load(Ordering::SeqCst), 1);
-        let allowed = core
-            .submit("0 propose:tool.echo:first", "swift-allowed", 30_000)
-            .unwrap();
-        let denied = core
-            .submit("0 propose:tool.shell:second", "swift-denied", 30_000)
-            .unwrap();
-        assert!(wait(10, || {
-            state(&core, &allowed) == "DONE"
-                && state(&core, &denied) == "DONE"
-                && core.done_result(&allowed).is_some()
-                && core.done_result(&denied).is_some()
-        }));
-        assert_eq!(
-            core.done_result(&allowed).as_deref(),
-            Some("proposed:ALLOWED")
-        );
-        assert_eq!(
-            core.done_result(&denied).as_deref(),
-            Some("proposed:DENIED")
-        );
-        assert_eq!(executed.load(Ordering::SeqCst), 2);
-        let id = core.submit("30 dup", "dup", 30_000).unwrap();
-        assert!(wait(20, || state(&core, &id) == "DONE"));
-        assert_eq!(core.done_events(&id), 1);
-        // Crash recovery works for the Swift worker too.
-        let pid = core.health().worker_pid.unwrap();
-        assert!(signal(pid, "-KILL"));
-        assert!(wait(20, || core.health().restarts >= 1));
-        assert!(run_to_done(&core, "c", "30").contains("ok"));
-        core.shutdown();
-    }
 }
 
 #[test]

@@ -128,6 +128,64 @@ export class FakeCore implements CoreBridge {
   async searchKnowledge(q: string) { this.knowledgeQueries.push(q); return structuredClone(this.passages); }
   async syncKnowledge() { this.syncs += 1; this.knowledgeNow.chunks = 2; return { added: 1, changed: 0, removed: 0, unchanged: 0, skipped: 0 }; }
   async tools() { return structuredClone(this.toolsNow); }
+  /** A tiny file system for the files page: absolute path -> content for files; folders listed apart. */
+  files: Record<string, string> = {};
+  folders: string[] = [];
+  fsCalls: string[] = [];
+  fileRequests: import("../core/types").FileRequest[] = [];
+  folderRequests: string[] = [];
+  folderRemovals: string[] = [];
+  private children(path: string) {
+    const sep = path.includes("\\") ? "\\" : "/";
+    const under = (p: string) => p.startsWith(path + sep) && !p.slice(path.length + 1).includes(sep);
+    const dirs = this.folders.filter(under).map((p) => p.slice(path.length + 1));
+    const files = Object.keys(this.files).filter(under).map((p) => p.slice(path.length + 1));
+    return { dirs, files };
+  }
+  async fsList(path: string) { this.fsCalls.push(`list ${path}`); const { dirs, files } = this.children(path); return { entries: [...dirs, ...files].sort(), dirs }; }
+  async fsRead(path: string) {
+    this.fsCalls.push(`read ${path}`);
+    const t = this.files[path];
+    if (t === undefined) throw new Error("not a file");
+    return { text: t, offset: 0, size: t.length, eof: true };
+  }
+  async fsSearch(path: string, mode: "name" | "text", query: string) {
+    this.fsCalls.push(`search ${mode} ${query} in ${path}`);
+    const q = query.toLowerCase();
+    const matches = Object.entries(this.files).filter(([p, t]) => p.startsWith(path) && (mode === "name" ? p.toLowerCase().includes(q) : t.toLowerCase().includes(q)))
+      .map(([p]) => ({ path: p.slice(path.length + 1), line: mode === "name" ? 0 : 1, snippet: "" }));
+    return { matches, truncated: false };
+  }
+  async requestFileChange(req: import("../core/types").FileRequest) { this.fileRequests.push(req); return { approval: "ap-1", summary: `Asked: ${req.op} ${req.path}` }; }
+  async requestFolder(path: string) { this.folderRequests.push(path); return { approval: "ap-2", summary: `Allow JARVIS to read and search files inside "${path}".` }; }
+  commandRequests: import("../core/types").CommandRequest[] = [];
+  commandOutput: import("../core/types").CommandResult | null = null;
+  async requestCommand(req: import("../core/types").CommandRequest) { this.commandRequests.push(req); return { approval: "ap-3", summary: `Run ${req.program} ${req.args.map((a) => `[${a}]`).join(" ")} in ${req.cwd}. Network off.` }; }
+  async commandResult(_approval: string): Promise<import("../core/types").CommandResult> { if (!this.commandOutput) throw new Error("no result"); return structuredClone(this.commandOutput); }
+  cloudCalls: [string, boolean][] = [];
+  agentNow: import("../core/types").AgentView = { cloud: true, roles: [{ name: "programmer", tools: ["fs.list", "fs.read", "shell.run"] }, { name: "researcher", tools: ["fs.list", "fs.read"] }], run: null };
+  agentCalls: string[] = [];
+  screenCalls: boolean[] = [];
+  async setScreenCloud(on: boolean) {
+    this.screenCalls.push(on);
+    if (!on) { this.toolsNow = { ...this.toolsNow, screen_cloud: false }; return { screen_cloud: false as const }; }
+    return { approval: "ap-6", summary: "Allow screen text to be sent to the cloud model." };
+  }
+  webCalls: [string, boolean][] = [];
+  async setWebHost(host: string, on: boolean) {
+    this.webCalls.push([host, on]);
+    if (!on) { this.toolsNow = { ...this.toolsNow, web_hosts: (this.toolsNow.web_hosts ?? []).filter((h) => h !== host) }; return { web: false as const }; }
+    return { approval: "ap-5", summary: `Allow reading pages from "${host}" without asking.` };
+  }
+  async setFolderCloud(path: string, on: boolean) {
+    this.cloudCalls.push([path, on]);
+    if (!on) { this.toolsNow = { ...this.toolsNow, cloud_folders: (this.toolsNow.cloud_folders ?? []).filter((f) => f !== path) }; return { cloud: false as const }; }
+    return { approval: "ap-4", summary: `Allow results from "${path}" to be sent to the cloud model.` };
+  }
+  async agent() { return structuredClone(this.agentNow); }
+  async startAgent(role: string, goal: string) { this.agentCalls.push(`start ${role}: ${goal}`); }
+  async stopAgent() { this.agentCalls.push("stop"); }
+  async removeFolder(path: string) { this.folderRemovals.push(path); this.toolsNow = { ...this.toolsNow, folders: this.toolsNow.folders.filter((f) => f !== path), owner_folders: (this.toolsNow.owner_folders ?? []).filter((f) => f !== path) }; return structuredClone(this.toolsNow); }
   async toolAudit() { return structuredClone(this.audit); }
   credentialsNow: import("../core/types").CredentialsView = { keychain: true, reason: null, slots: [
     { id: "provider:nvidia-nim", label: "NVIDIA NIM", group: "ai", saved: false, used_by: "Cloud answers", note: "The conversation, never memory or files, is sent" },

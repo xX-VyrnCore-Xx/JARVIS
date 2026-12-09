@@ -124,7 +124,11 @@ impl Registry {
             let n = normalize(raw).ok_or_else(bad)?;
             // Canonicalizing resolves every symlink, so a link out of a root is caught here.
             let real = std::fs::canonicalize(os_path(&n)).map_err(|_| bad())?;
-            if !self.roots.iter().any(|r| real.starts_with(r)) {
+            let Some(inside) = self.roots.iter().find_map(|r| real.strip_prefix(r).ok()) else {
+                return Err(bad());
+            };
+            // Secrets stay locked even inside a folder the owner allowed (ADR-035).
+            if crate::files::is_locked(inside) {
                 return Err(bad());
             }
             out.insert(k.clone(), real);
@@ -217,15 +221,26 @@ pub struct FsList;
 impl Executor for FsList {
     fn run(&self, _input: &Value, paths: &HashMap<String, PathBuf>) -> Result<Value, String> {
         let dir = paths.get("path").ok_or("no path")?;
-        let mut names: Vec<String> = std::fs::read_dir(dir)
+        let mut all: Vec<(String, bool)> = std::fs::read_dir(dir)
             .map_err(|e| e.to_string())?
             .filter_map(Result::ok)
-            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .map(|e| {
+                // A link is never reported as a folder: the owner cannot be led through it.
+                let is_dir = e.file_type().is_ok_and(|t| t.is_dir());
+                (e.file_name().to_string_lossy().into_owned(), is_dir)
+            })
             .collect();
-        names.sort();
-        names.truncate(1000);
+        all.sort();
+        all.truncate(1000);
+        let names: Vec<String> = all.iter().map(|(n, _)| n.clone()).collect();
+        let dirs: Vec<String> = all
+            .iter()
+            .filter(|(_, d)| *d)
+            .map(|(n, _)| n.clone())
+            .collect();
         let mut o = Map::new();
         o.insert("entries".into(), Value::from(names));
+        o.insert("dirs".into(), Value::from(dirs));
         Ok(Value::Object(o))
     }
 }
@@ -234,8 +249,12 @@ impl Executor for FsList {
 pub fn builtin(roots: &[PathBuf]) -> Result<Registry, JarvisError> {
     let mut r = Registry::new(roots)?;
     for m in crate::catalog::builtin_catalog() {
-        let exec: Option<Arc<dyn Executor>> =
-            (m.id == "fs.list").then(|| Arc::new(FsList) as Arc<dyn Executor>);
+        let exec: Option<Arc<dyn Executor>> = match m.id.as_str() {
+            "fs.list" => Some(Arc::new(FsList)),
+            "fs.read" => Some(Arc::new(crate::files::FsRead)),
+            "fs.search" => Some(Arc::new(crate::files::FsSearch)),
+            _ => None,
+        };
         r.register(m, exec)?;
     }
     Ok(r)

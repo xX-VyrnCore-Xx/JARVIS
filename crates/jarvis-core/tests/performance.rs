@@ -241,7 +241,11 @@ fn test_performance_001_the_core_stays_responsive_while_stressed() {
     let (mut accepted, mut rejected, t0, mut n) = (Vec::new(), 0usize, Instant::now(), 0u64);
     let mut flip = Instant::now();
     let mut critical = false;
-    while t0.elapsed() < Duration::from_secs(3) {
+    // Flood for at least 3 s, and on a slow machine (a loaded Windows runner submits far fewer
+    // jobs per second) keep going, up to 30 s, until admission control has really been saturated.
+    while t0.elapsed() < Duration::from_secs(3)
+        || (rejected == 0 && t0.elapsed() < Duration::from_secs(30))
+    {
         n += 1;
         let r = if n % 5 == 0 {
             core.submit("30", &format!("i{n}"), 60_000)

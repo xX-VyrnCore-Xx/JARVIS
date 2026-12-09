@@ -302,7 +302,54 @@ impl Responder for CloudResponder {
     }
 }
 
+/// The cloud model behind the agent loop (ADR-037). Only what the loop hands over is sent: the role's
+/// instruction, the goal, and results from folders the owner switched on. The gateway's own filter for
+/// secrets still runs; the chat rule that holds source code back does not apply here, because the owner
+/// chose which folders may be sent.
+struct AgentModel(Arc<CloudAi>);
+
+const AGENT_DEADLINE_MS: u64 = 30_000;
+const AGENT_MAX_TOKENS: u32 = 4096;
+
+impl crate::agent_loop::Model for AgentModel {
+    fn next(
+        &self,
+        instruction: &str,
+        transcript: &[crate::agent_loop::Turn],
+    ) -> Result<String, JarvisError> {
+        use crate::agent_loop::Turn;
+        let mut messages = vec![Message::new(Role::System, instruction)];
+        let mut last = String::new();
+        for t in transcript {
+            let (role, body) = match t {
+                Turn::Assistant(b) => (Role::Assistant, b),
+                Turn::Goal(b) | Turn::Observation(b) | Turn::Note(b) => (Role::User, b),
+            };
+            last = body.clone();
+            messages.push(Message::new(role, body));
+        }
+        let mut req = GenRequest::text(&last);
+        req.messages = messages;
+        req.max_output_tokens = AGENT_MAX_TOKENS;
+        let now = jarvis_contracts::now_unix_ms();
+        let deadline = u64::try_from(now).unwrap_or(0) + AGENT_DEADLINE_MS;
+        let started = std::time::Instant::now();
+        let responder = CloudResponder(self.0.clone());
+        let result = responder.try_models(&req, try_order(&self.0.models, Tier::Strong), deadline);
+        responder.record(&result, now, started);
+        Ok(result?.text)
+    }
+}
+
 impl Core {
+    /// The agent's model, when the cloud path is attached.
+    pub(crate) fn agent_model(&self) -> Result<Arc<dyn crate::agent_loop::Model>, JarvisError> {
+        let c = self.cloud().ok_or_else(|| {
+            unavailable("the agent needs the cloud model: set it up in Cloud AI first")
+        })?;
+        Ok(Arc::new(AgentModel(c)))
+    }
+
     /// Attach the NIM answer path. Fails closed with the reason when any precondition is missing.
     pub fn attach_cloud_ai(
         &self,

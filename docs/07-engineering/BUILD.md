@@ -1,10 +1,10 @@
 # Build and verify (M0)
 
-Requirements: macOS arm64, `uv` 0.13.10, `pnpm` 12.25.1, Node 26, Python >=3.12 (versions used for M0 evidence), rustup (toolchain 1.99.1 is auto-installed from `rust-toolchain.toml`), and CMake for the native whisper.cpp dependency. All builds use `--locked`; `Cargo.lock` is authoritative.
+Requirements (ADR-034: Windows is the product; the macOS build scripts were removed, the old text below that mentions them is kept for history): Windows x64 with Git Bash, or Linux for the portable checks; `uv` 0.13.10, `pnpm` 12.25.1, Node 26, Python >=3.12 (versions used for M0 evidence), rustup (toolchain 1.99.1 is auto-installed from `rust-toolchain.toml`), and CMake for the native whisper.cpp dependency. All builds use `--locked`; `Cargo.lock` is authoritative.
 
 ```bash
 scripts/check.sh            # fmt, clippy -D warnings, tests, registry/links/secrets/ADR gates
-scripts/build.sh            # release build -> dist/ with SHA256SUMS and UNSIGNED.txt
+scripts/build-windows.sh    # Windows installer (run in Git Bash on Windows; the CI release job does)
 scripts/install-hooks.sh    # enable pre-commit gate (repo-local)
 cargo run -q -p jarvis-check -- secrets --history   # scan git history before any publication
 cargo run -q -p jarvis-check -- milestone M0        # M0 close gate

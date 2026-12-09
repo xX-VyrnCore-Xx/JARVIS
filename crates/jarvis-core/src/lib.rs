@@ -3,6 +3,8 @@
 //! `jarvis-store`; transport from `jarvis-ipc`.
 
 mod actor;
+pub mod agent_loop;
+pub mod agent_run;
 pub mod agents;
 pub mod ai;
 pub mod api;
@@ -16,15 +18,13 @@ pub mod core_actions;
 pub mod credentials;
 pub mod devices;
 pub mod enforce;
+pub mod files;
 pub mod github;
 pub mod google;
 pub mod knowledge;
-pub mod launchd;
 pub mod learning;
 pub mod lifecycle;
 pub mod link;
-#[cfg(target_os = "macos")]
-pub mod microphone;
 pub mod models;
 pub mod notice_policy;
 pub mod notify;
@@ -32,15 +32,17 @@ pub mod outcomes;
 pub mod policy;
 pub mod polish;
 pub mod proactive;
+pub mod proc;
 pub mod recovery;
 pub mod screen;
 pub mod speech;
 pub mod tools;
+pub mod ui;
+pub mod uia;
 pub mod update;
 pub mod voice;
 pub mod wake;
-#[cfg(target_os = "macos")]
-pub mod whisper;
+pub mod web;
 pub mod workflows;
 pub mod workspace;
 
@@ -179,6 +181,7 @@ pub struct WorkerSandbox {
 pub struct Core {
     shared: Arc<Shared>,
     store: Arc<Store>,
+    data_dir: PathBuf,
     session_id: String,
     default_deadline_ms: i64,
     proactive_allowed: bool,
@@ -198,14 +201,18 @@ pub struct Core {
     captions: Mutex<converse::Captions>,
     speaking: std::sync::atomic::AtomicBool,
     thinking: std::sync::atomic::AtomicUsize,
+    agent_run: Mutex<Option<agent_run::Session>>,
     responder: Mutex<Arc<dyn converse::Responder>>,
     speaker: Mutex<Option<Arc<dyn converse::Say>>>,
     cloud: Mutex<Option<Arc<ai::CloudAi>>>,
     models: Mutex<Option<Arc<models::Models>>>,
     knowledge_roots: Mutex<Option<Vec<std::path::PathBuf>>>,
     tools: Mutex<Option<Arc<tools::Tools>>>,
+    tool_cfg: Mutex<Vec<std::path::PathBuf>>,
     credentials: Mutex<Option<Arc<dyn jarvis_privacy::keystore::KeyStore>>>,
     github: Mutex<Option<Arc<github::Github>>>,
+    web: Mutex<Option<Arc<web::WebNet>>>,
+    ui: Mutex<Option<Arc<dyn jarvis_tools::ui::Ui>>>,
     google: Mutex<Option<Arc<google::Google>>>,
 }
 
@@ -301,6 +308,7 @@ impl Core {
         let (recovered, _report) = recovery::reconcile(&store)?;
         let resume = Arc::new(tokio::sync::Notify::new());
         let (probe, throttle) = (cfg.probe.clone(), cfg.throttle.clone());
+        let data_dir = cfg.data_dir.clone();
         let actor = Actor {
             cfg: Arc::new(cfg),
             shared: shared.clone(),
@@ -318,6 +326,7 @@ impl Core {
         let core = Arc::new(Self {
             shared,
             store,
+            data_dir,
             session_id,
             default_deadline_ms,
             proactive_allowed,
@@ -337,14 +346,18 @@ impl Core {
             captions: Mutex::new(converse::Captions::default()),
             speaking: std::sync::atomic::AtomicBool::new(false),
             thinking: std::sync::atomic::AtomicUsize::new(0),
+            agent_run: Mutex::new(None),
             responder: Mutex::new(Arc::new(converse::NoModel)),
             speaker: Mutex::new(None),
             cloud: Mutex::new(None),
             models: Mutex::new(None),
             knowledge_roots: Mutex::new(None),
             tools: Mutex::new(None),
+            tool_cfg: Mutex::new(Vec::new()),
             credentials: Mutex::new(None),
             github: Mutex::new(None),
+            web: Mutex::new(None),
+            ui: Mutex::new(None),
             google: Mutex::new(None),
         });
         core.close_stale_captures()?;
@@ -1252,6 +1265,48 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
         }
         "get.agents" => Ok(core.agents_view()?.to_string().into_bytes()),
         // Effectful by contract (idempotency key required); only implemented, read-only tools run.
+        // Effectful by contract. Asking only puts the folder in front of the owner; removing reduces access.
+        "folder.request" => {
+            let v = json_of(&text()?)?;
+            Ok(core.folder_request(str_of(&v, "path")?)?.to_string().into_bytes())
+        }
+        "folder.remove" => {
+            let v = json_of(&text()?)?;
+            Ok(core.folder_remove(str_of(&v, "path")?)?.to_string().into_bytes())
+        }
+        "agentrun.start" => {
+            let v = json_of(&text()?)?;
+            Ok(core.agent_start(str_of(&v, "role")?, str_of(&v, "goal")?)?.to_string().into_bytes())
+        }
+        "agentrun.stop" => Ok(core.agent_stop().to_string().into_bytes()),
+        "get.agentrun" => Ok(core.agent_status().to_string().into_bytes()),
+        "folder.cloud" => {
+            let v = json_of(&text()?)?;
+            let on = v.get("on").and_then(serde_json::Value::as_bool).ok_or_else(|| JarvisError::new(ErrorCode::InvalidArgument, "on is true or false"))?;
+            Ok(core.folder_cloud(str_of(&v, "path")?, on)?.to_string().into_bytes())
+        }
+        "ui.cloud" => {
+            let v = json_of(&text()?)?;
+            let on = v.get("on").and_then(serde_json::Value::as_bool).ok_or_else(|| JarvisError::new(ErrorCode::InvalidArgument, "on is true or false"))?;
+            Ok(core.ui_cloud(on)?.to_string().into_bytes())
+        }
+        "web.host" => {
+            let v = json_of(&text()?)?;
+            let on = v.get("on").and_then(serde_json::Value::as_bool).ok_or_else(|| JarvisError::new(ErrorCode::InvalidArgument, "on is true or false"))?;
+            Ok(core.web_host(str_of(&v, "host")?, on)?.to_string().into_bytes())
+        }
+        "file.request" => {
+            let v = json_of(&text()?)?;
+            Ok(core.file_request(&v)?.to_string().into_bytes())
+        }
+        "proc.request" => {
+            let v = json_of(&text()?)?;
+            Ok(core.proc_request(&v)?.to_string().into_bytes())
+        }
+        "get.proc.result" => {
+            let v = json_of(&text()?)?;
+            Ok(core.proc_result(str_of(&v, "approval")?)?.to_string().into_bytes())
+        }
         "tool.run" => {
             let v = json_of(&text()?)?;
             let args = v.get("args").cloned().unwrap_or_else(|| serde_json::json!({}));

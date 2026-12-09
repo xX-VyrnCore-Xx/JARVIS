@@ -4,7 +4,7 @@ set -uo pipefail
 cd "$(dirname "$0")/../.."
 fail() { echo "FAIL workflows: $1" >&2; exit 1; }
 wf=.github/workflows
-ci=$wf/ci.yml; win=$wf/windows-release.yml; mac=$wf/mac-preview.yml; tag=$wf/auto-tag.yml; rel=$wf/release.yml
+ci=$wf/ci.yml; win=$wf/windows-release.yml; mac=$wf/mac-preview.yml; tag=$wf/auto-tag.yml
 for f in "$ci" "$win" "$mac" "$tag"; do
   [ -f "$f" ] || fail "$f is missing"
   grep -q "pull_request_target" "$f" && fail "$f runs untrusted code with secrets (pull_request_target)"
@@ -34,12 +34,5 @@ grep -q "pull_request" "$mac" && fail "the macOS preview must not run on pull re
 grep -q '\^v\[0-9\]' "$mac" || fail "the macOS preview must be limited to version tags"
 [ "$(grep -c 'contents: write' "$mac")" = "1" ] || fail "the macOS preview must have exactly one write permission"
 grep -qE "^name: ci$" "$mac" && fail "the macOS preview must not be called ci"
-# The old macOS release workflow, while it still exists, keeps its guards.
-if [ -f "$rel" ]; then
-  grep -qE "^\s+pull_request" "$rel" && fail "the macOS release runs on pull requests"
-  [ "$(grep -c 'secrets\.' "$rel")" = "1" ] || fail "the macOS release must reference exactly one secret"
-  grep -q 'JARVIS_SIGNING_KEY: ${{ secrets.JARVIS_SIGNING_KEY }}' "$rel" || fail "the signing key is not passed as a step secret"
-  grep -qE "echo .*secrets|set -x|ACTIONS_STEP_DEBUG" "$rel" && fail "the macOS release could print a secret"
-  [ "$(grep -c 'contents: write' "$rel")" = "1" ] || fail "the macOS release must have exactly one write permission"
-fi
+[ -f "$wf/release.yml" ] && fail "the macOS release workflow was removed with the macOS client (ADR-034)"
 echo "PASS workflows"

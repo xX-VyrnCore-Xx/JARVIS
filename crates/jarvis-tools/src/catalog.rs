@@ -82,10 +82,14 @@ impl Category {
     }
 }
 
-/// One entry per category: its tool id, risk and effects. Only `fs.list` can run today; the rest
+/// The tools of the catalog: id, risk and effects. Only those in `IMPLEMENTED` can run today; the rest
 /// are declared so the catalog is complete and honest about what exists.
-const ENTRIES: [(Category, &str, Risk, Effects); 20] = [
+const IMPLEMENTED: [&str; 3] = ["fs.list", "fs.read", "fs.search"];
+
+const ENTRIES: [(Category, &str, Risk, Effects); 22] = [
     (Category::FileSystem, "fs.list", Risk::R0, Effects::Read),
+    (Category::FileSystem, "fs.read", Risk::R0, Effects::Read),
+    (Category::FileSystem, "fs.search", Risk::R0, Effects::Read),
     (
         Category::TerminalShell,
         "shell.run",
@@ -206,21 +210,8 @@ pub fn builtin_catalog() -> Vec<Manifest> {
     ENTRIES
         .iter()
         .map(|&(category, id, risk, effects)| {
-            let implemented = id == "fs.list";
-            let (input_schema, output_schema) = if implemented {
-                (
-                    json!({"type":"object","additionalProperties":false,
-                        "properties":{"path":{"type":"string","format":"path","maxLength":4096}},
-                        "required":["path"]}),
-                    json!({"type":"object","additionalProperties":false,
-                        "properties":{"entries":{"type":"array","maxItems":1000,
-                            "items":{"type":"string","maxLength":255}}},
-                        "required":["entries"]}),
-                )
-            } else {
-                let empty = json!({"type":"object","additionalProperties":false,"properties":{}});
-                (empty.clone(), empty)
-            };
+            let implemented = IMPLEMENTED.contains(&id);
+            let (input_schema, output_schema) = schemas(id);
             Manifest {
                 id: id.into(),
                 version: "1.0.0".into(),
@@ -247,4 +238,53 @@ pub fn builtin_catalog() -> Vec<Manifest> {
             }
         })
         .collect()
+}
+
+fn schemas(id: &str) -> (serde_json::Value, serde_json::Value) {
+    let path = json!({"type":"string","format":"path","maxLength":4096});
+    match id {
+        "fs.list" => (
+            json!({"type":"object","additionalProperties":false,
+                "properties":{"path":path},"required":["path"]}),
+            json!({"type":"object","additionalProperties":false,
+                "properties":{"entries":{"type":"array","maxItems":1000,
+                    "items":{"type":"string","maxLength":255}},
+                    "dirs":{"type":"array","maxItems":1000,
+                    "items":{"type":"string","maxLength":255}}},
+                "required":["entries"]}),
+        ),
+        "fs.read" => (
+            json!({"type":"object","additionalProperties":false,
+                "properties":{"path":path,
+                    "offset":{"type":"integer","minimum":0},
+                    "length":{"type":"integer","minimum":1,"maximum":262_144}},
+                "required":["path"]}),
+            json!({"type":"object","additionalProperties":false,
+                "properties":{"text":{"type":"string","maxLength":262_144},
+                    "offset":{"type":"integer","minimum":0},
+                    "size":{"type":"integer","minimum":0},
+                    "eof":{"type":"boolean"}},
+                "required":["text","offset","size","eof"]}),
+        ),
+        "fs.search" => (
+            json!({"type":"object","additionalProperties":false,
+                "properties":{"path":path,
+                    "mode":{"type":"string","enum":["name","text"]},
+                    "query":{"type":"string","minLength":1,"maxLength":200}},
+                "required":["path","mode","query"]}),
+            json!({"type":"object","additionalProperties":false,
+                "properties":{"matches":{"type":"array","maxItems":200,
+                    "items":{"type":"object","additionalProperties":false,
+                        "properties":{"path":{"type":"string","maxLength":4096},
+                            "line":{"type":"integer","minimum":0},
+                            "snippet":{"type":"string","maxLength":160}},
+                        "required":["path","line","snippet"]}},
+                    "truncated":{"type":"boolean"}},
+                "required":["matches","truncated"]}),
+        ),
+        _ => {
+            let empty = json!({"type":"object","additionalProperties":false,"properties":{}});
+            (empty.clone(), empty)
+        }
+    }
 }

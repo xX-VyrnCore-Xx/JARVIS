@@ -12,7 +12,7 @@ pub struct Migration {
     pub down: &'static str,
 }
 
-pub const LATEST: u32 = 40;
+pub const LATEST: u32 = 44;
 
 pub static MIGRATIONS: &[Migration] = &[
     Migration {
@@ -935,6 +935,30 @@ pub static MIGRATIONS: &[Migration] = &[
         CREATE TABLE learn_mark(source TEXT PRIMARY KEY, last_id INTEGER NOT NULL);
         ",
         down: "DROP TABLE learn_mark; DROP TABLE learn_seen; DROP TABLE learn_outcomes;",
+    },
+    Migration {
+        // The folders the owner allowed the files tool to use (ADR-035), added through an approval.
+        version: 41,
+        up: "CREATE TABLE tool_roots(path TEXT PRIMARY KEY, added_at INTEGER NOT NULL);",
+        down: "DROP TABLE tool_roots;",
+    },
+    Migration {
+        // Folders whose tool results the owner allowed to be sent to the cloud model (ADR-037).
+        version: 42,
+        up: "CREATE TABLE folder_cloud(path TEXT PRIMARY KEY, allowed_at INTEGER NOT NULL);",
+        down: "DROP TABLE folder_cloud;",
+    },
+    Migration {
+        // Hosts whose pages an agent may read without asking, in a run that has seen nothing local (ADR-038).
+        version: 43,
+        up: "CREATE TABLE web_hosts(host TEXT PRIMARY KEY, added_at INTEGER NOT NULL);",
+        down: "DROP TABLE web_hosts;",
+    },
+    Migration {
+        // Whether text read from the owner's windows may be shown to the cloud model (ADR-039). Off by default.
+        version: 44,
+        up: "CREATE TABLE ui_settings(id INTEGER PRIMARY KEY CHECK(id = 1), on_ INTEGER NOT NULL DEFAULT 0 CHECK(on_ IN (0, 1))); INSERT INTO ui_settings(id) VALUES (1);",
+        down: "DROP TABLE ui_settings;",
     },
 ];
 

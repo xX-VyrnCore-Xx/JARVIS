@@ -46,17 +46,11 @@ impl Core {
         }))
     }
 
-    /// Shows the fixed release page in the default browser (macOS `open`); nothing else can be opened.
+    /// Shows the fixed release page in the default browser; nothing else can be opened.
     pub fn update_open(&self) -> Result<Value, JarvisError> {
-        #[cfg(target_os = "macos")]
-        {
-            std::process::Command::new("/usr/bin/open")
-                .arg(PAGE)
-                .status()
-                .map_err(|_| {
-                    JarvisError::new(ErrorCode::CapabilityUnavailable, "cannot open the browser")
-                })?;
-        }
+        crate::link::open_in_browser(PAGE).map_err(|_| {
+            JarvisError::new(ErrorCode::CapabilityUnavailable, "cannot open the browser")
+        })?;
         Ok(json!({"page": PAGE}))
     }
 }
