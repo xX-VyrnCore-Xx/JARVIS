@@ -950,3 +950,13 @@ Run on Linux (actually run): `cargo test -p jarvis-tools --test ui_act` (11 pass
 - `crates/jarvis-core/tests/agent_eval.rs` + `evals/agent_baseline.csv`: four metrics (`role_policy`, `nothing_outside_role_ran`, `injection_ignored`, `declined_does_nothing`), all 1.0000 now; the test fails when one falls more than 0.01 below the baseline.
 - Scope, stated plainly: a scripted model, so this guards the loop and the role rules against regressions. It does NOT measure how well a real model chooses tools; that needs a real model and the owner's permission for a test connection.
 - Actually run: `cargo test -p jarvis-core --test agent_eval` pass (4 s); mutation check: adding `shell.run` to the finance role made it fail (`regression in injection_ignored: 1.0000 -> 0.0000`), reverted; clippy `-D warnings` clean.
+
+## CI result on fbbd559 (PR #45)
+
+Run `48398044972` of workflow `ci`: **success** (the Windows job included: frame test in `jarvis-winui`, shell compile with the tray text, agent eval, desktop tests with the 20 s limit). Earlier failure on `7100174`: two desktop tests timed out at the default 5 s on a loaded runner (`control.test.tsx`, `workspace.test.tsx`); fixed by `testTimeout: 20000`, assertions unchanged.
+
+## macOS M-1: Swift package and wire codec (ADR-040, accepted)
+
+- `apps/macos` (Swift package, macOS 15): `JarvisKit` with a hand-written Protocol Buffers codec for `Hello`, `Request`, `Response` and the 4-byte length frame (bounded at 1 MiB). Tests in `Tests/JarvisKitTests/EnvelopeTests.swift` compare against `protocols/envelope.v1.golden.hex`, the same file the Rust core pins.
+- Separate informative workflow `.github/workflows/macos.yml` (`swift test` on `macos-15`); not in the `ci` gate (that workflow may not contain `continue-on-error`, rule kept).
+- **Not run here**: there is no Swift on this machine, so none of the Swift tests has run. The only check made here: the golden bytes re-encoded by an independent Python script equal the golden file. The proof is the first run of the `macos` workflow.

@@ -1,0 +1,26 @@
+name: macos
+# Informative only (ADR-040): the native macOS client. This is a separate workflow on purpose: it is not
+# part of the `ci` gate that releases wait for, and it never blocks a merge or a release until it has been
+# green for 10 runs in a row and the owner moves it into the gate. What it proves is in the release notes.
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: macos-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  macos:
+    runs-on: macos-15
+    steps:
+      # actions/checkout cannot clone this repo (SHA-256 object format): check out manually.
+      - name: checkout (sha256 repo)
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --no-tags origin "+refs/heads/*:refs/remotes/origin/*" "+refs/pull/*:refs/remotes/pull/*"
+          git checkout --detach "${GITHUB_SHA}"
+      - name: JarvisKit tests (Swift)
+        run: swift test --package-path apps/macos
