@@ -471,7 +471,7 @@ impl Core {
         let started = std::time::Instant::now();
         let responder = CloudResponder(c.clone());
         let mut sample = String::new();
-        let mut bad: Vec<String> = Vec::new();
+        let mut bad: Vec<(String, String, String)> = Vec::new(); // model, full line, reason
         for m in &c.models {
             let mut req = GenRequest::text("Reply with the single word: ready");
             req.max_output_tokens = 16;
@@ -483,18 +483,26 @@ impl Core {
             match result {
                 Ok(o) if sample.is_empty() => sample = o.text.trim().chars().take(80).collect(),
                 Ok(_) => {}
-                Err(e) => bad.push(format!("{} ({}): {}", m.name, m.tier.name(), e.message)),
+                Err(e) => bad.push((
+                    m.name.clone(),
+                    format!("{} ({}): {}", m.name, m.tier.name(), e.message),
+                    e.message,
+                )),
             }
         }
-        if !bad.is_empty() {
+        // Chat still works when some models answer (the others are fallbacks), so only a total failure is an
+        // error; any single failure is listed so the owner can fix that entry.
+        if bad.len() == c.models.len() {
+            let lines: Vec<&str> = bad.iter().map(|b| b.1.as_str()).collect();
             return Err(unavailable(&format!(
-                "these models did not answer: {}",
-                bad.join("; ")
+                "no model answered: {}",
+                lines.join("; ")
             )));
         }
         Ok(json!({
             "ok": true, "model": model, "sample": sample,
             "models": c.models.iter().map(|m| m.name.clone()).collect::<Vec<_>>(),
+            "failed": bad.iter().map(|b| json!({"model": b.0, "reason": b.2})).collect::<Vec<_>>(),
             "latency_ms": u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
         }))
     }

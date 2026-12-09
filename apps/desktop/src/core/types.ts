@@ -69,7 +69,7 @@ export interface UpdateView { current: string; latest: string; available: boolea
 export interface VoiceView { wake: boolean; sensitivity?: number; approval?: string }
 export interface ModelItem { id: string; kind: "engine" | "voice" | "recognizer"; title: string; note: string; bytes: number; state: "absent" | "downloading" | "installed" | "failed"; percent: number; error: string }
 export interface ModelsView { models: ModelItem[]; voice_ready: boolean; recognition_ready: boolean }
-export interface AiTest { ok: boolean; model: string; sample: string; latency_ms: number }
+export interface AiTest { ok: boolean; model: string; sample: string; latency_ms: number; failed?: { model: string; reason: string }[] }
 export interface AiLink { ok: number; failed: number; last_ok_at: number | null; last_latency_ms: number | null; last_error: { at: number; reason: string } | null }
 export interface AiStatus { link?: AiLink; configured: boolean; ready: boolean; provider: string; model?: string; models?: { id: string; tier: "fast" | "general" | "strong"; model: string }[]; key_present?: boolean; prompt_only: boolean; blockers: string[]; credits: AiCredit[] }
 export interface KnowledgeStatus { enabled: boolean; reason?: string; folders: string[]; chunks: number }

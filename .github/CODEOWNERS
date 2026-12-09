@@ -1,0 +1,22 @@
+# Review ownership (docs/07-engineering/PLATFORM_TEAMS.md). GitHub requests a review from the owner of every
+# changed path; the last matching line wins. Add the Windows developer's GitHub handle on the lines marked WINDOWS.
+
+# Shared by default: the owner
+*                                   @xX-VyrnCore-Xx
+
+# macOS side
+/native/                            @xX-VyrnCore-Xx
+/scripts/build.sh                   @xX-VyrnCore-Xx
+/scripts/ci-sign.sh                 @xX-VyrnCore-Xx
+/.github/workflows/ci.yml           @xX-VyrnCore-Xx
+/.github/workflows/release.yml      @xX-VyrnCore-Xx
+
+# WINDOWS side: replace or extend with the Windows developer's handle, for example `@their-handle`
+/crates/jarvis-winpipe/             @xX-VyrnCore-Xx
+/crates/jarvis-winsandbox/          @xX-VyrnCore-Xx
+/scripts/build-windows.sh           @xX-VyrnCore-Xx
+/assets/windows/                    @xX-VyrnCore-Xx
+/apps/desktop/src-tauri/nsis-hooks.nsh @xX-VyrnCore-Xx
+/.github/workflows/ci-windows.yml   @xX-VyrnCore-Xx
+/.github/workflows/windows-*.yml    @xX-VyrnCore-Xx
+/docs/06-platforms/WINDOWS.md       @xX-VyrnCore-Xx

@@ -29,4 +29,12 @@ grep -q "pull_request" "$win" && fail "the Windows release workflow must not run
 grep -q "workflow_dispatch" "$win" || fail "the Windows release must be started by name"
 grep -q '\^v\[0-9\]' "$win" || fail "the Windows release must be limited to version tags"
 grep -q "secrets\." "$win" && fail "the Windows release must not use secrets"
+# The macOS gate and the Windows checks are separate workflows (docs/07-engineering/PLATFORM_TEAMS.md).
+cw=.github/workflows/ci-windows.yml
+grep -q "windows-latest" "$ci" && fail "the macOS gate must not contain Windows jobs"
+grep -q "macos-latest" "$cw" && fail "the Windows checks must not run on macOS"
+grep -q "pull_request_target" "$cw" && fail "$cw runs untrusted code with secrets (pull_request_target)"
+grep -q "secrets\." "$cw" && fail "the Windows checks must not use secrets"
+grep -q "contents: write" "$cw" && fail "the Windows checks must not write"
+grep -qE "^name: ci$" "$ci" || fail "auto-tag waits for a workflow named ci"
 echo "PASS workflows"

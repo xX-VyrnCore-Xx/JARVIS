@@ -367,7 +367,7 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; host?: Ho
               )}
               {ai.configured && (
                 <div className="row">
-                  <Button onClick={() => { setAiNote("Testing the connection…"); bridge.aiTest().then((r) => setAiNote(`It works: ${r.model} answered in ${(r.latency_ms / 1000).toFixed(1)} s.`), (e) => setAiNote(`It does not work yet. ${reasonOf(e)}`)); }}>Test connection</Button>
+                  <Button onClick={() => { setAiNote("Testing the connection…"); bridge.aiTest().then((r) => setAiNote(`It works: ${r.model} answered in ${(r.latency_ms / 1000).toFixed(1)} s.${(r.failed ?? []).map((f) => ` ${f.model} did not answer: ${f.reason}. ${hintFor(f.reason) ?? ""}`).join("")}`), (e) => setAiNote(`It does not work yet. ${reasonOf(e)}`)); }}>Test connection</Button>
                   {aiNote && <p className="note" role="status" aria-live="polite">{aiNote}</p>}
                 </div>
               )}

@@ -691,3 +691,8 @@ Not run: on a real Mac.
 - Shell test `the_retired_default_model_is_replaced_once_with_a_backup...` was written but cannot be built here; only the CI macOS/Windows jobs compile it.
 - On this Linux machine `cargo test --workspace --no-fail-fast` also fails tests that need macOS (sandbox-exec, launchd, Swift helpers, pmset) in cognition, approvals, launchd, plugin_sandbox, screen, security, workers, governance and thermal; none touch the AI path and the macOS CI runs them.
 - Not tried: a real answer from any NVIDIA model.
+
+## Release 0.4.20 (Test connection per model, platform separation)
+- Probe: `POST /v1/chat/completions` with an invalid key: `meta/llama-3.3-70b-instruct` -> 410 "reached its end of life on 2026-08-26"; the three new ids -> 403 "Authorization failed" (key check comes first, so their chat was not exercised).
+- Test first: `the_connection_test_checks_every_model_and_reports_each_failure_but_fails_only_when_none_answers` (cloud_ai.rs) and the control test for partial failure; `cargo test -p jarvis-core --test cloud_ai` 8 passed, `vitest` 196 passed.
+- Separation: `scripts/tests/workflow-test.sh` extended (ci has no Windows job and is named `ci`; ci-windows has no secrets, no write, no macOS) and passes. `ci-windows.yml` and the edited `tauri.conf.json` are exercised only by GitHub Actions; the macOS `check` and Windows `installer` jobs on this PR are the evidence.

@@ -8,6 +8,10 @@ Local builds without the signing key are **unsigned and not notarized** and must
 
 A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/SECURITY.md)): see [BUILD.md](BUILD.md).
 
+## Release 0.4.20: Test connection per model, macOS and Windows worked on separately
+- Test connection now succeeds when at least one model answers and lists each model that does not, with its reason and a next step; it is an error only when none answers. (Direct check of the old default: NVIDIA answers `410 Gone, end of life on 2026-08-26` for `meta/llama-3.3-70b-instruct`; the new ids pass NVIDIA's key check but chat was not tried without a key.)
+- Platform separation (docs/07-engineering/PLATFORM_TEAMS.md): the Windows CI checks are their own workflow `ci-windows.yml`; `ci` keeps only the macOS gate and its name; the Windows installer settings left the shared `tauri.conf.json` (the Windows build script already passes them); `.github/CODEOWNERS` maps paths to owners. No change to the apps' behaviour.
+
 ## Release 0.4.19: model orchestrator and a working default model
 - Likely cause of the NVIDIA error: the default model `meta/llama-3.3-70b-instruct` is not in NVIDIA's live model list (read from the public `/v1/models` endpoint on 2026-12-09). The default is now three models that share one key: `google/gemma-3-12b-it` (short chat), `nvidia/nemotron-3.5-lightning-30b-a3b` (general), `mistralai/mistral-large-4-1t-a52b` (long or analytical requests). See ADR-033.
 - JARVIS picks the model per request by a local rule and tries the others if one fails; the Cloud AI page lists the models; Test connection checks each and names the failing one. Privacy, quotas and the no-money rule are unchanged.
