@@ -49,8 +49,8 @@ final class StateTests: XCTestCase {
 
     func testAFrameNeverMovesTheCursorBackwards() {
         var v = CoreView(); v.cursor = 10
-        XCTAssertEqual(v.applying(Frame(cursor: 4, events: [])).cursor, 10)
-        XCTAssertEqual(v.applying(Frame(cursor: 12, events: [])).cursor, 12)
+        XCTAssertEqual(v.applying(EventFrame(cursor: 4, events: [])).cursor, 10)
+        XCTAssertEqual(v.applying(EventFrame(cursor: 12, events: [])).cursor, 12)
     }
 
     func testVoiceErrorShowsUntilTheMicrophoneListensAgain() {

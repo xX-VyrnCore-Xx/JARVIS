@@ -35,7 +35,7 @@ public struct EventRow: Codable, Equatable, Sendable {
         self.gseq = gseq; self.aggregate = aggregate; self.kind = kind
     }
 }
-public struct Frame: Codable, Equatable, Sendable {
+public struct EventFrame: Codable, Equatable, Sendable {
     public var cursor: Int
     public var events: [EventRow]
 }
@@ -137,7 +137,7 @@ public struct CoreView: Equatable, Sendable {
         return out
     }
 
-    public func applying(_ frame: Frame) -> CoreView {
+    public func applying(_ frame: EventFrame) -> CoreView {
         var out = applying(frame.events)
         if frame.cursor > out.cursor { out.cursor = frame.cursor }
         return out
