@@ -192,3 +192,179 @@ impl Executor for FsSearch {
         Ok(json!({"matches": matches, "truncated": truncated}))
     }
 }
+
+// ---- Write side (ADR-035). Whether the owner approved is decided by the core before it calls these.
+
+/// The most one create or replace writes.
+pub const MAX_WRITE: usize = 1 << 20;
+/// Replaced content is kept this long.
+pub const BACKUP_KEEP_MS: i64 = 30 * 86_400_000;
+
+fn reserved_device(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or("").to_uppercase();
+    matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || ["COM", "LPT"].iter().any(|p| {
+            stem.strip_prefix(p)
+                .is_some_and(|d| d.len() == 1 && d.as_bytes()[0].is_ascii_digit() && d != "0")
+        })
+}
+
+/// A name that is safe to create on every platform and is not locked.
+pub fn valid_new_name(name: &str) -> Result<(), &'static str> {
+    if name.is_empty() || name.chars().count() > 255 || name == "." || name == ".." {
+        return Err("a name is 1 to 255 characters");
+    }
+    if name
+        .chars()
+        .any(|c| c.is_control() || "/\\:*?\"<>|".contains(c))
+    {
+        return Err("the name has a character that is not allowed");
+    }
+    if name.ends_with('.') || name.ends_with(' ') {
+        return Err("a name cannot end with a dot or a space");
+    }
+    if reserved_device(name) {
+        return Err("that name is reserved by Windows");
+    }
+    if is_locked_name(name) {
+        return Err("that name is locked");
+    }
+    Ok(())
+}
+
+fn path_of(raw: &str) -> Result<PathBuf, &'static str> {
+    let n = jarvis_security::policy::normalize(raw).ok_or("the path is not allowed")?;
+    Ok(jarvis_security::policy::os_path(&n))
+}
+
+/// The part of `real` inside one of the roots, or an error when it lies outside all of them or is locked.
+fn inside<'a>(roots: &[PathBuf], real: &'a Path) -> Result<&'a Path, &'static str> {
+    let rel = roots
+        .iter()
+        .find_map(|r| real.strip_prefix(r).ok())
+        .ok_or("the path is outside the allowed folders")?;
+    if is_locked(rel) {
+        return Err("the path is locked");
+    }
+    Ok(rel)
+}
+
+/// An existing file or folder, resolved through every link, inside the allowed folders.
+fn resolve_existing(roots: &[PathBuf], raw: &str) -> Result<PathBuf, &'static str> {
+    let real = std::fs::canonicalize(path_of(raw)?).map_err(|_| "the path does not exist")?;
+    if inside(roots, &real)?.as_os_str().is_empty() {
+        return Err("an allowed folder itself cannot be changed");
+    }
+    Ok(real)
+}
+
+/// A path that may not exist yet: its folder must exist inside the allowed folders and its name be valid.
+fn resolve_new(roots: &[PathBuf], raw: &str) -> Result<PathBuf, &'static str> {
+    let os = path_of(raw)?;
+    let name = os
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or("the path has no usable name")?
+        .to_string();
+    valid_new_name(&name)?;
+    let parent = std::fs::canonicalize(os.parent().ok_or("the path has no folder")?)
+        .map_err(|_| "the folder does not exist")?;
+    inside(roots, &parent)?;
+    Ok(parent.join(name))
+}
+
+fn io(_: std::io::Error) -> &'static str {
+    "the file operation failed"
+}
+
+pub fn create_file(roots: &[PathBuf], raw: &str, bytes: &[u8]) -> Result<PathBuf, &'static str> {
+    use std::io::Write;
+    if bytes.len() > MAX_WRITE {
+        return Err("too large to write in one go");
+    }
+    let target = resolve_new(roots, raw)?;
+    let mut f = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&target)
+        .map_err(io)?;
+    f.write_all(bytes).map_err(io)?;
+    f.sync_all().map_err(io)?;
+    Ok(target)
+}
+
+pub fn create_folder(roots: &[PathBuf], raw: &str) -> Result<PathBuf, &'static str> {
+    let target = resolve_new(roots, raw)?;
+    std::fs::create_dir(&target).map_err(io)?;
+    Ok(target)
+}
+
+static SEQUENCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Replace the content of an existing file. The old content is copied to `backups` first; the new
+/// content is written to a temporary file next to it and renamed over it, so the file is never half-written.
+pub fn write_replace(
+    roots: &[PathBuf],
+    raw: &str,
+    bytes: &[u8],
+    backups: &Path,
+    now_ms: i64,
+) -> Result<PathBuf, &'static str> {
+    use std::io::Write;
+    if bytes.len() > MAX_WRITE {
+        return Err("too large to write in one go");
+    }
+    let target = resolve_existing(roots, raw)?;
+    if !std::fs::metadata(&target).map_err(io)?.is_file() {
+        return Err("only a file can be replaced");
+    }
+    let seq = SEQUENCE.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    let name = target
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or("the path has no usable name")?;
+    std::fs::create_dir_all(backups).map_err(io)?;
+    std::fs::copy(&target, backups.join(format!("{now_ms}-{seq}-{name}"))).map_err(io)?;
+    let temp = target.with_file_name(format!(".jarvis-tmp-{now_ms}-{seq}"));
+    let written = std::fs::File::create(&temp).and_then(|mut f| {
+        f.write_all(bytes)?;
+        f.sync_all()
+    });
+    if written.is_err() || std::fs::rename(&temp, &target).is_err() {
+        let _ = std::fs::remove_file(&temp);
+        return Err("the file operation failed");
+    }
+    Ok(target)
+}
+
+/// Delete the backups older than 30 days; a name that does not start with a time is left alone.
+pub fn prune_backups(backups: &Path, now_ms: i64) -> usize {
+    let Ok(rd) = std::fs::read_dir(backups) else {
+        return 0;
+    };
+    rd.filter_map(Result::ok)
+        .filter(|e| {
+            e.file_name()
+                .to_string_lossy()
+                .split('-')
+                .next()
+                .and_then(|t| t.parse::<i64>().ok())
+                .is_some_and(|t| now_ms - t > BACKUP_KEEP_MS)
+        })
+        .filter(|e| std::fs::remove_file(e.path()).is_ok())
+        .count()
+}
+
+/// Move or rename inside the allowed folders. Never replaces anything.
+pub fn move_path(roots: &[PathBuf], from: &str, to: &str) -> Result<PathBuf, &'static str> {
+    let src = resolve_existing(roots, from)?;
+    let dst = resolve_new(roots, to)?;
+    if std::fs::symlink_metadata(&dst).is_ok() {
+        return Err("the destination already exists");
+    }
+    if dst.starts_with(&src) {
+        return Err("a folder cannot be moved into itself");
+    }
+    std::fs::rename(&src, &dst).map_err(io)?;
+    Ok(dst)
+}
