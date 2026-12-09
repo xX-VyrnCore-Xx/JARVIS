@@ -241,6 +241,7 @@ describe("the open project", () => {
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toMatch(/JARVIS could not answer\. All eligible providers failed/);
     expect(alert.textContent).toMatch(/rejected the key/);
+    expect(alert.textContent).toMatch(/Check the API key under API keys/);
     expect(alert.textContent).not.toMatch(/CAPABILITY_UNAVAILABLE/);
     expect((screen.getByLabelText("Message") as HTMLTextAreaElement).value).toBe("Hello there");
   });

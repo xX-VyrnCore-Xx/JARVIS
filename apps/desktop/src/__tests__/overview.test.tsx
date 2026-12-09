@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import axe from "axe-core";
 import { Overview, creditUse } from "../screens/Overview";
+import { hintFor } from "../core/hint";
 import { fromSnapshot } from "../core/state";
 import { approval, snapshot, task } from "./fake";
 import type { AiStatus } from "../core/types";
@@ -31,7 +32,7 @@ describe("TEST-UX-901 the overview says in words what JARVIS is doing and what i
       ai={ai({ ready: false, blockers: ["no key"], credits: [{ window: "day", requests: 9, max_requests: 10, tokens: 10, max_tokens: 1000 }] })}
       memories={0} host={null} />);
     expect(screen.getByText("Safe mode")).toBeTruthy();
-    expect(screen.getByText("Not ready")).toBeTruthy();
+    expect(screen.getAllByText("Not ready").length).toBeGreaterThanOrEqual(1); // the card and the connector row
     expect(screen.getByText("1 thing missing, see Cloud AI below")).toBeTruthy();
     expect(screen.getByText(/90% of the tightest window: almost used up/)).toBeTruthy();
     expect((await axe.run(container)).violations).toEqual([]);
@@ -73,5 +74,36 @@ describe("TEST-UX-901 the overview says in words what JARVIS is doing and what i
     render(<Overview view={calm} policy={{ ceilings: [{ layer: "global", subject: "*", level: "L1" }], safe_mode: false }} ai={ai()} memories={0} host={null} />);
     expect(screen.queryByRole("list", { name: "Needs your attention" })).toBeNull();
     expect(screen.getByText("Nothing needs your attention.")).toBeTruthy();
+  });
+});
+
+describe("the dashboard lists the connectors and what to do about each", () => {
+  const view = fromSnapshot(snapshot());
+  const creds = (saved: boolean) => ({ keychain: true, reason: null, slots: [{ id: "connector:github", label: "GitHub", group: "apps" as const, saved, used_by: null, note: "" }] });
+  const google = (gmail: boolean) => ({ attached: true, client: true, services: [{ service: "gmail" as const, connected: gmail, state: null }, { service: "calendar" as const, connected: false, state: null }] });
+
+  it("says for each service whether it is connected, with the place that fixes it", () => {
+    render(<Overview view={view} policy={policy} ai={ai({ ready: false, blockers: ["no key"] })} memories={0} host={null} google={google(true)} creds={creds(false)} />);
+    const c = within(screen.getByRole("region", { name: "Connectors" }));
+    expect(c.getByText(/Cloud AI/).closest("li")!.textContent).toMatch(/Not ready/);
+    expect(c.getByText(/Gmail/).closest("li")!.textContent).toMatch(/Connected/);
+    expect(c.getByText(/Calendar/).closest("li")!.textContent).toMatch(/Not connected/);
+    expect(c.getByText(/GitHub/).closest("li")!.textContent).toMatch(/No key/);
+    expect(c.getByRole("link", { name: /Cloud AI/ }).getAttribute("href")).toBe("#sec-cloud");
+    expect(c.getByRole("link", { name: /GitHub/ }).getAttribute("href")).toBe("#sec-apps");
+  });
+
+  it("shows the last provider problem with the next step", () => {
+    const link = { ok: 0, failed: 1, last_ok_at: null, last_latency_ms: null, last_error: { at: 1, reason: "the provider asks for payment or credit (402)" } };
+    render(<Overview view={view} policy={policy} ai={ai({ link })} memories={0} host={null} google={null} creds={null} />);
+    const c = within(screen.getByRole("region", { name: "Connectors" }));
+    expect(c.getByText(/asks for payment or credit \(402\)/)).toBeTruthy();
+    expect(c.getByText(/Add credit with the provider/)).toBeTruthy();
+  });
+
+  it("gives a hint only for reasons it recognizes", () => {
+    expect(hintFor("this model is no longer offered (410)")).toMatch(/another model/);
+    expect(hintFor("nvidia-nim: the provider rejected the key")).toMatch(/API key/);
+    expect(hintFor("something odd")).toBeNull();
   });
 });
