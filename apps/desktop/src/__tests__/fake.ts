@@ -158,6 +158,10 @@ export class FakeCore implements CoreBridge {
   }
   async requestFileChange(req: import("../core/types").FileRequest) { this.fileRequests.push(req); return { approval: "ap-1", summary: `Asked: ${req.op} ${req.path}` }; }
   async requestFolder(path: string) { this.folderRequests.push(path); return { approval: "ap-2", summary: `Allow JARVIS to read and search files inside "${path}".` }; }
+  commandRequests: import("../core/types").CommandRequest[] = [];
+  commandOutput: import("../core/types").CommandResult | null = null;
+  async requestCommand(req: import("../core/types").CommandRequest) { this.commandRequests.push(req); return { approval: "ap-3", summary: `Run ${req.program} ${req.args.map((a) => `[${a}]`).join(" ")} in ${req.cwd}. Network off.` }; }
+  async commandResult(_approval: string): Promise<import("../core/types").CommandResult> { if (!this.commandOutput) throw new Error("no result"); return structuredClone(this.commandOutput); }
   async removeFolder(path: string) { this.folderRemovals.push(path); this.toolsNow = { ...this.toolsNow, folders: this.toolsNow.folders.filter((f) => f !== path), owner_folders: (this.toolsNow.owner_folders ?? []).filter((f) => f !== path) }; return structuredClone(this.toolsNow); }
   async toolAudit() { return structuredClone(this.audit); }
   credentialsNow: import("../core/types").CredentialsView = { keychain: true, reason: null, slots: [

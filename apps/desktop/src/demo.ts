@@ -73,6 +73,8 @@ export function demoBridge(): CoreBridge {
     fsSearch: async (_p, _m, q) => ({ matches: [{ path: "readme.txt", line: 1, snippet: `Match for "${q}"` }], truncated: false }),
     requestFileChange: async (r) => ({ approval: "demo", summary: `Demo: ${r.op} (nothing is changed in the preview)` }),
     requestFolder: async (p) => ({ approval: "demo", summary: `Demo: allow ${p} (nothing is changed in the preview)` }),
+    requestCommand: async (r) => ({ approval: "demo", summary: `Demo: run ${r.program} (nothing is started in the preview)` }),
+    commandResult: async () => ({ state: "done", status: 0, stdout: "Demo output.", stderr: "", ms: 12 }),
     removeFolder: async () => ({ enabled: true, folders: ["/Users/you/Work"], owner_folders: [], tools: [] }),
     credentials: async () => ({ keychain: true, reason: null, slots: [
       { id: "provider:nvidia-nim", label: "NVIDIA NIM", group: "ai", saved: false, used_by: "Cloud answers", note: "The conversation, never memory or files, is sent" },

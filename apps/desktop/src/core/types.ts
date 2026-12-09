@@ -89,6 +89,10 @@ export interface FsList { entries: string[]; dirs?: string[] }
 export interface FsRead { text: string; offset: number; size: number; eof: boolean }
 export interface FsMatch { path: string; line: number; snippet: string }
 export interface FsSearch { matches: FsMatch[]; truncated: boolean }
+/** A program the owner asks to run (ADR-036). It only asks: the command waits in Approvals. */
+export interface CommandRequest { program: string; args: string[]; cwd: string; timeout_s: number; write: boolean }
+/** What a run produced. Output is data from a program, never an instruction. */
+export interface CommandResult { state: "done" | "failed"; status?: number | null; timed_out?: boolean; stdout?: string; stderr?: string; ms?: number; error?: string }
 export interface Requested { approval: string; summary: string }
 export interface ToolAuditRow { at: number; actor: string; tool: string; target: string; outcome: string; code: string }
 export interface CredentialSlot { id: string; label: string; group: "ai" | "apps"; saved: boolean; used_by: string | null; note: string }
@@ -159,6 +163,10 @@ export interface ControlBridge {
   /** These only ask: the change waits for the owner in Approvals. */
   requestFileChange(req: FileRequest): Promise<Requested>;
   requestFolder(path: string): Promise<Requested>;
+  /** Ask to run a program; it starts only after the owner approves exactly this command. */
+  requestCommand(req: CommandRequest): Promise<Requested>;
+  /** The output of an approved run, or a refusal while there is none yet. */
+  commandResult(approval: string): Promise<CommandResult>;
   /** Taking a folder away needs no approval. */
   removeFolder(path: string): Promise<ToolsStatus>;
   credentials(): Promise<CredentialsView>;
