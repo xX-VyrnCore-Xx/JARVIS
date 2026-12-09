@@ -132,7 +132,7 @@ impl Core {
         let owner = self.owner_folders()?;
         let cloud = self.cloud_folders()?;
         Ok(
-            json!({"enabled": true, "folders": folders, "owner_folders": owner, "cloud_folders": cloud, "tools": tools}),
+            json!({"enabled": true, "folders": folders, "owner_folders": owner, "cloud_folders": cloud, "web_hosts": self.web_hosts()?, "tools": tools}),
         )
     }
 

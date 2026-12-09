@@ -18,6 +18,7 @@ pub const MAX_RUN: Duration = Duration::from_secs(300);
 pub const RESULT_CAP: usize = 20 * 1024;
 const MAX_INVALID_IN_ROW: u32 = 2;
 const MAX_SPAWNED: u32 = 3;
+const MAX_FETCHES: u32 = 6;
 const MAX_GOAL: usize = 4000;
 const POLL: Duration = Duration::from_millis(50);
 /// What the model sees in place of a result it may not have.
@@ -62,7 +63,7 @@ pub struct Role {
 }
 
 /// How a tool is run and which arguments it takes: (name, keys that must be text, keys that may be absent).
-pub const TOOLS: [(&str, &[&str], &[&str]); 9] = [
+pub const TOOLS: [(&str, &[&str], &[&str]); 10] = [
     ("fs.list", &["path"], &[]),
     ("fs.read", &["path"], &["offset", "length"]),
     ("fs.search", &["path", "mode", "query"], &[]),
@@ -76,6 +77,7 @@ pub const TOOLS: [(&str, &[&str], &[&str]); 9] = [
         &["program", "cwd"],
         &["args", "timeout_s", "write"],
     ),
+    ("web.fetch", &["url"], &[]),
 ];
 
 fn is_change(tool: &str) -> bool {
@@ -228,6 +230,9 @@ struct Tree<'a> {
     left: Cell<u32>,
     used: Cell<u32>,
     spawned: Cell<u32>,
+    fetches: Cell<u32>,
+    /// The model has been shown something from the owner's computer: from now on every web read asks.
+    tainted: Cell<bool>,
     steps: RefCell<Vec<Step>>,
 }
 
@@ -276,6 +281,8 @@ impl Core {
             left: Cell::new(MAX_STEPS),
             used: Cell::new(0),
             spawned: Cell::new(0),
+            fetches: Cell::new(0),
+            tainted: Cell::new(false),
             steps: RefCell::new(Vec::new()),
         };
         let out = self.run_agent(&tree, role, goal, 0);
@@ -405,16 +412,43 @@ impl Core {
                     let target = args["path"]
                         .as_str()
                         .or_else(|| args["cwd"].as_str())
+                        .or_else(|| args["url"].as_str())
                         .unwrap_or("")
                         .to_string();
-                    let (outcome, text) = self.agent_call(&tool, &args, stop, tree.t0);
-                    let withheld = !(tree.may_send)(&target);
+                    let web = tool == "web.fetch";
+                    let (outcome, text) = if web && tree.fetches.get() >= MAX_FETCHES {
+                        ("limit".into(), "at most 6 web pages per run".into())
+                    } else {
+                        if web {
+                            tree.fetches.set(tree.fetches.get() + 1);
+                        }
+                        self.agent_call(&tool, &args, stop, tree.t0, tree.tainted.get())
+                    };
+                    // A page from the web is public data the model asked for; only local results can be kept back.
+                    let withheld = !web && !(tree.may_send)(&target);
+                    if !web
+                        && !withheld
+                        && outcome == "ok"
+                        && matches!(
+                            tool.as_str(),
+                            "fs.list" | "fs.read" | "fs.search" | "shell.run"
+                        )
+                    {
+                        tree.tainted.set(true);
+                    }
                     (tool, target, outcome, text, withheld)
                 }
             };
+            let audited = if tool == "web.fetch" {
+                jarvis_tools::web::parse_url(&target)
+                    .map(|u| u.host)
+                    .unwrap_or_default()
+            } else {
+                target.clone()
+            };
             self.audit_tool(
                 "agent.step",
-                &format!("{}: {tool} {target}", role.name),
+                &format!("{}: {tool} {audited}", role.name),
                 if outcome == "ok" { "allowed" } else { "failed" },
                 &outcome,
             );
@@ -448,9 +482,24 @@ impl Core {
         args: &Value,
         stop: &AtomicBool,
         t0: Instant,
+        tainted: bool,
     ) -> (String, String) {
         let fail = |e: JarvisError| (e.code.as_str().to_lowercase(), e.message);
-        if !is_change(tool) {
+        if tool == "web.fetch" {
+            let url = args["url"].as_str().unwrap_or_default();
+            let u = match jarvis_tools::web::parse_url(url) {
+                Ok(u) => u,
+                Err(why) => return ("refused".into(), why.into()),
+            };
+            // A host on the owner's list is read without asking, but only while nothing local has been
+            // shown to the model: the address could otherwise carry a private file's content out.
+            if !tainted && self.web_listed(&u.host) {
+                return match self.web_read_now(&u.as_string()) {
+                    Ok(v) => ("ok".into(), v.to_string()),
+                    Err(e) => fail(e),
+                };
+            }
+        } else if !is_change(tool) {
             return match self.tool_run(tool, args) {
                 Ok(v) => ("ok".into(), v["data"].to_string()),
                 Err(e) => fail(e),
@@ -459,6 +508,8 @@ impl Core {
         let asked_at = jarvis_contracts::now_unix_ms();
         let asked = if tool == "shell.run" {
             self.proc_request(args)
+        } else if tool == "web.fetch" {
+            self.web_request(args["url"].as_str().unwrap_or_default())
         } else {
             let mut a = args.clone();
             a["op"] = json!(tool.trim_start_matches("file."));
@@ -499,7 +550,7 @@ impl Core {
                                 "the run ended while the action was running".into(),
                             );
                         }
-                        if tool == "shell.run" {
+                        if tool == "shell.run" || tool == "web.fetch" {
                             match self.proc_result(&approval) {
                                 Ok(v) if v["state"] == "done" => {
                                     return ("ok".into(), v.to_string())
@@ -542,7 +593,6 @@ pub fn roles() -> Vec<Role> {
         tools: tools.iter().map(|t| (*t).into()).collect(),
         instruction: instruction.into(),
     };
-    let all_fs = ["fs.list", "fs.read", "fs.search"];
     let work = [
         "fs.list",
         "fs.read",
@@ -554,10 +604,22 @@ pub fn roles() -> Vec<Role> {
         "file.delete",
         "shell.run",
     ];
+    let programmer = [
+        "fs.list",
+        "fs.read",
+        "fs.search",
+        "file.create",
+        "file.write",
+        "file.mkdir",
+        "file.move",
+        "file.delete",
+        "shell.run",
+        "web.fetch",
+    ];
     vec![
-        r("programmer", &work, "Role: software developer. Read the code first, make small changes, and run the project's own tests with shell.run to check your work. Say what you changed and what you verified."),
+        r("programmer", &programmer, "Role: software developer. Read the code first, make small changes, and run the project's own tests with shell.run to check your work. You may read public documentation with web.fetch, never putting anything from the owner's files into an address. Say what you changed and what you verified."),
         r("system", &work, "Role: files and system manager. Organise and clean up the owner's files carefully. Deletes go to the Recycle Bin. Prefer moving over deleting, and never touch anything the goal does not name."),
-        r("researcher", &all_fs, "Role: researcher. Find and read the owner's documents and report what they say, with the file names. There is no web access yet."),
+        r("researcher", &["fs.list", "fs.read", "fs.search", "web.fetch"], "Role: researcher. Find and read the owner's documents and public web pages and report what they say, with the file names or addresses. web.fetch reads one https page; it may ask the owner, and you must never put anything from the owner's files into an address."),
         r("planner", &[], "Role: coordinator. You have no tools of your own: split the goal, hand each part to the right specialist, then give the owner one short, concrete answer. Specialists share your budget of 12 steps and 5 minutes, and their changes still wait for the owner."),
         r("finance", &["fs.list", "fs.read", "fs.search"], "Role: financial analyst, analysis only. Read and explain figures, never move, spend or trade money, and never advise an action as certain."),
         r("game_developer", &work, "Role: game developer. Implement gameplay and tooling in the owner's project, test with shell.run, keep changes small."),

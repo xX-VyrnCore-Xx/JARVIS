@@ -165,6 +165,12 @@ export class FakeCore implements CoreBridge {
   cloudCalls: [string, boolean][] = [];
   agentNow: import("../core/types").AgentView = { cloud: true, roles: [{ name: "programmer", tools: ["fs.list", "fs.read", "shell.run"] }, { name: "researcher", tools: ["fs.list", "fs.read"] }], run: null };
   agentCalls: string[] = [];
+  webCalls: [string, boolean][] = [];
+  async setWebHost(host: string, on: boolean) {
+    this.webCalls.push([host, on]);
+    if (!on) { this.toolsNow = { ...this.toolsNow, web_hosts: (this.toolsNow.web_hosts ?? []).filter((h) => h !== host) }; return { web: false as const }; }
+    return { approval: "ap-5", summary: `Allow reading pages from "${host}" without asking.` };
+  }
   async setFolderCloud(path: string, on: boolean) {
     this.cloudCalls.push([path, on]);
     if (!on) { this.toolsNow = { ...this.toolsNow, cloud_folders: (this.toolsNow.cloud_folders ?? []).filter((f) => f !== path) }; return { cloud: false as const }; }

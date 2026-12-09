@@ -90,7 +90,7 @@ impl Core {
         outcome.map(|_| ())
     }
 
-    fn store_result(&self, id: &str, v: &Value) {
+    pub(crate) fn store_result(&self, id: &str, v: &Value) {
         let dir = self.runs_dir();
         if std::fs::create_dir_all(&dir).is_err() {
             return;

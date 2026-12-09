@@ -40,6 +40,7 @@ pub mod tools;
 pub mod update;
 pub mod voice;
 pub mod wake;
+pub mod web;
 pub mod workflows;
 pub mod workspace;
 
@@ -208,6 +209,7 @@ pub struct Core {
     tool_cfg: Mutex<Vec<std::path::PathBuf>>,
     credentials: Mutex<Option<Arc<dyn jarvis_privacy::keystore::KeyStore>>>,
     github: Mutex<Option<Arc<github::Github>>>,
+    web: Mutex<Option<Arc<web::WebNet>>>,
     google: Mutex<Option<Arc<google::Google>>>,
 }
 
@@ -351,6 +353,7 @@ impl Core {
             tool_cfg: Mutex::new(Vec::new()),
             credentials: Mutex::new(None),
             github: Mutex::new(None),
+            web: Mutex::new(None),
             google: Mutex::new(None),
         });
         core.close_stale_captures()?;
@@ -1277,6 +1280,11 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
             let v = json_of(&text()?)?;
             let on = v.get("on").and_then(serde_json::Value::as_bool).ok_or_else(|| JarvisError::new(ErrorCode::InvalidArgument, "on is true or false"))?;
             Ok(core.folder_cloud(str_of(&v, "path")?, on)?.to_string().into_bytes())
+        }
+        "web.host" => {
+            let v = json_of(&text()?)?;
+            let on = v.get("on").and_then(serde_json::Value::as_bool).ok_or_else(|| JarvisError::new(ErrorCode::InvalidArgument, "on is true or false"))?;
+            Ok(core.web_host(str_of(&v, "host")?, on)?.to_string().into_bytes())
         }
         "file.request" => {
             let v = json_of(&text()?)?;

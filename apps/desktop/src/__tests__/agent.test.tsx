@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { Agent } from "../screens/Agent";
@@ -73,5 +73,20 @@ describe("TEST-UX-907 the owner delegates a goal to an agent and watches it (ADR
     window.location.hash = "#sec-agent";
     render(<ControlCenter bridge={new FakeCore()} view={fromSnapshot(snapshot())} onBack={() => {}} onCancel={() => {}} />);
     expect(await screen.findByRole("region", { name: "Agent" })).toBeTruthy();
+  });
+
+  it("lists the allowed web hosts, asks for approval to add one and removes one at once", async () => {
+    const core = new FakeCore();
+    core.toolsNow = { ...core.toolsNow, web_hosts: ["docs.rs"] };
+    render(<Agent bridge={core} />);
+    const box = within(await screen.findByLabelText("Web pages"));
+    expect(await box.findByText("docs.rs")).toBeTruthy();
+    await userEvent.type(box.getByLabelText(/Host to allow/), "example.com");
+    await userEvent.click(box.getByRole("button", { name: "Allow host" }));
+    expect(core.webCalls).toEqual([["example.com", true]]);
+    expect(await screen.findByText(/Waiting for your approval in Approvals/)).toBeTruthy();
+    await userEvent.click(box.getByRole("button", { name: "Remove docs.rs" }));
+    expect(core.webCalls[1]).toEqual(["docs.rs", false]);
+    await waitFor(() => expect(box.queryByText("docs.rs")).toBeNull());
   });
 });

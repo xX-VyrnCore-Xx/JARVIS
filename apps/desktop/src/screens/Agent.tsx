@@ -14,9 +14,12 @@ export function Agent({ bridge, pollMs = 1000 }: { bridge: ControlBridge; pollMs
   const [goal, setGoal] = useState("");
   const [note, setNote] = useState("");
   const [problem, setProblem] = useState("");
+  const [hosts, setHosts] = useState<string[]>([]);
+  const [host, setHost] = useState("");
 
   const refresh = useCallback(async () => { try { setView(await bridge.agent()); } catch { setProblem("The core did not answer."); } }, [bridge]);
-  useEffect(() => { void refresh(); }, [refresh]);
+  const loadHosts = useCallback(async () => { try { setHosts((await bridge.tools()).web_hosts ?? []); } catch { /* the list stays as it was */ } }, [bridge]);
+  useEffect(() => { void refresh(); void loadHosts(); }, [refresh, loadHosts]);
   const running = view?.run?.running === true;
   useEffect(() => {
     if (!running) return;
@@ -31,6 +34,14 @@ export function Agent({ bridge, pollMs = 1000 }: { bridge: ControlBridge; pollMs
     catch { setProblem("The core did not start the agent."); }
   };
   const stop = async () => { try { await bridge.stopAgent(); setNote("Stopping at the next step."); } catch { setProblem("The core did not answer."); } };
+
+  const changeHost = async (h: string, on: boolean) => {
+    setProblem("");
+    try {
+      const r = await bridge.setWebHost(h, on);
+      if ("approval" in r) { setNote(`${r.summary} Waiting for your approval in Approvals.`); setHost(""); } else await loadHosts();
+    } catch { setProblem("The core refused that host."); }
+  };
 
   const run = view?.run;
   return (
@@ -49,6 +60,19 @@ export function Agent({ bridge, pollMs = 1000 }: { bridge: ControlBridge; pollMs
       {running
         ? <Button tone="danger" onClick={() => void stop()}>Stop</Button>
         : <Button tone="primary" onClick={() => void start()} disabled={!view?.cloud || !goal.trim() || !chosen}>Start</Button>}
+      <div aria-label="Web pages">
+        <h3>Web pages</h3>
+        <p className="note">An agent with web access asks you before it reads any page, showing the exact address. A host listed here is read without asking, but only until the agent has seen something from your files or a program: after that every page asks again.</p>
+        <ul>
+          {hosts.map((h) => (
+            <li key={h} className="row"><span className="mono">{h}</span><Button onClick={() => void changeHost(h, false)} aria-label={`Remove ${h}`}>Remove</Button></li>
+          ))}
+        </ul>
+        <div className="row">
+          <label>Host to allow (like example.com)<input value={host} onChange={(e) => setHost(e.target.value)} autoComplete="off" spellCheck={false} /></label>
+          <Button onClick={() => void changeHost(host.trim(), true)} disabled={!host.trim()}>Allow host</Button>
+        </div>
+      </div>
       {run && (
         <div aria-label="Run">
           <h3>{run.running ? "Working" : ENDINGS[run.ending ?? "failed"]}: <span className="mono">{run.role}</span></h3>

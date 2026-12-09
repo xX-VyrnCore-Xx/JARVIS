@@ -823,3 +823,21 @@ addresses (loopback, private, link-local/metadata, CGNAT, documentation, Teredo,
 checked address, refuses a name with any internal address before any connection, and rechecks every redirect.
 Commands: `cargo test -p jarvis-tools --test web` -> 11 passed; `cargo clippy -p jarvis-tools --all-targets -- -D warnings` -> clean.
 Not done yet: the core integration (approval, allowlist, taint), the real network transport, the UI.
+
+## Slice 7a-2: web reading in the agent loop (ADR-038)
+
+The tool `web.fetch {url}` (Researcher and Programmer only) is in the agent loop. `crates/jarvis-core/src/web.rs`: `attach_web(WebNet)`
+(resolver + transport, none attached = "not set up"), the owner's host list (migration 43 `web_hosts`; adding a host is an approval,
+removing is not; IPC `web.host`; `tools_status.web_hosts`), `web_request` (always an approval showing the exact address, 300-character
+summary limit), `web_read_now`, `run_web` (result file like programs). Rule in the loop: a listed host is read directly only while the
+run is not tainted; a run is tainted once the model was shown a local read or program output (a result kept from the model does not
+taint); every other read asks; at most 6 pages per run; a refused address neither asks nor connects; the audit keeps the host only;
+pages are never withheld by the folder switch (public data) and are wrapped as untrusted data. The UI (Delegate page) has a "Web pages"
+card: list, Allow host (approval), Remove.
+Tests: `crates/jarvis-core/tests/agent_web.rs` (12), `apps/desktop` agent.test.tsx (+1); `agent_run.rs` updated: the researcher is read-only
+plus `web.fetch`.
+Commands run: `cargo test -p jarvis-core --test agent_web --test agent_loop --test agent_run --test proc_approval --test files_folders` -> all passed;
+`cargo test -p jarvis-store` -> 22 passed (migration up/down for 43); `cargo clippy -p jarvis-core -p jarvis-store -p jarvis-tools --all-targets -- -D warnings`
+-> clean; `npx vitest run` -> 235 passed; `npx tsc --noEmit` -> clean. The Tauri shell tests cannot run offline here (missing crate), the allowlist
+edit (`web.host` open; `web.request`/`web.fetch` closed) is checked by CI only.
+Not done: the real network transport (7a-3) and wiring it in `jarvisd`.

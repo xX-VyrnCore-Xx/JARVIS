@@ -12,7 +12,7 @@ pub struct Migration {
     pub down: &'static str,
 }
 
-pub const LATEST: u32 = 42;
+pub const LATEST: u32 = 43;
 
 pub static MIGRATIONS: &[Migration] = &[
     Migration {
@@ -947,6 +947,12 @@ pub static MIGRATIONS: &[Migration] = &[
         version: 42,
         up: "CREATE TABLE folder_cloud(path TEXT PRIMARY KEY, allowed_at INTEGER NOT NULL);",
         down: "DROP TABLE folder_cloud;",
+    },
+    Migration {
+        // Hosts whose pages an agent may read without asking, in a run that has seen nothing local (ADR-038).
+        version: 43,
+        up: "CREATE TABLE web_hosts(host TEXT PRIMARY KEY, added_at INTEGER NOT NULL);",
+        down: "DROP TABLE web_hosts;",
     },
 ];
 

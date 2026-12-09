@@ -208,12 +208,16 @@ fn the_roles_only_narrow_and_the_dangerous_ones_stay_narrow() {
     let tools = |n: &str| rs.iter().find(|r| r.name == n).unwrap().tools.clone();
     let reads = ["fs.list", "fs.read", "fs.search"];
     assert!(tools("planner").is_empty());
-    for n in ["finance", "cybersecurity", "researcher"] {
+    for n in ["finance", "cybersecurity"] {
         assert!(
             tools(n).iter().all(|t| reads.contains(&t.as_str())),
             "{n} is read-only"
         );
     }
+    // The researcher only reads too; its one extra tool reads public web pages (ADR-038).
+    assert!(tools("researcher")
+        .iter()
+        .all(|t| reads.contains(&t.as_str()) || t == "web.fetch"));
     assert!(!tools("game_designer").contains(&"shell.run".to_string()));
     assert!(!tools("game_designer").contains(&"file.delete".to_string()));
     for n in [
