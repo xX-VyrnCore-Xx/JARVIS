@@ -3,6 +3,7 @@
 //! `jarvis-store`; transport from `jarvis-ipc`.
 
 mod actor;
+pub mod agent_loop;
 pub mod agents;
 pub mod ai;
 pub mod api;
