@@ -171,7 +171,7 @@ fn test_tools_skills_002_fs_list_lists_names_inside_an_authorized_root() {
     let out = reg
         .dispatch(&e, &call(root.to_str().unwrap()), NOW)
         .unwrap();
-    assert_eq!(out.data, json!({"entries": ["a.txt", "b.txt"]}));
+    assert_eq!(out.data, json!({"entries": ["a.txt", "b.txt"], "dirs": []}));
     assert_eq!(out.tool, "fs.list");
     assert!(!out.trace_id.is_empty());
 }
@@ -362,7 +362,7 @@ fn the_first_manifest_of_the_specification_registers_through_parse() {
     let text = r#"{"id":"fs.list","version":"1.0.0","category":"file_system","risk":"R0","effects":"read",
         "scopes":["fixture:read"],"timeout_ms":5000,"status":"implemented",
         "input_schema":{"type":"object","properties":{"path":{"type":"string","format":"path"}},"required":["path"],"additionalProperties":false},
-        "output_schema":{"type":"object","properties":{"entries":{"type":"array","items":{"type":"string"}}},"required":["entries"],"additionalProperties":false}}"#;
+        "output_schema":{"type":"object","properties":{"entries":{"type":"array","items":{"type":"string"}},"dirs":{"type":"array","items":{"type":"string"}}},"required":["entries"],"additionalProperties":false}}"#;
     let m = Manifest::parse(text).unwrap();
     let root = dir("spec");
     let mut r = Registry::new(std::slice::from_ref(&root)).unwrap();

@@ -221,15 +221,26 @@ pub struct FsList;
 impl Executor for FsList {
     fn run(&self, _input: &Value, paths: &HashMap<String, PathBuf>) -> Result<Value, String> {
         let dir = paths.get("path").ok_or("no path")?;
-        let mut names: Vec<String> = std::fs::read_dir(dir)
+        let mut all: Vec<(String, bool)> = std::fs::read_dir(dir)
             .map_err(|e| e.to_string())?
             .filter_map(Result::ok)
-            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .map(|e| {
+                // A link is never reported as a folder: the owner cannot be led through it.
+                let is_dir = e.file_type().is_ok_and(|t| t.is_dir());
+                (e.file_name().to_string_lossy().into_owned(), is_dir)
+            })
             .collect();
-        names.sort();
-        names.truncate(1000);
+        all.sort();
+        all.truncate(1000);
+        let names: Vec<String> = all.iter().map(|(n, _)| n.clone()).collect();
+        let dirs: Vec<String> = all
+            .iter()
+            .filter(|(_, d)| *d)
+            .map(|(n, _)| n.clone())
+            .collect();
         let mut o = Map::new();
         o.insert("entries".into(), Value::from(names));
+        o.insert("dirs".into(), Value::from(dirs));
         Ok(Value::Object(o))
     }
 }

@@ -287,3 +287,14 @@ fn fs_search_does_not_follow_links_out_of_the_folder() {
         Err(ErrorCode::InvalidArgument)
     );
 }
+
+#[test]
+fn fs_list_says_which_names_are_folders() {
+    let root = dir("dirs");
+    std::fs::create_dir(root.join("cartella")).unwrap();
+    std::fs::write(root.join("file.txt"), "x").unwrap();
+    let reg = builtin(std::slice::from_ref(&root)).unwrap();
+    let r = run(&reg, &root, "fs.list", json!({"path": p(&root, "")})).unwrap();
+    assert_eq!(r["entries"], json!(["cartella", "file.txt"]));
+    assert_eq!(r["dirs"], json!(["cartella"]));
+}

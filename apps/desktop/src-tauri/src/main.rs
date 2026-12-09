@@ -19,7 +19,7 @@ const ACTOR: &str = "owner";
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 /// What the UI may ask the core to do. Everything else (including turning proactivity on) is refused here.
-const ALLOWED: &[&str] = &["ping", "get.snapshot", "get.host", "get.approvals", "get.health", "approval.decide", "task.cancel", "task.pause", "task.resume", "get.projects", "get.project", "get.artifact", "workspace.project.create", "workspace.message.add", "get.permissions", "capture.stop", "voice.press", "voice.release", "get.captions", "conversation.say", "text.polish", "get.voices", "speech.preview", "get.speech", "voice.choose", "get.memory", "memory.forget", "get.policy", "set.policy", "emergency.trip", "emergency.resume", "get.ai", "set.ai.quota", "ai.test", "get.models", "models.request", "models.remove", "get.voice", "voice.wake.request", "update.check", "update.open", "link.open", "get.knowledge", "get.knowledge.search", "knowledge.sync", "get.tools", "get.tools.audit", "get.workflows", "get.agents", "get.learning", "get.credentials", "credential.set", "credential.clear", "github.check", "github.repos", "learning.consent", "learning.delete", "get.devices", "device.request", "agent.request", "device.revoke", "agent.retire", "reconciliation.resolve", "get.google", "google.begin", "google.disconnect", "google.gmail", "google.calendar"];
+const ALLOWED: &[&str] = &["ping", "get.snapshot", "get.host", "get.approvals", "get.health", "approval.decide", "task.cancel", "task.pause", "task.resume", "get.projects", "get.project", "get.artifact", "workspace.project.create", "workspace.message.add", "get.permissions", "capture.stop", "voice.press", "voice.release", "get.captions", "conversation.say", "text.polish", "get.voices", "speech.preview", "get.speech", "voice.choose", "get.memory", "memory.forget", "get.policy", "set.policy", "emergency.trip", "emergency.resume", "get.ai", "set.ai.quota", "ai.test", "get.models", "models.request", "models.remove", "get.voice", "voice.wake.request", "update.check", "update.open", "link.open", "get.knowledge", "get.knowledge.search", "knowledge.sync", "get.tools", "get.tools.audit", "tool.run", "file.request", "folder.request", "folder.remove", "get.workflows", "get.agents", "get.learning", "get.credentials", "credential.set", "credential.clear", "github.check", "github.repos", "learning.consent", "learning.delete", "get.devices", "device.request", "agent.request", "device.revoke", "agent.retire", "reconciliation.resolve", "get.google", "google.begin", "google.disconnect", "google.gmail", "google.calendar"];
 
 struct Shell {
     dir: PathBuf,
@@ -439,13 +439,14 @@ mod tests {
     }
 
     #[test]
-    fn the_window_may_look_at_knowledge_and_tools_and_sync_but_never_run_a_tool() {
-        // Owner choice of 2026-12-05: status, search, sync and the audit trail. `tool.run` stays closed:
-        // running a tool is not something the window process may ask for.
-        for m in ["get.knowledge", "get.knowledge.search", "knowledge.sync", "get.tools", "get.tools.audit"] {
+    fn the_window_may_look_at_knowledge_and_tools_and_ask_for_file_changes_but_not_start_other_work() {
+        // Owner choice of 2026-12-05: status, search, sync and the audit trail. Owner choice of 2026-12-09
+        // (ADR-035): the window may also run the read-only file tools and ask for a file change or a
+        // folder; every change still waits for the owner's approval in the core. Nothing else opens.
+        for m in ["get.knowledge", "get.knowledge.search", "knowledge.sync", "get.tools", "get.tools.audit", "tool.run", "file.request", "folder.request", "folder.remove"] {
             assert!(ALLOWED.contains(&m), "{m} must be callable");
         }
-        for m in ["tool.run", "task.submit", "set.proactive", "tools.attach", "knowledge.attach"] {
+        for m in ["task.submit", "set.proactive", "tools.attach", "knowledge.attach", "file.apply", "file.write", "file.delete", "folder.add", "approval.grant"] {
             assert!(!ALLOWED.contains(&m), "{m} must stay closed");
         }
     }

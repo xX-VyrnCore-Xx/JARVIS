@@ -248,6 +248,8 @@ fn schemas(id: &str) -> (serde_json::Value, serde_json::Value) {
                 "properties":{"path":path},"required":["path"]}),
             json!({"type":"object","additionalProperties":false,
                 "properties":{"entries":{"type":"array","maxItems":1000,
+                    "items":{"type":"string","maxLength":255}},
+                    "dirs":{"type":"array","maxItems":1000,
                     "items":{"type":"string","maxLength":255}}},
                 "required":["entries"]}),
         ),
