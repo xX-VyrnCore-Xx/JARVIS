@@ -997,3 +997,10 @@ Run `48398044972` of workflow `ci`: **success** (the Windows job included: frame
 ## CI flake fixed: recovery test
 
 - Run on d2849e6: `test_recovery_001_protocol_violations_isolate_the_worker_and_notify` failed once on Windows (`left: "QUEUED", right: "SUSPENDED"`): the test read the task state right after it saw the quarantine flag, and the state is recorded a moment later. Nothing in the changed code touches recovery. Fix at the root: the test now waits for the state (10 s, with the state in the failure message) instead of reading it once. The check is not weakened: the task must still end SUSPENDED.
+
+## macOS M-6: the Swift client against the real core (written, not yet run)
+
+- PR #46 merged (13a16cd) with `ci`, `windows-installer` and `macos` green on 2aff3b4 (21 Swift tests, `JarvisUI` compiles).
+- `CoreClient.ping()` and `CoreClient.snapshot()` (decodes the core's `get.snapshot` JSON into a `CoreView`). `LiveCoreTests` (3): ping, a fresh core reads as READY/idle with no tasks or approvals, a wrong token is refused. They skip without `JARVIS_IPC_DIR`, so a plain `swift test` still works.
+- `macos.yml` builds the real `jarvisd` and `jarvis-worker` with cargo, starts the core on a temporary data and socket folder, runs those tests against it, and prints the core log if they fail. This is the first time the Swift client meets the real core, not a stand-in.
+- **Not run**: no Swift here; the proof is the `macos` run on this commit. What is still not covered: live events (`events.subscribe`) and an app that keeps the view up to date.

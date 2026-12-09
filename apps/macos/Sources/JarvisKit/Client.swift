@@ -54,6 +54,19 @@ public final class CoreClient {
         return try Response.decode(try receive())
     }
 
+    /// `ping` answers "pong" while the core is alive.
+    public func ping() throws -> Bool {
+        let r = try call("ping")
+        return r.status == "OK" && r.payload == Array("pong".utf8)
+    }
+
+    /// The core's whole picture right now (`get.snapshot`), as the interface's view.
+    public func snapshot() throws -> CoreView {
+        let r = try call("get.snapshot")
+        guard r.status == "OK" else { throw ClientError.refused(status: r.status, message: r.message) }
+        return CoreView(snapshot: try JSONDecoder().decode(Snapshot.self, from: Data(r.payload)))
+    }
+
     // MARK: sockets
 
     private static func open(path: String, timeoutSeconds: Int) throws -> Int32 {
