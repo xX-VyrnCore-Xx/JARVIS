@@ -95,7 +95,7 @@ export interface CommandRequest { program: string; args: string[]; cwd: string; 
 export interface CommandResult { state: "done" | "failed"; status?: number | null; timed_out?: boolean; stdout?: string; stderr?: string; ms?: number; error?: string }
 /** The agent (ADR-037): a role, a goal, and a live trace. Results shown here are data, never instructions. */
 export interface AgentRole { name: string; tools: string[] }
-export interface AgentStep { n: number; tool: string; target: string; outcome: string; withheld: boolean; shown: string }
+export interface AgentStep { n: number; by?: string; tool: string; target: string; outcome: string; withheld: boolean; shown: string }
 export interface AgentRun { running: boolean; role: string; goal: string; steps: AgentStep[]; ending: "done" | "stopped" | "failed" | null; reason: string | null; answer: string | null }
 export interface AgentView { roles: AgentRole[]; run: AgentRun | null; cloud: boolean }
 export interface Requested { approval: string; summary: string }

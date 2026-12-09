@@ -18,7 +18,7 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 }
 
 fn step_json(s: &Step) -> Value {
-    json!({"n": s.n, "tool": s.tool, "target": s.target, "outcome": s.outcome,
+    json!({"n": s.n, "by": s.by, "tool": s.tool, "target": s.target, "outcome": s.outcome,
         "withheld": s.withheld, "shown": s.shown})
 }
 

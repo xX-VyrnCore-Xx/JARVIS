@@ -34,13 +34,14 @@ describe("TEST-UX-907 the owner delegates a goal to an agent and watches it (ADR
     const core = new FakeCore();
     core.agentNow = { ...core.agentNow, run: run({ steps: [
       { n: 1, tool: "fs.read", target: "/w/a.txt", outcome: "ok", withheld: true, shown: "hello <b>bold</b>\n<script>alert(1)</script>" },
-      { n: 2, tool: "file.create", target: "/w/b.txt", outcome: "declined", withheld: false, shown: "the owner declined this request" },
+      { n: 2, by: "researcher", tool: "file.create", target: "/w/b.txt", outcome: "declined", withheld: false, shown: "the owner declined this request" },
     ] }) };
     render(<Agent bridge={core} />);
     const r = within(await screen.findByLabelText("Run"));
     expect(r.getByText("Finished:", { exact: false })).toBeTruthy();
     expect(r.getByText(/kept from the cloud model/)).toBeTruthy();
     expect(r.getByText(/declined/, { selector: "li" })).toBeTruthy();
+    expect(r.getByText("researcher:")).toBeTruthy();
     const pre = r.getByText(/hello <b>bold<\/b>/);
     expect(pre.tagName).toBe("PRE");
     expect(r.getByLabelText("Steps").querySelector("b, script")).toBeNull();

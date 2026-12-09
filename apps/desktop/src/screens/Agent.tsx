@@ -56,7 +56,7 @@ export function Agent({ bridge, pollMs = 1000 }: { bridge: ControlBridge; pollMs
           <ol aria-label="Steps">
             {run.steps.map((s) => (
               <li key={s.n}>
-                <span className="mono">{s.tool}</span> <span className="mono">{s.target}</span> — {s.outcome}
+                {s.by ? <span className="note">{s.by}: </span> : null}<span className="mono">{s.tool}</span> <span className="mono">{s.target}</span> — {s.outcome}
                 {s.withheld ? <span className="note"> (kept from the cloud model)</span> : null}
                 <details><summary>Result</summary><pre className="mono">{s.shown}</pre></details>
               </li>

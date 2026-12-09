@@ -783,3 +783,23 @@ Commands run in this Linux session (the workflows themselves only run on GitHub)
 - Migration 42 `folder_cloud`. IPC: `folder.cloud`, `agentrun.start`, `agentrun.stop`, `get.agentrun`, all four opened to the window (it can only ask, start a goal or stop).
 - Interpretation to confirm with the owner: the cloud adapter does not apply the chat rule that holds source code back, because the owner chose per folder what may be sent; the gateway's own secret filter still runs. The real cloud call is not tested here (no paid API in CI): the owner checks it with Test connection and a first small goal.
 - Linux: `cargo test -p jarvis-core --test agent_run --test agent_loop --test files_folders`, clippy `-D warnings`: pass. Not verified: Windows, the real window, the real model's compliance with the JSON protocol.
+
+## Slice 6d: coordinator (ADR-037)
+
+Date: 2026-12-09, Linux session (the Windows behaviour of the tools underneath is proven by CI, not here).
+
+What changed: the `planner` role is now the coordinator. It may reply `{"spawn": role, "goal": text}`; the core runs that
+specialist through the same loop, same model, same stop flag, and gives its answer back as `<untrusted-data tool="spawn">`.
+One budget for the whole tree (12 model calls, one 5-minute clock), depth 1, at most 3 sub-agents, only the planner may
+spawn, never a planner or an unknown role, a repeated spawn ends the run. Sub-agents keep only their own role tools and their
+changes still wait for the owner. Stop and the emergency stop end the whole tree. Every step now records `by` (the role).
+
+Tests (6 new in `crates/jarvis-core/tests/agent_loop.rs`, written first and seen failing to compile before the engine change):
+hand-off and untrusted wrapping; only the planner spawns; at most 3; shared 12-call budget (model asked exactly 12 times);
+sub-agent tools and approvals; stop stops the tree.
+
+Commands run:
+- `cargo test -p jarvis-core --test agent_loop --test agent_run` -> 19 + 5 passed
+- `cargo clippy -p jarvis-core --all-targets -- -D warnings` -> clean
+- `cargo fmt -p jarvis-core`
+- `npx vitest run` (apps/desktop) -> 234 passed; `npx tsc --noEmit` -> clean

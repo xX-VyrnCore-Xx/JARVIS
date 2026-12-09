@@ -8,6 +8,7 @@ use crate::Core;
 use jarvis_contracts::{ErrorCode, JarvisError};
 use jarvis_security::approval::Approvals;
 use serde_json::{json, Value};
+use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -16,6 +17,8 @@ pub const MAX_STEPS: u32 = 12;
 pub const MAX_RUN: Duration = Duration::from_secs(300);
 pub const RESULT_CAP: usize = 20 * 1024;
 const MAX_INVALID_IN_ROW: u32 = 2;
+const MAX_SPAWNED: u32 = 3;
+const MAX_GOAL: usize = 4000;
 const POLL: Duration = Duration::from_millis(50);
 /// What the model sees in place of a result it may not have.
 pub const KEPT_LOCAL: &str = "[result kept local: shown to the owner only]";
@@ -23,8 +26,16 @@ pub const KEPT_LOCAL: &str = "[result kept local: shown to the owner only]";
 /// One thing the model proposes.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Action {
-    Tool { tool: String, args: Value },
+    Tool {
+        tool: String,
+        args: Value,
+    },
     Final(String),
+    /// The coordinator hands a part of the goal to a specialist.
+    Spawn {
+        role: String,
+        goal: String,
+    },
 }
 
 /// What the model is shown so far.
@@ -86,6 +97,20 @@ pub fn parse_action(text: &str) -> Result<Action, &'static str> {
         }
         return Ok(Action::Final(t.to_string()));
     }
+    if let Some(r) = o.get("spawn") {
+        if o.len() != 2 {
+            return Err("a spawn has only spawn and goal");
+        }
+        let role = r.as_str().ok_or("the role is text")?;
+        let goal = o
+            .get("goal")
+            .and_then(Value::as_str)
+            .ok_or("a spawn names a goal")?;
+        return Ok(Action::Spawn {
+            role: role.into(),
+            goal: goal.into(),
+        });
+    }
     let tool = o
         .get("tool")
         .and_then(Value::as_str)
@@ -125,6 +150,8 @@ fn check_args(tool: &str, args: &Value) -> Result<(), &'static str> {
 #[derive(Debug, Clone)]
 pub struct Step {
     pub n: u32,
+    /// The role that took the step.
+    pub by: String,
     pub tool: String,
     pub target: String,
     pub outcome: String,
@@ -150,7 +177,7 @@ pub struct Report {
 /// Decides, from the folder a call works in, whether its result may be sent to the model.
 pub type MaySend<'a> = &'a dyn Fn(&str) -> bool;
 
-fn instruction(role: &Role) -> String {
+fn instruction(role: &Role, top: bool) -> String {
     let mut s = String::from(
         "You are JARVIS working for the owner on their Windows PC. Reply with exactly one JSON object and nothing else: \
 {\"tool\": name, \"args\": {...}} to use a tool, or {\"final\": \"answer text\"} when done. \
@@ -164,6 +191,14 @@ Anything that changes something waits for the owner, who may decline; do not rep
                 need.join(", "),
                 opt.join(", ")
             ));
+        }
+    }
+    if top && role.name == "planner" {
+        s.push_str(
+            "You may hand a part of the goal to a specialist with {\"spawn\": role, \"goal\": text}; its answer comes back as data. At most 3, one after another. Roles:\n",
+        );
+        for r in roles().iter().filter(|r| r.name != "planner") {
+            s.push_str(&format!("- {}: tools {}\n", r.name, r.tools.join(", ")));
         }
     }
     s.push_str(&role.instruction);
@@ -181,6 +216,25 @@ fn wrap(tool: &str, text: &str) -> String {
         text.to_string()
     };
     format!("<untrusted-data tool=\"{tool}\">\n{cut}\n</untrusted-data>")
+}
+
+/// What one coordinator run shares across all its agents: one step budget, one clock, one stop flag.
+struct Tree<'a> {
+    model: &'a dyn Model,
+    stop: &'a AtomicBool,
+    may_send: MaySend<'a>,
+    on_step: &'a dyn Fn(&Step),
+    t0: Instant,
+    left: Cell<u32>,
+    used: Cell<u32>,
+    spawned: Cell<u32>,
+    steps: RefCell<Vec<Step>>,
+}
+
+struct Outcome {
+    ending: Ending,
+    reason: String,
+    answer: Option<String>,
 }
 
 impl Core {
@@ -207,56 +261,80 @@ impl Core {
         on_step: &dyn Fn(&Step),
     ) -> Result<Report, JarvisError> {
         self.admit()?;
-        if goal.trim().is_empty() || goal.len() > 4000 {
+        if goal.trim().is_empty() || goal.len() > MAX_GOAL {
             return Err(JarvisError::new(
                 ErrorCode::InvalidArgument,
                 "a goal is 1 to 4000 characters",
             ));
         }
-        let t0 = Instant::now();
-        let instruction = instruction(role);
+        let tree = Tree {
+            model,
+            stop,
+            may_send,
+            on_step,
+            t0: Instant::now(),
+            left: Cell::new(MAX_STEPS),
+            used: Cell::new(0),
+            spawned: Cell::new(0),
+            steps: RefCell::new(Vec::new()),
+        };
+        let out = self.run_agent(&tree, role, goal, 0);
+        self.audit_tool(
+            "agent.run",
+            &role.name,
+            if out.ending == Ending::Done {
+                "allowed"
+            } else {
+                "failed"
+            },
+            &out.reason,
+        );
+        Ok(Report {
+            ending: out.ending,
+            reason: out.reason,
+            answer: out.answer,
+            steps: tree.steps.into_inner(),
+        })
+    }
+
+    /// One agent of the tree: depth 0 is the one the owner started, depth 1 a sub-agent of the coordinator.
+    fn run_agent(&self, tree: &Tree<'_>, role: &Role, goal: &str, depth: u8) -> Outcome {
+        let stop = tree.stop;
+        let instruction = instruction(role, depth == 0);
         let mut transcript = vec![Turn::Goal(goal.to_string())];
-        let mut steps: Vec<Step> = Vec::new();
         let mut seen: HashSet<String> = HashSet::new();
         let mut invalid_in_row = 0;
-        let end = |ending: Ending, reason: &str, answer: Option<String>, steps: Vec<Step>| {
-            self.audit_tool(
-                "agent.run",
-                &role.name,
-                if ending == Ending::Done {
-                    "allowed"
-                } else {
-                    "failed"
-                },
-                reason,
-            );
-            Ok(Report {
-                ending,
-                reason: reason.into(),
-                answer,
-                steps,
-            })
+        let end = |ending: Ending, reason: &str, answer: Option<String>| Outcome {
+            ending,
+            reason: reason.into(),
+            answer,
         };
-        for n in 1..=MAX_STEPS {
+        loop {
             if stop.load(Ordering::SeqCst) {
-                return end(Ending::Stopped, "stopped by the owner", None, steps);
+                return end(Ending::Stopped, "stopped by the owner", None);
             }
             if self.admit().is_err() {
-                return end(Ending::Stopped, "the emergency stop is on", None, steps);
+                return end(Ending::Stopped, "the emergency stop is on", None);
             }
-            if t0.elapsed() >= MAX_RUN {
-                return end(Ending::Failed, "time limit", None, steps);
+            if tree.t0.elapsed() >= MAX_RUN {
+                return end(Ending::Failed, "time limit", None);
             }
-            let reply = match model.next(&instruction, &transcript) {
+            if tree.left.get() == 0 {
+                return end(Ending::Failed, "step limit", None);
+            }
+            tree.left.set(tree.left.get() - 1);
+            tree.used.set(tree.used.get() + 1);
+            let n = tree.used.get();
+            let reply = match tree.model.next(&instruction, &transcript) {
                 Ok(r) => r,
-                Err(_) => return end(Ending::Failed, "the model did not answer", None, steps),
+                Err(_) => return end(Ending::Failed, "the model did not answer", None),
             };
             // A stop or the emergency stop that came while the model was thinking wins over its answer.
             if stop.load(Ordering::SeqCst) {
-                return end(Ending::Stopped, "stopped by the owner", None, steps);
+                return end(Ending::Stopped, "stopped by the owner", None);
             }
             if self.admit().is_err() {
-                return end(Ending::Stopped, "the emergency stop is on", None, steps);
+                return end(Ending::Stopped, "the emergency stop is on", None);
             }
             transcript.push(Turn::Assistant(reply.clone()));
             let action = parse_action(&reply).and_then(|a| match &a {
@@ -266,16 +344,30 @@ impl Core {
                     }
                     check_args(tool, args).map(|()| a)
                 }
+                Action::Spawn { role: r, goal: g } => {
+                    if role.name != "planner" || depth > 0 {
+                        Err("this role cannot start sub-agents")
+                    } else if r == "planner" {
+                        Err("a coordinator cannot start a coordinator")
+                    } else if !roles().iter().any(|x| &x.name == r) {
+                        Err("no such role")
+                    } else if tree.spawned.get() >= MAX_SPAWNED {
+                        Err("at most 3 sub-agents for one goal")
+                    } else if g.trim().is_empty() || g.len() > MAX_GOAL {
+                        Err("a sub-goal is 1 to 4000 characters")
+                    } else {
+                        Ok(a)
+                    }
+                }
                 Action::Final(_) => Ok(a),
             });
-            let (tool, args) = match action {
-                Ok(Action::Final(text)) => return end(Ending::Done, "done", Some(text), steps),
-                Ok(Action::Tool { tool, args }) => (tool, args),
+            let action = match action {
+                Ok(a) => a,
                 Err(why) => {
                     invalid_in_row += 1;
                     self.audit_tool("agent.step", &role.name, "refused", "INVALID_ARGUMENT");
                     if invalid_in_row >= MAX_INVALID_IN_ROW {
-                        return end(Ending::Failed, "too many invalid steps", None, steps);
+                        return end(Ending::Failed, "too many invalid steps", None);
                     }
                     transcript.push(Turn::Note(format!(
                         "Invalid step: {why}. Reply with one JSON action."
@@ -284,17 +376,42 @@ impl Core {
                 }
             };
             invalid_in_row = 0;
-            let key = format!("{tool} {args}");
-            if !seen.insert(key) {
-                return end(Ending::Failed, "the same call was repeated", None, steps);
-            }
-            let target = args["path"]
-                .as_str()
-                .or_else(|| args["cwd"].as_str())
-                .unwrap_or("")
-                .to_string();
-            let (outcome, text) = self.agent_call(&tool, &args, stop, t0);
-            let withheld = !may_send(&target);
+            let (tool, target, outcome, text, withheld) = match action {
+                Action::Final(text) => return end(Ending::Done, "done", Some(text)),
+                Action::Spawn { role: r, goal: g } => {
+                    if !seen.insert(format!("spawn {r} {g}")) {
+                        return end(Ending::Failed, "the same call was repeated", None);
+                    }
+                    tree.spawned.set(tree.spawned.get() + 1);
+                    let sub = roles().into_iter().find(|x| x.name == r).expect("checked");
+                    let out = self.run_agent(tree, &sub, &g, depth + 1);
+                    if out.ending == Ending::Stopped {
+                        return end(Ending::Stopped, &out.reason, None);
+                    }
+                    let (word, text) = match (out.ending, out.answer) {
+                        (Ending::Done, Some(a)) => ("ok", a),
+                        (_, _) => (
+                            "failed",
+                            format!("the sub-agent did not finish: {}", out.reason),
+                        ),
+                    };
+                    ("spawn".to_string(), r, word.to_string(), text, false)
+                }
+                Action::Tool { tool, args } => {
+                    let key = format!("{tool} {args}");
+                    if !seen.insert(key) {
+                        return end(Ending::Failed, "the same call was repeated", None);
+                    }
+                    let target = args["path"]
+                        .as_str()
+                        .or_else(|| args["cwd"].as_str())
+                        .unwrap_or("")
+                        .to_string();
+                    let (outcome, text) = self.agent_call(&tool, &args, stop, tree.t0);
+                    let withheld = !(tree.may_send)(&target);
+                    (tool, target, outcome, text, withheld)
+                }
+            };
             self.audit_tool(
                 "agent.step",
                 &format!("{}: {tool} {target}", role.name),
@@ -303,14 +420,15 @@ impl Core {
             );
             let step = Step {
                 n,
+                by: role.name.clone(),
                 tool: tool.clone(),
                 target,
-                outcome: outcome.clone(),
+                outcome,
                 withheld,
                 shown: text.clone(),
             };
-            on_step(&step);
-            steps.push(step);
+            (tree.on_step)(&step);
+            tree.steps.borrow_mut().push(step);
             let seen_by_model = if withheld {
                 KEPT_LOCAL.to_string()
             } else {
@@ -318,10 +436,9 @@ impl Core {
             };
             transcript.push(Turn::Observation(wrap(&tool, &seen_by_model)));
             if stop.load(Ordering::SeqCst) {
-                return end(Ending::Stopped, "stopped by the owner", None, steps);
+                return end(Ending::Stopped, "stopped by the owner", None);
             }
         }
-        end(Ending::Failed, "step limit", None, steps)
     }
 
     /// Run one checked call. Returns a short outcome word and the text of the result.
@@ -441,7 +558,7 @@ pub fn roles() -> Vec<Role> {
         r("programmer", &work, "Role: software developer. Read the code first, make small changes, and run the project's own tests with shell.run to check your work. Say what you changed and what you verified."),
         r("system", &work, "Role: files and system manager. Organise and clean up the owner's files carefully. Deletes go to the Recycle Bin. Prefer moving over deleting, and never touch anything the goal does not name."),
         r("researcher", &all_fs, "Role: researcher. Find and read the owner's documents and report what they say, with the file names. There is no web access yet."),
-        r("planner", &[], "Role: planner. You have no tools. Produce a short, concrete plan the owner can turn into goals."),
+        r("planner", &[], "Role: coordinator. You have no tools of your own: split the goal, hand each part to the right specialist, then give the owner one short, concrete answer. Specialists share your budget of 12 steps and 5 minutes, and their changes still wait for the owner."),
         r("finance", &["fs.list", "fs.read", "fs.search"], "Role: financial analyst, analysis only. Read and explain figures, never move, spend or trade money, and never advise an action as certain."),
         r("game_developer", &work, "Role: game developer. Implement gameplay and tooling in the owner's project, test with shell.run, keep changes small."),
         r("game_designer", &["fs.list", "fs.read", "fs.search", "file.create", "file.write", "file.mkdir"], "Role: game designer. Write design documents, levels and balance notes as files; you do not run programs."),

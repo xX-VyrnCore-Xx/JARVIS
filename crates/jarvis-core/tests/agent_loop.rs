@@ -461,3 +461,158 @@ fn the_audit_holds_targets_and_outcomes_never_content() {
     assert!(audit.contains("agent.step") && audit.contains("agent.run"));
     assert!(!audit.contains("SECRET-CONTENT-123"));
 }
+
+// ---- The coordinator (ADR-037, slice 6d): the planner may start sub-agents under one shared budget.
+
+fn spawn(role: &str, goal: &str) -> String {
+    json!({"spawn": role, "goal": goal}).to_string()
+}
+fn planner() -> Role {
+    jarvis_core::agent_loop::roles()
+        .into_iter()
+        .find(|r| r.name == "planner")
+        .unwrap()
+}
+
+#[test]
+fn the_coordinator_hands_a_part_to_a_specialist_and_gets_its_answer_as_untrusted_data() {
+    let (data, docs) = (tmp("m-data"), tmp("m-docs"));
+    let core = start(&data, &docs);
+    let m = Script::new(&[
+        spawn("researcher", "list the folder"),
+        tool("fs.list", json!({"path": docs})),
+        fin("the folder is empty"),
+        fin("Summary: nothing to do."),
+    ]);
+    let r = run(&core, &m, &planner(), &AtomicBool::new(false), &yes);
+    assert_eq!(r.ending, Ending::Done, "{}", r.reason);
+    assert_eq!(r.answer.as_deref(), Some("Summary: nothing to do."));
+    let by: Vec<(&str, &str)> = r
+        .steps
+        .iter()
+        .map(|s| (s.by.as_str(), s.tool.as_str()))
+        .collect();
+    assert_eq!(by, [("researcher", "fs.list"), ("planner", "spawn")]);
+    let seen = observed(&m.last_seen());
+    assert!(
+        seen.contains("<untrusted-data tool=\"spawn\">") && seen.contains("the folder is empty"),
+        "{seen}"
+    );
+}
+
+#[test]
+fn only_the_planner_may_spawn_and_never_a_planner_or_an_unknown_role() {
+    let (data, docs) = (tmp("n-data"), tmp("n-docs"));
+    let core = start(&data, &docs);
+    // A specialist cannot start anyone.
+    let m = Script::new(&[spawn("researcher", "x"), spawn("researcher", "x")]);
+    let r = run(
+        &core,
+        &m,
+        &role(&["fs.list"]),
+        &AtomicBool::new(false),
+        &yes,
+    );
+    assert_eq!(r.ending, Ending::Failed);
+    assert!(r.steps.is_empty());
+    // The planner cannot start a planner (depth one) or a role that does not exist.
+    for bad in [spawn("planner", "x"), spawn("wizard", "x")] {
+        let m = Script::new(&[bad.clone(), bad]);
+        let r = run(&core, &m, &planner(), &AtomicBool::new(false), &yes);
+        assert_eq!(r.ending, Ending::Failed);
+        assert!(r.steps.is_empty());
+    }
+}
+
+#[test]
+fn at_most_three_sub_agents_per_goal() {
+    let (data, docs) = (tmp("o-data"), tmp("o-docs"));
+    let core = start(&data, &docs);
+    let m = Script::new(&[
+        spawn("researcher", "one"),
+        fin("a"),
+        spawn("researcher", "two"),
+        fin("b"),
+        spawn("researcher", "three"),
+        fin("c"),
+        spawn("researcher", "four"),
+        spawn("researcher", "four"),
+    ]);
+    let r = run(&core, &m, &planner(), &AtomicBool::new(false), &yes);
+    assert_eq!(r.steps.len(), 3, "the fourth never ran");
+    assert_eq!(r.ending, Ending::Failed);
+}
+
+#[test]
+fn the_whole_tree_shares_twelve_steps() {
+    let (data, docs) = (tmp("p-data"), tmp("p-docs"));
+    let core = start(&data, &docs);
+    let mut replies = vec![spawn("researcher", "search a lot")];
+    replies.extend((0..30).map(|i| {
+        tool(
+            "fs.search",
+            json!({"path": docs, "mode": "name", "query": format!("q{i}")}),
+        )
+    }));
+    let m = Script::new(&replies);
+    let r = run(&core, &m, &planner(), &AtomicBool::new(false), &yes);
+    assert_eq!(
+        m.calls(),
+        12,
+        "coordinator and sub-agent together never ask the model more than 12 times"
+    );
+    assert_eq!(r.ending, Ending::Failed);
+    assert_eq!(r.reason, "step limit");
+}
+
+#[test]
+fn a_sub_agent_has_only_its_own_tools_and_its_changes_still_ask_the_owner() {
+    let (data, docs) = (tmp("q-data"), tmp("q-docs"));
+    let core = start(&data, &docs);
+    let f = docs.join("design.md");
+    // The researcher cannot create a file, even though the coordinator wanted it.
+    let m = Script::new(&[
+        spawn("researcher", "write a file"),
+        tool("file.create", json!({"path": f, "content": "x"})),
+        tool("file.create", json!({"path": f, "content": "x"})),
+        fin("could not"),
+    ]);
+    let _ = run(&core, &m, &planner(), &AtomicBool::new(false), &yes);
+    assert!(!f.exists());
+    assert!(core.pending_approvals().unwrap().is_empty());
+    // A designer can, but only after the owner approves.
+    let m = Script::new(&[
+        spawn("game_designer", "write the design"),
+        tool("file.create", json!({"path": f, "content": "# Design"})),
+        fin("written"),
+        fin("done"),
+    ]);
+    let owner = decide_when_pending(core.clone(), true);
+    let r = run(&core, &m, &planner(), &AtomicBool::new(false), &yes);
+    owner.join().unwrap();
+    assert_eq!(r.ending, Ending::Done, "{}", r.reason);
+    assert_eq!(std::fs::read_to_string(&f).unwrap(), "# Design");
+}
+
+#[test]
+fn stopping_stops_the_whole_tree() {
+    let (data, docs) = (tmp("r-data"), tmp("r-docs"));
+    let core = start(&data, &docs);
+    let stop = Arc::new(AtomicBool::new(false));
+    struct StopAtSecondCall(Arc<AtomicBool>, Script);
+    impl Model for StopAtSecondCall {
+        fn next(&self, i: &str, t: &[Turn]) -> Result<String, JarvisError> {
+            if self.1.calls() == 1 {
+                self.0.store(true, Ordering::SeqCst); // the owner presses Stop while the sub-agent thinks
+            }
+            self.1.next(i, t)
+        }
+    }
+    let m = StopAtSecondCall(
+        stop.clone(),
+        Script::new(&[spawn("researcher", "x"), fin("late"), fin("never")]),
+    );
+    let r = core.agent_run(&m, &planner(), "goal", &stop, &yes).unwrap();
+    assert_eq!(r.ending, Ending::Stopped);
+    assert_eq!(m.1.calls(), 2, "nobody asked the model again");
+}
