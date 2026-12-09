@@ -54,6 +54,8 @@ export interface WorkspaceBridge {
   say(project: string, conversation: string | null, text: string, speak?: boolean): Promise<void>;
   polish(text: string): Promise<{ text: string; changes: { from: string; to: string }[] }>;
   getArtifact(id: string): Promise<ArtifactContent>;
+  /** Opens a web link from an answer in the system browser. The window asks the owner first; the core checks it again. */
+  openLink(url: string): Promise<void>;
   pauseTask(id: string): Promise<void>;
   resumeTask(id: string): Promise<void>;
 }

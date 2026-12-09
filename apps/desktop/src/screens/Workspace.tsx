@@ -5,7 +5,8 @@ import type { CoreBridge, ProjectSummary, ProjectTask, ProjectView, ArtifactCont
 import type { View } from "../core/state";
 import { Button } from "../ui/Button";
 import { Live } from "../ui/Live";
-import { ArtifactBody, Rendered } from "../render/Safe";
+import { ArtifactBody, OpenLink, Rendered } from "../render/Safe";
+import { DecisionDialog } from "../ui/Dialog";
 import { ApprovalDialog } from "./CoreScreen";
 import { STATE_WORDS } from "./format";
 import { Logo } from "../ui/Brand";
@@ -55,6 +56,8 @@ function TaskRow(p: { t: ProjectTask; onPause: (id: string) => void; onResume: (
   );
 }
 
+const hostOf = (url: string) => { try { return new URL(url).host; } catch { return url; } };
+
 /** The Workspace surface: a project's conversation, files and activity. It is separate from the Core
  *  Interface and reachable from it; decisions still reach the owner here. */
 export function Workspace(props: {
@@ -70,6 +73,13 @@ export function Workspace(props: {
   const [fresh, setFresh] = useState(false);
   const [query, setQuery] = useState("");
   const [copied, setCopied] = useState<string | null>(null);
+  const [link, setLink] = useState<string | null>(null);
+  const openConfirmed = async () => {
+    const url = link;
+    setLink(null);
+    if (!url) return;
+    try { await bridge.openLink(url); } catch (e) { setSayError(`The link was not opened. ${reasonOf(e)}`); }
+  };
   useEffect(() => { setConvId(null); setFresh(false); setQuery(""); }, [id]);
   const endRef = useRef<HTMLDivElement | null>(null);
   const [sayError, setSayError] = useState("");
@@ -140,6 +150,7 @@ export function Workspace(props: {
       {(error || sayError) && <p role="alert" className="problem">{error || sayError}</p>}
       {open && (
         <>
+          <OpenLink.Provider value={setLink}>
           <section aria-label="Conversation" className="panel chat">
             <h2>{open.name}</h2>
             <div className="chat-tools">
@@ -187,6 +198,7 @@ export function Workspace(props: {
               <Button type="submit" tone="primary" disabled={waiting}>{waiting ? "Waiting for the answer…" : "Send"}</Button>
             </form>
           </section>
+          </OpenLink.Provider>
           <section aria-label="Files" className="panel">
             <h2>Files</h2>
             {open.artifacts.length === 0 ? <p>No files yet.</p> : (
@@ -219,6 +231,16 @@ export function Workspace(props: {
             )}
           </section>
         </>
+      )}
+      {link && (
+        <DecisionDialog title="Open this link in your browser?" onDismiss={() => setLink(null)} describedBy="link-why">
+          <p id="link-why">JARVIS never opens links by itself. It will open <strong>{hostOf(link)}</strong> in your default browser, outside this window. Check the address first:</p>
+          <p className="link-url"><code>{link}</code></p>
+          <div className="row">
+            <Button data-initial-focus="" onClick={() => setLink(null)}>Cancel</Button>
+            <Button tone="primary" onClick={() => void openConfirmed()}>Open anyway</Button>
+          </div>
+        </DecisionDialog>
       )}
       {approval && <ApprovalDialog key={approval.id} a={approval} now={props.now} onDecide={props.onDecide} />}
     </main>

@@ -22,6 +22,7 @@ pub mod knowledge;
 pub mod launchd;
 pub mod learning;
 pub mod lifecycle;
+pub mod link;
 #[cfg(target_os = "macos")]
 pub mod microphone;
 pub mod models;
@@ -1193,6 +1194,11 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
         // Is there a newer release? Read only, fixed path; `update.open` shows the release page in the browser.
         "update.check" => Ok(core.update_check()?.to_string().into_bytes()),
         "update.open" => Ok(core.update_open()?.to_string().into_bytes()),
+        // A link from an answer, after the owner confirmed it in the window: {"url"}. http/https only.
+        "link.open" => {
+            let v = json_of(&text()?)?;
+            Ok(core.link_open(str_of(&v, "url")?)?.to_string().into_bytes())
+        }
         "github.repos" => Ok(core.github_repos()?.to_string().into_bytes()),
         // Google (read only). Effectful by contract: signing in opens the browser and the reads call Google.
         "get.google" => Ok(core.google_view()?.to_string().into_bytes()),

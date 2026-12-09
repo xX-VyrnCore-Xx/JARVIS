@@ -544,3 +544,8 @@ html { scroll-behavior: smooth; }
 .chat .md :not(pre) > code { padding: .05rem .3rem; border-radius: .25rem; background: color-mix(in srgb, var(--c-accent) 14%, transparent); }
 .chat .md table { display: block; max-width: 100%; overflow-x: auto; }
 .chat .md blockquote { margin-inline: 0; padding-inline-start: var(--space-3); border-inline-start: .2rem solid var(--line); color: var(--c-muted); }
+
+/* Link from an answer: the Open button and the confirmation */
+.linkopen { margin-inline-start: var(--space-2); padding: .05rem .5rem; font: inherit; font-size: .8rem; cursor: pointer; color: var(--c-accent); background: transparent; border: 1px solid var(--c-accent); border-radius: var(--radius); }
+.linkopen:hover { background: color-mix(in srgb, var(--c-accent) 14%, transparent); }
+.link-url { overflow-wrap: anywhere; }

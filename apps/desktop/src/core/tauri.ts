@@ -43,6 +43,7 @@ export function tauriBridge(): CoreBridge {
     async removeModel(id) { return JSON.parse(await call("models.remove", JSON.stringify({ id }), crypto.randomUUID())) as ModelsView; },
     async ai() { return JSON.parse(await call("get.ai")) as AiStatus; },
     async updateCheck() { return JSON.parse(await call("update.check", "{}", crypto.randomUUID())) as UpdateView; },
+    async openLink(url) { await call("link.open", JSON.stringify({ url }), crypto.randomUUID()); },
     async updateOpen() { await call("update.open", "{}", crypto.randomUUID()); },
     async speech() { return JSON.parse(await call("get.speech")) as { voice: string | null; rate: number }; },
     async voices() { return (JSON.parse(await call("get.voices")) as { voices: { name: string; lang: string }[] }).voices; },
