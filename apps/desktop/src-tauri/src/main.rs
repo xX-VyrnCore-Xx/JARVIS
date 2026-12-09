@@ -517,7 +517,7 @@ mod tests {
         std::fs::write(s.join("config/default.toml"), b"x").unwrap();
         let with = bundled_core(&exe, &s).unwrap().1;
         let at = with.iter().position(|a| a == "--config").unwrap();
-        assert_eq!(with[at + 1], s.join("config/default.toml").display().to_string());
+        assert_eq!(with[at + 1], s.join("config").join("default.toml").display().to_string());
         assert!(!with.contains(&"--providers".to_string()));
     }
 
