@@ -5,8 +5,12 @@
 //! worker is killed and an error is returned: there is no unconfined fallback. `unsafe` is allowed
 //! only in this crate; every block has a `// SAFETY:` comment (enforced by clippy).
 //! Step 2 (`spawn_restricted`): the worker also runs under a restricted token (privileges removed)
-//! at low integrity. Not yet here: AppContainer (step C) and folder grants.
+//! at low integrity. Step C (`appcontainer`): the worker runs in an AppContainer with no capabilities
+//! (no network, no access to anything the owner did not grant to its SID).
 #![cfg(windows)]
+
+mod appcontainer;
+pub use appcontainer::{run_captured_in, AppContainer};
 
 use std::io;
 use std::os::windows::io::AsRawHandle;
@@ -304,6 +308,17 @@ pub fn run_captured(
     timeout: std::time::Duration,
     max_out: usize,
 ) -> io::Result<Captured> {
+    capture_with(timeout, max_out, |oe| {
+        spawn_inner(exe, args, cwd, limits, oe)
+    })
+}
+
+/// The shared capture loop: wire two pipes to the worker `spawn` starts, collect, enforce the timeout.
+fn capture_with(
+    timeout: std::time::Duration,
+    max_out: usize,
+    spawn: impl FnOnce(Option<(HANDLE, HANDLE)>) -> io::Result<Restricted>,
+) -> io::Result<Captured> {
     let (out_r, out_w) = pipe()?;
     let (err_r, err_w) = match pipe() {
         Ok(p) => p,
@@ -316,7 +331,7 @@ pub fn run_captured(
             return Err(e);
         }
     };
-    let started = spawn_inner(exe, args, cwd, limits, Some((out_w, err_w)));
+    let started = spawn(Some((out_w, err_w)));
     // SAFETY: the worker holds its own copies; ours must close so the readers see end-of-file.
     unsafe {
         CloseHandle(out_w);
@@ -510,6 +525,11 @@ fn spawn_inner(
     if ok == 0 {
         return Err(err);
     }
+    adopt(pi, limits)
+}
+
+/// Put a freshly created suspended process into its job, then resume it. Any failure kills it.
+fn adopt(pi: PROCESS_INFORMATION, limits: Limits) -> io::Result<Restricted> {
     let job = match confine(pi.hProcess, limits) {
         Ok(j) => j,
         Err(e) => {
