@@ -24,6 +24,7 @@ One repository, two people: one works on the macOS client, another on the Window
 - The Windows checks moved from a job of `ci` into their own workflow `ci-windows.yml`; `ci` keeps only the macOS gate (its name is unchanged, because `auto-tag` waits for it).
 - The Windows installer settings were removed from the shared `tauri.conf.json`; `scripts/build-windows.sh` already passes them on its own command line.
 - `.github/CODEOWNERS` and this page.
+- Windows reviewer in CODEOWNERS: `u3200323320-crypto` (handle given by the owner on 2026-12-09; not verified here, GitHub warns in the file view if the account cannot be a code owner).
 
 ## Not separated (and why)
 - The interface and the core are one codebase for both platforms by design; splitting them would duplicate every fix. Platform differences live in the platform crates and scripts above.
