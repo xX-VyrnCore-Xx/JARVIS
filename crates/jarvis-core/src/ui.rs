@@ -15,6 +15,8 @@ pub(crate) const PREFIX: &str = "core.ui.";
 const ACT: &str = "core.ui.act";
 /// Least time between two actions on windows.
 const MIN_GAP: Duration = Duration::from_millis(300);
+/// How long the frame stays after the action, so the owner can see what was touched.
+const FRAME_HOLD: Duration = Duration::from_millis(600);
 /// The owner must have been idle this long before an action runs.
 const IDLE_NEEDED: Duration = Duration::from_secs(2);
 
@@ -279,6 +281,8 @@ impl Core {
         let kind = s("kind");
         let tool = format!("ui.{kind}");
         let extra = self.ui_denied()?;
+        // Show where JARVIS is working from the moment the owner has approved, until this function ends.
+        let frame = helper.frame(&s("window"));
         // The owner comes first: wait (up to the limit) until they have stopped using the keyboard and mouse,
         // and only then look at the screen again, because the wait can be long.
         let now = self.wait_for_owner(helper.as_ref()).and_then(|()| {
@@ -309,6 +313,10 @@ impl Core {
                 }
                 let done = helper.act(&plan.window.id, &plan.action, plan.element.as_ref());
                 *last = Some(Instant::now());
+                if frame.is_some() {
+                    // A short hold so the owner can see what was touched before the frame goes.
+                    std::thread::sleep(FRAME_HOLD);
+                }
                 done.map(|()| program)
                     .map_err(|_| "the action could not be done".to_string())
             }

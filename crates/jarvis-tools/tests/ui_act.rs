@@ -269,3 +269,23 @@ fn the_wire_carries_actions_with_the_same_limits() {
     assert!(decode_ack(&encode_ack(Err("gone"))).is_err());
     assert!(decode_ack("garbage").is_err());
 }
+
+#[test]
+fn test_ui_frame_001_the_frame_request_round_trips_and_is_bounded() {
+    let f = Request::Frame {
+        window: "123".into(),
+        ms: 5_000,
+    };
+    assert_eq!(decode_request(&encode_request(&f)).unwrap(), f);
+    // The frame lasts at most a minute on its own, and never zero; the window is a number.
+    for bad in [
+        r#"{"op":"frame","window":"1","ms":0}"#,
+        r#"{"op":"frame","window":"1","ms":60001}"#,
+        r#"{"op":"frame","window":"1"}"#,
+        r#"{"op":"frame","window":"x","ms":100}"#,
+        r#"{"op":"frame","window":"1","ms":-5}"#,
+    ] {
+        assert!(decode_request(bad).is_err(), "{bad}");
+    }
+    assert!(decode_request(r#"{"op":"frame","window":"1","ms":60000}"#).is_ok());
+}

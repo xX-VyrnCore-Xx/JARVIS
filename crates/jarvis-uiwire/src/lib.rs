@@ -49,6 +49,12 @@ pub trait Ui: Send + Sync {
     fn owner_idle_ms(&self) -> Option<u64> {
         None
     }
+    /// Show a coloured frame around the window until the returned guard is dropped (slice 9-2). It only
+    /// shows where JARVIS is working: the default shows nothing, and a failure to show it never stops or
+    /// allows anything.
+    fn frame(&self, _window: &str) -> Option<Box<dyn Send>> {
+        None
+    }
     /// Do one already-checked action (slice 8b). The default does nothing and says so: a provider that
     /// cannot act (the read-only ones, the fakes of 8a) can never be used to act by mistake.
     /// `expect` is the control the plan was made for: the helper must find that same control (type and
@@ -508,13 +514,25 @@ pub enum Request {
         control: String,
         name: String,
     },
+    /// Draw a coloured frame around the window for `ms` milliseconds (at most `MAX_FRAME_MS`), then
+    /// exit. It only shows where JARVIS is working: it takes no focus, no input and changes nothing.
+    Frame {
+        window: String,
+        ms: u64,
+    },
 }
+
+/// The longest a frame stays on its own; the core stops it earlier when the action is over.
+pub const MAX_FRAME_MS: u64 = 60_000;
 
 pub fn encode_request(r: &Request) -> String {
     match r {
         Request::Windows => json!({"op": "windows"}).to_string(),
         Request::Idle => json!({"op": "idle"}).to_string(),
         Request::Tree(w) => json!({"op": "tree", "window": w}).to_string(),
+        Request::Frame { window, ms } => {
+            json!({"op": "frame", "window": window, "ms": ms}).to_string()
+        }
         Request::Act {
             window,
             action,
@@ -548,6 +566,20 @@ pub fn decode_request(line: &str) -> Result<Request, &'static str> {
                 return Err("a window handle is a number");
             }
             Ok(Request::Tree(w.into()))
+        }
+        Some("frame") => {
+            let w = v["window"].as_str().ok_or("no window")?;
+            if !window_ok(w) {
+                return Err("a window handle is a number");
+            }
+            let ms = v["ms"].as_u64().ok_or("no duration")?;
+            if ms == 0 || ms > MAX_FRAME_MS {
+                return Err("a frame lasts between 1 ms and a minute");
+            }
+            Ok(Request::Frame {
+                window: w.into(),
+                ms,
+            })
         }
         Some("act") => {
             let w = v["window"].as_str().ok_or("no window")?;

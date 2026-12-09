@@ -65,7 +65,37 @@ impl UiaHelper {
     }
 }
 
+/// A frame that lives as long as this guard: dropping it stops the helper, and the bars go with it.
+struct FrameGuard(std::process::Child);
+impl Drop for FrameGuard {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
 impl Ui for UiaHelper {
+    fn frame(&self, window: &str) -> Option<Box<dyn Send>> {
+        let mut cmd = Command::new(&self.exe);
+        cmd.stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        }
+        let mut child = cmd.spawn().ok()?;
+        let line = encode_request(&Request::Frame {
+            window: window.to_string(),
+            ms: jarvis_tools::ui::MAX_FRAME_MS,
+        });
+        if let Some(mut stdin) = child.stdin.take() {
+            let _ = writeln!(stdin, "{line}");
+        }
+        Some(Box::new(FrameGuard(child)))
+    }
+
     fn windows(&self) -> Result<Vec<Window>, String> {
         decode_windows(&self.ask(&Request::Windows)?)
     }

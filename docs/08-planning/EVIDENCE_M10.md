@@ -936,3 +936,11 @@ and expects the window to be listed, the controls read, the password value absen
 - Test first: `test_design_system_003_the_screen_carries_the_mood` (4 cases) failed before the change, passes after.
 - Actually run: `npx vitest run` in `apps/desktop`: 22 files, 241 tests pass; `npx tsc --noEmit` clean; `cargo run -q -p jarvis-check -- all` PASS.
 - Not done in this slice: coloured frame around the acted-on window and tray state (need the shell and Windows CI as evidence).
+
+## Slice 9-2: frame around the acted-on window, tray hover text
+
+Run on Linux (actually run): `cargo test -p jarvis-tools --test ui_act` (11 pass, incl. `test_ui_frame_001`), `cargo test -p jarvis-core --test agent_ui_act` (12 pass, incl. the frame test: one frame for the granted action, none for the refused one, up while the action ran, down after), workspace clippy `-D warnings` clean, windows-gnu clippy of `jarvis-winui` with tests clean (type check only).
+- Format: `Request::Frame{window, ms}`; `ms` between 1 and 60 000; the helper draws four click-through, no-focus, always-on-top bars and ends on its own timer, when the window is gone, or when the core kills it.
+- Core: the frame starts right after approval, stays through the owner-idle wait and the action plus a 600 ms hold, and is dropped (helper killed) when the function ends. A frame that cannot be drawn never changes any check.
+- Tray: hover text now says how many approvals wait (`tray_tip`, unit test in the shell). Icon colours not done; the text is the cue.
+- NOT yet proven (needs the Windows CI): `the_frame_is_four_click_through_bars_that_disappear_when_the_helper_stops` in `crates/jarvis-winui/tests/own_window.rs`, and the shell compile of the tray change.

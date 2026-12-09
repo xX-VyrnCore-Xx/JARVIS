@@ -8,8 +8,12 @@ use jarvis_uiwire::{
 };
 
 #[cfg(windows)]
+mod frame;
+#[cfg(windows)]
 mod uia;
 
+#[cfg(windows)]
+pub use frame::frame;
 #[cfg(windows)]
 pub use uia::{act, idle_ms, list_windows, read_tree};
 
@@ -38,6 +42,11 @@ pub fn act(
     Err("UI Automation exists only on Windows".into())
 }
 
+#[cfg(not(windows))]
+pub fn frame(_window: &str, _ms: u64) -> Result<(), String> {
+    Err("the frame exists only on Windows".into())
+}
+
 /// The answer line for one request.
 pub fn handle(r: &Request) -> String {
     match r {
@@ -46,6 +55,10 @@ pub fn handle(r: &Request) -> String {
         }
         Request::Idle => idle_ms().map_or_else(|e| encode_error(&e), encode_idle),
         Request::Tree(w) => read_tree(w).map_or_else(|e| encode_error(&e), |t| encode_elements(&t)),
+        Request::Frame { window, ms } => match frame(window, *ms) {
+            Ok(()) => encode_ack(Ok(())),
+            Err(why) => encode_ack(Err(&why)),
+        },
         Request::Act {
             window,
             action,

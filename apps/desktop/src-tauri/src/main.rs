@@ -157,6 +157,15 @@ fn approvals_label(n: usize) -> String {
     }
 }
 
+/// The hover text of the tray icon: the state in words (colour alone is never the only cue).
+fn tray_tip(n: usize) -> String {
+    match n {
+        0 => "JARVIS: nothing waiting for you".to_string(),
+        1 => "JARVIS: 1 approval waiting".to_string(),
+        n => format!("JARVIS: {n} approvals waiting"),
+    }
+}
+
 /// How many approvals are pending, asked of the core (the menu bar shows a count, never the action: the
 /// owner decides only in the window, where the exact action is shown).
 fn pending_approvals(dir: &Path) -> Option<usize> {
@@ -371,7 +380,7 @@ fn main() {
             if let Some(icon) = app.default_window_icon() {
                 tray = tray.icon(icon.clone());
             }
-            tray.build(app)?;
+            let tray = tray.build(app)?;
             // Another program may already own the key: the app still works, the key just does nothing.
             let _ = app.global_shortcut().register(talk_key());
             // The emergency stop must work whenever JARVIS runs; if another program owns the key, the
@@ -385,6 +394,7 @@ fn main() {
                     let n = pending_approvals(&poll_dir).unwrap_or(0);
                     if n != shown {
                         let _ = label.set_text(approvals_label(n));
+                        let _ = tray.set_tooltip(Some(tray_tip(n)));
                         // A native banner owned by JARVIS itself (not Script Editor): fixed text only, no task
                         // names or paths. It fires when the count of waiting approvals grows.
                         if n > 0 && (shown == usize::MAX || n > shown) {
@@ -415,6 +425,13 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_tray_hover_text_says_how_many_approvals_wait() {
+        assert_eq!(tray_tip(0), "JARVIS: nothing waiting for you");
+        assert_eq!(tray_tip(1), "JARVIS: 1 approval waiting");
+        assert_eq!(tray_tip(3), "JARVIS: 3 approvals waiting");
+    }
 
     #[test]
     fn first_start_writes_the_default_settings_and_never_overwrites_the_owners_own() {

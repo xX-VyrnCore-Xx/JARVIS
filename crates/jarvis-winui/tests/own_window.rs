@@ -351,3 +351,79 @@ fn the_helper_presses_a_control_and_types_into_a_text_box_only_when_what_was_app
     })));
     assert!(k.is_err());
 }
+
+/// The four frame bars that exist right now, as (extended style, visible).
+fn frame_bars() -> Vec<(u32, bool)> {
+    use windows::core::BOOL;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GetClassNameW, GetWindowLongW, IsWindowVisible, GWL_EXSTYLE,
+    };
+    unsafe extern "system" fn each(h: HWND, lp: LPARAM) -> BOOL {
+        let mut name = [0u16; 32];
+        // SAFETY: `name` is a valid buffer; the call only reads the window's class name.
+        let n = unsafe { GetClassNameW(h, &mut name) } as usize;
+        if String::from_utf16_lossy(&name[..n]) == "JarvisFrame" {
+            // SAFETY: `lp` is the address of the Vec passed by `frame_bars` below, alive for the whole enumeration.
+            let out = unsafe { &mut *(lp.0 as *mut Vec<(u32, bool)>) };
+            // SAFETY: only reads the window's style and visibility.
+            out.push((
+                unsafe { GetWindowLongW(h, GWL_EXSTYLE) } as u32,
+                unsafe { IsWindowVisible(h) }.as_bool(),
+            ));
+        }
+        true.into()
+    }
+    let mut out: Vec<(u32, bool)> = Vec::new();
+    // SAFETY: the callback only touches `out`, which outlives the call.
+    let _ = unsafe { EnumWindows(Some(each), LPARAM(std::ptr::from_mut(&mut out) as isize)) };
+    out
+}
+
+#[test]
+fn the_frame_is_four_click_through_bars_that_disappear_when_the_helper_stops() {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        WS_EX_NOACTIVATE, WS_EX_TOPMOST, WS_EX_TRANSPARENT,
+    };
+    let win = TestWindow::open("JARVIS frame test");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_jarvis-uia"))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("start jarvis-uia");
+    let line = encode_request(&Request::Frame {
+        window: win.hwnd.to_string(),
+        ms: 20_000,
+    });
+    writeln!(child.stdin.take().unwrap(), "{line}").unwrap();
+    let until = Instant::now() + Duration::from_secs(15);
+    let mut bars = frame_bars();
+    while bars.len() < 4 && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(100));
+        bars = frame_bars();
+    }
+    assert_eq!(bars.len(), 4, "BLOCKED: the four bars never showed up");
+    for (style, visible) in &bars {
+        assert!(*visible, "a bar is not visible");
+        for need in [WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_EX_NOACTIVATE] {
+            assert!(style & need.0 != 0, "a bar lacks style {:#x}", need.0);
+        }
+    }
+    // The core stops the frame by killing the helper; the bars go with it.
+    child.kill().unwrap();
+    let _ = child.wait();
+    let until = Instant::now() + Duration::from_secs(5);
+    while !frame_bars().is_empty() && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    assert!(
+        frame_bars().is_empty(),
+        "the bars stayed after the helper stopped"
+    );
+    // A handle that is not a window draws nothing.
+    let bad = helper(&encode_request(&Request::Frame {
+        window: "999999999".into(),
+        ms: 500,
+    }));
+    assert!(decode_ack(&bad).is_err());
+}

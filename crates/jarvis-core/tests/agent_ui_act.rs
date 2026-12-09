@@ -7,7 +7,7 @@ use jarvis_core::{Core, CoreConfig};
 use jarvis_tools::ui::{Action, Element, Ui, Window};
 use serde_json::json;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -25,6 +25,16 @@ struct Shared {
     swapped: AtomicBool,
     /// What the owner's idle time reads, one value per question; the last one repeats. Empty: unknown.
     idle: Mutex<Vec<u64>>,
+    /// Frames shown and frames taken down; and whether one was up at the moment an action ran.
+    framed: AtomicUsize,
+    unframed: AtomicUsize,
+    frame_up_at_act: AtomicBool,
+}
+struct Gone(Arc<Shared>);
+impl Drop for Gone {
+    fn drop(&mut self) {
+        self.0.unframed.fetch_add(1, Ordering::SeqCst);
+    }
 }
 struct Fake(Arc<Shared>);
 impl Ui for Fake {
@@ -70,7 +80,14 @@ impl Ui for Fake {
             _ => Some(v.remove(0)),
         }
     }
+    fn frame(&self, _w: &str) -> Option<Box<dyn Send>> {
+        self.0.framed.fetch_add(1, Ordering::SeqCst);
+        Some(Box::new(Gone(self.0.clone())))
+    }
     fn act(&self, w: &str, a: &Action, e: Option<&Element>) -> Result<(), String> {
+        if self.0.framed.load(Ordering::SeqCst) > self.0.unframed.load(Ordering::SeqCst) {
+            self.0.frame_up_at_act.store(true, Ordering::SeqCst);
+        }
         self.0.done.lock().unwrap().push((
             Instant::now(),
             format!("{w} {a:?} {:?}", e.map(|x| &x.name)),
@@ -462,4 +479,33 @@ fn only_plain_program_names_are_accepted_and_the_built_in_list_cannot_be_taken_o
     // A built-in program is always refused: adding it is harmless, taking it off is not possible.
     assert!(core.ui_deny("keepassxc", false).is_err());
     assert!(core.ui_deny("KeePassXC", false).is_err());
+}
+
+#[test]
+fn a_frame_is_shown_around_the_window_during_an_approved_action_and_taken_down_after() {
+    let (data, docs) = (tmp("f-data"), tmp("f-docs"));
+    let (core, sh) = start(&data, &docs);
+    let m = Script::new(&[
+        tool("ui.invoke", json!({"window": "100", "element": "e1"})),
+        tool("ui.invoke", json!({"window": "100", "element": "e1"})),
+        fin("done"),
+    ]);
+    // The first action is granted, the second is refused: a refused action shows no frame.
+    let o = owner(core.clone(), vec![true, false], None);
+    let _ = go(&core, &m);
+    o.join().unwrap();
+    assert_eq!(
+        sh.framed.load(Ordering::SeqCst),
+        1,
+        "one frame, for the granted action only"
+    );
+    assert_eq!(
+        sh.unframed.load(Ordering::SeqCst),
+        1,
+        "and it is taken down afterwards"
+    );
+    assert!(
+        sh.frame_up_at_act.load(Ordering::SeqCst),
+        "the frame was up when the action ran"
+    );
 }
