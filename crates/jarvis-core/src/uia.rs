@@ -4,7 +4,8 @@
 //! trusts none of it (the policy in `jarvis-uiwire` runs on it again).
 
 use jarvis_tools::ui::{
-    decode_elements, decode_windows, encode_request, Element, Request, Ui, Window,
+    decode_ack, decode_elements, decode_idle, decode_windows, encode_request, Action, Element,
+    Request, Ui, Window,
 };
 use std::io::{Read, Write};
 use std::path::PathBuf;
@@ -64,11 +65,61 @@ impl UiaHelper {
     }
 }
 
+/// A frame that lives as long as this guard: dropping it stops the helper, and the bars go with it.
+struct FrameGuard(std::process::Child);
+impl Drop for FrameGuard {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
 impl Ui for UiaHelper {
+    fn frame(&self, window: &str) -> Option<Box<dyn Send>> {
+        let mut cmd = Command::new(&self.exe);
+        cmd.stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        }
+        let mut child = cmd.spawn().ok()?;
+        let line = encode_request(&Request::Frame {
+            window: window.to_string(),
+            ms: jarvis_tools::ui::MAX_FRAME_MS,
+        });
+        if let Some(mut stdin) = child.stdin.take() {
+            let _ = writeln!(stdin, "{line}");
+        }
+        Some(Box::new(FrameGuard(child)))
+    }
+
     fn windows(&self) -> Result<Vec<Window>, String> {
         decode_windows(&self.ask(&Request::Windows)?)
     }
     fn tree(&self, window: &str) -> Result<Vec<Element>, String> {
         decode_elements(&self.ask(&Request::Tree(window.to_string()))?)
+    }
+    fn owner_idle_ms(&self) -> Option<u64> {
+        decode_idle(&self.ask(&Request::Idle).ok()?).ok()
+    }
+
+    fn act(&self, window: &str, action: &Action, expect: Option<&Element>) -> Result<(), String> {
+        // The control the plan was made for travels with the action, so the helper can refuse when the
+        // element now under that id is a different one. An element action without it is not sent.
+        let (control, name) = match (action, expect) {
+            (Action::Key { .. }, _) => (String::new(), String::new()),
+            (_, Some(e)) => (e.control.clone(), e.name.clone()),
+            (_, None) => return Err("the control the action was planned for is missing".into()),
+        };
+        let line = self.ask(&Request::Act {
+            window: window.to_string(),
+            action: action.clone(),
+            control,
+            name,
+        })?;
+        decode_ack(&line)
     }
 }

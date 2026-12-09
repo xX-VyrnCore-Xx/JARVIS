@@ -565,3 +565,16 @@ html { scroll-behavior: smooth; }
 .codeblock { margin-block: 0 var(--space-3); }
 .codebar { display: flex; justify-content: space-between; align-items: center; padding: var(--space-1, .25rem) var(--space-3); background: var(--c-raised); border: 1px solid var(--line); border-block-end: 0; border-radius: var(--radius) var(--radius) 0 0; }
 .codeblock pre.code { margin: 0; border-radius: 0 0 var(--radius) var(--radius); }
+
+/* Slice 9: the whole screen follows the mood. Colours only from tokens, so every theme and the high-contrast theme work. */
+.core { --mood: var(--c-accent); }
+.core[data-mood="attention"] { --mood: var(--c-warn, var(--c-focus)); }
+.core[data-mood="error"] { --mood: var(--c-danger); }
+.core[data-mood="working"] { --mood: var(--c-ok, var(--c-accent)); }
+.core { background: radial-gradient(700px 420px at 50% 42%, color-mix(in srgb, var(--mood) 22%, transparent), transparent 70%); transition: background var(--motion); }
+.core .chip { border-color: color-mix(in srgb, var(--mood) 70%, var(--line)); color: var(--c-text); }
+.core .chip .dot { background: var(--mood); }
+.core .hud-panel { backdrop-filter: blur(14px); border-color: color-mix(in srgb, var(--mood) 28%, var(--line)); border-radius: calc(var(--radius) * 1.8); }
+.core .status { color: var(--mood); }
+.scrim { backdrop-filter: blur(6px); }
+.dialog { border-color: var(--c-warn, var(--c-accent)); border-radius: calc(var(--radius) * 2); box-shadow: 0 0 2.5rem color-mix(in srgb, var(--c-warn, var(--c-accent)) 25%, transparent); }

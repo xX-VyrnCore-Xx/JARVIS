@@ -19,7 +19,7 @@ const ACTOR: &str = "owner";
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 /// What the UI may ask the core to do. Everything else (including turning proactivity on) is refused here.
-const ALLOWED: &[&str] = &["ping", "get.snapshot", "get.host", "get.approvals", "get.health", "approval.decide", "task.cancel", "task.pause", "task.resume", "get.projects", "get.project", "get.artifact", "workspace.project.create", "workspace.message.add", "get.permissions", "capture.stop", "voice.press", "voice.release", "get.captions", "conversation.say", "text.polish", "get.voices", "speech.preview", "get.speech", "voice.choose", "get.memory", "memory.forget", "get.policy", "set.policy", "emergency.trip", "emergency.resume", "get.ai", "set.ai.quota", "ai.test", "get.models", "models.request", "models.remove", "get.voice", "voice.wake.request", "update.check", "update.open", "link.open", "get.knowledge", "get.knowledge.search", "knowledge.sync", "get.tools", "get.tools.audit", "tool.run", "file.request", "folder.request", "folder.remove", "proc.request", "get.proc.result", "folder.cloud", "web.host", "ui.cloud", "agentrun.start", "agentrun.stop", "get.agentrun", "get.workflows", "get.agents", "get.learning", "get.credentials", "credential.set", "credential.clear", "github.check", "github.repos", "learning.consent", "learning.delete", "get.devices", "device.request", "agent.request", "device.revoke", "agent.retire", "reconciliation.resolve", "get.google", "google.begin", "google.disconnect", "google.gmail", "google.calendar"];
+const ALLOWED: &[&str] = &["ping", "get.snapshot", "get.host", "get.approvals", "get.health", "approval.decide", "task.cancel", "task.pause", "task.resume", "get.projects", "get.project", "get.artifact", "workspace.project.create", "workspace.message.add", "get.permissions", "capture.stop", "voice.press", "voice.release", "get.captions", "conversation.say", "text.polish", "get.voices", "speech.preview", "get.speech", "voice.choose", "get.memory", "memory.forget", "get.policy", "set.policy", "emergency.trip", "emergency.resume", "get.ai", "set.ai.quota", "ai.test", "get.models", "models.request", "models.remove", "get.voice", "voice.wake.request", "update.check", "update.open", "link.open", "get.knowledge", "get.knowledge.search", "knowledge.sync", "get.tools", "get.tools.audit", "tool.run", "file.request", "folder.request", "folder.remove", "proc.request", "get.proc.result", "folder.cloud", "web.host", "ui.cloud", "ui.deny", "agentrun.start", "agentrun.stop", "get.agentrun", "get.workflows", "get.agents", "get.learning", "get.credentials", "credential.set", "credential.clear", "github.check", "github.repos", "learning.consent", "learning.delete", "get.devices", "device.request", "agent.request", "device.revoke", "agent.retire", "reconciliation.resolve", "get.google", "google.begin", "google.disconnect", "google.gmail", "google.calendar"];
 
 struct Shell {
     dir: PathBuf,
@@ -157,6 +157,15 @@ fn approvals_label(n: usize) -> String {
     }
 }
 
+/// The hover text of the tray icon: the state in words (colour alone is never the only cue).
+fn tray_tip(n: usize) -> String {
+    match n {
+        0 => "JARVIS: nothing waiting for you".to_string(),
+        1 => "JARVIS: 1 approval waiting".to_string(),
+        n => format!("JARVIS: {n} approvals waiting"),
+    }
+}
+
 /// How many approvals are pending, asked of the core (the menu bar shows a count, never the action: the
 /// owner decides only in the window, where the exact action is shown).
 fn pending_approvals(dir: &Path) -> Option<usize> {
@@ -179,6 +188,25 @@ fn show_window(app: &tauri::AppHandle) {
 /// The push-to-talk key: Control, Option and Space. Held down it listens; let go it ends the utterance.
 fn talk_key() -> Shortcut {
     Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::Space)
+}
+
+/// The emergency stop key (ADR-039): Control, Alt, Shift and Q, from anywhere, even when JARVIS is not in
+/// front. It trips the core's emergency stop, which also stops a running agent.
+fn kill_key() -> Shortcut {
+    Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT | Modifiers::SHIFT), Code::KeyQ)
+}
+
+/// What the core is told when the kill key goes down.
+const KILL_METHOD: &str = "emergency.trip";
+
+/// Trip the emergency stop, off the thread the key arrived on.
+fn send_kill(dir: PathBuf) {
+    std::thread::spawn(move || {
+        if let Ok(mut c) = Client::connect(&dir, ACTOR) {
+            let r = jarvis_ipc::request(&jarvis_contracts::new_uuid(), ACTOR, KILL_METHOD, &jarvis_contracts::new_uuid(), 5_000);
+            let _ = c.call(&r);
+        }
+    });
 }
 
 /// What the core is told when the key goes down or up.
@@ -324,6 +352,8 @@ fn main() {
                 .with_handler(move |_app, shortcut, event| {
                     if *shortcut == talk_key() {
                         send_key(key_dir.clone(), event.state() == ShortcutState::Pressed);
+                    } else if *shortcut == kill_key() && event.state() == ShortcutState::Pressed {
+                        send_kill(key_dir.clone());
                     }
                 })
                 .build(),
@@ -350,9 +380,12 @@ fn main() {
             if let Some(icon) = app.default_window_icon() {
                 tray = tray.icon(icon.clone());
             }
-            tray.build(app)?;
+            let tray = tray.build(app)?;
             // Another program may already own the key: the app still works, the key just does nothing.
             let _ = app.global_shortcut().register(talk_key());
+            // The emergency stop must work whenever JARVIS runs; if another program owns the key, the
+            // window's own stop buttons still work.
+            let _ = app.global_shortcut().register(kill_key());
             let label = waiting.clone();
             let handle = app.handle().clone();
             std::thread::spawn(move || {
@@ -361,6 +394,7 @@ fn main() {
                     let n = pending_approvals(&poll_dir).unwrap_or(0);
                     if n != shown {
                         let _ = label.set_text(approvals_label(n));
+                        let _ = tray.set_tooltip(Some(tray_tip(n)));
                         // A native banner owned by JARVIS itself (not Script Editor): fixed text only, no task
                         // names or paths. It fires when the count of waiting approvals grows.
                         if n > 0 && (shown == usize::MAX || n > shown) {
@@ -391,6 +425,13 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_tray_hover_text_says_how_many_approvals_wait() {
+        assert_eq!(tray_tip(0), "JARVIS: nothing waiting for you");
+        assert_eq!(tray_tip(1), "JARVIS: 1 approval waiting");
+        assert_eq!(tray_tip(3), "JARVIS: 3 approvals waiting");
+    }
 
     #[test]
     fn first_start_writes_the_default_settings_and_never_overwrites_the_owners_own() {
@@ -433,6 +474,14 @@ mod tests {
         let win = support_dir_for(None, Some(OsStr::new("C:\\Users\\me\\AppData\\Roaming")), true);
         let w = win.to_string_lossy();
         assert!(w.starts_with("C:\\Users\\me") && w.ends_with("JARVIS"), "{w}");
+    }
+
+    #[test]
+    fn the_kill_key_is_control_alt_shift_q_and_trips_the_emergency_stop() {
+        assert_eq!(kill_key(), Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT | Modifiers::SHIFT), Code::KeyQ));
+        assert_ne!(kill_key(), talk_key());
+        assert_eq!(KILL_METHOD, "emergency.trip");
+        assert!(ALLOWED.contains(&KILL_METHOD));
     }
 
     #[test]

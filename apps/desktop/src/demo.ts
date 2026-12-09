@@ -76,6 +76,7 @@ export function demoBridge(): CoreBridge {
     requestCommand: async (r) => ({ approval: "demo", summary: `Demo: run ${r.program} (nothing is started in the preview)` }),
     commandResult: async () => ({ state: "done", status: 0, stdout: "Demo output.", stderr: "", ms: 12 }),
     setScreenCloud: async (on) => on ? { approval: "demo", summary: "Demo: nothing is read in the preview" } : { screen_cloud: false as const },
+    setUiDenied: async (_p, on) => on ? { ui_denied: [] as string[] } : { approval: "demo", summary: "Demo: nothing is read in the preview" },
     setWebHost: async (_h, on) => on ? { approval: "demo", summary: "Demo: nothing is read in the preview" } : { web: false as const },
     setFolderCloud: async (_p, on) => on ? { approval: "demo", summary: "Demo: nothing is sent in the preview" } : { cloud: false as const },
     agent: async () => ({ cloud: true, roles: [{ name: "programmer", tools: ["fs.list", "fs.read"] }, { name: "researcher", tools: ["fs.list", "fs.read", "fs.search"] }], run: { running: false, role: "researcher", goal: "Find the budget notes", steps: [{ n: 1, tool: "fs.search", target: "/Users/you/Work", outcome: "ok", withheld: false, shown: "readme.txt" }], ending: "done" as const, reason: "done", answer: "Demo answer: nothing was run in the preview." } }),

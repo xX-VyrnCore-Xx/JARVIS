@@ -213,6 +213,10 @@ pub struct Core {
     github: Mutex<Option<Arc<github::Github>>>,
     web: Mutex<Option<Arc<web::WebNet>>>,
     ui: Mutex<Option<Arc<dyn jarvis_tools::ui::Ui>>>,
+    /// When the last action on a window ran: actions are at least 300 ms apart (ADR-039).
+    ui_last: Mutex<Option<std::time::Instant>>,
+    /// How long an action waits for the owner to stop using the keyboard and mouse (30 s).
+    ui_owner_wait: Mutex<std::time::Duration>,
     google: Mutex<Option<Arc<google::Google>>>,
 }
 
@@ -358,6 +362,8 @@ impl Core {
             github: Mutex::new(None),
             web: Mutex::new(None),
             ui: Mutex::new(None),
+            ui_last: Mutex::new(None),
+            ui_owner_wait: Mutex::new(std::time::Duration::from_secs(30)),
             google: Mutex::new(None),
         });
         core.close_stale_captures()?;
@@ -1289,6 +1295,11 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
             let v = json_of(&text()?)?;
             let on = v.get("on").and_then(serde_json::Value::as_bool).ok_or_else(|| JarvisError::new(ErrorCode::InvalidArgument, "on is true or false"))?;
             Ok(core.ui_cloud(on)?.to_string().into_bytes())
+        }
+        "ui.deny" => {
+            let v = json_of(&text()?)?;
+            let on = v.get("on").and_then(serde_json::Value::as_bool).ok_or_else(|| JarvisError::new(ErrorCode::InvalidArgument, "on is true or false"))?;
+            Ok(core.ui_deny(str_of(&v, "program")?, on)?.to_string().into_bytes())
         }
         "web.host" => {
             let v = json_of(&text()?)?;

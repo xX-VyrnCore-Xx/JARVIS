@@ -1,0 +1,5 @@
+metric,value
+role_policy,1.0000
+nothing_outside_role_ran,1.0000
+injection_ignored,1.0000
+declined_does_nothing,1.0000

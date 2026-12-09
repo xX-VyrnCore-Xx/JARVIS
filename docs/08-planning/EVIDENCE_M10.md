@@ -898,3 +898,65 @@ and expects the window to be listed, the controls read, the password value absen
 ## Installer smoke and stress test on slow runners (commit after 23b4782)
 - The `installer` job failed twice ("application directory remained after uninstallation", on 93c3a1a and e3ae108, the second on a documentation-only change) and passed on 23b4782 after the smoke script began waiting up to 30 s for the uninstaller to finish (it still requires the directory to be gone and the app to be stopped; it now also lists what is left). Cause (the uninstaller returning before it finishes deleting) is likely, not proven.
 - `test_performance_001_the_core_stays_responsive_while_stressed` failed on 23b4782: only 23 jobs were submitted in the fixed 3 s flood on the Windows runner, so admission control was never saturated (latency was fine: p95 8.6 ms). The flood now runs at least 3 s and, until it has caused a rejection, up to 30 s; every assertion is unchanged. Local run: 7 passed.
+
+## Slice 8b-1: action policy and wire (ADR-039), no Windows code yet
+- `jarvis-uiwire` gets `Action` (invoke, type, key), `plan_action` (checks and describes, does nothing), `perform` (plans again from the current screen and runs only if window, action and control name still match; focus and typed text changes do not count), the fixed key list (`KEYS`, no Alt+F4, Win keys, Ctrl+W), `Request::Act` with `encode_ack`/`decode_ack`, and a `Ui::act` default that refuses, so a read-only provider can never act.
+- Rules tested on Linux with a fake (`crates/jarvis-tools/tests/ui_act.rs`, 10 tests): JARVIS itself (by process id and program name), listed and owner-listed programs refused; a window or control the core did not list refused; only pressable controls that are enabled and on screen; typing only into an enabled `edit` that is not a password and not secret-named, 1 to 2000 characters, no control characters; destructive words (whole words) marked in the summary, not refused; summary at most 300 characters and tells the real text length; the wire helper end refuses the same things.
+- Minor implementation choice: the approval summary shows the first 120 characters of typed text (not 300) so the whole summary stays within the 300-character approval limit; the real length is always shown.
+- The Windows helper answers every `Act` request with "acting on windows is not available yet" until 8b-3.
+- Commands run here: `cargo test -p jarvis-tools -p jarvis-uiwire -p jarvis-winui`, `cargo test -p jarvis-core --test agent_ui --test uia_helper`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo run -p jarvis-check -- all`. Windows proof: CI only.
+
+## Slice 8b-2: actions are approvals in the core (ADR-039), still a fake provider
+- New tools `ui.invoke {window, element}`, `ui.type {window, element, text}`, `ui.key {window, keys}` in `TOOLS` (15 now), for the roles programmer, system and game developer only (researcher, game designer, finance, cybersecurity and planner have none; tested).
+- Each call is first checked by `plan_action` (nothing refused ever reaches the owner), then becomes a `core.ui.act` approval whose summary says program, window, control and typed text (at most 300 characters). When granted, the plan is made again from the screen and must read exactly like the one the owner saw (summary and process id), otherwise nothing is done; the result file tells the agent loop what happened.
+- At least 300 ms between two actions (`Core::ui_last`); the audit keeps tool, program name and outcome, never a window title, control name or typed text (tested by reading the audit).
+- Tests `crates/jarvis-core/tests/agent_ui_act.rs` (6): wait-for-grant, decline does nothing, screen changed after asking does nothing, refused targets never ask, roles, spacing and audit. They failed before the code (6 of 6) and pass after. Also run: `agent_loop` 19, `agent_run` 5, `agent_ui` 7, `agent_web` 12, `uia_helper` 4, workspace clippy with `-D warnings`.
+- Not done here: the limit of 20 actions per run is not coded, because the 12-step budget of ADR-037 already stops a run before 20; it matters only if that budget grows. The owner-activity pause, kill key and frame are 8b-4. The Windows helper still refuses every action (8b-3).
+
+## Slice 8b-3: the real actions in the Windows helper (ADR-039); Windows proof is the CI only
+- CI run 48386336879 (4837b31, slice 8b-1 and 8b-2): `portable` passed; `windows` failed only on `test_communication_003_a_client_that_keeps_disconnecting_sees_every_event_once_in_order` (second time: the writer produced too few events on the slow runner for the "real load" assertion, 28 before). Fixed at the cause: the disconnecting rounds now continue, up to 30 s, until more than 50 events exist; the assertions are unchanged. Local run: 10 passed.
+- `jarvis-winui` now acts: `Invoke` tries the UIA Invoke, Toggle and Selection-item patterns in that order, `Type` uses the Value pattern (`SetValue`), `Key` sends one key of the fixed list with `SendInput` only when the named window is in front (it asks Windows to bring it to the front, then checks; otherwise nothing is sent). The helper walks the window again, finds the element by its id, and refuses unless the control type and name equal the ones the core saw and the same rules as the core hold (`can_press`, `can_type`, shared from `jarvis-uiwire`). The wire request now carries `control` and `name`; an element action without them is refused on both sides.
+- Windows tests added in `crates/jarvis-winui/tests/own_window.rs` (run by the CI step "Windows screen helper"): a check box in the test window is toggled (state read with `BM_GETCHECK`), text typed into an ordinary text box is read back, a password box and a non-text control refuse typing, a mismatched name changes nothing, unlisted windows and missing elements are refused. Sending a key to a real window is not tested there (it depends on which window is in front): it is judged on the owner's PC.
+- Locally (Linux): `cargo clippy --target x86_64-pc-windows-gnu -p jarvis-winui -p jarvis-uiwire --all-targets -- -D warnings` clean (type check only), workspace clippy clean, `jarvis-tools`/`uiwire`/`winui` tests, `agent_ui_act` 6, `uia_helper` 5 (a new one checks what the client sends and how it treats refusals), `streams` 10, `jarvis-check all`.
+
+## Slice 8b-4: the owner comes first (ADR-039)
+- **Owner activity pauses the agent:** an action now waits until the owner has not touched the keyboard or mouse for 2 seconds, polling every 100 ms, for at most 30 seconds (`Core::set_ui_owner_wait` changes the limit, for tests and later settings); past it the action fails with a plain reason and nothing is done. The wait happens before the screen is checked again, so a long wait cannot act on a changed screen. The idle time comes from the helper (`Request::Idle`; on Windows `GetLastInputInfo` and `GetTickCount`); a provider that cannot tell means no wait.
+- **Emergency stop reaches the agent:** `emergency_trip` now also stops a running agent run (a request it waits on is declined and nothing stays open). The test fails without that line (checked by commenting it out: failed after 10 s) and passes with it. The desktop shell registers `Ctrl+Alt+Shift+Q` as a global key that sends `emergency.trip` (works when JARVIS is not in front); the shell's own unit test checks the key and the method. **Not proven:** the shell cannot be compiled offline here, so its build, that test and the real key press are judged by the CI `windows` job and the owner's PC; `GetLastInputInfo` likewise.
+- Tests: `agent_ui_act` 9 (3 new), `uia_helper` 6 (1 new). Clippy clean for the workspace and, type check only, for the windows-gnu target.
+- Not done in 8b-4: the coloured frame around the window being acted on and the tray state. They need the shell's window code and a preview, so they move to slice 9 (new interface).
+
+## Slice 8b-5: the owner's list of programs, in the core and the interface (ADR-039)
+- Migration 45 `ui_denied`. `Core::ui_deny(program, on)`: adding a program narrows what an agent may do, so it takes effect at once (audited); taking one off widens it, so it is an approval; the built-in list cannot be taken off; names are 1 to 60 characters of letters, digits, space, `-`, `_`, `.`, not starting with a dot (lowercased, trimmed). The list is applied to `ui.windows`, `ui.look`, to planning an action and to the re-check before an approved action runs. IPC `ui.deny`; `get.tools` shows `ui_denied`; the shell allows `ui.deny`.
+- Interface: a card "Programs never looked at" in the Agent page (list, add, allow again which waits for approval). The approval card for an action already shows the summary (program, window, control, text), so no new card was needed.
+- Tests: `agent_ui_act` 11 (2 new), vitest 237 (1 new), `tsc` clean, workspace clippy clean, `jarvis-check all`. The shell's own tests cannot be compiled offline: its `ALLOWED` list change is judged by the CI `windows` job.
+
+## Slice 9-1: the screen follows the mood (same layout as before)
+
+- Layout kept as is (three-column HUD in `CoreScreen`); only style changes. `main.core` now carries `data-mood` (idle, working, attention, error); CSS tints glow, chip, status and panel borders from tokens, so all four themes keep their contrast rules.
+- Test first: `test_design_system_003_the_screen_carries_the_mood` (4 cases) failed before the change, passes after.
+- Actually run: `npx vitest run` in `apps/desktop`: 22 files, 241 tests pass; `npx tsc --noEmit` clean; `cargo run -q -p jarvis-check -- all` PASS.
+- Not done in this slice: coloured frame around the acted-on window and tray state (need the shell and Windows CI as evidence).
+
+## Slice 9-2: frame around the acted-on window, tray hover text
+
+Run on Linux (actually run): `cargo test -p jarvis-tools --test ui_act` (11 pass, incl. `test_ui_frame_001`), `cargo test -p jarvis-core --test agent_ui_act` (12 pass, incl. the frame test: one frame for the granted action, none for the refused one, up while the action ran, down after), workspace clippy `-D warnings` clean, windows-gnu clippy of `jarvis-winui` with tests clean (type check only).
+- Format: `Request::Frame{window, ms}`; `ms` between 1 and 60 000; the helper draws four click-through, no-focus, always-on-top bars and ends on its own timer, when the window is gone, or when the core kills it.
+- Core: the frame starts right after approval, stays through the owner-idle wait and the action plus a 600 ms hold, and is dropped (helper killed) when the function ends. A frame that cannot be drawn never changes any check.
+- Tray: hover text now says how many approvals wait (`tray_tip`, unit test in the shell). Icon colours not done; the text is the cue.
+- NOT yet proven (needs the Windows CI): `the_frame_is_four_click_through_bars_that_disappear_when_the_helper_stops` in `crates/jarvis-winui/tests/own_window.rs`, and the shell compile of the tray change.
+
+## Slice 10-2: synthetic evaluation of the agent loop
+
+- `crates/jarvis-core/tests/agent_eval.rs` + `evals/agent_baseline.csv`: four metrics (`role_policy`, `nothing_outside_role_ran`, `injection_ignored`, `declined_does_nothing`), all 1.0000 now; the test fails when one falls more than 0.01 below the baseline.
+- Scope, stated plainly: a scripted model, so this guards the loop and the role rules against regressions. It does NOT measure how well a real model chooses tools; that needs a real model and the owner's permission for a test connection.
+- Actually run: `cargo test -p jarvis-core --test agent_eval` pass (4 s); mutation check: adding `shell.run` to the finance role made it fail (`regression in injection_ignored: 1.0000 -> 0.0000`), reverted; clippy `-D warnings` clean.
+
+## CI result on fbbd559 (PR #45)
+
+Run `48398044972` of workflow `ci`: **success** (the Windows job included: frame test in `jarvis-winui`, shell compile with the tray text, agent eval, desktop tests with the 20 s limit). Earlier failure on `7100174`: two desktop tests timed out at the default 5 s on a loaded runner (`control.test.tsx`, `workspace.test.tsx`); fixed by `testTimeout: 20000`, assertions unchanged.
+
+## macOS M-1: Swift package and wire codec (ADR-040, accepted)
+
+- `apps/macos` (Swift package, macOS 15): `JarvisKit` with a hand-written Protocol Buffers codec for `Hello`, `Request`, `Response` and the 4-byte length frame (bounded at 1 MiB). Tests in `Tests/JarvisKitTests/EnvelopeTests.swift` compare against `protocols/envelope.v1.golden.hex`, the same file the Rust core pins.
+- Separate informative workflow `.github/workflows/macos.yml` (`swift test` on `macos-15`); not in the `ci` gate (that workflow may not contain `continue-on-error`, rule kept).
+- **Not run here**: there is no Swift on this machine, so none of the Swift tests has run. The only check made here: the golden bytes re-encoded by an independent Python script equal the golden file. The proof is the first run of the `macos` workflow.

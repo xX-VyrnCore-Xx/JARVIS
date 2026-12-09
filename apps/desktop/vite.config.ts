@@ -11,5 +11,5 @@ export default defineConfig({
   ],
   // The 3D avatar is its own chunk, loaded only when the window has a GPU.
   build: { chunkSizeWarningLimit: 1000 },
-  test: { environment: "jsdom", globals: false, include: ["src/**/*.test.{ts,tsx}"], setupFiles: ["src/test-setup.ts"] },
+  test: { environment: "jsdom", globals: false, include: ["src/**/*.test.{ts,tsx}"], setupFiles: ["src/test-setup.ts"], testTimeout: 20000 },
 });

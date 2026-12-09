@@ -63,7 +63,7 @@ pub struct Role {
 }
 
 /// How a tool is run and which arguments it takes: (name, keys that must be text, keys that may be absent).
-pub const TOOLS: [(&str, &[&str], &[&str]); 12] = [
+pub const TOOLS: [(&str, &[&str], &[&str]); 15] = [
     ("fs.list", &["path"], &[]),
     ("fs.read", &["path"], &["offset", "length"]),
     ("fs.search", &["path", "mode", "query"], &[]),
@@ -80,10 +80,18 @@ pub const TOOLS: [(&str, &[&str], &[&str]); 12] = [
     ("web.fetch", &["url"], &[]),
     ("ui.windows", &[], &[]),
     ("ui.look", &["window"], &[]),
+    ("ui.invoke", &["window", "element"], &[]),
+    ("ui.type", &["window", "element", "text"], &[]),
+    ("ui.key", &["window", "keys"], &[]),
 ];
 
 fn is_change(tool: &str) -> bool {
-    tool.starts_with("file.") || tool == "shell.run"
+    tool.starts_with("file.") || tool == "shell.run" || is_ui_action(tool)
+}
+
+/// Acting on a window: always an approval (ADR-039).
+fn is_ui_action(tool: &str) -> bool {
+    matches!(tool, "ui.invoke" | "ui.type" | "ui.key")
 }
 
 /// Read one action: the whole reply must be a single JSON object, nothing around it.
@@ -429,7 +437,7 @@ impl Core {
                     };
                     // A page from the web is public data the model asked for; only local results can be kept back.
                     // Text read from the screen follows its own switch, off unless the owner approved it (ADR-039).
-                    let screen = tool.starts_with("ui.");
+                    let screen = matches!(tool.as_str(), "ui.windows" | "ui.look");
                     let withheld = if web {
                         false
                     } else if screen {
@@ -513,7 +521,7 @@ impl Core {
                     Err(e) => fail(e),
                 };
             }
-        } else if tool.starts_with("ui.") {
+        } else if tool.starts_with("ui.") && !is_ui_action(tool) {
             return match self.ui_call(tool, args) {
                 Ok(t) => ("ok".into(), t),
                 Err(e) => fail(e),
@@ -529,6 +537,8 @@ impl Core {
             self.proc_request(args)
         } else if tool == "web.fetch" {
             self.web_request(args["url"].as_str().unwrap_or_default())
+        } else if is_ui_action(tool) {
+            self.ui_act_request(tool, args)
         } else {
             let mut a = args.clone();
             a["op"] = json!(tool.trim_start_matches("file."));
@@ -569,7 +579,7 @@ impl Core {
                                 "the run ended while the action was running".into(),
                             );
                         }
-                        if tool == "shell.run" || tool == "web.fetch" {
+                        if tool == "shell.run" || tool == "web.fetch" || is_ui_action(tool) {
                             match self.proc_result(&approval) {
                                 Ok(v) if v["state"] == "done" => {
                                     return ("ok".into(), v.to_string())
@@ -624,6 +634,9 @@ pub fn roles() -> Vec<Role> {
         "shell.run",
         "ui.windows",
         "ui.look",
+        "ui.invoke",
+        "ui.type",
+        "ui.key",
     ];
     let programmer = [
         "fs.list",
@@ -638,6 +651,9 @@ pub fn roles() -> Vec<Role> {
         "web.fetch",
         "ui.windows",
         "ui.look",
+        "ui.invoke",
+        "ui.type",
+        "ui.key",
     ];
     vec![
         r("programmer", &programmer, "Role: software developer. Read the code first, make small changes, and run the project's own tests with shell.run to check your work. You may read public documentation with web.fetch, never putting anything from the owner's files into an address. Say what you changed and what you verified."),
