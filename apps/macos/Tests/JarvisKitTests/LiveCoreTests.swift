@@ -12,7 +12,8 @@ final class LiveCoreTests: XCTestCase {
     }
 
     func testTheRealCoreAnswersPing() throws {
-        XCTAssertTrue(try client().ping())
+        let c = try client()
+        XCTAssertTrue(try c.ping())
     }
 
     func testTheRealCoreSnapshotReadsAsAReadyIdleView() throws {
