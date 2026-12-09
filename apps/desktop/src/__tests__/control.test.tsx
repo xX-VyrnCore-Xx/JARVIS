@@ -145,6 +145,17 @@ describe("TEST-UX-900 the owner can configure policy, inspect memory and cancel 
     expect(core.aiTestCalls).toBe(2);
   });
 
+  it("when only some models answer, the test still works and names each one that does not, with a next step", async () => {
+    at("cloud");
+    const core = Object.assign(new FakeCore(), { aiNow: { configured: true, ready: true, provider: "nvidia-nim", model: "m/x", key_present: true, prompt_only: true, blockers: [], credits: [] }, aiTestFailed: [{ model: "m/fast", reason: "this model is no longer offered (410): choose another model in the providers file" }] });
+    setup(core);
+    await userEvent.click(await screen.findByRole("button", { name: "Test connection" }));
+    await screen.findByText(/It works: m\/x answered/);
+    const note = screen.getByText(/m\/fast did not answer/);
+    expect(note.textContent).toMatch(/no longer offered/);
+    expect(note.textContent).toMatch(/Choose another model in the providers file/);
+  });
+
   it("lists every model with the kind of request it handles", async () => {
     at("cloud");
     const models = [{ id: "nvidia-nim", tier: "general", model: "m/general" }, { id: "nvidia-nim-fast", tier: "fast", model: "m/fast" }, { id: "nvidia-nim-strong", tier: "strong", model: "m/strong" }];

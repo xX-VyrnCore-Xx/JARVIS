@@ -180,8 +180,9 @@ export class FakeCore implements CoreBridge {
   async requestModel(id: string) { this.modelRequests.push(id); }
   async removeModel(id: string) { this.modelRemovals.push(id); this.modelsNow.models = this.modelsNow.models.map((m) => m.id === id ? { ...m, state: "absent" as const, percent: 0 } : m); return structuredClone(this.modelsNow); }
   aiTestError = "";
+  aiTestFailed: { model: string; reason: string }[] = [];
   aiTestCalls = 0;
-  async aiTest() { this.aiTestCalls += 1; if (this.aiTestError) throw new Error(this.aiTestError); return { ok: true, model: "m/x", sample: "ready", latency_ms: 321 }; }
+  async aiTest() { this.aiTestCalls += 1; if (this.aiTestError) throw new Error(this.aiTestError); return { ok: true, model: "m/x", sample: "ready", latency_ms: 321, failed: this.aiTestFailed }; }
   async ai() { return structuredClone(this.aiNow); }
   async setAiQuota(window: "day" | "month", maxRequests: number, maxTokens: number) {
     this.quotaCalls.push([window, maxRequests, maxTokens]);

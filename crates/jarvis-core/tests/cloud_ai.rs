@@ -564,7 +564,8 @@ fn when_the_chosen_model_is_gone_the_next_one_answers_and_a_total_failure_is_rep
 }
 
 #[test]
-fn the_connection_test_checks_every_model_and_names_the_one_that_fails() {
+fn the_connection_test_checks_every_model_and_reports_each_failure_but_fails_only_when_none_answers(
+) {
     let dir = tmp("orch-test");
     let core = start(&dir.join("d"));
     let net = Arc::new(FixtureTransport::default());
@@ -593,12 +594,41 @@ fn the_connection_test_checks_every_model_and_names_the_one_that_fails() {
     keys.put("provider:nvidia-nim", b"test-key").unwrap();
     core.attach_cloud_ai(&ai(true, false), FAMILY, net.clone(), keys)
         .unwrap();
-    let e = core.ai_test().unwrap_err();
+    // Two of three work: the test succeeds and names the one that does not, with its reason.
+    let v = core.ai_test().unwrap();
+    assert_eq!(v["ok"], json!(true));
+    let failed = v["failed"].as_array().unwrap();
+    assert_eq!(failed.len(), 1, "{v}");
+    assert_eq!(failed[0]["model"], json!("m/fast"));
     assert!(
-        e.message.contains("m/fast"),
-        "the failing model is named: {}",
-        e.message
+        failed[0]["reason"].as_str().unwrap().contains("410")
+            || failed[0]["reason"]
+                .as_str()
+                .unwrap()
+                .contains("no longer offered")
     );
-    assert!(!e.message.contains("test-key"));
+    assert!(!v.to_string().contains("test-key"));
     core.shutdown();
+
+    // Nothing answers: now it is an error that lists every model.
+    let dir2 = tmp("orch-test-none");
+    let core2 = start(&dir2.join("d"));
+    let net2 = Arc::new(FixtureTransport::default());
+    net2.always(
+        "integrate.api.nvidia.com",
+        Step::Respond {
+            status: 403,
+            body: "{}".into(),
+        },
+    );
+    let keys2 = Arc::new(MemoryKeyStore::default());
+    keys2.put("provider:nvidia-nim", b"test-key").unwrap();
+    core2
+        .attach_cloud_ai(&ai(true, false), FAMILY, net2, keys2)
+        .unwrap();
+    let e = core2.ai_test().unwrap_err();
+    for m in ["m/general", "m/fast", "m/strong"] {
+        assert!(e.message.contains(m), "{m}: {}", e.message);
+    }
+    core2.shutdown();
 }
