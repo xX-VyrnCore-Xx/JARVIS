@@ -642,6 +642,7 @@ dependencies = [
  "jarvis-host",
  "jarvis-privacy",
  "jarvis-store",
+ "jarvis-tools",
  "serde",
  "serde_json",
  "toml",

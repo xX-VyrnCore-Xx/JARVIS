@@ -841,3 +841,12 @@ Commands run: `cargo test -p jarvis-core --test agent_web --test agent_loop --te
 -> clean; `npx vitest run` -> 235 passed; `npx tsc --noEmit` -> clean. The Tauri shell tests cannot run offline here (missing crate), the allowlist
 edit (`web.host` open; `web.request`/`web.fetch` closed) is checked by CI only.
 Not done: the real network transport (7a-3) and wiring it in `jarvisd`.
+
+## Slice 7a-3: the real network for web reading (ADR-038)
+
+`crates/jarvis-gateway/src/web_net.rs`: `SystemResolver` (system lookup, abandoned after 8 s) and `HttpsGet` (ureq: https only, no redirect, no proxy,
+no cookies, fixed `JARVIS/<version>` agent, GET only, connects only to the one address the core already checked through a pinned resolver, 15 s,
+reads at most 1 MiB + 1 byte, downloads nothing for a non-200 answer). Wired in `jarvisd` through `attach_web`.
+Local proof is limited to a unit test (localhost resolves to loopback, a closed port is a quick plain error) and the type/lint checks:
+`cargo test -p jarvis-gateway` passed, `cargo clippy --workspace --all-targets -- -D warnings` clean, `jarvis-check deps` and `docs-status` pass.
+**Not proven:** a real page fetched over TLS from the owner's PC; that is the owner's check (set Cloud AI, allow a host, ask the Researcher to read a page).

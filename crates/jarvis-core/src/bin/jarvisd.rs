@@ -75,6 +75,12 @@ fn main() {
         )),
         std::sync::Arc::new(jarvis_core::google::SystemOpener),
     );
+    // Web pages for the agent (ADR-038): https only, each address checked by the core, no cookies, no
+    // proxy; every page asks the owner unless its host is on the owner's list and nothing local was read.
+    core.attach_web(std::sync::Arc::new(jarvis_core::web::WebNet {
+        resolver: std::sync::Arc::new(jarvis_gateway::web_net::SystemResolver),
+        transport: std::sync::Arc::new(jarvis_gateway::web_net::HttpsGet),
+    }));
     // Knowledge: only the folders the owner lists in `knowledge.roots`; nothing is indexed until asked.
     if let Some(c) = loaded.as_ref().filter(|c| !c.knowledge.roots.is_empty()) {
         let roots: Vec<PathBuf> = c.knowledge.roots.iter().map(PathBuf::from).collect();
