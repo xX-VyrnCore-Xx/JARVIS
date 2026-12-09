@@ -811,3 +811,15 @@ Commands run:
 - `an_isolated_run_cleans_up_after_itself`: the working-folder grant was written after the TEMP grant while TEMP sits inside the folder, so the folder's inheritance pass could overwrite it. The folder is now granted first, TEMP last, revoked in reverse; the failure message now includes stderr.
 - `the_worker_environment_is_built_from_nothing`: test bug, Windows reports `COMSPEC` for `ComSpec`; compared case-insensitively.
 Local proof is only `cargo test -p jarvis-tools --test proc` and the windows-gnu type-check; the result is pending the next CI run.
+
+## Slice 7a-1: web reading rules (ADR-038 accepted, owner approval 2026-12-09)
+
+`crates/jarvis-tools/src/web.rs` holds only the pure rules; the network sits behind a `Resolver` and a `Transport` trait.
+Tests (`crates/jarvis-tools/tests/web.rs`, 11, all synthetic, no network): accepted/refused address shapes (28 bad forms incl.
+credentials, ports, IP literals in decimal/hex/short form, local names, non-ASCII, too long); 35 blocked and 8 allowed IP
+addresses (loopback, private, link-local/metadata, CGNAT, documentation, Teredo, 6to4, NAT64, IPv4-mapped); redirects
+(same scheme only, rechecked, at most 5); content types; HTML to text (scripts, styles, comments, hidden elements,
+`noscript` removed; entities; links listed only if safe); broken HTML does not hang; the fetch loop connects only to the
+checked address, refuses a name with any internal address before any connection, and rechecks every redirect.
+Commands: `cargo test -p jarvis-tools --test web` -> 11 passed; `cargo clippy -p jarvis-tools --all-targets -- -D warnings` -> clean.
+Not done yet: the core integration (approval, allowlist, taint), the real network transport, the UI.
