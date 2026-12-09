@@ -65,6 +65,7 @@ export function tauriBridge(): CoreBridge {
     async commandResult(approval) { return JSON.parse(await call("get.proc.result", JSON.stringify({ approval }))) as CommandResult; },
     async setScreenCloud(on) { return JSON.parse(await call("ui.cloud", JSON.stringify({ on }), crypto.randomUUID())) as Requested | { screen_cloud: false }; },
     async setWebHost(host, on) { return JSON.parse(await call("web.host", JSON.stringify({ host, on }), crypto.randomUUID())) as Requested | { web: false }; },
+    async setUiDenied(program, on) { return JSON.parse(await call("ui.deny", JSON.stringify({ program, on }), crypto.randomUUID())) as Requested | { ui_denied: string[] }; },
     async setFolderCloud(path, on) { return JSON.parse(await call("folder.cloud", JSON.stringify({ path, on }), crypto.randomUUID())) as Requested | { cloud: false }; },
     async agent() { return JSON.parse(await call("get.agentrun", "{}")) as AgentView; },
     async startAgent(role, goal) { await call("agentrun.start", JSON.stringify({ role, goal }), crypto.randomUUID()); },

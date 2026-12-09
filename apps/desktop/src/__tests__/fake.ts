@@ -171,6 +171,16 @@ export class FakeCore implements CoreBridge {
     if (!on) { this.toolsNow = { ...this.toolsNow, screen_cloud: false }; return { screen_cloud: false as const }; }
     return { approval: "ap-6", summary: "Allow screen text to be sent to the cloud model." };
   }
+  denyCalls: [string, boolean][] = [];
+  async setUiDenied(program: string, on: boolean) {
+    this.denyCalls.push([program, on]);
+    if (on) {
+      const next = [...new Set([...(this.toolsNow.ui_denied ?? []), program])].sort();
+      this.toolsNow = { ...this.toolsNow, ui_denied: next };
+      return { ui_denied: next };
+    }
+    return { approval: "ap-7", summary: `Allow an agent to look at "${program}" again.` };
+  }
   webCalls: [string, boolean][] = [];
   async setWebHost(host: string, on: boolean) {
     this.webCalls.push([host, on]);

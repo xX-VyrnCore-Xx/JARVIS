@@ -101,4 +101,20 @@ describe("TEST-UX-907 the owner delegates a goal to an agent and watches it (ADR
     expect(await screen.findByText(/Waiting for your approval in Approvals/)).toBeTruthy();
     expect(check.checked).toBe(false);
   });
+
+  it("lets the owner add a program an agent never looks at (at once) and asks before taking one off", async () => {
+    const core = new FakeCore();
+    core.toolsNow = { ...core.toolsNow, ui_denied: ["notepad"] };
+    render(<Agent bridge={core} />);
+    const box = within(await screen.findByLabelText("Programs never looked at"));
+    expect(await box.findByText("notepad")).toBeTruthy();
+    await userEvent.type(box.getByLabelText(/Program to add/), "calc");
+    await userEvent.click(box.getByRole("button", { name: "Never look at this program" }));
+    expect(core.denyCalls).toEqual([["calc", true]]);
+    expect(await box.findByText("calc")).toBeTruthy();
+    await userEvent.click(box.getByRole("button", { name: "Allow notepad again" }));
+    expect(core.denyCalls[1]).toEqual(["notepad", false]);
+    expect(await screen.findByText(/Waiting for your approval in Approvals/)).toBeTruthy();
+    expect(box.getByText("notepad")).toBeTruthy();
+  });
 });

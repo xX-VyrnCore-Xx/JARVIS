@@ -398,3 +398,68 @@ fn the_emergency_stop_ends_a_running_agent_and_cancels_what_it_was_waiting_for()
         "nothing is left to be granted later"
     );
 }
+
+#[test]
+fn the_owner_can_add_programs_the_agent_never_looks_at_or_acts_on_and_taking_one_off_asks() {
+    let (data, docs) = (tmp("i-data"), tmp("i-docs"));
+    let (core, sh) = start(&data, &docs);
+    // Adding only narrows what an agent may do: no approval, in force at once, shown in the status.
+    let r = core.ui_deny("Notepad", true).unwrap();
+    assert!(r["approval"].is_null(), "{r}");
+    assert_eq!(
+        core.tools_status().unwrap()["ui_denied"],
+        json!(["notepad"])
+    );
+    let m = Script::new(&[
+        tool("ui.windows", json!({})),
+        tool("ui.invoke", json!({"window": "100", "element": "e1"})),
+        fin("x"),
+    ]);
+    let r = go(&core, &m);
+    assert!(
+        !r.steps[0].shown.contains("notepad"),
+        "{}",
+        r.steps[0].shown
+    );
+    assert_ne!(r.steps[1].outcome, "ok");
+    assert!(core.pending_approvals().unwrap().is_empty());
+    assert!(sh.done.lock().unwrap().is_empty());
+    // Taking it off widens access: an approval, and nothing changes before the grant.
+    let r = core.ui_deny("notepad", false).unwrap();
+    assert!(r["approval"].is_string());
+    assert_eq!(
+        core.tools_status().unwrap()["ui_denied"],
+        json!(["notepad"])
+    );
+    owner(core.clone(), vec![true], None).join().unwrap();
+    assert_eq!(core.tools_status().unwrap()["ui_denied"], json!([]));
+    let m = Script::new(&[tool("ui.windows", json!({})), fin("x")]);
+    assert!(go(&core, &m).steps[0].shown.contains("notepad"));
+}
+
+#[test]
+fn only_plain_program_names_are_accepted_and_the_built_in_list_cannot_be_taken_off() {
+    let (data, docs) = (tmp("j-data"), tmp("j-docs"));
+    let (core, _sh) = start(&data, &docs);
+    for bad in [
+        "",
+        "  ",
+        "a/b",
+        "..\\x",
+        "..",
+        ".hidden",
+        "x".repeat(61).as_str(),
+        "a\u{0}b",
+    ] {
+        assert!(core.ui_deny(bad, true).is_err(), "{bad:?}");
+    }
+    // A program name may have a space or a dot in it, like the real ones.
+    core.ui_deny(" Some App ", true).unwrap();
+    assert_eq!(
+        core.tools_status().unwrap()["ui_denied"],
+        json!(["some app"])
+    );
+    // A built-in program is always refused: adding it is harmless, taking it off is not possible.
+    assert!(core.ui_deny("keepassxc", false).is_err());
+    assert!(core.ui_deny("KeePassXC", false).is_err());
+}

@@ -44,6 +44,60 @@ impl Core {
             })
     }
 
+    /// The programs the owner added to the list of those an agent never looks at or acts on.
+    pub(crate) fn ui_denied(&self) -> Result<Vec<String>, JarvisError> {
+        self.store.read(|c| {
+            let mut st = c.prepare("SELECT program FROM ui_denied ORDER BY program")?;
+            let rows = st.query_map([], |r| r.get::<_, String>(0))?;
+            rows.collect::<Result<Vec<_>, _>>()
+        })
+    }
+
+    /// Add a program to the owner's list (narrows what an agent may do: no approval) or take it off (widens
+    /// it: an approval). The built-in list cannot be taken off.
+    pub fn ui_deny(&self, program: &str, on: bool) -> Result<Value, JarvisError> {
+        self.admit()?;
+        self.tools()?;
+        let p = program.trim().to_lowercase();
+        let ok = !p.is_empty()
+            && p.chars().count() <= 60
+            && !p.starts_with('.')
+            && !p.contains("..")
+            && p.chars()
+                .all(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | '.' | ' '));
+        if !ok {
+            return Err(invalid("a program name only, like notepad"));
+        }
+        if on {
+            if self.ui_denied()?.len() >= 100 {
+                return Err(invalid("the list of programs is full"));
+            }
+            let now = jarvis_contracts::now_unix_ms();
+            self.store.write(|tx| {
+                tx.execute(
+                    "INSERT OR IGNORE INTO ui_denied(program, added_at) VALUES (?1, ?2)",
+                    jarvis_store::rusqlite::params![p, now],
+                )
+            })?;
+            self.audit_tool("ui.deny", &p, "allowed", "ON");
+            return Ok(json!({"ui_denied": self.ui_denied()?}));
+        }
+        if ui::DENIED_PROGRAMS.contains(&p.as_str()) {
+            return Err(invalid(
+                "that program is always refused and cannot be taken off",
+            ));
+        }
+        let summary = format!(
+            "Allow an agent to look at and act on \"{p}\" again (with your approval for each action). You can add it back at any time."
+        );
+        let id = self.ask_core(
+            &format!("{PREFIX}allow"),
+            &json!({"program": p}).to_string(),
+            &summary,
+        )?;
+        Ok(json!({"approval": id, "summary": summary}))
+    }
+
     /// May text read from the screen be shown to the cloud model? Off unless the owner approved it.
     pub fn screen_cloud_ok(&self) -> bool {
         self.store
@@ -76,6 +130,15 @@ impl Core {
         if p.tool == ACT {
             return self.run_ui_act(p);
         }
+        if p.tool == format!("{PREFIX}allow") {
+            let t: Value = serde_json::from_str(&p.target)
+                .map_err(|_| invalid("the action is not readable"))?;
+            let prog = t["program"].as_str().ok_or_else(|| invalid("no program"))?;
+            self.store
+                .write(|tx| tx.execute("DELETE FROM ui_denied WHERE program = ?1", [prog]))?;
+            self.audit_tool("ui.deny", prog, "allowed", "OFF");
+            return Ok(());
+        }
         if p.tool != format!("{PREFIX}cloud") {
             return Err(invalid("unknown action"));
         }
@@ -90,13 +153,14 @@ impl Core {
         self.admit()?;
         let helper = self.ui_helper()?;
         let me = std::process::id();
+        let extra = self.ui_denied()?;
         let r = match tool {
-            "ui.windows" => ui::windows(helper.as_ref(), me, &[]),
+            "ui.windows" => ui::windows(helper.as_ref(), me, &extra),
             "ui.look" => ui::look(
                 helper.as_ref(),
                 args["window"].as_str().unwrap_or_default(),
                 me,
-                &[],
+                &extra,
             ),
             _ => Err("unknown tool".to_string()),
         };
@@ -168,12 +232,13 @@ impl Core {
             "ui.key" => ("key", Action::Key { keys: text("keys") }),
             _ => return Err(invalid("unknown tool")),
         };
+        let extra = self.ui_denied()?;
         let plan = ui::plan_action(
             helper.as_ref(),
             &text("window"),
             &action,
             std::process::id(),
-            &[],
+            &extra,
         )
         .map_err(|why| {
             self.audit_tool(tool, "", "refused", "PERMISSION_DENIED");
@@ -213,6 +278,7 @@ impl Core {
         };
         let kind = s("kind");
         let tool = format!("ui.{kind}");
+        let extra = self.ui_denied()?;
         // The owner comes first: wait (up to the limit) until they have stopped using the keyboard and mouse,
         // and only then look at the screen again, because the wait can be long.
         let now = self.wait_for_owner(helper.as_ref()).and_then(|()| {
@@ -221,7 +287,7 @@ impl Core {
                 &s("window"),
                 &action,
                 std::process::id(),
-                &[],
+                &extra,
             )
         });
         let outcome: Result<String, String> = match now {

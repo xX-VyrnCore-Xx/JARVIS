@@ -12,7 +12,7 @@ pub struct Migration {
     pub down: &'static str,
 }
 
-pub const LATEST: u32 = 44;
+pub const LATEST: u32 = 45;
 
 pub static MIGRATIONS: &[Migration] = &[
     Migration {
@@ -959,6 +959,12 @@ pub static MIGRATIONS: &[Migration] = &[
         version: 44,
         up: "CREATE TABLE ui_settings(id INTEGER PRIMARY KEY CHECK(id = 1), on_ INTEGER NOT NULL DEFAULT 0 CHECK(on_ IN (0, 1))); INSERT INTO ui_settings(id) VALUES (1);",
         down: "DROP TABLE ui_settings;",
+    },
+    Migration {
+        // Programs the owner never wants an agent to look at or act on, on top of the built-in list (ADR-039).
+        version: 45,
+        up: "CREATE TABLE ui_denied(program TEXT PRIMARY KEY, added_at INTEGER NOT NULL);",
+        down: "DROP TABLE ui_denied;",
     },
 ];
 

@@ -17,9 +17,11 @@ export function Agent({ bridge, pollMs = 1000 }: { bridge: ControlBridge; pollMs
   const [hosts, setHosts] = useState<string[]>([]);
   const [host, setHost] = useState("");
   const [screenCloud, setScreenCloud] = useState(false);
+  const [denied, setDenied] = useState<string[]>([]);
+  const [program, setProgram] = useState("");
 
   const refresh = useCallback(async () => { try { setView(await bridge.agent()); } catch { setProblem("The core did not answer."); } }, [bridge]);
-  const loadHosts = useCallback(async () => { try { const t = await bridge.tools(); setHosts(t.web_hosts ?? []); setScreenCloud(t.screen_cloud === true); } catch { /* the list stays as it was */ } }, [bridge]);
+  const loadHosts = useCallback(async () => { try { const t = await bridge.tools(); setHosts(t.web_hosts ?? []); setScreenCloud(t.screen_cloud === true); setDenied(t.ui_denied ?? []); } catch { /* the list stays as it was */ } }, [bridge]);
   useEffect(() => { void refresh(); void loadHosts(); }, [refresh, loadHosts]);
   const running = view?.run?.running === true;
   useEffect(() => {
@@ -52,6 +54,14 @@ export function Agent({ bridge, pollMs = 1000 }: { bridge: ControlBridge; pollMs
     } catch { setProblem("The core refused that."); }
   };
 
+  const changeDenied = async (p: string, on: boolean) => {
+    setProblem("");
+    try {
+      const r = await bridge.setUiDenied(p, on);
+      if ("approval" in r) setNote(`${r.summary} Waiting for your approval in Approvals.`); else { setProgram(""); await loadHosts(); }
+    } catch { setProblem("The core refused that program name."); }
+  };
+
   const run = view?.run;
   return (
     <section id="sec-agent" className="panel" aria-label="Agent">
@@ -74,6 +84,19 @@ export function Agent({ bridge, pollMs = 1000 }: { bridge: ControlBridge; pollMs
         <p className="note">An agent can look at the text of your open windows (never password fields, password managers or JARVIS itself). What it reads is shown to you, and kept from the cloud model unless you switch this on.</p>
         <label className="check"><input type="checkbox" checked={screenCloud} aria-label="Screen text may be sent to the cloud model"
           onChange={(e) => void changeScreen(e.target.checked)} /> Screen text may be sent to the cloud model</label>
+      </div>
+      <div aria-label="Programs never looked at">
+        <h3>Programs never looked at</h3>
+        <p className="note">Besides the built-in list (password managers, security prompts, remote-control programs and JARVIS itself, which cannot be removed), an agent never looks at or acts on the programs you list here. Adding one takes effect at once; allowing one again asks you first.</p>
+        <ul>
+          {denied.map((d) => (
+            <li key={d} className="row"><span className="mono">{d}</span><Button onClick={() => void changeDenied(d, false)} aria-label={`Allow ${d} again`}>Allow again</Button></li>
+          ))}
+        </ul>
+        <div className="row">
+          <label>Program to add (like notepad)<input value={program} onChange={(e) => setProgram(e.target.value)} autoComplete="off" spellCheck={false} /></label>
+          <Button onClick={() => void changeDenied(program.trim(), true)} disabled={!program.trim()} aria-label="Never look at this program">Add</Button>
+        </div>
       </div>
       <div aria-label="Web pages">
         <h3>Web pages</h3>
