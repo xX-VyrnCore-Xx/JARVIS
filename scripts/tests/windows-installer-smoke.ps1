@@ -68,11 +68,20 @@ try {
     if ($remove.ExitCode -ne 0) {
         throw "Per-user silent uninstallation failed with exit code $($remove.ExitCode)."
     }
-    Start-Sleep -Seconds 2
+    # The NSIS uninstaller can return before it has finished deleting files, so wait for the
+    # removal (at most 30 seconds) and then require it: the checks below are not relaxed.
+    $deadline = (Get-Date).AddSeconds(30)
+    while ((Get-Date) -lt $deadline) {
+        $appRunning = [bool](Get-Process -Id $app.Id -ErrorAction SilentlyContinue)
+        if (-not $appRunning -and -not (Test-Path -LiteralPath $installDir)) { break }
+        Start-Sleep -Milliseconds 500
+    }
     if (Get-Process -Id $app.Id -ErrorAction SilentlyContinue) {
         throw "The desktop app remained running after uninstallation."
     }
     if (Test-Path -LiteralPath $installDir) {
+        $left = (Get-ChildItem -LiteralPath $installDir -Recurse -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName }) -join "; "
+        Write-Output "Left in the application directory after 30 s: $left"
         throw "The per-user application directory remained after uninstallation."
     }
     if (!(Test-Path -LiteralPath $sentinel)) {
