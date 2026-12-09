@@ -1,6 +1,6 @@
 # Windows-first operating agent: plan
 
-Owner decision of 2026-12-09, see [ADR-034](../09-decisions/ADR-034.md). Small slices, each with tests and evidence, each its own pull request, each asking the owner before anything that changes safety, cost or exposure. Nothing below is built yet unless marked.
+Owner decision of 2026-12-09, see [ADR-034](../09-decisions/ADR-034.md) (accepted 2026-12-09). Small slices, each with tests and evidence, each its own pull request, each asking the owner before anything that changes safety, cost or exposure. Nothing below is built yet unless marked.
 
 | # | Slice | Result | Needs owner approval |
 |---|---|---|---|
