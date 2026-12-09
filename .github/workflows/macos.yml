@@ -24,6 +24,8 @@ jobs:
           git checkout --detach "${GITHUB_SHA}"
       - name: JarvisKit tests (Swift)
         run: swift test --package-path apps/macos
+      - name: IPC tests on macOS (peer identity)
+        run: cargo test --locked -q -p jarvis-ipc
       - name: Build the real core
         run: cargo build --locked -p jarvis-core --bin jarvisd --bin jarvis-worker
       - name: Swift client against the real core

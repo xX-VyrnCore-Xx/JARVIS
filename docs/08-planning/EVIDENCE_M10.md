@@ -1004,3 +1004,10 @@ Run `48398044972` of workflow `ci`: **success** (the Windows job included: frame
 - `CoreClient.ping()` and `CoreClient.snapshot()` (decodes the core's `get.snapshot` JSON into a `CoreView`). `LiveCoreTests` (3): ping, a fresh core reads as READY/idle with no tasks or approvals, a wrong token is refused. They skip without `JARVIS_IPC_DIR`, so a plain `swift test` still works.
 - `macos.yml` builds the real `jarvisd` and `jarvis-worker` with cargo, starts the core on a temporary data and socket folder, runs those tests against it, and prints the core log if they fail. This is the first time the Swift client meets the real core, not a stand-in.
 - **Not run**: no Swift here; the proof is the `macos` run on this commit. What is still not covered: live events (`events.subscribe`) and an app that keeps the view up to date.
+
+## macOS M-6: first contact with the real core found a core bug (fixed)
+
+- The first real runs (8a6d09e, 6f8110d, 75999e2) failed: the Swift client got `connectionLost` on its first write. Cause: `jarvis_ipc::transport::peer_uid` returned `None` on every non-Linux Unix, and the server treats `None` as a refusal (fail closed), so **`jarvisd` on macOS dropped every connection**. The comment claimed "macOS and Linux" but only Linux was implemented; the stand-in core in the Swift tests could not show it. This was never exercised on a Mac before.
+- Also found: a write to a closed socket killed the Swift process with SIGPIPE (signal 13). The client now sets `SO_NOSIGPIPE`, so it becomes a `connectionLost` error.
+- Fix (security-relevant, in the direction of the stated design, nothing weakened): on macOS `peer_uid` reads `LOCAL_PEERCRED` (nix `LocalPeerCred`, structure version 0 only); other Unix systems still refuse everyone. The existing tests that pin the check (`peer_uid(...) == Some(me)`, "a peer with another uid is refused before anything is read") now also run on macOS: `macos.yml` gained `cargo test -p jarvis-ipc`.
+- Not run here: the macOS branch itself (compiles only on a Mac); Linux is unchanged. Proof is the `macos` run.

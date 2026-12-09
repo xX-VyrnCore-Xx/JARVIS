@@ -83,7 +83,17 @@ mod unix {
             .map(|c| c.uid())
     }
 
-    #[cfg(not(target_os = "linux"))]
+    /// macOS: `LOCAL_PEERCRED` on the socket. A credential structure of another version is not trusted.
+    #[cfg(target_os = "macos")]
+    pub fn peer_uid(s: &Stream) -> Option<u32> {
+        nix::sys::socket::getsockopt(s, nix::sys::socket::sockopt::LocalPeerCred)
+            .ok()
+            .filter(|c| c.version() == 0)
+            .map(|c| c.uid())
+    }
+
+    /// Any other Unix: the peer cannot be identified, so every peer is refused (fail closed).
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     pub fn peer_uid(_s: &Stream) -> Option<u32> {
         None
     }
