@@ -8,7 +8,8 @@ cd "$(dirname "$0")/.."
 OUT=dist-macos
 rm -rf "$OUT"; mkdir -p "$OUT/JARVIS.app/Contents/MacOS" "$OUT/JARVIS.app/Contents/Resources"
 swift build --package-path apps/macos -c release --product JARVIS
-cargo build --locked --release -p jarvis-core --bin jarvisd --bin jarvis-worker -p jarvis-runner
+cargo build --locked --release -p jarvis-core --bin jarvisd --bin jarvis-worker
+cargo build --locked --release -p jarvis-runner --bin jarvis-runner
 BIN="$(swift build --package-path apps/macos -c release --show-bin-path)"
 cp "$BIN/JARVIS" "$OUT/JARVIS.app/Contents/MacOS/JARVIS"
 cp target/release/jarvisd target/release/jarvis-worker "$OUT/JARVIS.app/Contents/MacOS/"
