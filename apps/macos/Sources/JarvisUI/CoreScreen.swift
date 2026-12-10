@@ -9,11 +9,12 @@ public struct CoreScreen: View {
     public var onDecide: (String, Bool) -> Void
     public var onCancel: (String) -> Void
     public var onControl: (() -> Void)?
+    public var dashboard: DashboardModel?
 
     @State private var tray = false
 
-    public init(view: CoreView, link: CoreLink, onDecide: @escaping (String, Bool) -> Void, onCancel: @escaping (String) -> Void, onControl: (() -> Void)? = nil) {
-        self.view = view; self.link = link; self.onDecide = onDecide; self.onCancel = onCancel; self.onControl = onControl
+    public init(view: CoreView, link: CoreLink, onDecide: @escaping (String, Bool) -> Void, onCancel: @escaping (String) -> Void, onControl: (() -> Void)? = nil, dashboard: DashboardModel? = nil) {
+        self.view = view; self.link = link; self.onDecide = onDecide; self.onCancel = onCancel; self.onControl = onControl; self.dashboard = dashboard
     }
 
     private var mood: Mood { view.mood }
@@ -36,6 +37,7 @@ public struct CoreScreen: View {
                 .frame(maxHeight: .infinity)
             }
             .padding(20)
+            if let d = dashboard { Color.clear.frame(width: 0, height: 0).task { await d.keepFresh() } }
             if let a = view.approvals.first {
                 Color.black.opacity(0.55).ignoresSafeArea()
                 DecisionDialog(approval: a, tint: tint, onDecide: onDecide)
@@ -95,8 +97,8 @@ public struct CoreScreen: View {
 
     private var leftColumn: some View {
         VStack(spacing: 12) {
-            placeholder("System")
-            placeholder("Agents")
+            if let d = dashboard { SystemPanel(model: d, activeTasks: activeCount(view.tasks), tint: tint); AgentsPanel(model: d, tint: tint) }
+            else { placeholder("System"); placeholder("Agents") }
             Panel(title: "Recent activity", icon: "bolt", tint: tint) {
                 if view.activity.isEmpty {
                     Text("Nothing has run yet.").foregroundStyle(Theme.muted)
@@ -118,8 +120,8 @@ public struct CoreScreen: View {
 
     private var rightColumn: some View {
         VStack(spacing: 12) {
-            placeholder("Goals")
-            placeholder("Projects")
+            if let d = dashboard { GoalsPanel(model: d, tint: tint); ProjectsPanel(model: d, tint: tint) }
+            else { placeholder("Goals"); placeholder("Projects") }
             Panel(title: "Notices", icon: "exclamationmark.bubble", tint: tint) {
                 if view.notices.isEmpty {
                     Text("Nothing new.").foregroundStyle(Theme.muted)

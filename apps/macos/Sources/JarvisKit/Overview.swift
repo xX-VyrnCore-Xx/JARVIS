@@ -46,7 +46,7 @@ public struct Overview: Equatable, Sendable {
         return min(100, Int(((shares.max() ?? 0) * 100).rounded()))
     }
 
-    public init(view: CoreView, policy: PolicyView, ai: AiStatus?, memories: Int) {
+    public init(view: CoreView, policy: PolicyView, ai: AiStatus?, memories: Int, host: HostView? = nil) {
         let running = view.tasks.filter { $0.state == "RUNNING" }.count
         let queued = view.tasks.filter { $0.state == "QUEUED" }.count
         let stopping = view.tasks.filter { $0.state == "CANCEL_REQUESTED" }.count
@@ -75,6 +75,8 @@ public struct Overview: Equatable, Sendable {
             OverviewCard(title: "Problems", value: p == 0 ? "None" : "\(p) open", detail: nil, tone: p > 0 ? .bad : .ok),
             OverviewCard(title: "Autonomy", value: level, detail: policy.ceilings.isEmpty ? "Nothing set: the strictest level applies" : nil, tone: .idle),
             OverviewCard(title: "Memory", value: "\(memories) \(memories == 1 ? "item" : "items")", detail: nil, tone: .idle),
+            OverviewCard(title: "Host", value: host.map { "\($0.pressureWords.capitalized) load" } ?? "Unknown", detail: host.map { "Heat: \($0.thermal.lowercased())" },
+                         tone: host == nil ? .idle : (host!.pressure == "Normal" ? .ok : .warn)),
             OverviewCard(title: "Cloud AI", value: cloud, detail: cloudDetail, tone: ai?.ready == true ? .ok : .warn),
         ]
     }

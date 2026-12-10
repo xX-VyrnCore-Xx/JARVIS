@@ -1058,7 +1058,7 @@ Run `48398044972` of workflow `ci`: **success** (the Windows job included: frame
 
 - PR #52 (C-3) merged (3503199); `ci` and `macos` were green (the first `macos` run was cancelled by GitHub for lack of a runner and passed on its one rerun).
 - C-4: the Overview page, now the first one: what needs the owner (decisions, problems, Cloud AI not ready, no autonomy limit, each with a link to the fixing page), a task pipeline (running, queued, stopping), cards (Core, Work, Decisions, Problems, Autonomy, Memory, Cloud AI) with the tone also written in words, and the usage of the tightest cloud window. Logic in `JarvisKit/Overview.swift` (`Overview`, derived only from what the core reported); `OverviewTests` cover attention, safe mode, work counts, cloud not ready, credit use.
-- Left out on purpose: host telemetry (CPU, RAM, storage, GPU) and the Gmail/Calendar/GitHub connector rows: the Mac core has no host reading page and no Google or GitHub connection yet.
+- Left out here (corrected in C-9): host telemetry. The note that the Mac core has no host reading was wrong: `get.host` is Mac-native (it reads with `top`); C-9 adds it. The Gmail/Calendar/GitHub connector rows were added in C-8.
 - Not run: Swift here; proof is the `macos` run on this commit. How the page looks is not checked by anyone.
 
 ## macOS C-5: Appearance page (written, not yet run)
@@ -1094,3 +1094,11 @@ Run `48398044972` of workflow `ci`: **success** (the Windows job included: frame
 - Tests: `ServicesDecodeTests` (all shapes), `LiveServicesTests` against the real `jarvisd` (every page reads, the wake word is off and switching it off needs no approval, GitHub is refused without a key). Google sign-in already opens the browser with macOS `open` (restricted to accounts.google.com).
 - Not proven: that a voice model downloads and installs on a Mac, that speech recognition and the wake word work, that the Mac voice list and preview work, and that Google sign-in completes. None can be exercised on the CI runner (no approver, no microphone, no keys). How the pages look is not checked by anyone. Not run: Swift here; proof is the `macos` run on this commit.
 - After this PR every Control Center page of the Windows app exists on the Mac, except that Commands is an explanation and the web-host, screen-text, memory-to-cloud and denied-program switches are not ported (reason in C-7).
+
+## macOS C-9: the main screen's side panels (written, not yet run)
+
+- PR #57 (C-8) merged (7a3daa6), `ci`, `windows` and `macos` green.
+- C-9: the four placeholders on the main screen are real: System status (health derived from pressure and heat, and CPU, RAM, storage and GPU readings with an unavailable reading shown as "Unavailable", never as 0), Agents (profiles with active/idle), Today's goals (at most 12, 80 characters, kept in `goals.json` in the support folder only) and Projects (progress). They read again every ten seconds while the screen is open. The Overview page gained a Host card.
+- Correction: C-4 said the Mac has no host reading. It has (`get.host`, same JSON as Windows). Fixed above.
+- Code: `JarvisKit/Dashboard.swift` (`HostView`, `Goals`, `GoalStore`, `CoreHost`), `JarvisUI/Dashboard.swift`. Tests: `DashboardTests` (decoding, missing readings stay missing, health formula, goal limits, goals survive a restart, damaged file is empty), `LiveHostTests` against the real core, and an Overview host-card test.
+- Not proven: how the panels look; that `top` readings are available on a real Mac (the CI runner gives some, the test only asserts the core answers). Not run: Swift here; proof is the `macos` run on this commit.
