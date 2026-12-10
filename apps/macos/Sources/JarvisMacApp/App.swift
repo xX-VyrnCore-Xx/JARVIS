@@ -8,7 +8,14 @@ struct JarvisApp: App {
 
     var body: some Scene {
         WindowGroup("JARVIS") {
-            CoreScreen(view: model.view, link: model.link, onDecide: model.decide, onCancel: model.cancel)
+            Group {
+                if model.showControl {
+                    ControlCenterScreen(view: model.view, model: model.control, onCancel: model.cancel, onDecide: model.decide, onBack: { model.showControl = false })
+                } else {
+                    CoreScreen(view: model.view, link: model.link, onDecide: model.decide, onCancel: model.cancel,
+                               onControl: { model.showControl = true })
+                }
+            }
                 .frame(minWidth: 1100, minHeight: 700)
                 .preferredColorScheme(.dark)
                 .task { model.start() }
@@ -22,6 +29,8 @@ struct JarvisApp: App {
 final class AppModel: ObservableObject {
     @Published var view = CoreView()
     @Published var link = CoreLink.connecting
+    @Published var showControl = false
+    lazy var control = ControlModel(api: CoreControl(dir: ipc))
     private var feed: CoreFeed?
     private var core: Process?
     private var started = false

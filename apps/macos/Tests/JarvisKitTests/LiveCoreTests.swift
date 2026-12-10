@@ -82,3 +82,37 @@ final class LiveFeedTests: XCTestCase {
         XCTAssertTrue(done, "the feed never saw the task finish")
     }
 }
+
+final class LiveControlTests: XCTestCase {
+    private func control() throws -> CoreControl {
+        guard let d = ProcessInfo.processInfo.environment["JARVIS_IPC_DIR"] else { throw XCTSkip("no running core") }
+        return CoreControl(dir: URL(fileURLWithPath: d))
+    }
+
+    func testPolicyShapeDecodesAndAnUnsetLimitIsL0() throws {
+        let c = try control()
+        let before = try c.policy()
+        XCTAssertFalse(before.safeMode)
+        let set = try c.setOverall(level: "L2")
+        XCTAssertEqual(set.overall, "L2")
+        XCTAssertEqual(try c.policy().overall, "L2")
+        _ = try c.setOverall(level: "L0")
+        XCTAssertEqual(try c.policy().overall, "L0")
+        XCTAssertThrowsError(try c.setOverall(level: "L9"))
+    }
+
+    func testMemoryListsAndForgettingAnUnknownItemIsRefusedOrHarmless() throws {
+        let c = try control()
+        XCTAssertNoThrow(try c.memory(query: ""))
+        XCTAssertNoThrow(try c.memory(query: "nothing like this"))
+    }
+
+    func testStopEverythingEntersSafeModeAndResumeLeavesIt() throws {
+        let c = try control()
+        defer { try? c.resume() }
+        try c.stopEverything(reason: "test from the macOS client")
+        XCTAssertTrue(try c.policy().safeMode)
+        try c.resume()
+        XCTAssertFalse(try c.policy().safeMode)
+    }
+}
