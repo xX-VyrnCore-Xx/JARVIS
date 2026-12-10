@@ -26,24 +26,47 @@ res "$work/probe-free" write "$out/free.txt"
 res "$work/probe-free" net "$port"
 if [ "$(uname)" != "Darwin" ]; then echo "INFO not macOS: sandbox questions not tested"; exit 0; fi
 
-cp "$work/probe-free" "$work/probe-box"
-codesign --force --sign - --entitlements "$here/sandbox.entitlements" "$work/probe-box" || { echo "HARNESS codesign failed"; exit 1; }
-codesign -d --entitlements - "$work/probe-box" 2>&1 | grep -q app-sandbox && echo "INFO sandbox entitlement present in signature"
+ent="$here/sandbox.entitlements"
+cat > "$work/Info.plist" <<'PL'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>app.jarvis.spike.runner</string>
+<key>CFBundleExecutable</key><string>probe</string>
+<key>CFBundleName</key><string>probe</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleVersion</key><string>1</string>
+</dict></plist>
+PL
 
-verdict() { # name expected-substring actual
-  if echo "$3" | grep -q "$2"; then echo "PASS $1: $3"; else echo "FAIL $1: expected '$2', saw: $3"; fi; }
+# A: bare executable, entitlement only.  B: bare executable with identifier and embedded Info.plist.
+# C: the same inside a minimal .app bundle (how an XPC service is shipped).
+cp "$work/probe-free" "$work/probe-A"
+codesign --force --sign - --entitlements "$ent" "$work/probe-A" || { echo "HARNESS codesign A failed"; exit 1; }
+cc -O1 -o "$work/probe-B" "$here/probe.c" -sectcreate __TEXT __info_plist "$work/Info.plist" || { echo "HARNESS compile B failed"; exit 1; }
+codesign --force --sign - -i app.jarvis.spike.runner --entitlements "$ent" "$work/probe-B" || { echo "HARNESS codesign B failed"; exit 1; }
+mkdir -p "$work/C.app/Contents/MacOS"; cp "$work/Info.plist" "$work/C.app/Contents/"
+cp "$work/probe-free" "$work/C.app/Contents/MacOS/probe"
+codesign --force --sign - --entitlements "$ent" "$work/C.app" || { echo "HARNESS codesign C failed"; exit 1; }
+codesign -d --entitlements - "$work/probe-A" 2>&1 | grep -q app-sandbox && echo "INFO sandbox entitlement present in signature"
 
-echo "== Q1 sandbox enforced for an ad hoc signed helper: write outside any granted folder =="
-verdict Q1 "denied" "$(res "$work/probe-box" write "$out/boxed.txt")"
-echo "== Q2 network blocked =="
-verdict Q2 "denied" "$(res "$work/probe-box" net "$port")"
-echo "== Q3 granted folder through an inherited directory descriptor =="
-exec 7<"$out"
-verdict Q3-fd "ok" "$(res "$work/probe-box" dirfd_write 7 via-fd.txt)"
-verdict Q3-outside "denied" "$(res "$work/probe-box" write "$out/not-via-fd.txt")"
-exec 7<&-
-echo "== Q4 process limit: tries to start 200 children with a limit of 8 =="
-echo "INFO $(res "$work/probe-box" nproc 8)"
+# Like res, but when the program gives no answer, say how it ended and what it wrote to stderr.
+run() { local o rc; o="$("$@" 2>"$work/err")"; rc=$?
+  if echo "$o" | grep -q '^RESULT'; then echo "$o" | grep '^RESULT'; else echo "RESULT none exit=$rc stderr=$(head -c 300 "$work/err" | tr '\n' ' ')"; fi; }
+verdict() { if echo "$3" | grep -q "$2"; then echo "PASS $1: $3"; else echo "FAIL $1: expected '$2', saw: $3"; fi; }
+
+for v in A B C; do
+  case $v in A) bin="$work/probe-A";; B) bin="$work/probe-B";; C) bin="$work/C.app/Contents/MacOS/probe";; esac
+  echo "== variant $v =="
+  echo "INFO control-in-variant: $(run "$bin" write "$work/ctl.txt")"
+  verdict "Q1[$v] write outside the granted folder" "denied" "$(run "$bin" write "$out/boxed-$v.txt")"
+  verdict "Q2[$v] network" "denied" "$(run "$bin" net "$port")"
+  exec 7<"$out"
+  verdict "Q3[$v] write through inherited folder descriptor" "ok" "$(run "$bin" dirfd_write 7 via-fd-$v.txt)"
+  exec 7<&-
+  echo "INFO Q4[$v] $(run "$bin" nproc 8)"
+done
+echo "INFO sandbox log: $(log show --last 3m --predicate 'sender == "Sandbox" OR sender == "amfid" OR eventMessage CONTAINS "spike"' 2>/dev/null | tail -n 12 | tr '\n' '|' | head -c 1500)"
 echo "== Q5 fail closed: a helper without the sandbox entitlement must be recognised before it is started =="
 if codesign -d --entitlements - "$work/probe-free" 2>&1 | grep -q app-sandbox; then echo "FAIL Q5: unsandboxed helper looks sandboxed"; else echo "PASS Q5: precheck (codesign entitlement lookup) tells them apart"; fi
 exit 0
