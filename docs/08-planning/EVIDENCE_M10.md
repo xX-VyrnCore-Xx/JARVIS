@@ -1076,3 +1076,12 @@ Run `48398044972` of workflow `ci`: **success** (the Windows job included: frame
 - Only actions that reduce access or data are in the window (retire, revoke, delete, consent, re-read folders). Anything that grants something (a folder, an agent, a device, a command) still waits for the Approvals dialog and is not on the Mac yet.
 - Tests: `EnginesDecodeTests` (all shapes, empty objects) and `LiveEnginesTests` against the real `jarvisd` (every page reads, learning is off without consent, deleting nothing is harmless, unknown device/agent never crashes).
 - Not on the Mac yet: Files, Commands, Delegate, Voice, Connections. Not proven: how the pages look and that the real shapes of an *enabled* engine match (the CI core has them off); Swift not run here, proof is the `macos` run.
+
+## macOS C-7: Files, Commands and Delegate (written, not yet run)
+
+- PR #55 (C-6) merged (15d15c0), `ci` and `macos` green.
+- C-7: Files (allowed folders, browse, read, search, remove an owner folder, cloud-visibility switch, ask to allow a folder, ask to create/replace/move/delete), Commands (ask to run a program with arguments, folder, timeout, write switch; show the result) and Delegate (role, goal, start/stop, live trace read every second, answer). Models and `CoreActions` in `JarvisKit/Actions.swift`.
+- The safety line is unchanged: every one of these only asks. The request waits in the approval dialog, which is shown over every page; nothing runs, changes or opens until the owner grants it. File and program output is plain text, never interpreted.
+- Left out on purpose: the Windows page's switches for web hosts, screen text, memory and denied programs (`ui.*`, `web.host`, `memory.cloud`). They are safety controls whose defaults are the strict ones; the Mac has no screen or web agent yet, so there is nothing to switch.
+- Tests: `ActionsDecodeTests` (shapes, request building, timeout clamp, result wording) and `LiveActionsTests` against the real `jarvisd`: asking for a folder returns a waiting approval and allows nothing, a "no" leaves the folder list unchanged, reading outside allowed folders is refused, a change or command without an allowed folder is refused, the agent view reads and nothing runs.
+- Not proven: that an approved command actually runs and returns output on macOS (no approver in CI), how the pages look. Not run: Swift here; proof is the `macos` run on this commit.
