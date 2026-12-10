@@ -35,4 +35,12 @@ grep -q '\^v\[0-9\]' "$mac" || fail "the macOS preview must be limited to versio
 [ "$(grep -c 'contents: write' "$mac")" = "1" ] || fail "the macOS preview must have exactly one write permission"
 grep -qE "^name: ci$" "$mac" && fail "the macOS preview must not be called ci"
 [ -f "$wf/release.yml" ] && fail "the macOS release workflow was removed with the macOS client (ADR-034)"
+# The native macOS app: built from a version tag that has a release, never a gate, never a signing key.
+macrel=$wf/mac-release.yml
+[ -f "$macrel" ] || fail "mac-release.yml is missing"
+grep -q "pull_request" "$macrel" && fail "the macOS app build must not run on pull requests"
+grep -q '\^v\[0-9\]' "$macrel" || fail "the macOS app build must be limited to version tags"
+[ "$(grep -c 'contents: write' "$macrel")" = "1" ] || fail "the macOS app build must have exactly one write permission"
+grep -qE "^name: ci$" "$macrel" && fail "the macOS app build must not be called ci"
+grep -qiE "secrets\.|certificate|notar" "$macrel" && fail "the macOS app build must not use signing secrets"
 echo "PASS workflows"

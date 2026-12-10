@@ -8,10 +8,12 @@ let package = Package(
     products: [
         .library(name: "JarvisKit", targets: ["JarvisKit"]),
         .library(name: "JarvisUI", targets: ["JarvisUI"]),
+        .executable(name: "JARVIS", targets: ["JarvisMacApp"]),
     ],
     targets: [
         .target(name: "JarvisKit"),
         .target(name: "JarvisUI", dependencies: ["JarvisKit"]),
+        .executableTarget(name: "JarvisMacApp", dependencies: ["JarvisKit", "JarvisUI"]),
         .testTarget(name: "JarvisKitTests", dependencies: ["JarvisKit"]),
     ],
     swiftLanguageModes: [.v5]

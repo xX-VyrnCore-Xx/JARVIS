@@ -37,10 +37,32 @@ jobs:
           for i in $(seq 1 100); do [ -S "$D/ipc/core.sock" ] && [ -s "$D/ipc/token" ] && break; sleep 0.2; done
           ls -l "$D/ipc" || true
           set +e
-          JARVIS_IPC_DIR="$D/ipc" swift test --package-path apps/macos --filter LiveCoreTests
+          JARVIS_IPC_DIR="$D/ipc" swift test --package-path apps/macos --filter Live
           rc=$?
           kill "$CORE" 2>/dev/null; wait "$CORE" 2>/dev/null
           [ $rc -ne 0 ] && { echo "--- core log ---"; cat "$D/core.log"; }
           exit $rc
       - name: JarvisUI builds (SwiftUI)
         run: swift build --package-path apps/macos --product JarvisUI
+      - name: Assemble the app (unsigned for Apple) and check what is inside
+        run: |
+          scripts/macos-app.sh 0.0.0-ci
+          test -x dist-macos/JARVIS.app/Contents/MacOS/JARVIS
+          test -x dist-macos/JARVIS.app/Contents/MacOS/jarvisd
+          test -x dist-macos/JARVIS.app/Contents/MacOS/jarvis-worker
+      - name: The bundled core starts from inside the app and answers
+        run: |
+          D=$(mktemp -d /tmp/jb.XXXXXX); mkdir -p "$D/data" "$D/ipc"
+          dist-macos/JARVIS.app/Contents/MacOS/jarvisd --data "$D/data" --ipc "$D/ipc" --worker dist-macos/JARVIS.app/Contents/MacOS/jarvis-worker > "$D/log" 2>&1 &
+          CORE=$!
+          for i in $(seq 1 100); do [ -S "$D/ipc/core.sock" ] && [ -s "$D/ipc/token" ] && break; sleep 0.2; done
+          set +e
+          JARVIS_IPC_DIR="$D/ipc" swift test --package-path apps/macos --filter LiveCoreTests; rc=$?
+          kill "$CORE" 2>/dev/null || true
+          [ $rc -ne 0 ] && cat "$D/log"
+          exit $rc
+      - name: Keep the app for the run
+        uses: actions/upload-artifact@v4
+        with:
+          name: JARVIS-macos-ci
+          path: dist-macos/*.zip

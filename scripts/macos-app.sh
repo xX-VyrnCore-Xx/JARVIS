@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Builds the macOS app bundle (ADR-040): the Swift app plus the core it carries, one folder, ad hoc signed.
+# Usage: scripts/macos-app.sh VERSION   ->  dist-macos/JARVIS.app and dist-macos/JARVIS-VERSION-macos-arm64.zip (+ .sha256)
+# Unsigned for Apple (no developer identity, owner decision in ADR-040): macOS asks the owner to allow it.
+set -euo pipefail
+VERSION="${1:?version, for example 0.4.24}"
+cd "$(dirname "$0")/.."
+OUT=dist-macos
+rm -rf "$OUT"; mkdir -p "$OUT/JARVIS.app/Contents/MacOS" "$OUT/JARVIS.app/Contents/Resources"
+swift build --package-path apps/macos -c release --product JARVIS
+cargo build --locked --release -p jarvis-core --bin jarvisd --bin jarvis-worker
+BIN="$(swift build --package-path apps/macos -c release --show-bin-path)"
+cp "$BIN/JARVIS" "$OUT/JARVIS.app/Contents/MacOS/JARVIS"
+cp target/release/jarvisd target/release/jarvis-worker "$OUT/JARVIS.app/Contents/MacOS/"
+cat > "$OUT/JARVIS.app/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleName</key><string>JARVIS</string>
+  <key>CFBundleDisplayName</key><string>JARVIS</string>
+  <key>CFBundleIdentifier</key><string>app.jarvis.mac</string>
+  <key>CFBundleExecutable</key><string>JARVIS</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>${VERSION}</string>
+  <key>CFBundleVersion</key><string>${VERSION}</string>
+  <key>LSMinimumSystemVersion</key><string>15.0</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
+</dict></plist>
+PLIST
+# Ad hoc signature: not an Apple identity, so Gatekeeper still asks. Each program is signed, then the bundle.
+for f in jarvisd jarvis-worker JARVIS; do codesign --force --sign - "$OUT/JARVIS.app/Contents/MacOS/$f"; done
+codesign --force --sign - "$OUT/JARVIS.app"
+codesign --verify --strict "$OUT/JARVIS.app"
+ZIP="$OUT/JARVIS-${VERSION}-macos-arm64.zip"
+ditto -c -k --keepParent "$OUT/JARVIS.app" "$ZIP"
+( cd "$OUT" && shasum -a 256 "$(basename "$ZIP")" > "$(basename "$ZIP").sha256" )
+ls -l "$OUT"
