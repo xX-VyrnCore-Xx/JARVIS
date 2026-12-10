@@ -2,10 +2,11 @@ import SwiftUI
 import JarvisKit
 
 public enum ControlPage: String, CaseIterable, Identifiable {
-    case chat, autonomy, work, memory, cloud, keys, emergency
+    case overview, chat, autonomy, work, memory, cloud, keys, emergency
     public var id: String { rawValue }
     var title: String {
         switch self {
+        case .overview: return "Overview"
         case .chat: return "Conversations"
         case .autonomy: return "Autonomy"
         case .work: return "Running work"
@@ -17,6 +18,7 @@ public enum ControlPage: String, CaseIterable, Identifiable {
     }
     var icon: String {
         switch self {
+        case .overview: return "square.grid.2x2"
         case .chat: return "bubble.left.and.bubble.right"
         case .autonomy: return "dial.medium"
         case .work: return "bolt"
@@ -29,6 +31,7 @@ public enum ControlPage: String, CaseIterable, Identifiable {
     /// One line under the title, the same words as the Windows Control Center.
     var note: String {
         switch self {
+        case .overview: return "What needs you now, and how JARVIS is doing."
         case .chat: return "Projects and conversations: talk to JARVIS and read what was said."
         case .autonomy: return "How much JARVIS may do by itself, from observe-only to supervised."
         case .work: return "Tasks that are running or waiting, and the ones you can stop."
@@ -130,7 +133,7 @@ public struct ControlCenterScreen: View {
     let onCancel: (String) -> Void
     let onDecide: (String, Bool) -> Void
     let onBack: () -> Void
-    @State private var page = ControlPage.chat
+    @State private var page = ControlPage.overview
     @State private var confirmStop = false
 
     public init(view: CoreView, model: ControlModel, workspace: WorkspaceModel, onCancel: @escaping (String) -> Void, onDecide: @escaping (String, Bool) -> Void, onBack: @escaping () -> Void) {
@@ -195,6 +198,7 @@ public struct ControlCenterScreen: View {
 
     @ViewBuilder private var content: some View {
         switch page {
+        case .overview: overview
         case .chat: WorkspaceView(model: workspace, tint: tint)
         case .autonomy: autonomy
         case .work: work
@@ -202,6 +206,46 @@ public struct ControlCenterScreen: View {
         case .cloud: cloud
         case .keys: keys
         case .emergency: emergency
+        }
+    }
+
+    private var overview: some View {
+        let o = Overview(view: view, policy: model.policy, ai: model.ai, memories: model.items.count)
+        return VStack(alignment: .leading, spacing: 12) {
+            Panel(title: "Needs your attention", icon: "exclamationmark.bubble", tint: tint) {
+                if o.attention.isEmpty { Text("Nothing needs your attention.").foregroundStyle(Theme.muted) }
+                ForEach(o.attention) { a in
+                    if let target = a.page.flatMap(ControlPage.init(rawValue:)) {
+                        Button(a.text) { page = target }.buttonStyle(.link)
+                    } else {
+                        Text(a.text).foregroundStyle(Theme.text)
+                    }
+                }
+            }
+            Panel(title: "Task pipeline", icon: "bolt", tint: tint) {
+                Text("\(o.workload.running) running, \(o.workload.queued) queued, \(o.workload.stopping) stopping").foregroundStyle(Theme.text)
+                ProgressView(value: Double(o.workload.running), total: Double(max(o.workload.total, 1)))
+                    .accessibilityLabel("Running share of active work")
+                Button("Open running work") { page = .work }.buttonStyle(.link)
+            }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), spacing: 10)], alignment: .leading, spacing: 10) {
+                ForEach(o.cards) { c in
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack { Text(c.title).font(.caption).foregroundStyle(Theme.muted); Spacer(); if !c.tone.word.isEmpty { Text(c.tone.word).font(.caption2).foregroundStyle(c.tone == .bad ? Theme.danger : c.tone == .warn ? Theme.focus : Theme.accent) } }
+                        Text(c.value).font(.headline).foregroundStyle(Theme.text)
+                        if let d = c.detail { Text(d).font(.caption).foregroundStyle(Theme.muted) }
+                    }
+                    .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            if let used = o.creditUse {
+                HStack {
+                    ProgressView(value: Double(used), total: 100).frame(maxWidth: 240).accessibilityLabel("Cloud usage")
+                    Text("\(used)% of the tightest window\(used >= 90 ? ": almost used up" : "")").font(.callout).foregroundStyle(Theme.muted)
+                }
+            }
         }
     }
 
