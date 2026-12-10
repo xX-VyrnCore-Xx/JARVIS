@@ -115,4 +115,16 @@ final class LiveControlTests: XCTestCase {
         try c.resume()
         XCTAssertFalse(try c.policy().safeMode)
     }
+
+    func testTheCloudPathIsOffOrNotReadyWithoutAKeyAndTheTestSaysSo() throws {
+        let c = try control()
+        let a = try c.ai()
+        XCTAssertFalse(a.ready, "no key was saved on this core")
+        XCTAssertThrowsError(try c.aiTest())
+    }
+
+    func testKeySlotsAreListedAndNoKeyIsSaved() throws {
+        let v = try control().credentials()
+        XCTAssertFalse(v.slots.contains { $0.saved && $0.group == "ai" })
+    }
 }

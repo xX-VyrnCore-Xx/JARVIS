@@ -63,6 +63,7 @@ final class AppModel: ObservableObject {
             if alive { return }
         }
         guard let exe = Bundle.main.executableURL, let parts = CoreLauncher.bundled(executable: exe) else { return }
+        if let res = Bundle.main.resourceURL { CoreLauncher.installDefaultSettings(from: res, into: support) }
         try? FileManager.default.createDirectory(at: support.appendingPathComponent("data"), withIntermediateDirectories: true)
         let p = Process()
         p.executableURL = parts.daemon

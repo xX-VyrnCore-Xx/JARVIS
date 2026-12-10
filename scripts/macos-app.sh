@@ -12,6 +12,9 @@ cargo build --locked --release -p jarvis-core --bin jarvisd --bin jarvis-worker
 BIN="$(swift build --package-path apps/macos -c release --show-bin-path)"
 cp "$BIN/JARVIS" "$OUT/JARVIS.app/Contents/MacOS/JARVIS"
 cp target/release/jarvisd target/release/jarvis-worker "$OUT/JARVIS.app/Contents/MacOS/"
+# The settings the app starts with (cloud answers on, no key): the same files the Windows app embeds.
+mkdir -p "$OUT/JARVIS.app/Contents/Resources/config"
+cp config/app/default.toml config/app/providers.toml "$OUT/JARVIS.app/Contents/Resources/config/"
 cat > "$OUT/JARVIS.app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
