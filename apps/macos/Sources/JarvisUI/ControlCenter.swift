@@ -2,7 +2,7 @@ import SwiftUI
 import JarvisKit
 
 public enum ControlPage: String, CaseIterable, Identifiable {
-    case overview, chat, autonomy, work, memory, cloud, keys, appearance, emergency
+    case overview, chat, autonomy, work, memory, knowledge, tools, workflows, agents, learning, devices, cloud, keys, appearance, emergency
     public var id: String { rawValue }
     var title: String {
         switch self {
@@ -11,6 +11,12 @@ public enum ControlPage: String, CaseIterable, Identifiable {
         case .autonomy: return "Autonomy"
         case .work: return "Running work"
         case .memory: return "Memory"
+        case .knowledge: return "Knowledge"
+        case .tools: return "Tools"
+        case .workflows: return "Workflows"
+        case .agents: return "Agents"
+        case .learning: return "Learning"
+        case .devices: return "Devices"
         case .cloud: return "Cloud AI"
         case .keys: return "API keys"
         case .appearance: return "Appearance"
@@ -24,6 +30,12 @@ public enum ControlPage: String, CaseIterable, Identifiable {
         case .autonomy: return "dial.medium"
         case .work: return "bolt"
         case .memory: return "brain"
+        case .knowledge: return "book"
+        case .tools: return "wrench.and.screwdriver"
+        case .workflows: return "arrow.triangle.branch"
+        case .agents: return "person.2"
+        case .learning: return "sparkles"
+        case .devices: return "iphone"
         case .cloud: return "cloud"
         case .keys: return "key"
         case .appearance: return "paintpalette"
@@ -38,6 +50,12 @@ public enum ControlPage: String, CaseIterable, Identifiable {
         case .autonomy: return "How much JARVIS may do by itself, from observe-only to supervised."
         case .work: return "Tasks that are running or waiting, and the ones you can stop."
         case .memory: return "What JARVIS remembers, where it came from, and how to forget it."
+        case .knowledge: return "Your folders, read locally, that answers can come from."
+        case .tools: return "What JARVIS may use on your Mac, and every call it made."
+        case .workflows: return "Multi-step runs, and tasks that wait for your decision."
+        case .agents: return "Helpers you create; each needs your approval first."
+        case .learning: return "Learning from how work ends, only if you allow it."
+        case .devices: return "Paired devices, each one approved and revocable by you."
         case .cloud: return "The cloud answer path (NVIDIA NIM): status and a connection test."
         case .keys: return "Keys kept in the macOS Keychain, never shown again."
         case .appearance: return "How JARVIS looks: the colours."
@@ -136,14 +154,15 @@ public struct ControlCenterScreen: View {
     @ObservedObject var model: ControlModel
     @ObservedObject var workspace: WorkspaceModel
     @ObservedObject var appearance: AppearanceModel
+    @ObservedObject var engines: EnginesModel
     let onCancel: (String) -> Void
     let onDecide: (String, Bool) -> Void
     let onBack: () -> Void
     private var page: ControlPage { get { model.page } nonmutating set { model.page = newValue } }
     @State private var confirmStop = false
 
-    public init(view: CoreView, model: ControlModel, workspace: WorkspaceModel, appearance: AppearanceModel, onCancel: @escaping (String) -> Void, onDecide: @escaping (String, Bool) -> Void, onBack: @escaping () -> Void) {
-        self.view = view; self.model = model; self.workspace = workspace; self.appearance = appearance; self.onCancel = onCancel; self.onDecide = onDecide; self.onBack = onBack
+    public init(view: CoreView, model: ControlModel, workspace: WorkspaceModel, appearance: AppearanceModel, engines: EnginesModel, onCancel: @escaping (String) -> Void, onDecide: @escaping (String, Bool) -> Void, onBack: @escaping () -> Void) {
+        self.view = view; self.model = model; self.workspace = workspace; self.appearance = appearance; self.engines = engines; self.onCancel = onCancel; self.onDecide = onDecide; self.onBack = onBack
     }
 
     private var tint: Color { Theme.tint(view.mood) }
@@ -209,6 +228,7 @@ public struct ControlCenterScreen: View {
         case .autonomy: autonomy
         case .work: work
         case .memory: memory
+        case .knowledge, .tools, .workflows, .agents, .learning, .devices: EnginePage(page: page, model: engines, tint: tint)
         case .cloud: cloud
         case .keys: keys
         case .appearance: AppearanceView(model: appearance, tint: tint)

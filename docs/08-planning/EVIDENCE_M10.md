@@ -1068,3 +1068,11 @@ Run `48398044972` of workflow `ci`: **success** (the Windows job included: frame
 - Tests (`AppearanceTests`): WCAG contrast maths, every theme's text/background at 7:1 or better, muted and button label at 4.5:1 or better, valid colours, a bad stored file is the default, follow-the-system picks light/dark but keeps the choice, save and read back.
 - Not ported on purpose: text size and reduce-motion. SwiftUI on macOS has no single text-scale switch that reaches every system font, and the Mac screens have no animation yet, so a control would promise something that does nothing.
 - Not proven: how each theme looks, and that following the system switches when macOS does. Not run: Swift here; proof is the `macos` run on this commit.
+
+## macOS C-6: six engine pages (written, not yet run)
+
+- PR #54 (C-5) merged (4146335), `ci` and `macos` green.
+- C-6: Knowledge (status, read the folders again, search; passages are plain text), Tools (folders, tool list, last calls), Workflows (runs and steps), Agents (profiles, live agents, Retire), Learning (per-scope consent, outcome count, Delete everything collected) and Devices (paired devices, Revoke). Models and `CoreEngines` in `JarvisKit/Engines.swift`; every field is decoded leniently so an older or newer core cannot break a page.
+- Only actions that reduce access or data are in the window (retire, revoke, delete, consent, re-read folders). Anything that grants something (a folder, an agent, a device, a command) still waits for the Approvals dialog and is not on the Mac yet.
+- Tests: `EnginesDecodeTests` (all shapes, empty objects) and `LiveEnginesTests` against the real `jarvisd` (every page reads, learning is off without consent, deleting nothing is harmless, unknown device/agent never crashes).
+- Not on the Mac yet: Files, Commands, Delegate, Voice, Connections. Not proven: how the pages look and that the real shapes of an *enabled* engine match (the CI core has them off); Swift not run here, proof is the `macos` run.
