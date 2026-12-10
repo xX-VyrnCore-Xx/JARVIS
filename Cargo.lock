@@ -742,6 +742,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "jarvis-runner"
+version = "0.6.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "jarvis-security"
 version = "0.6.0"
 dependencies = [
