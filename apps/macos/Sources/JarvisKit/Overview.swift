@@ -3,7 +3,7 @@ import Foundation
 // The dashboard at the top of the Control Center (apps/desktop/src/screens/Overview.tsx): one glance at
 // what JARVIS is doing and what is missing. Derived only from what the core reported; it changes nothing.
 
-public enum Tone: String, Sendable { case ok, warn, bad, idle
+public enum CardTone: String, Sendable { case ok, warn, bad, idle
     /// The tone is also written in words, never colour alone.
     public var word: String { switch self { case .ok: return "OK"; case .warn: return "Check"; case .bad: return "Problem"; case .idle: return "" } }
 }
@@ -13,7 +13,7 @@ public struct OverviewCard: Equatable, Sendable, Identifiable {
     public var title: String
     public var value: String
     public var detail: String?
-    public var tone: Tone
+    public var tone: CardTone
 }
 
 public struct Attention: Equatable, Sendable, Identifiable {
