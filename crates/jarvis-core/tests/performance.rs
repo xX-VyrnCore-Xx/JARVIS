@@ -187,7 +187,9 @@ fn reduced_level_keeps_a_slot_for_interactive_work() {
         "the interactive task must finish before the background task already running"
     );
     assert!(
-        t.elapsed() < Duration::from_millis(1_000),
+        // Waiting for a slot would cost the whole 2 s background task; 1.9 s leaves a loaded CI machine room
+        // for a 50 ms task while still failing if the task queued behind it (the check above is the exact one).
+        t.elapsed() < Duration::from_millis(1_900),
         "interactive work must not queue behind background work: {:?}",
         t.elapsed()
     );

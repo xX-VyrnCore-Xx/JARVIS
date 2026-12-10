@@ -1109,3 +1109,15 @@ Run `48398044972` of workflow `ci`: **success** (the Windows job included: frame
 - **What this tells us:** a bare executable with only the sandbox entitlement is not a valid sandboxed program on this runner (likely it lacks an identity or is killed at launch). This is a finding about the setup, not about the sandbox.
 - **Next (S-1b, same script):** three variants (A bare, B with identifier and embedded Info.plist, C inside a minimal `.app` as an XPC service ships) and the script now prints how the helper ended (exit status, stderr) and the Sandbox log. Results are recorded here after the run.
 - **Not proven:** that App Sandbox is enforced for an ad hoc signed helper, network blocking, the directory-descriptor idea, limits, or anything about XPC.
+
+### S-1b result (macos job on main at 094a9f4, run 48602225855, macos-15)
+| Variant | What ran | Q1 write outside | Q2 network | Q3 write via inherited folder fd |
+|---|---|---|---|---|
+| A bare executable, entitlement only | **killed at launch, exit 133** | n/a | n/a | n/a |
+| B identifier + embedded Info.plist | ran | **denied (EPERM)** | **denied** | **denied** |
+| C inside a minimal `.app` | ran | **denied (EPERM)** | **denied** | **denied** |
+- **Proven on the runner:** an ad hoc signed helper that has an identity (B, C) gets the App Sandbox enforced without an Apple identity: writes outside its container and network connections are denied. A bare executable (A) is not usable. The unsandboxed control still wrote and connected, so the probe tells them apart. Q5 passed (entitlement lookup before start).
+- **Failed, as the open doubt predicted:** an inherited **directory descriptor does not grant access** to files created or opened inside it (`openat` is checked by path). So "pass the granted folder as an open directory fd" (ADR-041 design) **does not work as written**.
+- **Inconclusive:** Q4. `nproc made=0` was measured with a limit of 8 processes while the user already runs more, so the failure says nothing about the sandbox.
+- **Next (S-1c, in the script now, result pending):** write inside the helper's own container (needed for a copy-in / copy-out design), read an existing file through the inherited descriptor, and Q4 with a limit relative to the current process count.
+- **Design consequence to decide after S-1c:** access to the owner's granted folder needs another mechanism than a directory fd. Candidates: copy the folder into the runner's own container and apply the changes back through the core (so the owner can review them), or pass individual files. `sandbox-exec` stays excluded without a separate explicit yes (ADR-041). Not proven: anything about XPC itself.

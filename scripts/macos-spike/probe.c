@@ -46,6 +46,23 @@ int main(int argc, char **argv) {
     close(fd);
     return say(m, 1, 0);
   }
+  if (!strcmp(m, "home_write")) { /* the helper's own container: $HOME/NAME */
+    const char *h = getenv("HOME");
+    char path[1024];
+    snprintf(path, sizeof path, "%s/%s", h ? h : "/nonexistent", argv[2]);
+    int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    if (fd < 0) return say(m, 0, errno);
+    close(fd);
+    printf("HOME %s\n", path);
+    return say(m, 1, 0);
+  }
+  if (!strcmp(m, "dirfd_read") && argc >= 4) {
+    int d = atoi(argv[2]);
+    int fd = openat(d, argv[3], O_RDONLY);
+    if (fd < 0) return say(m, 0, errno);
+    close(fd);
+    return say(m, 1, 0);
+  }
   if (!strcmp(m, "nproc")) {
     struct rlimit r = {(rlim_t)atoi(argv[2]), (rlim_t)atoi(argv[2])};
     setrlimit(RLIMIT_NPROC, &r);

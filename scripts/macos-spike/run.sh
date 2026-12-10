@@ -64,7 +64,12 @@ for v in A B C; do
   exec 7<"$out"
   verdict "Q3[$v] write through inherited folder descriptor" "ok" "$(run "$bin" dirfd_write 7 via-fd-$v.txt)"
   exec 7<&-
-  echo "INFO Q4[$v] $(run "$bin" nproc 8)"
+  echo "INFO Q3b[$v] write in the helper's own container: $(run "$bin" home_write spike-own.txt)"
+  echo hi > "$out/exists.txt"; exec 7<"$out"
+  echo "INFO Q3c[$v] read an existing file through the inherited descriptor: $(run "$bin" dirfd_read 7 exists.txt)"
+  exec 7<&-
+  base=$(ps -u "$(id -u)" | wc -l | tr -d ' ')
+  echo "INFO Q4[$v] limit=$((base+8)) over the $base processes of this user: $(run "$bin" nproc $((base+8)))"
 done
 echo "INFO sandbox log: $(log show --last 3m --predicate 'sender == "Sandbox" OR sender == "amfid" OR eventMessage CONTAINS "spike"' 2>/dev/null | tail -n 12 | tr '\n' '|' | head -c 1500)"
 echo "== Q5 fail closed: a helper without the sandbox entitlement must be recognised before it is started =="
