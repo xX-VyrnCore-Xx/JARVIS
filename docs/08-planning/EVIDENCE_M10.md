@@ -1121,3 +1121,10 @@ Run `48398044972` of workflow `ci`: **success** (the Windows job included: frame
 - **Inconclusive:** Q4. `nproc made=0` was measured with a limit of 8 processes while the user already runs more, so the failure says nothing about the sandbox.
 - **Next (S-1c, in the script now, result pending):** write inside the helper's own container (needed for a copy-in / copy-out design), read an existing file through the inherited descriptor, and Q4 with a limit relative to the current process count.
 - **Design consequence to decide after S-1c:** access to the owner's granted folder needs another mechanism than a directory fd. Candidates: copy the folder into the runner's own container and apply the changes back through the core (so the owner can review them), or pass individual files. `sandbox-exec` stays excluded without a separate explicit yes (ADR-041). Not proven: anything about XPC itself.
+
+### S-1c result (macos job on #62 head 2c4de2e, macos-15)
+- **Q3b proven:** a sandboxed helper with an identity (B, C) **can write inside its own container** (`$HOME`), while writes elsewhere stay denied. So a copy-in / copy-out design is possible.
+- **Q3c proven negative:** reading a file through an inherited directory descriptor is also **denied**. A directory fd gives nothing, read or write. The ADR-041 idea of passing the granted folder as a descriptor does not work.
+- **Q4 (limit works):** with a process limit of 8 above the user's current count, a helper could start only 16 children out of 200 tries (the count is per user and moves while the test runs), so the limit is enforced; the figure is not exact.
+- **Unchanged:** Q1 and Q2 denied in B and C; A (bare executable) is killed at launch (exit 133); Q5 passes.
+- **Not proven:** that children of the helper inherit the sandbox and what they may run (S-1d, added to the script), and anything about the real core talking to a runner.

@@ -63,6 +63,17 @@ int main(int argc, char **argv) {
     close(fd);
     return say(m, 1, 0);
   }
+  if (!strcmp(m, "exec") && argc >= 3) { /* run a program as a child; says how it ended */
+    pid_t p = fork();
+    if (p == 0) {
+      execv(argv[2], &argv[2]);
+      _exit(127);
+    }
+    int st = 0;
+    if (p < 0 || waitpid(p, &st, 0) < 0) return say(m, 0, errno);
+    printf("RESULT exec exit=%d\n", WIFEXITED(st) ? WEXITSTATUS(st) : 128 + WTERMSIG(st));
+    return 0;
+  }
   if (!strcmp(m, "nproc")) {
     struct rlimit r = {(rlim_t)atoi(argv[2]), (rlim_t)atoi(argv[2])};
     setrlimit(RLIMIT_NPROC, &r);
