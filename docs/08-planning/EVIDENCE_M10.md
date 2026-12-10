@@ -1053,3 +1053,10 @@ Run `48398044972` of workflow `ci`: **success** (the Windows job included: frame
 - Tests: `WorkspaceDecodeTests` (JSON shapes, missing fields) and `LiveWorkspaceTests` against the real `jarvisd` (create, list, open, unknown project refused; the owner's words are stored even when no answer comes; a blank turn is refused).
 - Not on the Mac yet: voice (speak), artifacts, task progress per project, rename/delete.
 - Not proven: a real model answer (no key here) and how the page looks. Not run: Swift here; proof is the `macos` run on this commit.
+
+## macOS C-4: Overview page (written, not yet run)
+
+- PR #52 (C-3) merged (3503199); `ci` and `macos` were green (the first `macos` run was cancelled by GitHub for lack of a runner and passed on its one rerun).
+- C-4: the Overview page, now the first one: what needs the owner (decisions, problems, Cloud AI not ready, no autonomy limit, each with a link to the fixing page), a task pipeline (running, queued, stopping), cards (Core, Work, Decisions, Problems, Autonomy, Memory, Cloud AI) with the tone also written in words, and the usage of the tightest cloud window. Logic in `JarvisKit/Overview.swift` (`Overview`, derived only from what the core reported); `OverviewTests` cover attention, safe mode, work counts, cloud not ready, credit use.
+- Left out on purpose: host telemetry (CPU, RAM, storage, GPU) and the Gmail/Calendar/GitHub connector rows: the Mac core has no host reading page and no Google or GitHub connection yet.
+- Not run: Swift here; proof is the `macos` run on this commit. How the page looks is not checked by anyone.
