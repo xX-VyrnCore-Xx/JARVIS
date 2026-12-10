@@ -37,3 +37,48 @@ final class LiveCoreTests: XCTestCase {
         }
     }
 }
+
+final class LiveFeedTests: XCTestCase {
+    private func dir() throws -> URL {
+        guard let d = ProcessInfo.processInfo.environment["JARVIS_IPC_DIR"] else {
+            throw XCTSkip("JARVIS_IPC_DIR is not set: no running core")
+        }
+        return URL(fileURLWithPath: d)
+    }
+
+    /// A task submitted through one connection reaches a feed that was started before it, through the stream.
+    func testAFeedSeesATaskTheRealCoreRunsAndFinishes() throws {
+        let d = try dir()
+        let seen = NSLock()
+        var states: [String] = []
+        var live = false
+        let feed = CoreFeed(dir: d) { view, link in
+            seen.lock(); defer { seen.unlock() }
+            if link == .live { live = true }
+            states.append(contentsOf: view.tasks.map { $0.state })
+        }
+        let thread = Thread { feed.run() }
+        thread.start()
+        defer { feed.stop() }
+
+        // Wait until the feed has its snapshot, then give the core work.
+        let started = Date()
+        while Date().timeIntervalSince(started) < 10 {
+            seen.lock(); let ok = live; seen.unlock()
+            if ok { break }
+            Thread.sleep(forTimeInterval: 0.1)
+        }
+        let caller = try CoreClient.connect(dir: d, actor: "owner")
+        let r = try caller.call("task.submit", payload: Array("50 hello".utf8), key: "m7-\(UUID().uuidString)")
+        XCTAssertEqual(r.status, "OK", r.message)
+
+        var done = false
+        let waited = Date()
+        while Date().timeIntervalSince(waited) < 20 {
+            seen.lock(); done = states.contains("DONE"); seen.unlock()
+            if done { break }
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        XCTAssertTrue(done, "the feed never saw the task finish")
+    }
+}
