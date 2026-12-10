@@ -1140,3 +1140,8 @@ Run `48398044972` of workflow `ci`: **success** (the Windows job included: frame
 - **Proven:** children of a sandboxed helper **inherit the sandbox**: a child shell could write in the helper's container (exit 0), could not write outside (exit 1), and `curl` to a local listener failed (exit 7). System programs run (`/bin/echo`, `/bin/sh`).
 - **Proven negative:** a program **copied into the container cannot be executed** (exit 126, permission denied). So on macOS a program of the owner's cannot run from the copy. The core will accept only system programs there; a script can be run as an argument to a system interpreter (for example `/bin/sh script.sh`).
 - **Test harness bug found:** the first `sandboxed.rs` run failed because its two tests signed the same temporary app path in parallel (one removed the other's copy). Fixed with one app per call; the result of the real assertions is pending the next macOS run.
+
+### R-1 on macOS, first real run (#63 head c0a45e3)
+- **Proven:** the runner **starts and answers inside the App Sandbox** as a nested ad hoc signed app (the two tests no longer collide).
+- **Found:** inside the sandbox the runner **cannot count the user's processes** (`ps` or `id` is not usable there), so it refused to run ("the process limit could not be set", correct fail-closed behaviour). Fix: the job now carries `max_procs`, worked out by the core (which is outside the sandbox) and the runner refuses a job without a sensible value. Linux tests: 15 unit, 2 binary pass; clippy clean.
+- **Pending:** the macOS assertions (no read or write outside the copy, no network) run on the next job.

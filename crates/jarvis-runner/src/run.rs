@@ -22,6 +22,10 @@ pub struct Job {
     pub args: Vec<String>,
     pub timeout_s: u64,
     pub write: bool,
+    /// The most processes this user may have at once while the job runs. The core works it out (it is
+    /// outside the sandbox and can look at the process list); the runner cannot, and refuses a job
+    /// without a sensible value instead of running with no limit.
+    pub max_procs: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -57,8 +61,8 @@ fn is_system(p: &str) -> bool {
             .any(|d| path.parent().is_some_and(|x| x == Path::new(d)))
 }
 
-/// How many processes this user already has, so the limit can be set just above it.
-fn process_count() -> Option<u64> {
+/// How many processes this user already has. For the core, which sets `Job::max_procs` a little above it.
+pub fn user_process_count() -> Option<u64> {
     let uid = Command::new("/usr/bin/id").arg("-u").output().ok()?;
     let uid = String::from_utf8_lossy(&uid.stdout).trim().to_string();
     if uid.is_empty() || !uid.chars().all(|c| c.is_ascii_digit()) {
@@ -118,15 +122,15 @@ pub fn run_job(
             vec![],
         ));
     };
-    let Some(count) = process_count() else {
+    if job.max_procs < 16 || job.max_procs > 100_000 {
         return Ok((
-            refused("the process limit could not be set, so nothing was started"),
+            refused("the process limit is missing, so nothing was started"),
             vec![],
         ));
-    };
+    }
     let script = format!(
         "ulimit -u {} && ulimit -t {} && ulimit -f 65536 && exec \"$@\"",
-        count + 64,
+        job.max_procs,
         job.timeout_s + 5
     );
     let t0 = Instant::now();
@@ -202,6 +206,7 @@ mod tests {
             args: args.iter().map(|s| s.to_string()).collect(),
             timeout_s: 10,
             write,
+            max_procs: user_process_count().unwrap() + 64,
         }
     }
     fn file(p: &str, d: &[u8]) -> Entry {
@@ -302,6 +307,15 @@ mod tests {
         let j = job("/bin/sh", &["-c", "yes | head -c 500000"], false);
         let (o, _) = run_job(&b, &j, &[], &Limits::default()).unwrap();
         assert_eq!(o.stdout.len(), MAX_OUT);
+    }
+
+    #[test]
+    fn a_job_without_a_process_limit_is_refused() {
+        let mut j = job("/bin/echo", &[], false);
+        j.max_procs = 0;
+        let (o, _) = run_job(&base("noproc"), &j, &[], &Limits::default()).unwrap();
+        assert!(o.refused.is_some());
+        assert_eq!(o.status, None);
     }
 
     #[test]

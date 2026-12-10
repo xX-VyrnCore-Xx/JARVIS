@@ -66,6 +66,7 @@ mod tests {
             args: vec!["hi".into()],
             timeout_s: 5,
             write: true,
+            max_procs: 500,
         };
         let mut b = Vec::new();
         write_job(&mut b, &j).unwrap();

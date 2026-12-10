@@ -11,5 +11,5 @@ pub mod protocol;
 pub mod run;
 pub mod stream;
 
-pub use run::{run_job, Job, Outcome};
+pub use run::{run_job, user_process_count, Job, Outcome};
 pub use stream::{Entry, Kind, Limits, StreamError};

@@ -6,7 +6,7 @@
 
 use jarvis_runner::protocol::{read_outcome, write_job};
 use jarvis_runner::stream::{read_entries, write_end, write_entry, Entry, Kind, Limits};
-use jarvis_runner::{Job, Outcome};
+use jarvis_runner::{user_process_count, Job, Outcome};
 use std::io::Write;
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
@@ -80,6 +80,7 @@ fn sh(script: &str, write: bool) -> Job {
         args: vec!["-c".into(), script.into()],
         timeout_s: 20,
         write,
+        max_procs: user_process_count().unwrap() + 64,
     }
 }
 
@@ -161,6 +162,7 @@ fn the_runner_in_the_sandbox_works_on_the_copy_and_cannot_touch_anything_else() 
         args: vec![],
         timeout_s: 10,
         write: false,
+        max_procs: user_process_count().unwrap() + 64,
     };
     let (o, _) = run(&bin, &job, &[exe]);
     println!(

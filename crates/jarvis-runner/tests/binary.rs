@@ -4,7 +4,7 @@
 
 use jarvis_runner::protocol::{read_outcome, write_job};
 use jarvis_runner::stream::{read_entries, write_end, write_entry, Entry, Kind, Limits};
-use jarvis_runner::Job;
+use jarvis_runner::{user_process_count, Job};
 use std::io::Write;
 use std::process::{Command, Stdio};
 
@@ -56,6 +56,7 @@ fn the_binary_runs_a_job_and_returns_outcome_and_changes() {
         args: vec!["-c".into(), "cat a.txt; echo more > b.txt".into()],
         timeout_s: 10,
         write: true,
+        max_procs: user_process_count().unwrap() + 64,
     };
     let (o, ch, code) = run(&job, &es);
     assert_eq!(code, 0);
@@ -71,6 +72,7 @@ fn a_refused_program_gives_a_reason_and_no_changes() {
         args: vec![],
         timeout_s: 5,
         write: true,
+        max_procs: user_process_count().unwrap() + 64,
     };
     let (o, ch, _) = run(&job, &[]);
     assert!(o.refused.is_some());
