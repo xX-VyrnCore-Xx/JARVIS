@@ -1,6 +1,7 @@
 //! Running programs for the owner (ADR-036): a request shows the exact command, and only the owner's
 //! grant starts it, once. Real core, synthetic folders. Linux proves the gate and that nothing starts
-//! there; the Windows job proves the real run in the AppContainer.
+//! there; the Windows job proves the real run in the AppContainer; the macOS job proves it in the
+//! sandboxed runner (ADR-042), with `JARVIS_RUNNER` pointing at a runner signed for the test.
 
 use jarvis_core::approvals::Decided;
 use jarvis_core::policy::Gate;
@@ -28,14 +29,12 @@ fn start(data: &Path, docs: Option<&Path>) -> Arc<Core> {
     core
 }
 
-/// A request for a harmless command in `docs`: `cmd /c echo hello` on Windows, a script elsewhere.
+/// A request for a harmless command in `docs`: `cmd /c echo hello` on Windows, the system `echo` elsewhere.
 fn echo(docs: &Path) -> Value {
     if cfg!(windows) {
         json!({"program": "cmd", "args": ["/c", "echo hello"], "cwd": docs})
     } else {
-        let p = docs.join("tool.sh");
-        std::fs::write(&p, "#!/bin/sh\necho hello\n").unwrap();
-        json!({"program": p, "args": ["hello"], "cwd": docs})
+        json!({"program": "/bin/echo", "args": ["hello"], "cwd": docs})
     }
 }
 
@@ -125,21 +124,30 @@ fn a_denial_starts_nothing_and_a_grant_works_once() {
     let outcome = core.decide_approval(&id, true).unwrap();
     let result = core.proc_result(&id).unwrap();
     assert_eq!(result["untrusted"], json!(true));
-    if cfg!(windows) {
+    // macOS runs it only when the test was given a signed runner; without one it must refuse, not run.
+    let runs_here =
+        cfg!(windows) || (cfg!(target_os = "macos") && std::env::var_os("JARVIS_RUNNER").is_some());
+    if runs_here {
         assert!(matches!(outcome, Decided::Executed { .. }), "{result}");
         assert_eq!(result["status"], json!(0), "{result}");
         assert!(result["stdout"].as_str().unwrap().contains("hello"));
-        assert!(
-            !std::fs::read_dir(data.join("runs")).unwrap().any(|e| e
-                .unwrap()
-                .file_name()
-                .to_string_lossy()
-                .starts_with("tmp-")),
-            "the private TEMP is gone"
-        );
+        if cfg!(windows) {
+            assert!(
+                !std::fs::read_dir(data.join("runs")).unwrap().any(|e| e
+                    .unwrap()
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with("tmp-")),
+                "the private TEMP is gone"
+            );
+        }
         assert!(audit(&core).contains(&("shell.run".into(), "allowed".into())));
     } else {
-        assert_eq!(outcome, Decided::Failed, "nothing may start on Linux");
+        assert_eq!(
+            outcome,
+            Decided::Failed,
+            "nothing may start here without a runner"
+        );
         assert_eq!(result["state"], json!("failed"), "{result}");
         assert!(audit(&core).contains(&("shell.run".into(), "failed".into())));
     }
@@ -170,4 +178,60 @@ fn a_result_is_only_read_by_a_plain_approval_id() {
     for bad in ["", "../x", "a/b", "a\\b", "x.json", &"a".repeat(65)] {
         assert!(core.proc_result(bad).is_err(), "{bad}");
     }
+}
+
+/// Programs of the owner's own do not run on macOS or Linux (ADR-042): the request is refused at once.
+#[cfg(not(windows))]
+#[test]
+fn a_program_of_your_own_is_refused_at_the_request_and_a_script_runs_through_an_interpreter() {
+    let (data, docs) = (tmp("f-data"), tmp("f-docs"));
+    let own = docs.join("tool.sh");
+    std::fs::write(&own, "#!/bin/sh\necho hello\n").unwrap();
+    let core = start(&data, Some(&docs));
+    assert!(core
+        .proc_request(&json!({"program": own, "cwd": docs}))
+        .is_err());
+    // The same script through the system shell is an ordinary system program with an argument.
+    assert!(core
+        .proc_request(&json!({"program": "/bin/sh", "args": ["tool.sh"], "cwd": docs}))
+        .is_ok());
+    assert!(core
+        .proc_request(&json!({"program": "sudo", "args": ["ls"], "cwd": docs}))
+        .is_err());
+}
+
+/// The real run on the sandboxed runner (macOS job only): output comes back, a write needs `write`.
+#[cfg(target_os = "macos")]
+#[test]
+fn on_macos_a_granted_command_runs_in_the_sandbox_on_a_copy_and_changes_need_write() {
+    if std::env::var_os("JARVIS_RUNNER").is_none() {
+        return; // the macOS job sets it; a plain `cargo test` has no signed runner
+    }
+    let (data, docs) = (tmp("m-data"), tmp("m-docs"));
+    std::fs::write(docs.join("a.txt"), "one").unwrap();
+    let core = start(&data, Some(&docs));
+    let run = |args: Value, write: bool| -> Value {
+        let id = core
+            .proc_request(&json!({"program": "/bin/sh", "args": args, "cwd": docs, "write": write}))
+            .unwrap()["approval"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        core.decide_approval(&id, true).unwrap();
+        core.proc_result(&id).unwrap()
+    };
+    let r = run(json!(["-c", "cat a.txt; echo two > a.txt"]), false);
+    assert_eq!(r["status"], json!(0), "{r}");
+    assert_eq!(r["stdout"], json!("one"));
+    assert_eq!(
+        std::fs::read_to_string(docs.join("a.txt")).unwrap(),
+        "one",
+        "read only: unchanged"
+    );
+    let r = run(json!(["-c", "echo two > a.txt"]), true);
+    assert_eq!(r["changes_applied"], json!(1), "{r}");
+    assert_eq!(
+        std::fs::read_to_string(docs.join("a.txt")).unwrap(),
+        "two\n"
+    );
 }

@@ -38,4 +38,5 @@ jarvis-winpipe = { path = "../jarvis-winpipe" }
 jarvis-winsandbox = { path = "../jarvis-winsandbox" }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+jarvis-runner = { path = "../jarvis-runner" }
 whisper-rs = "=0.16.0"

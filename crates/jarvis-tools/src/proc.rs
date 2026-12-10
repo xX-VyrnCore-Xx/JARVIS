@@ -41,9 +41,15 @@ pub struct ProcEnv {
     pub system_dir: PathBuf,
     /// Folders whose programs may run: Windows, Program Files.
     pub program_dirs: Vec<PathBuf>,
+    /// Windows: a bare name gets `.exe`. Elsewhere a bare name is looked up as it is.
+    pub exe_suffix: bool,
+    /// May a program inside the owner's working folder run? Yes on Windows (it runs in the container).
+    /// No on macOS (ADR-042: a program copied into the sandbox cannot be executed).
+    pub owner_programs: bool,
 }
 
 impl ProcEnv {
+    #[cfg(windows)]
     pub fn from_os() -> ProcEnv {
         let var = |k: &str, d: &str| PathBuf::from(std::env::var(k).unwrap_or_else(|_| d.into()));
         let root = var("SystemRoot", r"C:\Windows");
@@ -54,6 +60,23 @@ impl ProcEnv {
                 var("ProgramFiles", r"C:\Program Files"),
                 var("ProgramFiles(x86)", r"C:\Program Files (x86)"),
             ],
+            exe_suffix: true,
+            owner_programs: true,
+        }
+    }
+
+    /// macOS and Linux: only the system program folders (ADR-042). A program of the owner's cannot run
+    /// there (the sandbox does not let a copied program execute), so no owner folder is a program folder.
+    #[cfg(not(windows))]
+    pub fn from_os() -> ProcEnv {
+        ProcEnv {
+            system_dir: PathBuf::from("/usr/bin"),
+            program_dirs: ["/bin", "/usr/bin", "/sbin", "/usr/sbin"]
+                .iter()
+                .map(PathBuf::from)
+                .collect(),
+            exe_suffix: false,
+            owner_programs: false,
         }
     }
 }
@@ -142,6 +165,36 @@ const BANNED_PROGRAMS: [&str; 12] = [
     "format", "diskpart", "bcdedit", "vssadmin", "schtasks", "sc", "takeown", "icacls", "runas",
     "cacls", "wmic", "mshta",
 ];
+/// Refused on macOS and Linux (ADR-042): privilege, accounts, disks, services, the system's own settings
+/// and the way into the keychain. The sandbox is the wall; this list only narrows further.
+const BANNED_UNIX: [&str; 26] = [
+    "sudo",
+    "su",
+    "doas",
+    "diskutil",
+    "launchctl",
+    "osascript",
+    "security",
+    "dd",
+    "csrutil",
+    "tccutil",
+    "mkfs",
+    "passwd",
+    "dscl",
+    "sysadminctl",
+    "systemsetup",
+    "pmset",
+    "nvram",
+    "hdiutil",
+    "kextload",
+    "spctl",
+    "mount",
+    "umount",
+    "shutdown",
+    "reboot",
+    "halt",
+    "crontab",
+];
 /// Whole words that are refused (short ones must not match inside other words).
 const BANNED_WORDS: [&str; 3] = ["iex", "invoke-expression", "-encodedcommand"];
 /// Pieces that are refused wherever they appear in a word.
@@ -156,7 +209,7 @@ fn base_name(program: &str) -> String {
 /// Why the command is refused without asking, or `None`. Defence in depth: the container is the wall.
 pub fn refusal(program: &str, args: &[String]) -> Option<&'static str> {
     let own = base_name(program);
-    if BANNED_PROGRAMS.contains(&own.as_str()) {
+    if BANNED_PROGRAMS.contains(&own.as_str()) || BANNED_UNIX.contains(&own.as_str()) {
         return Some("that program is on the refused list");
     }
     let joined = args.join(" ").to_lowercase();
@@ -172,7 +225,7 @@ pub fn refusal(program: &str, args: &[String]) -> Option<&'static str> {
         .any(|w| matches!(base_name(w).as_str(), "powershell" | "pwsh"));
     for (i, t) in words.iter().enumerate() {
         let name = base_name(t);
-        if BANNED_PROGRAMS.contains(&name.as_str()) {
+        if BANNED_PROGRAMS.contains(&name.as_str()) || BANNED_UNIX.contains(&name.as_str()) {
             return Some("a refused program is named in the command");
         }
         if BANNED_WORDS.contains(t) || BANNED_PHRASES.iter().any(|p| t.contains(p)) {
@@ -217,12 +270,19 @@ fn canon_all(dirs: &[PathBuf]) -> Vec<PathBuf> {
 /// name has no extension). It must exist, be a file, and lie in a program folder or an owner folder.
 fn resolve_program(roots: &[PathBuf], env: &ProcEnv, raw: &str) -> Result<PathBuf, &'static str> {
     let bare = !raw.contains(['\\', '/', ':']);
-    let candidate = if bare {
+    let candidate = if bare && env.exe_suffix {
         let mut n = raw.to_string();
         if !n.contains('.') {
             n.push_str(".exe");
         }
         env.system_dir.join(n)
+    } else if bare {
+        // A bare name is looked up in the system folders in order.
+        env.program_dirs
+            .iter()
+            .map(|d| d.join(raw))
+            .find(|p| p.exists())
+            .unwrap_or_else(|| env.system_dir.join(raw))
     } else {
         let p = path_of(raw)?;
         if !p.is_absolute() {
@@ -309,6 +369,11 @@ pub fn check(roots: &[PathBuf], env: &ProcEnv, r: &Request) -> Result<Checked, &
         .any(|d| program.starts_with(d));
     if !in_system && !program.starts_with(&cwd) {
         return Err("a program of your own must be inside the working folder");
+    }
+    if !env.owner_programs && !in_system {
+        return Err(
+            "only system programs run here; run a script with a system interpreter, for example /bin/sh script.sh",
+        );
     }
     Ok(Checked {
         program,

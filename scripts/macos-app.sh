@@ -8,10 +8,13 @@ cd "$(dirname "$0")/.."
 OUT=dist-macos
 rm -rf "$OUT"; mkdir -p "$OUT/JARVIS.app/Contents/MacOS" "$OUT/JARVIS.app/Contents/Resources"
 swift build --package-path apps/macos -c release --product JARVIS
-cargo build --locked --release -p jarvis-core --bin jarvisd --bin jarvis-worker
+cargo build --locked --release -p jarvis-core --bin jarvisd --bin jarvis-worker -p jarvis-runner
 BIN="$(swift build --package-path apps/macos -c release --show-bin-path)"
 cp "$BIN/JARVIS" "$OUT/JARVIS.app/Contents/MacOS/JARVIS"
 cp target/release/jarvisd target/release/jarvis-worker "$OUT/JARVIS.app/Contents/MacOS/"
+# The sandboxed program runner (ADR-042): a nested app with its own identity and only the sandbox entitlement.
+mkdir -p "$OUT/JARVIS.app/Contents/Helpers"
+scripts/macos-runner.sh target/release/jarvis-runner "$OUT/JARVIS.app/Contents/Helpers" >/dev/null
 # The settings the app starts with (cloud answers on, no key): the same files the Windows app embeds.
 mkdir -p "$OUT/JARVIS.app/Contents/Resources/config"
 cp config/app/default.toml config/app/providers.toml "$OUT/JARVIS.app/Contents/Resources/config/"

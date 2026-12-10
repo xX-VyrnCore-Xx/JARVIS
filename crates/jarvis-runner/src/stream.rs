@@ -302,6 +302,77 @@ pub fn diff(before: &[Entry], after: &[Entry]) -> Vec<Entry> {
     out
 }
 
+/// Put the runner's changes into the real folder (core side). Every path is checked again, no folder on
+/// the way may be a link, a name the owner's rules call locked is never written, only plain files are
+/// replaced or removed, and a file is replaced through a temporary name so a failure leaves the old one.
+/// Returns how many entries were applied.
+pub fn apply_changes(
+    dest: &Path,
+    changes: &[Entry],
+    lim: &Limits,
+    name_ok: &dyn Fn(&str) -> bool,
+) -> Result<usize, StreamError> {
+    // Validate everything first: nothing is changed unless every entry is acceptable.
+    for e in changes {
+        if !valid_rel_path(&e.path, lim.max_depth) {
+            return Err(StreamError::Bad("a changed path is not allowed"));
+        }
+        if !e.path.split('/').all(name_ok) {
+            return Err(StreamError::Bad("a changed name is locked"));
+        }
+        let mut cur = dest.to_path_buf();
+        let parts: Vec<&str> = e.path.split('/').collect();
+        for (i, part) in parts.iter().enumerate() {
+            cur.push(part);
+            let last = i + 1 == parts.len();
+            match fs::symlink_metadata(&cur) {
+                Ok(m) if m.file_type().is_symlink() => {
+                    return Err(StreamError::Bad("a link is in the way"));
+                }
+                Ok(m) if !last && !m.is_dir() => {
+                    return Err(StreamError::Bad("a file is in the way of a folder"));
+                }
+                Ok(m) if last && e.kind == Kind::File && !m.is_file() => {
+                    return Err(StreamError::Bad("a folder is in the way of a file"));
+                }
+                Ok(m) if last && e.kind == Kind::Delete && !m.is_file() => {
+                    return Err(StreamError::Bad("only plain files are removed"));
+                }
+                _ => {}
+            }
+        }
+    }
+    let mut n = 0;
+    for e in changes {
+        let target = dest.join(&e.path);
+        match e.kind {
+            Kind::Dir => fs::create_dir_all(&target)?,
+            Kind::File => {
+                if let Some(p) = target.parent() {
+                    fs::create_dir_all(p)?;
+                }
+                let tmp = target.with_extension(format!("jarvis-tmp-{}", std::process::id()));
+                {
+                    let mut f = fs::OpenOptions::new()
+                        .write(true)
+                        .create_new(true)
+                        .open(&tmp)?;
+                    f.write_all(&e.data)?;
+                }
+                set_mode(&tmp, e.mode & 0o755)?;
+                fs::rename(&tmp, &target)?;
+            }
+            Kind::Delete => {
+                if fs::symlink_metadata(&target).is_ok() {
+                    fs::remove_file(&target)?;
+                }
+            }
+        }
+        n += 1;
+    }
+    Ok(n)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -480,5 +551,63 @@ mod tests {
             data: vec![],
         };
         assert!(unpack(&dst, &[del], &lim).is_err());
+    }
+
+    #[test]
+    fn applying_changes_stays_inside_and_refuses_links_locked_names_and_odd_targets() {
+        let d = tmp("apply");
+        fs::write(d.join("keep.txt"), b"old").unwrap();
+        let lim = Limits::default();
+        let ok = |n: &str| !n.starts_with(".env");
+        let del = |p: &str| Entry {
+            path: p.into(),
+            kind: Kind::Delete,
+            mode: 0,
+            data: vec![],
+        };
+        // New, replaced and removed files land; folders are created.
+        let n = apply_changes(
+            &d,
+            &[
+                file("keep.txt", b"new"),
+                file("sub/x.txt", b"x"),
+                del("keep.txt"),
+            ],
+            &lim,
+            &ok,
+        );
+        assert_eq!(n.unwrap(), 3);
+        assert!(!d.join("keep.txt").exists());
+        assert_eq!(fs::read(d.join("sub/x.txt")).unwrap(), b"x");
+        // A locked name is refused and nothing else in the same batch is applied.
+        let r = apply_changes(
+            &d,
+            &[file("fresh.txt", b"1"), file("sub/.env", b"k")],
+            &lim,
+            &ok,
+        );
+        assert!(r.is_err());
+        assert!(!d.join("fresh.txt").exists(), "all or nothing");
+        // Escapes are refused.
+        assert!(apply_changes(&d, &[file("../out.txt", b"1")], &lim, &ok).is_err());
+        assert!(!d.parent().unwrap().join("out.txt").exists());
+        // A folder cannot be removed as a file, nor a file written over a folder.
+        assert!(apply_changes(&d, &[del("sub")], &lim, &ok).is_err());
+        assert!(apply_changes(&d, &[file("sub", b"1")], &lim, &ok).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn applying_changes_never_follows_a_link() {
+        let d = tmp("apply-link");
+        let out = tmp("apply-link-out");
+        std::os::unix::fs::symlink(&out, d.join("l")).unwrap();
+        std::os::unix::fs::symlink(out.join("target"), d.join("f")).unwrap();
+        let lim = Limits::default();
+        let ok = |_: &str| true;
+        assert!(apply_changes(&d, &[file("l/x.txt", b"1")], &lim, &ok).is_err());
+        assert!(apply_changes(&d, &[file("f", b"1")], &lim, &ok).is_err());
+        assert!(!out.join("x.txt").exists());
+        assert!(!out.join("target").exists());
     }
 }
