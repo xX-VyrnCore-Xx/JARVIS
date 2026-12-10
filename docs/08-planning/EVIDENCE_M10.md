@@ -1121,3 +1121,27 @@ Run `48398044972` of workflow `ci`: **success** (the Windows job included: frame
 - **Inconclusive:** Q4. `nproc made=0` was measured with a limit of 8 processes while the user already runs more, so the failure says nothing about the sandbox.
 - **Next (S-1c, in the script now, result pending):** write inside the helper's own container (needed for a copy-in / copy-out design), read an existing file through the inherited descriptor, and Q4 with a limit relative to the current process count.
 - **Design consequence to decide after S-1c:** access to the owner's granted folder needs another mechanism than a directory fd. Candidates: copy the folder into the runner's own container and apply the changes back through the core (so the owner can review them), or pass individual files. `sandbox-exec` stays excluded without a separate explicit yes (ADR-041). Not proven: anything about XPC itself.
+
+### S-1c result (macos job on #62 head 2c4de2e, macos-15)
+- **Q3b proven:** a sandboxed helper with an identity (B, C) **can write inside its own container** (`$HOME`), while writes elsewhere stay denied. So a copy-in / copy-out design is possible.
+- **Q3c proven negative:** reading a file through an inherited directory descriptor is also **denied**. A directory fd gives nothing, read or write. The ADR-041 idea of passing the granted folder as a descriptor does not work.
+- **Q4 (limit works):** with a process limit of 8 above the user's current count, a helper could start only 16 children out of 200 tries (the count is per user and moves while the test runs), so the limit is enforced; the figure is not exact.
+- **Unchanged:** Q1 and Q2 denied in B and C; A (bare executable) is killed at launch (exit 133); Q5 passes.
+- **Not proven:** that children of the helper inherit the sandbox and what they may run (S-1d, added to the script), and anything about the real core talking to a runner.
+
+## ADR-042 R-1: the runner crate (`jarvis-runner`)
+- **Built:** a safe-Rust crate with a bounded file stream (relative paths only, no `..`, no links, no duplicates, entry, file and total size limits, depth limit), `pack_dir` / `unpack` / `diff`, a job and outcome protocol, a `run_job` that works on the copy with a cleared environment, a process limit set just above the user's current count, a CPU and file-size limit, a time-out that kills the process group, output capped at 64 KiB, and only system programs (`/bin`, `/usr/bin`, `/sbin`, `/usr/sbin`) or a program inside the copy. A binary `jarvis-runner` speaks the protocol on stdin and stdout and removes its working folder.
+- **Run here (Linux), actual commands:** `cargo test -q -p jarvis-runner` (14 unit tests and 2 binary tests pass), `cargo clippy -q -p jarvis-runner --all-targets -- -D warnings` (clean), `cargo run -q -p jarvis-check all` (all gates pass).
+- **Proven by those:** the stream refuses escaping paths, duplicates, oversize and truncated input; packing refuses links; unpacking never overwrites and refuses deletes; a write is returned only when `write` is set; the environment holds nothing from the parent; a long run and the processes it started are killed; the binary answers end to end and cleans up.
+- **Added for macOS, result pending:** `crates/jarvis-runner/tests/sandboxed.rs` signs a copy of the runner as a nested app with only the sandbox entitlement and asserts: the copy is readable and a change comes back; a file outside cannot be read or written; a local network listener is not reached. The own-program-in-the-copy question (S-1d) is only reported. It is a step of the `macos` job.
+- **Not proven yet:** anything about the sandbox (until the macOS run), the core starting the runner (R-2), the macOS refusal list and program check, and the app bundle layout.
+
+### S-1d result (macos job on #63 head eb35a72, macos-15)
+- **Proven:** children of a sandboxed helper **inherit the sandbox**: a child shell could write in the helper's container (exit 0), could not write outside (exit 1), and `curl` to a local listener failed (exit 7). System programs run (`/bin/echo`, `/bin/sh`).
+- **Proven negative:** a program **copied into the container cannot be executed** (exit 126, permission denied). So on macOS a program of the owner's cannot run from the copy. The core will accept only system programs there; a script can be run as an argument to a system interpreter (for example `/bin/sh script.sh`).
+- **Test harness bug found:** the first `sandboxed.rs` run failed because its two tests signed the same temporary app path in parallel (one removed the other's copy). Fixed with one app per call; the result of the real assertions is pending the next macOS run.
+
+### R-1 on macOS, first real run (#63 head c0a45e3)
+- **Proven:** the runner **starts and answers inside the App Sandbox** as a nested ad hoc signed app (the two tests no longer collide).
+- **Found:** inside the sandbox the runner **cannot count the user's processes** (`ps` or `id` is not usable there), so it refused to run ("the process limit could not be set", correct fail-closed behaviour). Fix: the job now carries `max_procs`, worked out by the core (which is outside the sandbox) and the runner refuses a job without a sensible value. Linux tests: 15 unit, 2 binary pass; clippy clean.
+- **Pending:** the macOS assertions (no read or write outside the copy, no network) run on the next job.

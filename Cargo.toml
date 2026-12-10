@@ -16,6 +16,7 @@ members = [
   "crates/jarvis-learning",
   "crates/jarvis-memory",
   "crates/jarvis-privacy",
+  "crates/jarvis-runner",
   "crates/jarvis-security",
   "crates/jarvis-integrations",
   "crates/jarvis-skills",

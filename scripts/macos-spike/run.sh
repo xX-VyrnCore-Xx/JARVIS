@@ -68,6 +68,13 @@ for v in A B C; do
   echo hi > "$out/exists.txt"; exec 7<"$out"
   echo "INFO Q3c[$v] read an existing file through the inherited descriptor: $(run "$bin" dirfd_read 7 exists.txt)"
   exec 7<&-
+  if [ "$v" != A ]; then
+    echo "INFO Q6[$v] child of the helper, a system program: $(run "$bin" exec /bin/echo hi)"
+    echo "INFO Q6b[$v] child writes in the helper's container (expect exit=0): $(run "$bin" exec /bin/sh -c 'echo x > "$HOME/child.txt"')"
+    echo "INFO Q6c[$v] child writes outside (expect a non-zero exit): $(run "$bin" exec /bin/sh -c "echo x > $out/child-out-$v.txt")"
+    echo "INFO Q6d[$v] child opens the network (expect a non-zero exit): $(run "$bin" exec /usr/bin/curl -s -m 3 "http://127.0.0.1:$port/")"
+    echo "INFO Q6e[$v] child runs a program copied into the container: $(run "$bin" exec /bin/sh -c 'cp /bin/echo "$HOME/myecho" && "$HOME/myecho" copied')"
+  fi
   base=$(ps -u "$(id -u)" | wc -l | tr -d ' ')
   echo "INFO Q4[$v] limit=$((base+8)) over the $base processes of this user: $(run "$bin" nproc $((base+8)))"
 done

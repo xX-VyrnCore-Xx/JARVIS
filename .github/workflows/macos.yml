@@ -26,6 +26,8 @@ jobs:
         run: swift test --package-path apps/macos
       - name: ADR-041 spike S-1 (App Sandbox on an ad hoc signed helper; reports, never weakens)
         run: bash scripts/macos-spike/run.sh | tee spike-s1.txt
+      - name: Runner in the App Sandbox (ADR-042; denials are asserted, own program in the copy is reported)
+        run: cargo test --locked -p jarvis-runner --test sandboxed -- --nocapture
       - name: IPC tests on macOS (peer identity)
         run: cargo test --locked -q -p jarvis-ipc
       - name: Build the real core
