@@ -2,7 +2,7 @@ import SwiftUI
 import JarvisKit
 
 public enum ControlPage: String, CaseIterable, Identifiable {
-    case overview, chat, autonomy, work, memory, cloud, keys, emergency
+    case overview, chat, autonomy, work, memory, cloud, keys, appearance, emergency
     public var id: String { rawValue }
     var title: String {
         switch self {
@@ -13,6 +13,7 @@ public enum ControlPage: String, CaseIterable, Identifiable {
         case .memory: return "Memory"
         case .cloud: return "Cloud AI"
         case .keys: return "API keys"
+        case .appearance: return "Appearance"
         case .emergency: return "Emergency"
         }
     }
@@ -25,6 +26,7 @@ public enum ControlPage: String, CaseIterable, Identifiable {
         case .memory: return "brain"
         case .cloud: return "cloud"
         case .keys: return "key"
+        case .appearance: return "paintpalette"
         case .emergency: return "exclamationmark.octagon"
         }
     }
@@ -38,6 +40,7 @@ public enum ControlPage: String, CaseIterable, Identifiable {
         case .memory: return "What JARVIS remembers, where it came from, and how to forget it."
         case .cloud: return "The cloud answer path (NVIDIA NIM): status and a connection test."
         case .keys: return "Keys kept in the macOS Keychain, never shown again."
+        case .appearance: return "How JARVIS looks: the colours."
         case .emergency: return "Stop everything, now."
         }
     }
@@ -55,6 +58,8 @@ public final class ControlModel: ObservableObject {
     @Published public var ai: AiStatus?
     @Published public var aiNote = ""
     @Published public var creds = CredentialsView()
+    /// Kept here so a theme change, which rebuilds the screen, does not send the owner back to the first page.
+    @Published public var page = ControlPage.overview
     private let api: any ControlAPI
 
     public init(api: any ControlAPI) { self.api = api }
@@ -130,14 +135,15 @@ public struct ControlCenterScreen: View {
     let view: CoreView
     @ObservedObject var model: ControlModel
     @ObservedObject var workspace: WorkspaceModel
+    @ObservedObject var appearance: AppearanceModel
     let onCancel: (String) -> Void
     let onDecide: (String, Bool) -> Void
     let onBack: () -> Void
-    @State private var page = ControlPage.overview
+    private var page: ControlPage { get { model.page } nonmutating set { model.page = newValue } }
     @State private var confirmStop = false
 
-    public init(view: CoreView, model: ControlModel, workspace: WorkspaceModel, onCancel: @escaping (String) -> Void, onDecide: @escaping (String, Bool) -> Void, onBack: @escaping () -> Void) {
-        self.view = view; self.model = model; self.workspace = workspace; self.onCancel = onCancel; self.onDecide = onDecide; self.onBack = onBack
+    public init(view: CoreView, model: ControlModel, workspace: WorkspaceModel, appearance: AppearanceModel, onCancel: @escaping (String) -> Void, onDecide: @escaping (String, Bool) -> Void, onBack: @escaping () -> Void) {
+        self.view = view; self.model = model; self.workspace = workspace; self.appearance = appearance; self.onCancel = onCancel; self.onDecide = onDecide; self.onBack = onBack
     }
 
     private var tint: Color { Theme.tint(view.mood) }
@@ -205,6 +211,7 @@ public struct ControlCenterScreen: View {
         case .memory: memory
         case .cloud: cloud
         case .keys: keys
+        case .appearance: AppearanceView(model: appearance, tint: tint)
         case .emergency: emergency
         }
     }
@@ -236,7 +243,7 @@ public struct ControlCenterScreen: View {
                         if let d = c.detail { Text(d).font(.caption).foregroundStyle(Theme.muted) }
                     }
                     .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
+                    .background(Theme.raised, in: RoundedRectangle(cornerRadius: 8))
                     .accessibilityElement(children: .combine)
                 }
             }

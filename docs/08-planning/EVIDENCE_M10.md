@@ -1060,3 +1060,11 @@ Run `48398044972` of workflow `ci`: **success** (the Windows job included: frame
 - C-4: the Overview page, now the first one: what needs the owner (decisions, problems, Cloud AI not ready, no autonomy limit, each with a link to the fixing page), a task pipeline (running, queued, stopping), cards (Core, Work, Decisions, Problems, Autonomy, Memory, Cloud AI) with the tone also written in words, and the usage of the tightest cloud window. Logic in `JarvisKit/Overview.swift` (`Overview`, derived only from what the core reported); `OverviewTests` cover attention, safe mode, work counts, cloud not ready, credit use.
 - Left out on purpose: host telemetry (CPU, RAM, storage, GPU) and the Gmail/Calendar/GitHub connector rows: the Mac core has no host reading page and no Google or GitHub connection yet.
 - Not run: Swift here; proof is the `macos` run on this commit. How the page looks is not checked by anyone.
+
+## macOS C-5: Appearance page (written, not yet run)
+
+- PR #53 (C-4) merged (e69bf18); `ci`, `windows` and `macos` green on the second commit (the first `macos` run failed to compile: my `Tone` type clashed with the one in `Panels.swift`; renamed `CardTone`).
+- C-5: the Appearance page with the four Windows colour sets (Dark, Midnight, Light, High contrast, values copied from `theme.ts`) and Follow the system. The choice is kept in `appearance.json` in the support folder (`AppearanceStore`) and nowhere else. `Theme.x` now reads a swappable palette; `Themed` sets it and rebuilds the screen on a change, so every view redraws. The chosen page is kept in `ControlModel` so a theme change does not send the owner back to Overview.
+- Tests (`AppearanceTests`): WCAG contrast maths, every theme's text/background at 7:1 or better, muted and button label at 4.5:1 or better, valid colours, a bad stored file is the default, follow-the-system picks light/dark but keeps the choice, save and read back.
+- Not ported on purpose: text size and reduce-motion. SwiftUI on macOS has no single text-scale switch that reaches every system font, and the Mac screens have no animation yet, so a control would promise something that does nothing.
+- Not proven: how each theme looks, and that following the system switches when macOS does. Not run: Swift here; proof is the `macos` run on this commit.
