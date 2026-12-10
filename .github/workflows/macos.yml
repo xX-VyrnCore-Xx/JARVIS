@@ -24,6 +24,8 @@ jobs:
           git checkout --detach "${GITHUB_SHA}"
       - name: JarvisKit tests (Swift)
         run: swift test --package-path apps/macos
+      - name: ADR-041 spike S-1 (App Sandbox on an ad hoc signed helper; reports, never weakens)
+        run: bash scripts/macos-spike/run.sh | tee spike-s1.txt
       - name: IPC tests on macOS (peer identity)
         run: cargo test --locked -q -p jarvis-ipc
       - name: Build the real core
