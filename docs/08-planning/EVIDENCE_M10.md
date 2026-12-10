@@ -1160,3 +1160,7 @@ Commands actually run on Linux:
 - `cargo check -p jarvis-runner --target aarch64-apple-darwin` ok; the macOS `execute` was type-checked in a scratch crate with stubs.
 
 Not proven until the `macos` CI step "Programs through the core on the sandboxed runner" is green: the core starting the real signed runner, the fail-closed signature check, and `scripts/macos-app.sh` bundling `Contents/Helpers/JarvisRunner.app`.
+
+## R-2 Mac Commands form
+
+`Platform.programsRunHere` is now `true` (the earlier note that it is `false` is superseded by ADR-042). The Commands page explains: system programs only, scripts through `/bin/sh script.sh`, run on a copy, changes back only with the write box. Swift is verified only by the `macos` CI job (no Swift locally); how the page looks on a real Mac is not verified.

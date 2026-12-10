@@ -215,15 +215,10 @@ struct ActionPage: View {
 
     private var commands: some View {
         Panel(title: "Run a program", icon: "terminal", tint: tint) {
-            if !Platform.programsRunHere {
-                Text("Programs do not run on the Mac yet. They start only inside an isolation boundary, and the macOS one (App Sandbox and XPC) is not built: the core refuses to start any program here. Nothing can be asked from this page until then.").foregroundStyle(Theme.focus)
-            } else {
-                Text("Nothing runs until you approve the exact command. It runs with no network and can read only the working folder (and write there only if you tick the box). Dangerous commands are refused outright.").font(.callout).foregroundStyle(Theme.muted)
-            }
-            if !Platform.programsRunHere { EmptyView() }
-            else if model.folders.isEmpty { Text("No folder is allowed yet: allow one in Files first.").foregroundStyle(Theme.muted) }
+            Text("Nothing runs until you approve the exact command. Only system programs run (for example /bin/ls or /usr/bin/grep); to run a script, use a system interpreter such as /bin/sh with the script as an argument. The program works on a copy of the working folder in a sandbox with no network, and the copy is never written back unless you tick the box. Dangerous commands are refused outright.").font(.callout).foregroundStyle(Theme.muted)
+            if model.folders.isEmpty { Text("No folder is allowed yet: allow one in Files first.").foregroundStyle(Theme.muted) }
             else {
-                TextField("Program (a full path)", text: $program).textFieldStyle(.roundedBorder).autocorrectionDisabled()
+                TextField("Program (a system program, full path)", text: $program).textFieldStyle(.roundedBorder).autocorrectionDisabled()
                 Text("Arguments, one per line").font(.caption).foregroundStyle(Theme.muted)
                 TextEditor(text: $args).frame(height: 70).font(.callout.monospaced())
                 Picker("Working folder", selection: Binding(get: { cwd.isEmpty ? model.folders[0] : cwd }, set: { cwd = $0 })) { ForEach(model.folders, id: \.self) { Text($0).tag($0) } }

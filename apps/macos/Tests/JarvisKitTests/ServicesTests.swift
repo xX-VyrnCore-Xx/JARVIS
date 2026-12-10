@@ -27,8 +27,8 @@ final class ServicesDecodeTests: XCTestCase {
         XCTAssertFalse(try dec(GoogleView.self, "{}").attached)
     }
 
-    func testProgramsAreNotOfferedWhereTheyCannotRun() {
-        XCTAssertFalse(Platform.programsRunHere)
+    func testProgramsAreOfferedThroughTheSandboxedRunner() {
+        XCTAssertTrue(Platform.programsRunHere)
     }
 }
 
