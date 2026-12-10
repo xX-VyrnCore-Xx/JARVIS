@@ -14,6 +14,7 @@
 /assets/windows/                    @xX-VyrnCore-Xx  @u3200323320-crypto
 /apps/desktop/src-tauri/nsis-hooks.nsh @xX-VyrnCore-Xx  @u3200323320-crypto
 /.github/workflows/mac-preview.yml  @xX-VyrnCore-Xx
+/.github/workflows/mac-release.yml  @xX-VyrnCore-Xx
 /.github/workflows/windows-*.yml    @xX-VyrnCore-Xx  @u3200323320-crypto
 /docs/06-platforms/WINDOWS.md       @xX-VyrnCore-Xx  @u3200323320-crypto
 /docs/07-engineering/PARITY.md      @xX-VyrnCore-Xx  @u3200323320-crypto

@@ -1,5 +1,11 @@
 import Foundation
 
+public enum StreamFrame: Equatable {
+    case events(EventFrame)
+    case end
+    case refused(String)
+}
+
 public enum ClientError: Error, Equatable {
     case noToken
     case pathTooLong
@@ -65,6 +71,33 @@ public final class CoreClient {
         let r = try call("get.snapshot")
         guard r.status == "OK" else { throw ClientError.refused(status: r.status, message: r.message) }
         return CoreView(snapshot: try JSONDecoder().decode(Snapshot.self, from: Data(r.payload)))
+    }
+
+    /// Start the event stream after `cursor` (`events.subscribe`). From then on this connection only
+    /// receives frames: use a second client for calls.
+    public func subscribe(after cursor: Int) throws {
+        let now = UInt64(Date().timeIntervalSince1970 * 1000)
+        let request = Request(requestId: "sub", schemaVersion: Self.schemaMajor, actorId: actor,
+                              deadlineUnixMs: now + 86_400_000, idempotencyKey: "", method: "events.subscribe",
+                              payload: Array(String(cursor).utf8))
+        try send(request.encode())
+    }
+
+    /// The next frame of an open stream. The core sends an empty frame every two seconds when idle, so a
+    /// read that times out means the core is gone.
+    public func nextFrame() throws -> StreamFrame {
+        let r = try Response.decode(try receive())
+        if r.status == "OK" && r.message == "end" { return .end }
+        guard r.status == "OK" else { return .refused(r.status) }
+        return .events(try JSONDecoder().decode(EventFrame.self, from: Data(r.payload)))
+    }
+
+    /// Ask the core to end the stream (the socket is closed anyway when the client goes).
+    public func cancelStream() throws {
+        let now = UInt64(Date().timeIntervalSince1970 * 1000)
+        let request = Request(requestId: "cancel", schemaVersion: Self.schemaMajor, actorId: actor,
+                              deadlineUnixMs: now + 5_000, idempotencyKey: "", method: "stream.cancel", payload: [])
+        try send(request.encode())
     }
 
     // MARK: sockets

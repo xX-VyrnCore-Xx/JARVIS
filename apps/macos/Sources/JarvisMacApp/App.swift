@@ -1,0 +1,82 @@
+import SwiftUI
+import JarvisKit
+import JarvisUI
+
+@main
+struct JarvisApp: App {
+    @StateObject private var model = AppModel()
+
+    var body: some Scene {
+        WindowGroup("JARVIS") {
+            CoreScreen(view: model.view, link: model.link, onDecide: model.decide, onCancel: model.cancel)
+                .frame(minWidth: 1100, minHeight: 700)
+                .preferredColorScheme(.dark)
+                .task { model.start() }
+        }
+    }
+}
+
+/// Starts the core the app carries (unless one already answers), keeps the view current through
+/// `CoreFeed` and sends the owner's two choices (decide, cancel) back. It adds no permission of its own.
+@MainActor
+final class AppModel: ObservableObject {
+    @Published var view = CoreView()
+    @Published var link = CoreLink.connecting
+    private var feed: CoreFeed?
+    private var core: Process?
+    private var started = false
+
+    private let support = CoreLauncher.supportDir(home: FileManager.default.homeDirectoryForCurrentUser)
+    private var ipc: URL { support.appendingPathComponent("ipc") }
+
+    func start() {
+        guard !started else { return }
+        started = true
+        let ipc = self.ipc
+        Task.detached {
+            await MainActor.run { self.startCoreIfNeeded() }
+            let feed = CoreFeed(dir: ipc) { v, l in
+                Task { @MainActor in
+                    if l == .live || self.link != .live { self.view = v }
+                    self.link = l
+                }
+            }
+            await MainActor.run { self.feed = feed }
+            feed.run()
+        }
+    }
+
+    private func startCoreIfNeeded() {
+        // A core that already answers (for example one the owner runs) is used and left alone.
+        if let c = try? CoreClient.connect(dir: ipc, actor: "owner") {
+            let alive = (try? c.ping()) == true
+            c.close()
+            if alive { return }
+        }
+        guard let exe = Bundle.main.executableURL, let parts = CoreLauncher.bundled(executable: exe) else { return }
+        try? FileManager.default.createDirectory(at: support.appendingPathComponent("data"), withIntermediateDirectories: true)
+        let p = Process()
+        p.executableURL = parts.daemon
+        p.arguments = CoreLauncher.arguments(support: support, worker: parts.worker)
+        p.standardInput = nil; p.standardOutput = nil; p.standardError = nil
+        try? p.run()
+        core = p
+    }
+
+    func decide(_ id: String, _ grant: Bool) {
+        send("approval.decide", Array("\(grant ? "grant" : "deny") \(id)".utf8))
+    }
+
+    func cancel(_ id: String) {
+        send("task.cancel", Array(id.utf8))
+    }
+
+    private func send(_ method: String, _ payload: [UInt8]) {
+        let dir = ipc
+        DispatchQueue.global().async {
+            guard let c = try? CoreClient.connect(dir: dir, actor: "owner") else { return }
+            defer { c.close() }
+            _ = try? c.call(method, payload: payload, key: UUID().uuidString.lowercased())
+        }
+    }
+}

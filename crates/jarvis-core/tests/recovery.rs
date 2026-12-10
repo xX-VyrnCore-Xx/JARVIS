@@ -305,6 +305,22 @@ impl Notifier for Recording {
     }
 }
 
+/// Kills the worker that is running now and returns its pid. `health().worker_pid` can still name a worker
+/// that was killed a moment ago and has not been replaced yet (on a Windows runner the replacement is
+/// slow), so this only kills a pid that is alive, and tries again until one is.
+fn kill_running_worker(core: &Core) -> u32 {
+    let t = Instant::now();
+    while t.elapsed() < Duration::from_secs(15) {
+        if let Some(pid) = core.health().worker_pid {
+            if signal(pid, "-0") && signal(pid, "-9") {
+                return pid;
+            }
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    panic!("no running worker to kill within 15 s");
+}
+
 fn count(core: &Core, sql: &str) -> i64 {
     core.store()
         .read(|c| c.query_row(sql, [], |r| r.get(0)))
@@ -326,14 +342,13 @@ fn test_recovery_001_repeated_failures_quarantine_suspend_notify_and_can_resume(
     let queued = core.submit("5000", "queued-behind", 60_000).unwrap();
     assert!(wait(5, || core.health().inflight == 2));
     for _ in 0..2 {
-        let old = core.health().worker_pid.unwrap();
-        assert!(signal(old, "-9"));
+        let old = kill_running_worker(&core);
         assert!(wait(10, || core
             .health()
             .worker_pid
             .is_some_and(|p| p != old)));
     }
-    assert!(signal(core.health().worker_pid.unwrap(), "-9"));
+    kill_running_worker(&core);
     assert!(
         wait(10, || core.health().quarantined),
         "repeated failures must quarantine"

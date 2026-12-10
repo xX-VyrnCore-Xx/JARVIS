@@ -1,0 +1,45 @@
+name: mac-release
+# The native macOS app (ADR-040): the SwiftUI interface and the core it carries, built from a version tag that
+# already has a release, ad hoc signed only (no Apple identity: owner decision in ADR-040), attached to that
+# release as JARVIS-<version>-macos-arm64.zip with its .sha256. `windows-release` asks for it after the release
+# exists; it gates nothing and may fail without consequence.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag, for example v0.4.24"
+        required: true
+permissions:
+  contents: read
+jobs:
+  app:
+    runs-on: macos-15
+    permissions:
+      contents: write
+    steps:
+      - name: only a version tag that already has a release
+        env:
+          TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          echo "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || { echo "not a version tag: $TAG"; exit 1; }
+          gh api "repos/${GH_REPO}/releases/tags/${TAG}" --jq .tag_name
+      - name: checkout the release tag (sha256 repo)
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --no-tags origin "+refs/heads/*:refs/remotes/origin/*" "+refs/tags/*:refs/tags/*"
+          git checkout --detach "refs/tags/${TAG}"
+      - name: build the app
+        env:
+          TAG: ${{ inputs.tag }}
+        run: scripts/macos-app.sh "${TAG#v}"
+      - name: attach it to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: gh release upload "$TAG" dist-macos/*.zip dist-macos/*.sha256 --clobber
