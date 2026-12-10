@@ -53,4 +53,12 @@ final class OverviewTests: XCTestCase {
         let b = try ai(#"{"credits":[{"window":"day","requests":1,"max_requests":10,"tokens":50,"max_tokens":100}]}"#)
         XCTAssertEqual(Overview.creditUse(b), 50)
     }
+
+    func testTheHostCardReadsTheLoadAndIsUnknownWithoutAReading() throws {
+        let none = Overview(view: CoreView(), policy: PolicyView(), ai: nil, memories: 0)
+        XCTAssertEqual(none.cards.first { $0.title == "Host" }?.value, "Unknown")
+        let busy = Overview(view: CoreView(), policy: PolicyView(), ai: nil, memories: 0, host: HostView(pressure: "Warn", thermal: "Fair"))
+        let c = busy.cards.first { $0.title == "Host" }
+        XCTAssertEqual(c?.value, "Busy load"); XCTAssertEqual(c?.detail, "Heat: fair"); XCTAssertEqual(c?.tone, .warn)
+    }
 }

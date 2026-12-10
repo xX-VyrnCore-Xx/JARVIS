@@ -172,14 +172,15 @@ public struct ControlCenterScreen: View {
     @ObservedObject var engines: EnginesModel
     @ObservedObject var actions: ActionsModel
     @ObservedObject var services: ServicesModel
+    @ObservedObject var dashboard: DashboardModel
     let onCancel: (String) -> Void
     let onDecide: (String, Bool) -> Void
     let onBack: () -> Void
     private var page: ControlPage { get { model.page } nonmutating set { model.page = newValue } }
     @State private var confirmStop = false
 
-    public init(view: CoreView, model: ControlModel, workspace: WorkspaceModel, appearance: AppearanceModel, engines: EnginesModel, actions: ActionsModel, services: ServicesModel, onCancel: @escaping (String) -> Void, onDecide: @escaping (String, Bool) -> Void, onBack: @escaping () -> Void) {
-        self.view = view; self.model = model; self.workspace = workspace; self.appearance = appearance; self.engines = engines; self.actions = actions; self.services = services; self.onCancel = onCancel; self.onDecide = onDecide; self.onBack = onBack
+    public init(view: CoreView, model: ControlModel, workspace: WorkspaceModel, appearance: AppearanceModel, engines: EnginesModel, actions: ActionsModel, services: ServicesModel, dashboard: DashboardModel, onCancel: @escaping (String) -> Void, onDecide: @escaping (String, Bool) -> Void, onBack: @escaping () -> Void) {
+        self.view = view; self.model = model; self.workspace = workspace; self.appearance = appearance; self.engines = engines; self.actions = actions; self.services = services; self.dashboard = dashboard; self.onCancel = onCancel; self.onDecide = onDecide; self.onBack = onBack
     }
 
     private var tint: Color { Theme.tint(view.mood) }
@@ -208,7 +209,7 @@ public struct ControlCenterScreen: View {
                 DecisionDialog(approval: a, tint: tint, onDecide: onDecide)
             }
         }
-        .task { await model.refresh() }
+        .task { await model.refresh(); await dashboard.refresh() }
         .confirmationDialog("Stop everything?", isPresented: $confirmStop) {
             Button("Stop everything", role: .destructive) { Task { await model.stopEverything() } }
             Button("Keep working", role: .cancel) {}
@@ -256,7 +257,7 @@ public struct ControlCenterScreen: View {
     }
 
     private var overview: some View {
-        let o = Overview(view: view, policy: model.policy, ai: model.ai, memories: model.items.count)
+        let o = Overview(view: view, policy: model.policy, ai: model.ai, memories: model.items.count, host: dashboard.host)
         return VStack(alignment: .leading, spacing: 12) {
             Panel(title: "Needs your attention", icon: "exclamationmark.bubble", tint: tint) {
                 if o.attention.isEmpty { Text("Nothing needs your attention.").foregroundStyle(Theme.muted) }
