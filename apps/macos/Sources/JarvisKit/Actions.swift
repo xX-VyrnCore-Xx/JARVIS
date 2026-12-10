@@ -114,6 +114,9 @@ public struct AgentView: Decodable, Equatable, Sendable {
     }
 }
 
+/// The read-only file tools answer `{ "data": … }`.
+struct ToolData<D: Decodable>: Decodable { var data: D }
+
 public protocol ActionsAPI: Sendable {
     func tools() throws -> ToolsStatus
     func list(_ path: String) throws -> FsListing
@@ -148,8 +151,7 @@ public struct CoreActions: ActionsAPI {
     }
     /// The read-only file tools answer `{ "data": … }`.
     private func tool<T: Decodable>(_ t: T.Type, _ name: String, _ args: [String: Any]) throws -> T {
-        struct Wrapped<D: Decodable>: Decodable { var data: D }
-        return try decode(Wrapped<T>.self, "tool.run", try json(["tool": name, "args": args]), effect: true).data
+        return try decode(ToolData<T>.self, "tool.run", try json(["tool": name, "args": args]), effect: true).data
     }
 
     public func tools() throws -> ToolsStatus { try decode(ToolsStatus.self, "get.tools") }
