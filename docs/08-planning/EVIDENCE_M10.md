@@ -1102,3 +1102,10 @@ Run `48398044972` of workflow `ci`: **success** (the Windows job included: frame
 - Correction: C-4 said the Mac has no host reading. It has (`get.host`, same JSON as Windows). Fixed above.
 - Code: `JarvisKit/Dashboard.swift` (`HostView`, `Goals`, `GoalStore`, `CoreHost`), `JarvisUI/Dashboard.swift`. Tests: `DashboardTests` (decoding, missing readings stay missing, health formula, goal limits, goals survive a restart, damaged file is empty), `LiveHostTests` against the real core, and an Overview host-card test.
 - Not proven: how the panels look; that `top` readings are available on a real Mac (the CI runner gives some, the test only asserts the core answers). Not run: Swift here; proof is the `macos` run on this commit.
+
+## ADR-041 spike S-1: App Sandbox on an ad hoc signed helper (macos job)
+- **Run:** `bash scripts/macos-spike/run.sh` as a step of the `macos` job on `main` at b306b4e (run 48587423242, macos-15). Linux locally: only the unsandboxed control ran.
+- **Result of the first run:** the unsandboxed control did write and connect (so the test can tell the difference). The helper **signed ad hoc with only `com.apple.security.app-sandbox` did not run at all** (no output): Q1, Q2, Q3 and Q4 are therefore **unanswered, not passed and not failed by behavior**. Q5 passed (the `codesign` entitlement lookup tells a sandboxed helper from an unsandboxed one, so a precheck for fail-closed is possible).
+- **What this tells us:** a bare executable with only the sandbox entitlement is not a valid sandboxed program on this runner (likely it lacks an identity or is killed at launch). This is a finding about the setup, not about the sandbox.
+- **Next (S-1b, same script):** three variants (A bare, B with identifier and embedded Info.plist, C inside a minimal `.app` as an XPC service ships) and the script now prints how the helper ended (exit status, stderr) and the Sandbox log. Results are recorded here after the run.
+- **Not proven:** that App Sandbox is enforced for an ad hoc signed helper, network blocking, the directory-descriptor idea, limits, or anything about XPC.
