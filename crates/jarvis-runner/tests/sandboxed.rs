@@ -27,15 +27,19 @@ const INFO: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 </dict></plist>
 "#;
 
+static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
 fn sandboxed_runner() -> PathBuf {
-    let app = std::env::temp_dir().join(format!("JarvisRunnerCi-{}.app", std::process::id()));
+    // One app per call: the two tests run side by side and must not remove each other's copy.
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    let app = std::env::temp_dir().join(format!("JarvisRunnerCi-{}-{n}.app", std::process::id()));
     let _ = std::fs::remove_dir_all(&app);
     let macos = app.join("Contents/MacOS");
     std::fs::create_dir_all(&macos).unwrap();
     std::fs::write(app.join("Contents/Info.plist"), INFO).unwrap();
     let bin = macos.join("jarvis-runner");
     std::fs::copy(env!("CARGO_BIN_EXE_jarvis-runner"), &bin).unwrap();
-    let ent = std::env::temp_dir().join(format!("runner-{}.entitlements", std::process::id()));
+    let ent = std::env::temp_dir().join(format!("runner-{}-{n}.entitlements", std::process::id()));
     std::fs::write(&ent, ENTITLEMENTS).unwrap();
     let ok = Command::new("codesign")
         .args(["--force", "--sign", "-", "--entitlements"])
