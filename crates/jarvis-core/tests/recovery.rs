@@ -226,8 +226,7 @@ fn test_system_core_002_worker_death_after_effect_does_not_repeat_the_effect() {
     let core = Core::start(cfg_at(&tmp("wdeath").join("data")), gate).unwrap();
     let id = core.submit("1500 propose:tool.echo", "k", 60_000).unwrap();
     assert!(wait(5, || effect_status(&core, &id).as_deref() == Some("DONE")));
-    let old = core.health().worker_pid.unwrap();
-    assert!(signal(old, "-9"));
+    kill_running_worker(&core);
     assert!(
         wait(15, || state(&core, &id) == "DONE"),
         "redelivered task completes"
