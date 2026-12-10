@@ -178,10 +178,10 @@ public struct CoreActions: ActionsAPI {
     public func stopAgent() throws { _ = try call("agentrun.stop", "{}", effect: true) }
 }
 
-/// What this Mac can run. Programs are started by the core only inside an isolation boundary; on Windows
-/// that is the sandbox of ADR-034. The macOS boundary (App Sandbox and XPC, ADR-040) is not built yet, so the
-/// core refuses to start a program here ("programs run only on Windows"). The Commands page says so and does
-/// not offer a request that could never run.
+/// What this Mac can run. Programs are started by the core only inside an isolation boundary: the sandbox of
+/// ADR-034 on Windows, and on macOS a sandboxed runner (ADR-042) that works on a copy of the working folder
+/// and accepts only system programs. If the runner is missing or not sandboxed the core refuses and says so,
+/// so offering the form here is safe.
 public enum Platform {
-    public static let programsRunHere = false
+    public static let programsRunHere = true
 }

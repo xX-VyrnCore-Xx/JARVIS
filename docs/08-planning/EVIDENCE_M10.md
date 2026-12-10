@@ -1145,3 +1145,22 @@ Run `48398044972` of workflow `ci`: **success** (the Windows job included: frame
 - **Proven:** the runner **starts and answers inside the App Sandbox** as a nested ad hoc signed app (the two tests no longer collide).
 - **Found:** inside the sandbox the runner **cannot count the user's processes** (`ps` or `id` is not usable there), so it refused to run ("the process limit could not be set", correct fail-closed behaviour). Fix: the job now carries `max_procs`, worked out by the core (which is outside the sandbox) and the runner refuses a job without a sensible value. Linux tests: 15 unit, 2 binary pass; clippy clean.
 - **Pending:** the macOS assertions (no read or write outside the copy, no network) run on the next job.
+
+## ADR-042 R-1 final result (macOS CI)
+
+`cargo test --locked -p jarvis-runner --test sandboxed` on the macOS 15 runner (PR #63 head caf5837): all assertions passed — reads and writes outside the copy and network access are denied; a change made inside the copy comes back through stdout; an own program copied into the copy fails to run.
+
+## ADR-042 R-2 (core wiring) — local evidence, macOS path NOT yet proven
+
+Commands actually run on Linux:
+- `cargo test -q -p jarvis-runner` → unit + binary + client tests pass (client applies changes only with write approval, all-or-nothing, refuses links/escapes/locked names).
+- `cargo test -q -p jarvis-tools --test proc` → 14 pass (system-program rule; privilege/disk/service names refused).
+- `cargo test -q -p jarvis-core --test proc_approval` → 7 pass.
+- `cargo clippy -q -p jarvis-tools -p jarvis-runner -p jarvis-core --all-targets -- -D warnings` clean; `cargo fmt --all -- --check` clean; `cargo run -q -p jarvis-check all` all PASS.
+- `cargo check -p jarvis-runner --target aarch64-apple-darwin` ok; the macOS `execute` was type-checked in a scratch crate with stubs.
+
+Not proven until the `macos` CI step "Programs through the core on the sandboxed runner" is green: the core starting the real signed runner, the fail-closed signature check, and `scripts/macos-app.sh` bundling `Contents/Helpers/JarvisRunner.app`.
+
+## R-2 Mac Commands form
+
+`Platform.programsRunHere` is now `true` (the earlier note that it is `false` is superseded by ADR-042). The Commands page explains: system programs only, scripts through `/bin/sh script.sh`, run on a copy, changes back only with the write box. Swift is verified only by the `macos` CI job (no Swift locally); how the page looks on a real Mac is not verified.

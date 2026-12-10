@@ -29,6 +29,8 @@ fn world(name: &str) -> World {
         env: ProcEnv {
             system_dir: sys.clone(),
             program_dirs: vec![sys],
+            exe_suffix: true,
+            owner_programs: true,
         },
         roots: vec![work],
         base,
@@ -298,4 +300,66 @@ fn the_worker_environment_is_built_from_nothing() {
             assert!(!e.iter().any(|(ek, _)| ek.eq_ignore_ascii_case(&k)), "{k}");
         }
     }
+}
+
+/// The macOS and Linux rules (ADR-042): system folders only, a bare name as it is, no program of the owner's.
+fn unix_world(name: &str) -> (ProcEnv, Vec<PathBuf>, PathBuf) {
+    let base = scratch(name);
+    let (sys, work) = (base.join("bin"), base.join("work"));
+    std::fs::create_dir_all(&sys).unwrap();
+    std::fs::create_dir_all(&work).unwrap();
+    std::fs::write(sys.join("cat"), b"x").unwrap();
+    std::fs::write(sys.join("sudo"), b"x").unwrap();
+    std::fs::write(work.join("tool.sh"), b"echo").unwrap();
+    let env = ProcEnv {
+        system_dir: sys.clone(),
+        program_dirs: vec![sys],
+        exe_suffix: false,
+        owner_programs: false,
+    };
+    (env, vec![work.clone()], work)
+}
+
+#[test]
+fn on_unix_a_system_program_is_found_by_its_bare_name_and_an_own_program_is_refused() {
+    let (env, roots, work) = unix_world("unix-a");
+    let ok = parse(&json!({"program": "cat", "args": ["a.txt"], "cwd": work.to_string_lossy()}))
+        .unwrap();
+    let c = check(&roots, &env, &ok).expect("cat is a system program");
+    assert!(c.program.ends_with("cat"));
+    let own = work.join("tool.sh");
+    let r =
+        parse(&json!({"program": own.to_string_lossy(), "cwd": work.to_string_lossy()})).unwrap();
+    let why = check(&roots, &env, &r).unwrap_err();
+    assert!(why.contains("only system programs"), "{why}");
+    // The way to run a script is a system interpreter, which is a system program.
+    assert!(refusal("/bin/sh", &["tool.sh".into()]).is_none());
+}
+
+#[test]
+fn on_unix_privilege_accounts_disks_and_services_are_refused_by_name_and_inside_arguments() {
+    for (p, a) in [
+        ("sudo", vec!["ls"]),
+        ("/usr/bin/sudo", vec!["ls"]),
+        ("diskutil", vec!["eraseDisk"]),
+        ("/usr/bin/osascript", vec!["-e", "x"]),
+        ("/bin/sh", vec!["-c", "launchctl list"]),
+        ("/bin/sh", vec!["-c", "echo hi; security dump-keychain"]),
+        ("/bin/sh", vec!["-c", "x | sudo tee /etc/hosts"]),
+        ("dd", vec!["if=/dev/zero"]),
+    ] {
+        let args: Vec<String> = a.iter().map(|s| s.to_string()).collect();
+        assert!(refusal(p, &args).is_some(), "{p} {a:?}");
+    }
+    // Ordinary words that merely contain a refused name are not refused.
+    assert!(refusal(
+        "/bin/echo",
+        &["sudoku".into(), "dd-mm".into(), "resume".into()]
+    )
+    .is_none());
+    // And the unix list does not break the system program check: the program is also found only if it
+    // lies in a system folder.
+    let (env, roots, work) = unix_world("unix-b");
+    let r = parse(&json!({"program": "sudo", "cwd": work.to_string_lossy()})).unwrap();
+    assert!(check(&roots, &env, &r).is_err());
 }

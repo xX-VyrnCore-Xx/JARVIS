@@ -28,6 +28,11 @@ jobs:
         run: bash scripts/macos-spike/run.sh | tee spike-s1.txt
       - name: Runner in the App Sandbox (ADR-042; denials are asserted, own program in the copy is reported)
         run: cargo test --locked -p jarvis-runner --test sandboxed -- --nocapture
+      - name: Programs through the core on the sandboxed runner (ADR-042)
+        run: |
+          cargo build --locked -p jarvis-runner
+          RUNNER="$(scripts/macos-runner.sh target/debug/jarvis-runner "$RUNNER_TEMP/runner")"
+          JARVIS_RUNNER="$RUNNER" cargo test --locked -p jarvis-core --test proc_approval -- --nocapture
       - name: IPC tests on macOS (peer identity)
         run: cargo test --locked -q -p jarvis-ipc
       - name: Build the real core

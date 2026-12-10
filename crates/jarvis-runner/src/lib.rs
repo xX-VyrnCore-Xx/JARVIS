@@ -7,6 +7,7 @@
 
 #![cfg(unix)]
 
+pub mod client;
 pub mod protocol;
 pub mod run;
 pub mod stream;

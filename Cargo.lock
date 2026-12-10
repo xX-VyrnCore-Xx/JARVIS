@@ -607,6 +607,7 @@ dependencies = [
  "jarvis-learning",
  "jarvis-memory",
  "jarvis-privacy",
+ "jarvis-runner",
  "jarvis-security",
  "jarvis-store",
  "jarvis-tools",
