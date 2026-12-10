@@ -1037,3 +1037,11 @@ Run `48398044972` of workflow `ci`: **success** (the Windows job included: frame
 - Logic in `JarvisKit/Control.swift` (`PolicyView`, `MemoryItem`, `Autonomy`, `ControlAPI`, `CoreControl`); `ControlTests` (JSON shapes, level words) and `LiveControlTests` against the real `jarvisd` (policy round trip including a refused level, memory list, stop everything then resume).
 - Not yet on the Mac: Overview, Knowledge, Tools, Files, Commands, Delegate, Workflows, Agents, Learning, Devices, Voice, Cloud AI, API keys, Connections, Appearance (15 pages), chat and workspace.
 - Not run here (no Swift); proof is the `macos` run on this commit. The look of the pages is not checked by anyone.
+
+## macOS C-2: Cloud AI and API keys pages, first-run settings (written, not yet run)
+
+- PR #50 (C-1) merged (9b53467); `ci` and `macos` were green on 7f0da65, including the live control tests (policy round trip, memory, stop/resume).
+- C-2: pages Cloud AI (status, models, blockers, usage, Test connection) and API keys (slots, paste a key into a secure field, Save, Remove; the field is cleared and no key is ever shown). Decoders `AiStatus`, `AiTestResult`, `CredentialsView`; `CoreControl` gained `ai`, `aiTest`, `credentials`, `saveCredential`, `clearCredential`.
+- First run: the app copies `config/app/default.toml` and `providers.toml` (the same files the Windows shell embeds, cloud answers on, no key) from its Resources into `~/Library/Application Support/JARVIS/config` only where the owner has no file (`CoreLauncher.installDefaultSettings`, tested: writes only missing files, never touches an edited one). Before this the Mac core ran with no cloud settings at all, so a key could not have been used.
+- Tests: decode tests, the defaults test, live tests (the cloud path is not ready without a key and the connection test refuses; no AI key slot is saved on the test core). The live tests deliberately never write a key to the runner's Keychain.
+- Not proven: that saving a key to the macOS Keychain works through the app (it needs a login keychain, which the CI runner does not give), and the real cloud answer (no key here). Not run: Swift here; proof is the `macos` run.

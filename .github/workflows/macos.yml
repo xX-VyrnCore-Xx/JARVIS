@@ -50,6 +50,8 @@ jobs:
           test -x dist-macos/JARVIS.app/Contents/MacOS/JARVIS
           test -x dist-macos/JARVIS.app/Contents/MacOS/jarvisd
           test -x dist-macos/JARVIS.app/Contents/MacOS/jarvis-worker
+          test -s dist-macos/JARVIS.app/Contents/Resources/config/default.toml
+          test -s dist-macos/JARVIS.app/Contents/Resources/config/providers.toml
       - name: The bundled core starts from inside the app and answers
         run: |
           D=$(mktemp -d /tmp/jb.XXXXXX); mkdir -p "$D/data" "$D/ipc"

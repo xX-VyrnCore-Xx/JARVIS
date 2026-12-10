@@ -27,4 +27,22 @@ public enum CoreLauncher {
         let daemon = bin.appendingPathComponent("jarvisd"), worker = bin.appendingPathComponent("jarvis-worker")
         return fileExists(daemon.path) && fileExists(worker.path) ? (daemon, worker) : nil
     }
+
+    /// The settings the app starts with (ADR-024): written only where the owner has no file of their own, so
+    /// a file the owner edited is never touched. They come from `config/app` in this repository, copied into the
+    /// app, so the Windows and Mac apps start from the same text. Returns the files it wrote.
+    @discardableResult
+    public static func installDefaultSettings(from resources: URL, into support: URL, fileManager fm: FileManager = .default) -> [String] {
+        let dir = support.appendingPathComponent("config", isDirectory: true)
+        guard (try? fm.createDirectory(at: dir, withIntermediateDirectories: true)) != nil else { return [] }
+        var wrote: [String] = []
+        for name in ["default.toml", "providers.toml"] {
+            let target = dir.appendingPathComponent(name)
+            let source = resources.appendingPathComponent("config").appendingPathComponent(name)
+            if !fm.fileExists(atPath: target.path), fm.fileExists(atPath: source.path), (try? fm.copyItem(at: source, to: target)) != nil {
+                wrote.append(name)
+            }
+        }
+        return wrote
+    }
 }

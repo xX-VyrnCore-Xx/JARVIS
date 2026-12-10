@@ -2,13 +2,15 @@ import SwiftUI
 import JarvisKit
 
 public enum ControlPage: String, CaseIterable, Identifiable {
-    case autonomy, work, memory, emergency
+    case autonomy, work, memory, cloud, keys, emergency
     public var id: String { rawValue }
     var title: String {
         switch self {
         case .autonomy: return "Autonomy"
         case .work: return "Running work"
         case .memory: return "Memory"
+        case .cloud: return "Cloud AI"
+        case .keys: return "API keys"
         case .emergency: return "Emergency"
         }
     }
@@ -17,6 +19,8 @@ public enum ControlPage: String, CaseIterable, Identifiable {
         case .autonomy: return "dial.medium"
         case .work: return "bolt"
         case .memory: return "brain"
+        case .cloud: return "cloud"
+        case .keys: return "key"
         case .emergency: return "exclamationmark.octagon"
         }
     }
@@ -26,6 +30,8 @@ public enum ControlPage: String, CaseIterable, Identifiable {
         case .autonomy: return "How much JARVIS may do by itself, from observe-only to supervised."
         case .work: return "Tasks that are running or waiting, and the ones you can stop."
         case .memory: return "What JARVIS remembers, where it came from, and how to forget it."
+        case .cloud: return "The cloud answer path (NVIDIA NIM): status and a connection test."
+        case .keys: return "Keys kept in the macOS Keychain, never shown again."
         case .emergency: return "Stop everything, now."
         }
     }
@@ -40,13 +46,44 @@ public final class ControlModel: ObservableObject {
     @Published public var query = ""
     @Published public var message = ""
     @Published public var failed = false
+    @Published public var ai: AiStatus?
+    @Published public var aiNote = ""
+    @Published public var creds = CredentialsView()
     private let api: any ControlAPI
 
     public init(api: any ControlAPI) { self.api = api }
 
     public func refresh() async {
         if let p = await run(nil, { try self.api.policy() }) { policy = p }
+        if let a = await run(nil, { try self.api.ai() }) { ai = a }
+        if let c = await run(nil, { try self.api.credentials() }) { creds = c }
         await search()
+    }
+
+    public func testConnection() async {
+        aiNote = "Testing the connection…"
+        do {
+            let r = try await Task.detached { try self.api.aiTest() }.value
+            aiNote = r.words
+        } catch {
+            aiNote = "It does not work yet. \(Self.reason(error))"
+        }
+        if let a = await run(nil, { try self.api.ai() }) { ai = a }
+    }
+
+    public func saveKey(_ id: String, _ value: String) async {
+        let v = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !v.isEmpty else { message = "Type or paste the key first."; failed = true; return }
+        if await run("Key saved in the Keychain", { try self.api.saveCredential(id: id, value: v) }) != nil { await refresh() }
+    }
+
+    public func clearKey(_ id: String) async {
+        if await run("Key removed", { try self.api.clearCredential(id: id) }) != nil { await refresh() }
+    }
+
+    static func reason(_ error: Error) -> String {
+        if case ClientError.refused(_, let m) = error, !m.isEmpty { return m }
+        return "Check the key and the connection."
     }
 
     public func search() async {
@@ -157,6 +194,8 @@ public struct ControlCenterScreen: View {
         case .autonomy: autonomy
         case .work: work
         case .memory: memory
+        case .cloud: cloud
+        case .keys: keys
         case .emergency: emergency
         }
     }
@@ -212,6 +251,44 @@ public struct ControlCenterScreen: View {
         }
     }
 
+    private var cloud: some View {
+        Panel(title: "Cloud AI (NVIDIA NIM)", icon: "cloud", tint: tint) {
+            if let a = model.ai {
+                Text(a.headline).foregroundStyle(Theme.text)
+                Text("Your message and up to 10 earlier turns of this conversation are sent (restricted text is held back): never memory, knowledge or files. NVIDIA limits or bills your key; JARVIS cannot see it.")
+                    .font(.callout).foregroundStyle(Theme.muted)
+                ForEach(a.models, id: \.id) { m in Text("\(m.tier): \(m.model)").foregroundStyle(Theme.text) }
+                ForEach(a.blockers, id: \.self) { Text($0).foregroundStyle(Theme.focus) }
+                ForEach(Array(a.credits.enumerated()), id: \.offset) { _, c in
+                    Text("\(c.window == "day" ? "Per day" : "Per month"): \(c.requests) of \(c.maxRequests) requests, \(c.tokens) of \(c.maxTokens) tokens")
+                        .font(.callout).foregroundStyle(Theme.muted)
+                }
+                if a.configured {
+                    Button("Test connection") { Task { await model.testConnection() } }
+                    if !model.aiNote.isEmpty { Text(model.aiNote).foregroundStyle(Theme.muted).accessibilityAddTraits(.updatesFrequently) }
+                }
+            } else {
+                Text("Reading the status…").foregroundStyle(Theme.muted)
+            }
+        }
+    }
+
+    private var keys: some View {
+        Panel(title: "AI keys", icon: "key", tint: tint) {
+            if !model.creds.keychain {
+                Text("Not available. \(model.creds.reason ?? "")").foregroundStyle(Theme.muted)
+            } else {
+                Text("Keys are kept in the macOS Keychain. They are never shown again, never written to a file and never sent anywhere except to the service they belong to.")
+                    .font(.callout).foregroundStyle(Theme.muted)
+            }
+            ForEach(model.creds.slots.filter { $0.group == "ai" }) { slot in
+                KeyRow(slot: slot, enabled: model.creds.keychain,
+                       onSave: { v in Task { await model.saveKey(slot.id, v) } },
+                       onClear: { Task { await model.clearKey(slot.id) } })
+            }
+        }
+    }
+
     private var emergency: some View {
         Panel(title: "Emergency", icon: "exclamationmark.octagon", tint: Theme.danger) {
             if model.policy.safeMode {
@@ -220,6 +297,33 @@ public struct ControlCenterScreen: View {
             } else {
                 Button("Stop everything", role: .destructive) { confirmStop = true }
             }
+        }
+    }
+}
+
+/// One key slot: whether a key is saved, a field to paste one, and Remove. The field is cleared after Save
+/// and no key is ever shown.
+struct KeyRow: View {
+    let slot: CredentialSlot
+    let enabled: Bool
+    let onSave: (String) -> Void
+    let onClear: () -> Void
+    @State private var value = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(slot.label).foregroundStyle(Theme.text)
+                Text(slot.saved ? "saved" : "not saved").font(.caption).foregroundStyle(slot.saved ? Theme.accent : Theme.muted)
+                if let u = slot.usedBy { Text("used by \(u)").font(.caption).foregroundStyle(Theme.muted) }
+            }
+            HStack {
+                SecureField("Key", text: $value).textFieldStyle(.roundedBorder).frame(maxWidth: 360)
+                    .accessibilityLabel("\(slot.label) key")
+                Button("Save") { onSave(value); value = "" }.disabled(!enabled || value.isEmpty)
+                if slot.saved { Button("Remove", role: .destructive) { onClear() } }
+            }
+            if !slot.note.isEmpty { Text(slot.note).font(.caption).foregroundStyle(Theme.muted) }
         }
     }
 }
