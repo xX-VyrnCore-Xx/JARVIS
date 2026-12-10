@@ -24,5 +24,23 @@ jobs:
           git checkout --detach "${GITHUB_SHA}"
       - name: JarvisKit tests (Swift)
         run: swift test --package-path apps/macos
+      - name: IPC tests on macOS (peer identity)
+        run: cargo test --locked -q -p jarvis-ipc
+      - name: Build the real core
+        run: cargo build --locked -p jarvis-core --bin jarvisd --bin jarvis-worker
+      - name: Swift client against the real core
+        run: |
+          D=$(mktemp -d /tmp/jv.XXXXXX)
+          mkdir -p "$D/data" "$D/ipc"
+          target/debug/jarvisd --data "$D/data" --worker target/debug/jarvis-worker --ipc "$D/ipc" > "$D/core.log" 2>&1 &
+          CORE=$!
+          for i in $(seq 1 100); do [ -S "$D/ipc/core.sock" ] && [ -s "$D/ipc/token" ] && break; sleep 0.2; done
+          ls -l "$D/ipc" || true
+          set +e
+          JARVIS_IPC_DIR="$D/ipc" swift test --package-path apps/macos --filter LiveCoreTests
+          rc=$?
+          kill "$CORE" 2>/dev/null; wait "$CORE" 2>/dev/null
+          [ $rc -ne 0 ] && { echo "--- core log ---"; cat "$D/core.log"; }
+          exit $rc
       - name: JarvisUI builds (SwiftUI)
         run: swift build --package-path apps/macos --product JarvisUI

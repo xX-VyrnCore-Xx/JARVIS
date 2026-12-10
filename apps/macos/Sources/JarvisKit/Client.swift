@@ -54,6 +54,19 @@ public final class CoreClient {
         return try Response.decode(try receive())
     }
 
+    /// `ping` answers "pong" while the core is alive.
+    public func ping() throws -> Bool {
+        let r = try call("ping")
+        return r.status == "OK" && r.payload == Array("pong".utf8)
+    }
+
+    /// The core's whole picture right now (`get.snapshot`), as the interface's view.
+    public func snapshot() throws -> CoreView {
+        let r = try call("get.snapshot")
+        guard r.status == "OK" else { throw ClientError.refused(status: r.status, message: r.message) }
+        return CoreView(snapshot: try JSONDecoder().decode(Snapshot.self, from: Data(r.payload)))
+    }
+
     // MARK: sockets
 
     private static func open(path: String, timeoutSeconds: Int) throws -> Int32 {
@@ -68,6 +81,9 @@ public final class CoreClient {
         }
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
         guard fd >= 0 else { throw ClientError.notReachable }
+        // A write to a core that has gone must be an error, not a signal that ends the app.
+        var noSigPipe: Int32 = 1
+        setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &noSigPipe, socklen_t(MemoryLayout<Int32>.size))
         var timeout = timeval(tv_sec: timeoutSeconds, tv_usec: 0)
         setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
         setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))

@@ -997,3 +997,19 @@ Run `48398044972` of workflow `ci`: **success** (the Windows job included: frame
 ## CI flake fixed: recovery test
 
 - Run on d2849e6: `test_recovery_001_protocol_violations_isolate_the_worker_and_notify` failed once on Windows (`left: "QUEUED", right: "SUSPENDED"`): the test read the task state right after it saw the quarantine flag, and the state is recorded a moment later. Nothing in the changed code touches recovery. Fix at the root: the test now waits for the state (10 s, with the state in the failure message) instead of reading it once. The check is not weakened: the task must still end SUSPENDED.
+
+## macOS M-6: the Swift client against the real core (written, not yet run)
+
+- PR #46 merged (13a16cd) with `ci`, `windows-installer` and `macos` green on 2aff3b4 (21 Swift tests, `JarvisUI` compiles).
+- `CoreClient.ping()` and `CoreClient.snapshot()` (decodes the core's `get.snapshot` JSON into a `CoreView`). `LiveCoreTests` (3): ping, a fresh core reads as READY/idle with no tasks or approvals, a wrong token is refused. They skip without `JARVIS_IPC_DIR`, so a plain `swift test` still works.
+- `macos.yml` builds the real `jarvisd` and `jarvis-worker` with cargo, starts the core on a temporary data and socket folder, runs those tests against it, and prints the core log if they fail. This is the first time the Swift client meets the real core, not a stand-in.
+- **Not run**: no Swift here; the proof is the `macos` run on this commit. What is still not covered: live events (`events.subscribe`) and an app that keeps the view up to date.
+
+## macOS M-6: first contact with the real core found a core bug (fixed)
+
+- The first real runs (8a6d09e, 6f8110d, 75999e2) failed: the Swift client got `connectionLost` on its first write. Cause: `jarvis_ipc::transport::peer_uid` returned `None` on every non-Linux Unix, and the server treats `None` as a refusal (fail closed), so **`jarvisd` on macOS dropped every connection**. The comment claimed "macOS and Linux" but only Linux was implemented; the stand-in core in the Swift tests could not show it. This was never exercised on a Mac before.
+- Also found: a write to a closed socket killed the Swift process with SIGPIPE (signal 13). The client now sets `SO_NOSIGPIPE`, so it becomes a `connectionLost` error.
+- Fix (security-relevant, in the direction of the stated design, nothing weakened): on macOS `peer_uid` reads `LOCAL_PEERCRED` (nix `LocalPeerCred`, structure version 0 only); other Unix systems still refuse everyone. The existing tests that pin the check (`peer_uid(...) == Some(me)`, "a peer with another uid is refused before anything is read") now also run on macOS: `macos.yml` gained `cargo test -p jarvis-ipc`.
+- Not run here: the macOS branch itself (compiles only on a Mac); Linux is unchanged. Proof is the `macos` run.
+- **Proven by the `macos` run on 8a83414**: `cargo test -p jarvis-ipc` passes on macOS (7 tests, including the peer-uid checks), and the Swift client against the real `jarvisd` passes all 3 `LiveCoreTests` (ping, snapshot reads READY/idle, wrong token refused). This is the first time the macOS client and the real core talked, and the first time `jarvisd` accepted a connection on a Mac in CI. Not covered yet: live events and an app that keeps the view current.
+- CI note (01502c8): `ci`/windows failed once in `test_recovery_001_repeated_failures_quarantine_suspend_notify_and_can_resume` (`assert!(signal(old, "-9"))`, recovery.rs:330: the worker was already gone or replaced between reading its pid and killing it). The same file had a different timing failure earlier (d2849e6, fixed). One rerun of the failed job passed. This PR changes no Windows or recovery code, so it is a pre-existing timing flake, not fixed here: it should be made robust (a kill of an already-dead worker is not a failure) in its own change.
