@@ -8,11 +8,12 @@ public struct CoreScreen: View {
     public var link: CoreLink
     public var onDecide: (String, Bool) -> Void
     public var onCancel: (String) -> Void
+    public var onControl: (() -> Void)?
 
     @State private var tray = false
 
-    public init(view: CoreView, link: CoreLink, onDecide: @escaping (String, Bool) -> Void, onCancel: @escaping (String) -> Void) {
-        self.view = view; self.link = link; self.onDecide = onDecide; self.onCancel = onCancel
+    public init(view: CoreView, link: CoreLink, onDecide: @escaping (String, Bool) -> Void, onCancel: @escaping (String) -> Void, onControl: (() -> Void)? = nil) {
+        self.view = view; self.link = link; self.onDecide = onDecide; self.onCancel = onCancel; self.onControl = onControl
     }
 
     private var mood: Mood { view.mood }
@@ -64,6 +65,9 @@ public struct CoreScreen: View {
                 let n = activeCount(view.tasks)
                 Button { tray.toggle() } label: { Label(n > 0 ? "Activity (\(n))" : "Activity", systemImage: "bolt") }
                     .accessibilityHint(tray ? "Hide recent work" : "Show recent work")
+                if let onControl {
+                    Button { onControl() } label: { Label("Control Center", systemImage: "shield") }
+                }
                 Spacer()
             }
             if tray {

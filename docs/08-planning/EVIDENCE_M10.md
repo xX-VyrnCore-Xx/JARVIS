@@ -1029,3 +1029,11 @@ Run `48398044972` of workflow `ci`: **success** (the Windows job included: frame
 - `mac-release.yml` (tag, existing release required, one write permission, no secrets) attaches `JARVIS-<version>-macos-arm64.zip`; `windows-release` asks for it after the release; `workflow-test.sh` pins those rules. `macos.yml` now also assembles the app, starts the core from inside the bundle and runs the live tests against it.
 - Not run: all Swift and the packaging (no Mac here). Proof: the `macos` run of this PR, then the release.
 - The re-run of that job failed in a different test, `test_voice_002_interrupting_stops_the_speech_and_forgets_what_was_waiting` (`stop` took over 100 ms on the Windows runner). 100 ms is the reference-machine figure; the sibling test (`test_voice_001_speaking_over_the_assistant...`) already allows 500 ms when `CI` is set because shared runners are slower (`EVIDENCE_M4.md`). This test now follows the same rule, and it asserts separately that the speech is stopped when `stop` returns (that part has no allowance).
+
+## macOS C-1: Control Center, first four pages (written, not yet run)
+
+- Released as v0.5.0 (Windows installer and macOS app both attached; `ci`, `macos`, `windows-release`, `mac-release` green). The Control Center on the Mac is built page by page.
+- C-1: `ControlCenterScreen` with a sidebar and the pages Autonomy (overall limit L0 to L5, all limits), Running work (cancel), Memory (search, delete) and Emergency (stop everything with a confirmation, leave safe mode). A decision still interrupts every page. Reached from a new Control Center button on the Core screen.
+- Logic in `JarvisKit/Control.swift` (`PolicyView`, `MemoryItem`, `Autonomy`, `ControlAPI`, `CoreControl`); `ControlTests` (JSON shapes, level words) and `LiveControlTests` against the real `jarvisd` (policy round trip including a refused level, memory list, stop everything then resume).
+- Not yet on the Mac: Overview, Knowledge, Tools, Files, Commands, Delegate, Workflows, Agents, Learning, Devices, Voice, Cloud AI, API keys, Connections, Appearance (15 pages), chat and workspace.
+- Not run here (no Swift); proof is the `macos` run on this commit. The look of the pages is not checked by anyone.
