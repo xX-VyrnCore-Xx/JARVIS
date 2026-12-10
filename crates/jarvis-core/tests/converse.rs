@@ -12,7 +12,7 @@ use jarvis_core::{Core, CoreConfig};
 use jarvis_ipc::Client;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -177,7 +177,9 @@ fn the_snapshot_says_when_the_assistant_is_thinking() {
 
 struct Fake {
     log: Mutex<Vec<String>>,
-    ms: u64,
+    /// How long the next utterance lasts. A slow CI machine can pause a test thread for longer than a
+    /// short voice, so the long answer below is made to last until `stop()` ends it.
+    ms: AtomicU64,
 }
 struct Timed(Instant, u64, bool);
 impl Utterance for Timed {
@@ -194,7 +196,11 @@ impl Synth for Fake {
     }
     fn start(&self, t: &str, _: &VoiceParams) -> Result<Box<dyn Utterance>, JarvisError> {
         self.log.lock().unwrap().push(t.to_string());
-        Ok(Box::new(Timed(Instant::now(), self.ms, false)))
+        Ok(Box::new(Timed(
+            Instant::now(),
+            self.ms.load(Ordering::SeqCst),
+            false,
+        )))
     }
 }
 
@@ -205,7 +211,7 @@ fn test_ux_003_everything_spoken_is_captioned_and_the_speaking_state_follows_the
     core.set_responder(Arc::new(Echo));
     let eng = Arc::new(Fake {
         log: Mutex::new(vec![]),
-        ms: 400,
+        ms: AtomicU64::new(1_500),
     });
     let speech = Arc::new(Speech::new(core.clone(), eng.clone(), None));
     core.set_speaker(speech.clone());
@@ -244,6 +250,7 @@ fn test_ux_003_everything_spoken_is_captioned_and_the_speaking_state_follows_the
         "nothing was said aloud"
     );
     // Interrupting clears the state at once.
+    eng.ms.store(60_000, Ordering::SeqCst);
     speech.speak("a long answer").unwrap();
     assert!(wait(5, || snap(&core)["speech"]["speaking"] == json!(true)));
     speech.stop();
@@ -336,7 +343,7 @@ fn test_ux_001_a_voice_turn_goes_from_the_key_to_a_spoken_answer_and_a_written_o
         core.clone(),
         Arc::new(Fake {
             log: Mutex::new(vec![]),
-            ms: 100,
+            ms: AtomicU64::new(100),
         }),
         None,
     ));
