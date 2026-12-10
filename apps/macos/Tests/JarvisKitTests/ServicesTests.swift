@@ -1,0 +1,62 @@
+import XCTest
+@testable import JarvisKit
+
+final class ServicesDecodeTests: XCTestCase {
+    private func dec<T: Decodable>(_ t: T.Type, _ json: String) throws -> T { try JSONDecoder().decode(T.self, from: Data(json.utf8)) }
+
+    func testVoiceShapes() throws {
+        let m = try dec(ModelsView.self, #"{"models":[{"id":"w","kind":"recognizer","title":"Whisper","note":"n","bytes":150000000,"state":"downloading","percent":40,"error":""}],"voice_ready":false,"recognition_ready":true}"#)
+        XCTAssertTrue(m.downloading); XCTAssertEqual(m.models[0].megabytes, 150); XCTAssertEqual(m.models[0].stateWords, "Downloading")
+        XCTAssertTrue(m.recognitionReady)
+        XCTAssertEqual(try dec(ModelsView.self, "{}").models, [])
+        XCTAssertNil(try dec(SpeechChoice.self, #"{"voice":null,"rate":200}"#).voice)
+        XCTAssertEqual(try dec(SpeechChoice.self, #"{"voice":"Alex","rate":200}"#).rate, 200)
+        XCTAssertEqual(try dec(WakeView.self, #"{"wake":false,"approval":"a1"}"#).approval, "a1")
+    }
+
+    func testConnectionShapes() throws {
+        let g = try dec(GoogleView.self, #"{"attached":true,"client":true,"services":[{"service":"gmail","connected":false,"state":"waiting"},{"service":"calendar","connected":true,"state":null}]}"#)
+        XCTAssertTrue(g.waiting)
+        XCTAssertEqual(g.services[0].words, "Waiting for you in the browser")
+        XCTAssertEqual(g.services[1].words, "Signed in")
+        XCTAssertEqual(g.services[1].name, "Google Calendar")
+        XCTAssertEqual(try dec(MailView.self, #"{"unread":3,"messages":[{"from":"a","subject":"b"}]}"#).unread, 3)
+        let r = try dec(GithubRepo.self, #"{"name":"x/y","private":true,"updated_at":"t","open_issues":2}"#)
+        XCTAssertTrue(r.isPrivate); XCTAssertEqual(r.openIssues, 2)
+        XCTAssertEqual(try dec(GithubLogin.self, #"{"connected":true,"login":"me"}"#).login, "me")
+        XCTAssertFalse(try dec(GoogleView.self, "{}").attached)
+    }
+
+    func testProgramsAreNotOfferedWhereTheyCannotRun() {
+        XCTAssertFalse(Platform.programsRunHere)
+    }
+}
+
+final class LiveServicesTests: XCTestCase {
+    private func services() throws -> CoreServices {
+        guard let d = ProcessInfo.processInfo.environment["JARVIS_IPC_DIR"] else { throw XCTSkip("no running core") }
+        return CoreServices(dir: URL(fileURLWithPath: d))
+    }
+
+    func testEveryVoiceAndConnectionPageReadsFromTheRealCore() throws {
+        let s = try services()
+        XCTAssertNoThrow(try s.models())
+        XCTAssertNoThrow(try s.speech())
+        XCTAssertNoThrow(try s.voices())
+        XCTAssertNoThrow(try s.wake())
+        XCTAssertNoThrow(try s.google())
+    }
+
+    func testTheWakeWordIsOffByDefaultAndSwitchingItOffNeedsNoApproval() throws {
+        let s = try services()
+        XCTAssertFalse(try s.wake().wake)
+        let off = try s.setWake(false)
+        XCTAssertFalse(off.wake)
+        XCTAssertNil(off.approval)
+    }
+
+    func testGithubIsRefusedWithoutAKeyAndNothingIsSent() throws {
+        let s = try services()
+        XCTAssertThrowsError(try s.githubCheck(), "no GitHub key is saved on the test core")
+    }
+}

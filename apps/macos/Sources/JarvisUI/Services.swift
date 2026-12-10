@@ -1,0 +1,187 @@
+import SwiftUI
+import JarvisKit
+
+/// Voice and Connections. Anything that opens the microphone or downloads a model asks first (the approval
+/// dialog); the connections are read only. What Google or GitHub return is shown as plain text.
+@MainActor
+public final class ServicesModel: ObservableObject {
+    @Published public var models: ModelsView?
+    @Published public var speech = SpeechChoice()
+    @Published public var voices: [SystemVoice] = []
+    @Published public var wake: Bool?
+    @Published public var google: GoogleView?
+    @Published public var mail: MailView?
+    @Published public var events: [CalendarItem]?
+    @Published public var login: String?
+    @Published public var repos: [GithubRepo]?
+    @Published public var message = ""
+    @Published public var failed = false
+    private let api: any ServicesAPI
+
+    public init(api: any ServicesAPI) { self.api = api }
+
+    public func refreshVoice() async {
+        if let m = await run(nil, { try self.api.models() }) { models = m }
+        if let s = await run(nil, { try self.api.speech() }) { speech = s }
+        if let v = await run(nil, { try self.api.voices() }) { voices = v }
+        if let w = await run(nil, { try self.api.wake() }) { wake = w.wake }
+        // A download reports progress: read it again every two seconds while one is going.
+        while models?.downloading == true {
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            if Task.isCancelled { return }
+            guard let m = await run(nil, { try self.api.models() }) else { return }
+            models = m
+        }
+    }
+
+    public func download(_ id: String) async {
+        if await run("Approve the download to start it", { try self.api.requestModel(id) }) != nil { await refreshVoice() }
+    }
+    public func remove(_ id: String) async {
+        if let m = await run("Removed", { try self.api.removeModel(id) }) { models = m }
+    }
+    public func choose(voice: String?, rate: Int?) async {
+        if let s = await run(nil, { try self.api.setSpeech(voice: voice, rate: rate) }) { speech = s; message = ""; failed = false }
+    }
+    public func preview() async { _ = await run(nil, { try self.api.preview() }) }
+    public func setWake(_ on: Bool) async {
+        if let w = await run(on ? "Approve the wake word to switch it on" : "Wake word off", { try self.api.setWake(on) }) { wake = w.wake }
+    }
+
+    public func refreshConnections() async {
+        if let g = await run(nil, { try self.api.google() }) { google = g }
+        while google?.waiting == true {
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            if Task.isCancelled { return }
+            guard let g = await run(nil, { try self.api.google() }) else { return }
+            google = g
+        }
+    }
+    public func begin(_ service: String) async { if await run(nil, { try self.api.googleBegin(service) }) != nil { await refreshConnections() } }
+    public func disconnect(_ service: String) async { if await run("Disconnected", { try self.api.googleDisconnect(service) }) != nil { await refreshConnections() } }
+    public func showMail() async { if let m = await run(nil, { try self.api.gmail() }) { mail = m } }
+    public func showEvents() async { if let e = await run(nil, { try self.api.calendar() }) { events = e } }
+    public func checkGithub() async { if let l = await run(nil, { try self.api.githubCheck() }) { login = l.login } }
+    public func showRepos() async { if let r = await run(nil, { try self.api.githubRepos() }) { repos = r } }
+
+    private func run<T: Sendable>(_ done: String?, _ work: @escaping @Sendable () throws -> T) async -> T? {
+        do {
+            let v = try await Task.detached(priority: .userInitiated) { try work() }.value
+            if let done { message = done; failed = false }
+            return v
+        } catch {
+            if case ClientError.refused(_, let m) = error, !m.isEmpty { message = "The core refused that: \(m)" } else { message = "That did not work. Check that the core is running and try again." }
+            failed = true
+            return nil
+        }
+    }
+}
+
+struct ServicesPage: View {
+    let page: ControlPage
+    @ObservedObject var model: ServicesModel
+    @ObservedObject var control: ControlModel
+    let tint: Color
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                if page == .voice { voice } else { connections }
+                if !model.message.isEmpty { Text(model.message).foregroundStyle(model.failed ? Theme.danger : Theme.muted).accessibilityAddTraits(.updatesFrequently) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .task(id: page) { if page == .voice { await model.refreshVoice() } else { await model.refreshConnections(); await control.refresh() } }
+    }
+
+    private var voice: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Panel(title: "Voice models", icon: "waveform", tint: tint) {
+                Text("Speech recognition runs on this Mac with Whisper.cpp after you install its model. Raw audio is not sent or saved. Model downloads start only after your approval and each file is checked against a fixed SHA-256.").font(.callout).foregroundStyle(Theme.muted)
+                if let m = model.models {
+                    Text("\(m.recognitionReady ? "Offline speech recognition is ready." : "Offline speech recognition is not installed.") \(m.voiceReady ? "A natural speech voice is ready." : "Speech output uses the macOS voice.")").foregroundStyle(Theme.text)
+                    ForEach(m.models) { x in
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack { Text(x.title).foregroundStyle(Theme.text); Text(x.stateWords).font(.caption).foregroundStyle(x.state == "failed" ? Theme.danger : Theme.muted) }
+                            Text("\(x.note) \(x.megabytes) MB.").font(.caption).foregroundStyle(Theme.muted)
+                            if x.state == "downloading" { ProgressView(value: Double(x.percent), total: 100).accessibilityLabel("\(x.title) download") }
+                            if x.state == "failed" { Text(x.error).foregroundStyle(Theme.danger) }
+                            if x.state == "absent" || x.state == "failed" { Button("Download") { Task { await model.download(x.id) } }.accessibilityLabel("Download \(x.title)") }
+                            if x.state == "installed" { Button("Remove", role: .destructive) { Task { await model.remove(x.id) } }.accessibilityLabel("Remove \(x.title)") }
+                        }
+                    }
+                } else { Text("Reading the installed models…").foregroundStyle(Theme.muted) }
+            }
+            Panel(title: "Speaking voice", icon: "speaker.wave.2", tint: tint) {
+                Text(model.voices.isEmpty ? "This system lists no voices; the default one is used." : "Choose a voice and listen to it before keeping it.").foregroundStyle(Theme.muted)
+                Picker("Voice", selection: Binding(get: { model.speech.voice ?? "" }, set: { v in Task { await model.choose(voice: v, rate: nil) } })) {
+                    Text("System default").tag("")
+                    ForEach(model.voices) { Text("\($0.name) (\($0.lang))").tag($0.name) }
+                }
+                HStack {
+                    Text("Speed \(model.speech.rate) words per minute").foregroundStyle(Theme.text)
+                    Stepper("", value: Binding(get: { model.speech.rate }, set: { r in Task { await model.choose(voice: nil, rate: r) } }), in: 80...300, step: 10).labelsHidden()
+                        .accessibilityLabel("Speed")
+                    Button("Preview") { Task { await model.preview() } }
+                }
+            }
+            Panel(title: "Wake word (experimental)", icon: "mic", tint: tint) {
+                Text("Switching it on asks for your approval first; switching it off is immediate. When on, JARVIS listens to the microphone for the word \"Jarvis\" and answers in the project \"Voice\". Speech is recognised on this Mac only. macOS asks for microphone and speech permission the first time. Off by default; not tested on every Mac yet.").font(.callout).foregroundStyle(Theme.muted)
+                if let w = model.wake {
+                    Toggle("Listen for \"Jarvis\"", isOn: Binding(get: { w }, set: { v in Task { await model.setWake(v) } }))
+                }
+            }
+        }
+    }
+
+    private var connections: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Panel(title: "Connection keys", icon: "key", tint: tint) {
+                if !control.creds.keychain { Text("Not available. \(control.creds.reason ?? "")").foregroundStyle(Theme.muted) }
+                else { Text("Kept in the macOS Keychain, never shown again. These connections are read only.").font(.callout).foregroundStyle(Theme.muted) }
+                ForEach(control.creds.slots.filter { $0.group == "apps" }) { slot in
+                    KeyRow(slot: slot, enabled: control.creds.keychain,
+                           onSave: { v in Task { await control.saveKey(slot.id, v) } },
+                           onClear: { Task { await control.clearKey(slot.id) } })
+                }
+            }
+            if control.creds.slots.contains(where: { $0.id == "connector:github" && $0.saved }) {
+                Panel(title: "GitHub (read only)", icon: "chevron.left.forwardslash.chevron.right", tint: tint) {
+                    Text("JARVIS can look at whose key this is and at your recent repositories. It cannot change anything on GitHub, and only asks when you press a button.").font(.callout).foregroundStyle(Theme.muted)
+                    HStack { Button("Check connection") { Task { await model.checkGithub() } }; Button("Show my repositories") { Task { await model.showRepos() } } }
+                    if let l = model.login { Text("Connected as \(l).").foregroundStyle(Theme.text) }
+                    if let r = model.repos {
+                        if r.isEmpty { Text("No repositories were found.").foregroundStyle(Theme.muted) }
+                        ForEach(r) { x in Text("\(x.name) · \(x.isPrivate ? "private" : "public") · \(x.openIssues) open issues").foregroundStyle(Theme.text) }
+                    }
+                }
+            }
+            if let g = model.google, g.attached {
+                Panel(title: "Gmail and Google Calendar (read only)", icon: "envelope", tint: tint) {
+                    Text("Save the client id and secret of your own Google OAuth client (desktop app) above, then sign in. JARVIS asks only for read access, reads sender and subject (never the text of a message) and the title and time of events, and cannot send, change or delete anything.").font(.callout).foregroundStyle(Theme.muted)
+                    if !g.client { Text("Save both Google client keys first.").foregroundStyle(Theme.focus) }
+                    ForEach(g.services) { s in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("\(s.name): \(s.words)").foregroundStyle(Theme.text)
+                            if let st = s.state, st != "waiting", st != "connected" { Text("\(st).").foregroundStyle(Theme.danger) }
+                            HStack {
+                                Button(s.connected ? "Sign in again" : "Sign in") { Task { await model.begin(s.service) } }.disabled(!g.client || g.waiting)
+                                if s.connected { Button("Disconnect") { Task { await model.disconnect(s.service) } } }
+                                if s.connected && s.service == "gmail" { Button("Show unread mail") { Task { await model.showMail() } } }
+                                if s.connected && s.service == "calendar" { Button("Show next events") { Task { await model.showEvents() } } }
+                            }
+                        }
+                    }
+                    if let m = model.mail {
+                        Text("\(m.unread) unread").foregroundStyle(Theme.text)
+                        ForEach(m.messages) { x in Text("\(x.from): \(x.subject)").font(.callout).foregroundStyle(Theme.muted) }
+                    }
+                    if let e = model.events {
+                        if e.isEmpty { Text("No upcoming events.").foregroundStyle(Theme.muted) }
+                        ForEach(e) { x in Text("\(x.start): \(x.title)").font(.callout).foregroundStyle(Theme.muted) }
+                    }
+                }
+            }
+        }
+    }
+}

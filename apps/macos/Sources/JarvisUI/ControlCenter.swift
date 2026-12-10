@@ -2,7 +2,7 @@ import SwiftUI
 import JarvisKit
 
 public enum ControlPage: String, CaseIterable, Identifiable {
-    case overview, chat, autonomy, work, memory, knowledge, tools, files, commands, delegate, workflows, agents, learning, devices, cloud, keys, appearance, emergency
+    case overview, chat, autonomy, work, memory, knowledge, tools, files, commands, delegate, workflows, agents, learning, devices, voice, cloud, keys, apps, appearance, emergency
     public var id: String { rawValue }
     var title: String {
         switch self {
@@ -20,6 +20,8 @@ public enum ControlPage: String, CaseIterable, Identifiable {
         case .agents: return "Agents"
         case .learning: return "Learning"
         case .devices: return "Devices"
+        case .voice: return "Voice"
+        case .apps: return "Connections"
         case .cloud: return "Cloud AI"
         case .keys: return "API keys"
         case .appearance: return "Appearance"
@@ -42,6 +44,8 @@ public enum ControlPage: String, CaseIterable, Identifiable {
         case .agents: return "person.2"
         case .learning: return "sparkles"
         case .devices: return "iphone"
+        case .voice: return "mic"
+        case .apps: return "link"
         case .cloud: return "cloud"
         case .keys: return "key"
         case .appearance: return "paintpalette"
@@ -65,6 +69,8 @@ public enum ControlPage: String, CaseIterable, Identifiable {
         case .agents: return "Helpers you create; each needs your approval first."
         case .learning: return "Learning from how work ends, only if you allow it."
         case .devices: return "Paired devices, each one approved and revocable by you."
+        case .voice: return "Speech models, the voice JARVIS speaks with, and the wake word."
+        case .apps: return "Read-only connections to GitHub, Gmail and Calendar."
         case .cloud: return "The cloud answer path (NVIDIA NIM): status and a connection test."
         case .keys: return "Keys kept in the macOS Keychain, never shown again."
         case .appearance: return "How JARVIS looks: the colours."
@@ -165,14 +171,15 @@ public struct ControlCenterScreen: View {
     @ObservedObject var appearance: AppearanceModel
     @ObservedObject var engines: EnginesModel
     @ObservedObject var actions: ActionsModel
+    @ObservedObject var services: ServicesModel
     let onCancel: (String) -> Void
     let onDecide: (String, Bool) -> Void
     let onBack: () -> Void
     private var page: ControlPage { get { model.page } nonmutating set { model.page = newValue } }
     @State private var confirmStop = false
 
-    public init(view: CoreView, model: ControlModel, workspace: WorkspaceModel, appearance: AppearanceModel, engines: EnginesModel, actions: ActionsModel, onCancel: @escaping (String) -> Void, onDecide: @escaping (String, Bool) -> Void, onBack: @escaping () -> Void) {
-        self.view = view; self.model = model; self.workspace = workspace; self.appearance = appearance; self.engines = engines; self.actions = actions; self.onCancel = onCancel; self.onDecide = onDecide; self.onBack = onBack
+    public init(view: CoreView, model: ControlModel, workspace: WorkspaceModel, appearance: AppearanceModel, engines: EnginesModel, actions: ActionsModel, services: ServicesModel, onCancel: @escaping (String) -> Void, onDecide: @escaping (String, Bool) -> Void, onBack: @escaping () -> Void) {
+        self.view = view; self.model = model; self.workspace = workspace; self.appearance = appearance; self.engines = engines; self.actions = actions; self.services = services; self.onCancel = onCancel; self.onDecide = onDecide; self.onBack = onBack
     }
 
     private var tint: Color { Theme.tint(view.mood) }
@@ -238,6 +245,7 @@ public struct ControlCenterScreen: View {
         case .autonomy: autonomy
         case .work: work
         case .memory: memory
+        case .voice, .apps: ServicesPage(page: page, model: services, control: model, tint: tint)
         case .files, .commands, .delegate: ActionPage(page: page, model: actions, tint: tint)
         case .knowledge, .tools, .workflows, .agents, .learning, .devices: EnginePage(page: page, model: engines, tint: tint)
         case .cloud: cloud
