@@ -10,7 +10,7 @@ struct JarvisApp: App {
         WindowGroup("JARVIS") {
             Themed(model: model.appearance) {
                 if model.showControl {
-                    ControlCenterScreen(view: model.view, model: model.control, workspace: model.workspace, appearance: model.appearance, engines: model.engines, actions: model.actions, onCancel: model.cancel, onDecide: model.decide, onBack: { model.showControl = false })
+                    ControlCenterScreen(view: model.view, model: model.control, workspace: model.workspace, appearance: model.appearance, engines: model.engines, actions: model.actions, services: model.services, onCancel: model.cancel, onDecide: model.decide, onBack: { model.showControl = false })
                 } else {
                     CoreScreen(view: model.view, link: model.link, onDecide: model.decide, onCancel: model.cancel,
                                onControl: { model.showControl = true })
@@ -33,6 +33,7 @@ final class AppModel: ObservableObject {
     lazy var appearance = AppearanceModel(store: AppearanceStore(supportDir: support))
     lazy var engines = EnginesModel(api: CoreEngines(dir: ipc))
     lazy var actions = ActionsModel(api: CoreActions(dir: ipc))
+    lazy var services = ServicesModel(api: CoreServices(dir: ipc))
     lazy var workspace = WorkspaceModel(api: CoreWorkspace(dir: ipc))
     private var feed: CoreFeed?
     private var core: Process?

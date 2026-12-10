@@ -1,0 +1,168 @@
+import Foundation
+
+// Voice and Connections (apps/desktop/src/screens/ControlCenter.tsx, SpeechPanel.tsx, EnginePanels.tsx).
+// The wake word, model downloads and every key still go through the owner's approval or the Keychain.
+
+public struct VoiceModel: Decodable, Equatable, Sendable, Identifiable {
+    public var id: String; public var title: String; public var note: String; public var bytes: Int
+    public var state: String; public var percent: Int; public var error: String
+    enum K: String, CodingKey { case id, title, note, bytes, state, percent, error }
+    public init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: K.self)
+        id = c.value(.id, ""); title = c.value(.title, ""); note = c.value(.note, ""); bytes = c.value(.bytes, 0)
+        state = c.value(.state, "absent"); percent = c.value(.percent, 0); error = c.value(.error, "")
+    }
+    public var stateWords: String {
+        switch state { case "installed": return "Installed"; case "downloading": return "Downloading"; case "failed": return "Failed"; default: return "Not installed" }
+    }
+    public var megabytes: Int { bytes / 1_000_000 }
+}
+public struct ModelsView: Decodable, Equatable, Sendable {
+    public var models: [VoiceModel]; public var voiceReady: Bool; public var recognitionReady: Bool
+    enum K: String, CodingKey { case models, voiceReady = "voice_ready", recognitionReady = "recognition_ready" }
+    public init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: K.self)
+        models = c.value(.models, []); voiceReady = c.value(.voiceReady, false); recognitionReady = c.value(.recognitionReady, false)
+    }
+    public var downloading: Bool { models.contains { $0.state == "downloading" } }
+}
+public struct SpeechChoice: Decodable, Equatable, Sendable {
+    public var voice: String?; public var rate: Int
+    enum K: String, CodingKey { case voice, rate }
+    public init(voice: String? = nil, rate: Int = 170) { self.voice = voice; self.rate = rate }
+    public init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: K.self)
+        voice = try? c.decodeIfPresent(String.self, forKey: .voice); rate = c.value(.rate, 170)
+    }
+}
+public struct SystemVoice: Decodable, Equatable, Sendable, Identifiable {
+    public var id: String { name }
+    public var name: String; public var lang: String
+    enum K: String, CodingKey { case name, lang }
+    public init(from d: Decoder) throws { let c = try d.container(keyedBy: K.self); name = c.value(.name, ""); lang = c.value(.lang, "") }
+}
+public struct WakeView: Decodable, Equatable, Sendable {
+    public var wake: Bool; public var approval: String?
+    enum K: String, CodingKey { case wake, approval }
+    public init(from d: Decoder) throws { let c = try d.container(keyedBy: K.self); wake = c.value(.wake, false); approval = try? c.decodeIfPresent(String.self, forKey: .approval) }
+}
+
+public struct GoogleService: Decodable, Equatable, Sendable, Identifiable {
+    public var id: String { service }
+    public var service: String; public var connected: Bool; public var state: String?
+    enum K: String, CodingKey { case service, connected, state }
+    public init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: K.self)
+        service = c.value(.service, ""); connected = c.value(.connected, false); state = try? c.decodeIfPresent(String.self, forKey: .state)
+    }
+    public var name: String { service == "gmail" ? "Gmail" : "Google Calendar" }
+    public var words: String { connected ? "Signed in" : state == "waiting" ? "Waiting for you in the browser" : "Not signed in" }
+}
+public struct GoogleView: Decodable, Equatable, Sendable {
+    public var attached: Bool; public var client: Bool; public var services: [GoogleService]
+    enum K: String, CodingKey { case attached, client, services }
+    public init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: K.self)
+        attached = c.value(.attached, false); client = c.value(.client, false); services = c.value(.services, [])
+    }
+    public var waiting: Bool { services.contains { $0.state == "waiting" } }
+}
+public struct MailItem: Decodable, Equatable, Sendable, Identifiable {
+    public var id: String { from + subject }
+    public var from: String; public var subject: String
+    enum K: String, CodingKey { case from, subject }
+    public init(from d: Decoder) throws { let c = try d.container(keyedBy: K.self); from = c.value(.from, ""); subject = c.value(.subject, "") }
+}
+public struct MailView: Decodable, Equatable, Sendable {
+    public var unread: Int; public var messages: [MailItem]
+    enum K: String, CodingKey { case unread, messages }
+    public init(from d: Decoder) throws { let c = try d.container(keyedBy: K.self); unread = c.value(.unread, 0); messages = c.value(.messages, []) }
+}
+public struct CalendarItem: Decodable, Equatable, Sendable, Identifiable {
+    public var id: String { start + title }
+    public var title: String; public var start: String
+    enum K: String, CodingKey { case title, start }
+    public init(from d: Decoder) throws { let c = try d.container(keyedBy: K.self); title = c.value(.title, ""); start = c.value(.start, "") }
+}
+public struct GithubRepo: Decodable, Equatable, Sendable, Identifiable {
+    public var id: String { name }
+    public var name: String; public var isPrivate: Bool; public var openIssues: Int
+    enum K: String, CodingKey { case name, isPrivate = "private", openIssues = "open_issues" }
+    public init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: K.self)
+        name = c.value(.name, ""); isPrivate = c.value(.isPrivate, false); openIssues = c.value(.openIssues, 0)
+    }
+}
+public struct GithubLogin: Decodable, Equatable, Sendable {
+    public var connected: Bool; public var login: String
+    enum K: String, CodingKey { case connected, login }
+    public init(from d: Decoder) throws { let c = try d.container(keyedBy: K.self); connected = c.value(.connected, false); login = c.value(.login, "") }
+}
+
+public protocol ServicesAPI: Sendable {
+    func models() throws -> ModelsView
+    func requestModel(_ id: String) throws
+    func removeModel(_ id: String) throws -> ModelsView
+    func speech() throws -> SpeechChoice
+    func voices() throws -> [SystemVoice]
+    func setSpeech(voice: String?, rate: Int?) throws -> SpeechChoice
+    func preview() throws
+    func wake() throws -> WakeView
+    func setWake(_ on: Bool) throws -> WakeView
+    func google() throws -> GoogleView
+    func googleBegin(_ service: String) throws
+    func googleDisconnect(_ service: String) throws
+    func gmail() throws -> MailView
+    func calendar() throws -> [CalendarItem]
+    func githubCheck() throws -> GithubLogin
+    func githubRepos() throws -> [GithubRepo]
+}
+
+public struct CoreServices: ServicesAPI {
+    private let dir: URL
+    private let actor: String
+    public init(dir: URL, actor: String = "owner") { self.dir = dir; self.actor = actor }
+
+    private func call(_ method: String, _ payload: String = "", effect: Bool = false) throws -> Data {
+        let c = try CoreClient.connect(dir: dir, actor: actor)
+        defer { c.close() }
+        let r = try c.call(method, payload: Array(payload.utf8), key: effect ? UUID().uuidString.lowercased() : "")
+        guard r.status == "OK" else { throw ClientError.refused(status: r.status, message: r.message) }
+        return Data(r.payload)
+    }
+    private func json(_ o: [String: Any]) throws -> String { String(decoding: try JSONSerialization.data(withJSONObject: o), as: UTF8.self) }
+    private func decode<T: Decodable>(_ t: T.Type, _ method: String, _ payload: String = "", effect: Bool = false) throws -> T {
+        try JSONDecoder().decode(T.self, from: try call(method, payload, effect: effect))
+    }
+
+    public func models() throws -> ModelsView { try decode(ModelsView.self, "get.models") }
+    public func requestModel(_ id: String) throws { _ = try call("models.request", try json(["id": id]), effect: true) }
+    public func removeModel(_ id: String) throws -> ModelsView { try decode(ModelsView.self, "models.remove", try json(["id": id]), effect: true) }
+    public func speech() throws -> SpeechChoice { try decode(SpeechChoice.self, "get.speech") }
+    public func voices() throws -> [SystemVoice] {
+        struct R: Decodable { var voices: [SystemVoice] }
+        return try decode(R.self, "get.voices").voices
+    }
+    public func setSpeech(voice: String?, rate: Int?) throws -> SpeechChoice {
+        var o: [String: Any] = [:]
+        if let voice { o["voice"] = voice }
+        if let rate { o["rate"] = rate }
+        return try decode(SpeechChoice.self, "voice.choose", try json(o), effect: true)
+    }
+    public func preview() throws { _ = try call("speech.preview", "", effect: true) }
+    public func wake() throws -> WakeView { try decode(WakeView.self, "get.voice") }
+    public func setWake(_ on: Bool) throws -> WakeView { try decode(WakeView.self, "voice.wake.request", try json(["wake": on]), effect: true) }
+    public func google() throws -> GoogleView { try decode(GoogleView.self, "get.google") }
+    public func googleBegin(_ service: String) throws { _ = try call("google.begin", try json(["service": service]), effect: true) }
+    public func googleDisconnect(_ service: String) throws { _ = try call("google.disconnect", try json(["service": service]), effect: true) }
+    public func gmail() throws -> MailView { try decode(MailView.self, "google.gmail", "{}", effect: true) }
+    public func calendar() throws -> [CalendarItem] {
+        struct R: Decodable { var events: [CalendarItem] }
+        return try decode(R.self, "google.calendar", "{}", effect: true).events
+    }
+    public func githubCheck() throws -> GithubLogin { try decode(GithubLogin.self, "github.check", "{}", effect: true) }
+    public func githubRepos() throws -> [GithubRepo] {
+        struct R: Decodable { var repos: [GithubRepo] }
+        return try decode(R.self, "github.repos", "{}", effect: true).repos
+    }
+}
