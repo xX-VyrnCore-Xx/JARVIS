@@ -2,7 +2,7 @@ import SwiftUI
 import JarvisKit
 
 public enum ControlPage: String, CaseIterable, Identifiable {
-    case overview, chat, autonomy, work, memory, knowledge, tools, workflows, agents, learning, devices, cloud, keys, appearance, emergency
+    case overview, chat, autonomy, work, memory, knowledge, tools, files, commands, delegate, workflows, agents, learning, devices, cloud, keys, appearance, emergency
     public var id: String { rawValue }
     var title: String {
         switch self {
@@ -13,6 +13,9 @@ public enum ControlPage: String, CaseIterable, Identifiable {
         case .memory: return "Memory"
         case .knowledge: return "Knowledge"
         case .tools: return "Tools"
+        case .files: return "Files"
+        case .commands: return "Commands"
+        case .delegate: return "Delegate"
         case .workflows: return "Workflows"
         case .agents: return "Agents"
         case .learning: return "Learning"
@@ -32,6 +35,9 @@ public enum ControlPage: String, CaseIterable, Identifiable {
         case .memory: return "brain"
         case .knowledge: return "book"
         case .tools: return "wrench.and.screwdriver"
+        case .files: return "folder"
+        case .commands: return "terminal"
+        case .delegate: return "person.crop.circle.badge.checkmark"
         case .workflows: return "arrow.triangle.branch"
         case .agents: return "person.2"
         case .learning: return "sparkles"
@@ -52,6 +58,9 @@ public enum ControlPage: String, CaseIterable, Identifiable {
         case .memory: return "What JARVIS remembers, where it came from, and how to forget it."
         case .knowledge: return "Your folders, read locally, that answers can come from."
         case .tools: return "What JARVIS may use on your Mac, and every call it made."
+        case .files: return "The folders JARVIS may read, and changes it asks you to approve."
+        case .commands: return "Programs you ask JARVIS to run. Each waits for your approval, runs with no network, and shows its output here."
+        case .delegate: return "Give a goal and watch an agent work, step by step. Changes wait for your approval."
         case .workflows: return "Multi-step runs, and tasks that wait for your decision."
         case .agents: return "Helpers you create; each needs your approval first."
         case .learning: return "Learning from how work ends, only if you allow it."
@@ -155,14 +164,15 @@ public struct ControlCenterScreen: View {
     @ObservedObject var workspace: WorkspaceModel
     @ObservedObject var appearance: AppearanceModel
     @ObservedObject var engines: EnginesModel
+    @ObservedObject var actions: ActionsModel
     let onCancel: (String) -> Void
     let onDecide: (String, Bool) -> Void
     let onBack: () -> Void
     private var page: ControlPage { get { model.page } nonmutating set { model.page = newValue } }
     @State private var confirmStop = false
 
-    public init(view: CoreView, model: ControlModel, workspace: WorkspaceModel, appearance: AppearanceModel, engines: EnginesModel, onCancel: @escaping (String) -> Void, onDecide: @escaping (String, Bool) -> Void, onBack: @escaping () -> Void) {
-        self.view = view; self.model = model; self.workspace = workspace; self.appearance = appearance; self.engines = engines; self.onCancel = onCancel; self.onDecide = onDecide; self.onBack = onBack
+    public init(view: CoreView, model: ControlModel, workspace: WorkspaceModel, appearance: AppearanceModel, engines: EnginesModel, actions: ActionsModel, onCancel: @escaping (String) -> Void, onDecide: @escaping (String, Bool) -> Void, onBack: @escaping () -> Void) {
+        self.view = view; self.model = model; self.workspace = workspace; self.appearance = appearance; self.engines = engines; self.actions = actions; self.onCancel = onCancel; self.onDecide = onDecide; self.onBack = onBack
     }
 
     private var tint: Color { Theme.tint(view.mood) }
@@ -228,6 +238,7 @@ public struct ControlCenterScreen: View {
         case .autonomy: autonomy
         case .work: work
         case .memory: memory
+        case .files, .commands, .delegate: ActionPage(page: page, model: actions, tint: tint)
         case .knowledge, .tools, .workflows, .agents, .learning, .devices: EnginePage(page: page, model: engines, tint: tint)
         case .cloud: cloud
         case .keys: keys

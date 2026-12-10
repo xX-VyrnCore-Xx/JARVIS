@@ -49,10 +49,13 @@ public struct ToolInfo: Decodable, Equatable, Sendable, Identifiable {
 
 public struct ToolsStatus: Decodable, Equatable, Sendable {
     public var enabled: Bool; public var reason: String; public var folders: [String]; public var tools: [ToolInfo]
-    enum K: String, CodingKey { case enabled, reason, folders, tools }
+    /// Folders the owner added (and may remove) and folders whose results the cloud model may see.
+    public var ownerFolders: [String]; public var cloudFolders: [String]
+    enum K: String, CodingKey { case enabled, reason, folders, tools, ownerFolders = "owner_folders", cloudFolders = "cloud_folders" }
     public init(from d: Decoder) throws {
         let c = try d.container(keyedBy: K.self)
         enabled = c.value(.enabled, false); reason = c.value(.reason, ""); folders = c.value(.folders, []); tools = c.value(.tools, [])
+        ownerFolders = c.value(.ownerFolders, []); cloudFolders = c.value(.cloudFolders, [])
     }
 }
 
