@@ -2,10 +2,11 @@ import SwiftUI
 import JarvisKit
 
 public enum ControlPage: String, CaseIterable, Identifiable {
-    case autonomy, work, memory, cloud, keys, emergency
+    case chat, autonomy, work, memory, cloud, keys, emergency
     public var id: String { rawValue }
     var title: String {
         switch self {
+        case .chat: return "Conversations"
         case .autonomy: return "Autonomy"
         case .work: return "Running work"
         case .memory: return "Memory"
@@ -16,6 +17,7 @@ public enum ControlPage: String, CaseIterable, Identifiable {
     }
     var icon: String {
         switch self {
+        case .chat: return "bubble.left.and.bubble.right"
         case .autonomy: return "dial.medium"
         case .work: return "bolt"
         case .memory: return "brain"
@@ -27,6 +29,7 @@ public enum ControlPage: String, CaseIterable, Identifiable {
     /// One line under the title, the same words as the Windows Control Center.
     var note: String {
         switch self {
+        case .chat: return "Projects and conversations: talk to JARVIS and read what was said."
         case .autonomy: return "How much JARVIS may do by itself, from observe-only to supervised."
         case .work: return "Tasks that are running or waiting, and the ones you can stop."
         case .memory: return "What JARVIS remembers, where it came from, and how to forget it."
@@ -123,14 +126,15 @@ public final class ControlModel: ObservableObject {
 public struct ControlCenterScreen: View {
     let view: CoreView
     @ObservedObject var model: ControlModel
+    @ObservedObject var workspace: WorkspaceModel
     let onCancel: (String) -> Void
     let onDecide: (String, Bool) -> Void
     let onBack: () -> Void
-    @State private var page = ControlPage.autonomy
+    @State private var page = ControlPage.chat
     @State private var confirmStop = false
 
-    public init(view: CoreView, model: ControlModel, onCancel: @escaping (String) -> Void, onDecide: @escaping (String, Bool) -> Void, onBack: @escaping () -> Void) {
-        self.view = view; self.model = model; self.onCancel = onCancel; self.onDecide = onDecide; self.onBack = onBack
+    public init(view: CoreView, model: ControlModel, workspace: WorkspaceModel, onCancel: @escaping (String) -> Void, onDecide: @escaping (String, Bool) -> Void, onBack: @escaping () -> Void) {
+        self.view = view; self.model = model; self.workspace = workspace; self.onCancel = onCancel; self.onDecide = onDecide; self.onBack = onBack
     }
 
     private var tint: Color { Theme.tint(view.mood) }
@@ -191,6 +195,7 @@ public struct ControlCenterScreen: View {
 
     @ViewBuilder private var content: some View {
         switch page {
+        case .chat: WorkspaceView(model: workspace, tint: tint)
         case .autonomy: autonomy
         case .work: work
         case .memory: memory

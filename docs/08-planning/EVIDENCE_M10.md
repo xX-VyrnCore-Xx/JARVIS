@@ -1045,3 +1045,11 @@ Run `48398044972` of workflow `ci`: **success** (the Windows job included: frame
 - First run: the app copies `config/app/default.toml` and `providers.toml` (the same files the Windows shell embeds, cloud answers on, no key) from its Resources into `~/Library/Application Support/JARVIS/config` only where the owner has no file (`CoreLauncher.installDefaultSettings`, tested: writes only missing files, never touches an edited one). Before this the Mac core ran with no cloud settings at all, so a key could not have been used.
 - Tests: decode tests, the defaults test, live tests (the cloud path is not ready without a key and the connection test refuses; no AI key slot is saved on the test core). The live tests deliberately never write a key to the runner's Keychain.
 - Not proven: that saving a key to the macOS Keychain works through the app (it needs a login keychain, which the CI runner does not give), and the real cloud answer (no key here). Not run: Swift here; proof is the `macos` run.
+
+## macOS C-3: Conversations page (written, not yet run)
+
+- PR #51 (C-2) merged (e58af00); `ci` and `macos` were green on e34fee0.
+- C-3: the Conversations page (first in the Control Center): create and pick a project, read its conversation, type and send. Logic in `JarvisKit/Workspace.swift` (`ProjectSummary`, `ProjectView`, `Conversation`, `ChatMessage`, `SayResult`, `WorkspaceAPI`, `CoreWorkspace` using `get.projects`, `get.project`, `workspace.project.create`, `conversation.say` with `speak:false`). Replies are shown as plain text, never interpreted.
+- Tests: `WorkspaceDecodeTests` (JSON shapes, missing fields) and `LiveWorkspaceTests` against the real `jarvisd` (create, list, open, unknown project refused; the owner's words are stored even when no answer comes; a blank turn is refused).
+- Not on the Mac yet: voice (speak), artifacts, task progress per project, rename/delete.
+- Not proven: a real model answer (no key here) and how the page looks. Not run: Swift here; proof is the `macos` run on this commit.
