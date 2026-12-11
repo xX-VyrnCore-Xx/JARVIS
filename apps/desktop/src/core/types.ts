@@ -104,6 +104,7 @@ export interface CredentialSlot { id: string; label: string; group: "ai" | "apps
 /** Which key slots hold a key. A key itself is never returned by the core, so it cannot be shown. */
 export interface CredentialsView { keychain: boolean; reason: string | null; slots: CredentialSlot[] }
 export interface GithubRepo { name: string; private: boolean; updated_at: string; open_issues: number }
+export interface SkillInfo { id: string; version: number; title: string; summary: string; role: string; tools: string[]; params: { name: string; hint: string }[] }
 export interface GoogleView { attached: boolean; client: boolean; services: { service: "gmail" | "calendar" | "calendar_write" | "mail_compose"; connected: boolean; state: string | null }[] }
 export interface MailItem { from: string; subject: string }
 export interface CalendarItem { title: string; start: string }
@@ -181,6 +182,8 @@ export interface ControlBridge {
   setUiDenied(program: string, on: boolean): Promise<Requested | { ui_denied: string[] }>;
   agent(): Promise<AgentView>;
   startAgent(role: string, goal: string): Promise<void>;
+  skills(): Promise<SkillInfo[]>;
+  runSkill(id: string, params: Record<string, string>): Promise<void>;
   stopAgent(): Promise<void>;
   /** Ask to run a program; it starts only after the owner approves exactly this command. */
   requestCommand(req: CommandRequest): Promise<Requested>;

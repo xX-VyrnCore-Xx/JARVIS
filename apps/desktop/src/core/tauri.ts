@@ -1,4 +1,4 @@
-import { CursorRefused, type DevicesView, type VoiceView, type UpdateView, type GoogleView, type MailItem, type CalendarItem, type GithubRepo, type AgentsView, type CredentialsView, type LearningView, type WorkflowsView, type KnowledgePassage, type KnowledgeStatus, type SyncReport, type ToolAuditRow, type ToolsStatus, type FsList, type FsRead, type FsSearch, type Requested, type AgentView, type CommandResult, type AiStatus, type ArtifactContent, type CaptionList, type CoreBridge, type Frame, type Host, type ProjectSummary, type ProjectView, type MemoryItem, type PolicyView, type Snapshot, type AiTest, type ModelsView } from "./types";
+import { CursorRefused, type DevicesView, type VoiceView, type UpdateView, type GoogleView, type MailItem, type CalendarItem, type GithubRepo, type AgentsView, type CredentialsView, type LearningView, type WorkflowsView, type KnowledgePassage, type KnowledgeStatus, type SyncReport, type ToolAuditRow, type ToolsStatus, type FsList, type FsRead, type FsSearch, type Requested, type AgentView, type SkillInfo, type CommandResult, type AiStatus, type ArtifactContent, type CaptionList, type CoreBridge, type Frame, type Host, type ProjectSummary, type ProjectView, type MemoryItem, type PolicyView, type Snapshot, type AiTest, type ModelsView } from "./types";
 
 /** The only way the UI reaches the core: Tauri commands of the desktop shell, which talk to the local
  *  socket. The webview itself has no network access (see the content security policy). */
@@ -72,6 +72,8 @@ export function tauriBridge(): CoreBridge {
     async setUiDenied(program, on) { return JSON.parse(await call("ui.deny", JSON.stringify({ program, on }), crypto.randomUUID())) as Requested | { ui_denied: string[] }; },
     async setFolderCloud(path, on) { return JSON.parse(await call("folder.cloud", JSON.stringify({ path, on }), crypto.randomUUID())) as Requested | { cloud: false }; },
     async agent() { return JSON.parse(await call("get.agentrun", "{}")) as AgentView; },
+    async skills() { return JSON.parse(await call("get.skills", "{}")) as SkillInfo[]; },
+    async runSkill(id, params) { await call("skill.run", JSON.stringify({ id, params }), crypto.randomUUID()); },
     async startAgent(role, goal) { await call("agentrun.start", JSON.stringify({ role, goal }), crypto.randomUUID()); },
     async stopAgent() { await call("agentrun.stop", "{}", crypto.randomUUID()); },
     async requestFolder(path) { return JSON.parse(await call("folder.request", JSON.stringify({ path }), crypto.randomUUID())) as Requested; },

@@ -7,6 +7,7 @@ pub mod agent_loop;
 pub mod agent_memory;
 pub mod agent_pure;
 pub mod agent_run;
+pub mod agent_skills;
 pub mod agents;
 pub mod ai;
 pub mod api;
@@ -1287,6 +1288,12 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
             let v = json_of(&text()?)?;
             Ok(core.agent_start(str_of(&v, "role")?, str_of(&v, "goal")?)?.to_string().into_bytes())
         }
+        "skill.run" => {
+            let v = json_of(&text()?)?;
+            let params = v.get("params").cloned().unwrap_or_default();
+            Ok(core.skill_run(str_of(&v, "id")?, &params)?.to_string().into_bytes())
+        }
+        "get.skills" => Ok(core.skills_view().to_string().into_bytes()),
         "agentrun.stop" => Ok(core.agent_stop().to_string().into_bytes()),
         "get.agentrun" => Ok(core.agent_status().to_string().into_bytes()),
         "folder.cloud" => {

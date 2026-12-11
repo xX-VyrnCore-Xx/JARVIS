@@ -1,4 +1,4 @@
-import { CursorRefused, type AiStatus, type ArtifactContent, type CoreBridge, type EventRow, type Frame, type Host, type MemoryItem, type PolicyView, type Message, type ProjectSummary, type ProjectView, type Snapshot } from "../core/types";
+import { CursorRefused, type AiStatus, type ArtifactContent, type CoreBridge, type EventRow, type Frame, type Host, type MemoryItem, type PolicyView, type Message, type ProjectSummary, type ProjectView, type SkillInfo, type Snapshot } from "../core/types";
 
 export const task = (id: string, state: string, origin = "owner") => ({ id, state, priority: "interactive", origin, deadline: 0 });
 export const snapshot = (over: Partial<Snapshot> = {}): Snapshot => ({
@@ -216,6 +216,10 @@ export class FakeCore implements CoreBridge {
     return { approval: "ap-4", summary: `Allow results from "${path}" to be sent to the cloud model.` };
   }
   async agent() { return structuredClone(this.agentNow); }
+  skillsNow: SkillInfo[] = [{ id: "summarise-folder", version: 1, title: "Summarise a folder", summary: "Reads what is in a folder.", role: "researcher", tools: ["fs.list"], params: [{ name: "folder", hint: "Full path of the folder" }] }];
+  skillCalls: [string, Record<string, string>][] = [];
+  async skills() { return structuredClone(this.skillsNow); }
+  async runSkill(id: string, params: Record<string, string>) { this.skillCalls.push([id, params]); }
   async startAgent(role: string, goal: string) { this.agentCalls.push(`start ${role}: ${goal}`); }
   async stopAgent() { this.agentCalls.push("stop"); }
   async removeFolder(path: string) { this.folderRemovals.push(path); this.toolsNow = { ...this.toolsNow, folders: this.toolsNow.folders.filter((f) => f !== path), owner_folders: (this.toolsNow.owner_folders ?? []).filter((f) => f !== path) }; return structuredClone(this.toolsNow); }

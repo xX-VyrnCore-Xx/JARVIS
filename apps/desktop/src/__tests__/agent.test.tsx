@@ -138,6 +138,16 @@ describe("TEST-UX-907 the owner delegates a goal to an agent and watches it (ADR
     expect(check.checked).toBe(false);
   });
 
+  it("lists the skills and runs one with its fields", async () => {
+    const core = new FakeCore();
+    render(<Agent bridge={core} />);
+    const box = within(await screen.findByLabelText("Skills"));
+    await userEvent.type(await box.findByLabelText("Summarise a folder: folder"), "/Users/me/Docs");
+    await userEvent.click(box.getByRole("button", { name: "Run skill Summarise a folder" }));
+    expect(core.skillCalls).toEqual([["summarise-folder", { folder: "/Users/me/Docs" }]]);
+    expect(await screen.findByText(/Started\./)).toBeTruthy();
+  });
+
   it("lists open reminders and lets the owner mark one done", async () => {
     const core = new FakeCore();
     core.toolsNow = { ...core.toolsNow, reminders: [{ id: "rem-1", due: 1_800_000_000_000, text: "Call the dentist" }] };
