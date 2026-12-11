@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the macOS app bundle (ADR-040): the Swift app plus the core it carries, one folder, ad hoc signed.
-# Usage: scripts/macos-app.sh VERSION   ->  dist-macos/JARVIS.app and dist-macos/JARVIS-VERSION-macos-arm64.zip (+ .sha256)
+# Usage: scripts/macos-app.sh VERSION   ->  dist-macos/JARVIS.app and dist-macos/JARVIS-VERSION-macos-arm64.dmg (+ .sha256)
 # Unsigned for Apple (no developer identity, owner decision in ADR-040): macOS asks the owner to allow it.
 set -euo pipefail
 VERSION="${1:?version, for example 0.4.24}"
@@ -39,7 +39,14 @@ PLIST
 for f in jarvisd jarvis-worker JARVIS; do codesign --force --sign - "$OUT/JARVIS.app/Contents/MacOS/$f"; done
 codesign --force --sign - "$OUT/JARVIS.app"
 codesign --verify --strict "$OUT/JARVIS.app"
-ZIP="$OUT/JARVIS-${VERSION}-macos-arm64.zip"
-ditto -c -k --keepParent "$OUT/JARVIS.app" "$ZIP"
-( cd "$OUT" && shasum -a 256 "$(basename "$ZIP")" > "$(basename "$ZIP").sha256" )
+# One disk image: the app and a shortcut to Applications to drag it onto. `ditto` keeps the signature intact.
+DMG="$OUT/JARVIS-${VERSION}-macos-arm64.dmg"
+STAGE="$(mktemp -d /tmp/jarvis-dmg.XXXXXX)"
+ditto "$OUT/JARVIS.app" "$STAGE/JARVIS.app"
+ln -s /Applications "$STAGE/Applications"
+rm -f "$DMG"
+hdiutil create -volname "JARVIS ${VERSION}" -srcfolder "$STAGE" -ov -format UDZO "$DMG"
+rm -rf "$STAGE"
+hdiutil verify "$DMG"
+( cd "$OUT" && shasum -a 256 "$(basename "$DMG")" > "$(basename "$DMG").sha256" )
 ls -l "$OUT"
