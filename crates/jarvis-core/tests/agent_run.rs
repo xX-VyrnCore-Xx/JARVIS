@@ -214,6 +214,7 @@ fn the_roles_only_narrow_and_the_dangerous_ones_stay_narrow() {
         "calc.eval",
         "text.stats",
         "unit.convert",
+        "regex.test",
     ];
     assert!(tools("planner").is_empty());
     for n in ["finance", "cybersecurity"] {

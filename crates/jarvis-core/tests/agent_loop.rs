@@ -704,3 +704,30 @@ fn text_counts_and_unit_conversions_work_and_bad_input_is_refused() {
     assert_eq!(r.steps[4].outcome, "refused");
     assert!(r.steps.iter().all(|s| !s.withheld));
 }
+
+#[test]
+fn regex_test_runs_in_the_core_and_a_hostile_pattern_is_refused_or_contained() {
+    let (data, docs) = (tmp("pure4-data"), tmp("pure4-docs"));
+    let core = start(&data, &docs);
+    let m = Script::new(&[
+        tool("regex.test", json!({"pattern": "[0-9]+", "text": "a1 b22"})),
+        tool("regex.test", json!({"pattern": "(", "text": "x"})),
+        tool(
+            "regex.test",
+            json!({"pattern": "(a+)+$", "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa!"}),
+        ),
+        fin("done"),
+    ]);
+    let r = run(
+        &core,
+        &m,
+        &role(&["regex.test"]),
+        &AtomicBool::new(false),
+        &|_| false,
+    );
+    assert_eq!(r.ending, Ending::Done, "{}", r.reason);
+    assert_eq!(r.steps[0].shown, "2 matches: \"1\", \"22\"");
+    assert_eq!(r.steps[1].outcome, "refused");
+    assert_eq!(r.steps[2].shown, "0 matches");
+    assert!(r.steps.iter().all(|s| !s.withheld));
+}

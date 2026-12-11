@@ -58,7 +58,7 @@ fn allowed(role: &str, tool: &str) -> bool {
     let change = ["file.move", "file.delete"];
     if matches!(
         tool,
-        "clock.now" | "calc.eval" | "text.stats" | "unit.convert"
+        "clock.now" | "calc.eval" | "text.stats" | "unit.convert" | "regex.test"
     ) {
         return role != "planner"; // pure tools: every role with tools has them
     }

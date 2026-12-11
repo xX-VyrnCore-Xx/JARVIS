@@ -63,7 +63,7 @@ pub struct Role {
 }
 
 /// How a tool is run and which arguments it takes: (name, keys that must be text, keys that may be absent).
-pub const TOOLS: [(&str, &[&str], &[&str]); 20] = [
+pub const TOOLS: [(&str, &[&str], &[&str]); 21] = [
     ("fs.list", &["path"], &[]),
     ("fs.read", &["path"], &["offset", "length"]),
     ("fs.search", &["path", "mode", "query"], &[]),
@@ -82,6 +82,7 @@ pub const TOOLS: [(&str, &[&str], &[&str]); 20] = [
     ("clock.now", &[], &[]),
     ("calc.eval", &["expression"], &[]),
     ("text.stats", &["text"], &[]),
+    ("regex.test", &["pattern", "text"], &[]),
     ("unit.convert", &["value", "from", "to"], &[]),
     ("ui.windows", &[], &[]),
     ("ui.look", &["window"], &[]),
@@ -454,7 +455,7 @@ impl Core {
                     let memory = tool == "memory.search";
                     let pure = matches!(
                         tool.as_str(),
-                        "clock.now" | "calc.eval" | "text.stats" | "unit.convert"
+                        "clock.now" | "calc.eval" | "text.stats" | "unit.convert" | "regex.test"
                     );
                     let withheld = if web || pure {
                         false
@@ -543,6 +544,15 @@ impl Core {
                 return ("refused".into(), "the text is too long to count".into());
             }
             return ("ok".into(), crate::agent_pure::text_stats(text));
+        }
+        if tool == "regex.test" {
+            return match crate::agent_pure::regex_test(
+                args["pattern"].as_str().unwrap_or_default(),
+                args["text"].as_str().unwrap_or_default(),
+            ) {
+                Ok(v) => ("ok".into(), v),
+                Err(why) => ("refused".into(), why),
+            };
         }
         if tool == "unit.convert" {
             let value = match &args["value"] {
@@ -734,6 +744,7 @@ pub fn roles() -> Vec<Role> {
         role.tools.push("calc.eval".into());
         role.tools.push("text.stats".into());
         role.tools.push("unit.convert".into());
+        role.tools.push("regex.test".into());
     }
     all
 }

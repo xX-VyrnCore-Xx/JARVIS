@@ -186,6 +186,33 @@ pub fn calc(expression: &str) -> Result<String, &'static str> {
     }
 }
 
+/// Longest pattern accepted by `regex.test`.
+pub const MAX_PATTERN: usize = 500;
+
+/// Test a regular expression against a text and list the first matches. The `regex` crate matches in time
+/// linear in the text (no backtracking), the pattern and the compiled size are capped, and a text over
+/// `MAX_TEXT` is refused, so a hostile pattern cannot hang or exhaust the core.
+pub fn regex_test(pattern: &str, text: &str) -> Result<String, String> {
+    if pattern.is_empty() || pattern.len() > MAX_PATTERN {
+        return Err(format!("the pattern must be 1 to {MAX_PATTERN} characters"));
+    }
+    if text.len() > MAX_TEXT {
+        return Err("the text is too long to search".into());
+    }
+    let re = regex::RegexBuilder::new(pattern)
+        .size_limit(1 << 20)
+        .dfa_size_limit(1 << 20)
+        .build()
+        .map_err(|_| "the pattern is not a valid or supported regular expression".to_string())?;
+    let all: Vec<&str> = re.find_iter(text).map(|m| m.as_str()).collect();
+    if all.is_empty() {
+        return Ok("0 matches".into());
+    }
+    let shown: Vec<String> = all.iter().take(10).map(|m| format!("{m:?}")).collect();
+    let more = if all.len() > 10 { ", ..." } else { "" };
+    Ok(format!("{} matches: {}{more}", all.len(), shown.join(", ")))
+}
+
 /// Size of a text: characters, words, lines and bytes. A model cannot count reliably, the core can.
 pub fn text_stats(text: &str) -> String {
     let words = text.split_whitespace().count();
@@ -285,7 +312,7 @@ pub fn unit_convert(value: f64, from: &str, to: &str) -> Result<String, &'static
 
 #[cfg(test)]
 mod tests {
-    use super::{calc, format_instant, text_stats, unit_convert};
+    use super::{calc, format_instant, regex_test, text_stats, unit_convert};
 
     #[test]
     fn dates_and_weekdays_are_right() {
@@ -362,5 +389,33 @@ mod tests {
         assert!(unit_convert(1.0, "parsec", "m").is_err());
         assert!(unit_convert(f64::NAN, "m", "km").is_err());
         assert!(unit_convert(f64::MAX, "tb", "b").is_err());
+    }
+
+    #[test]
+    fn regex_matches_and_hostile_patterns_are_contained() {
+        assert_eq!(
+            regex_test(r"\d+", "a1 b22 c333").unwrap(),
+            "3 matches: \"1\", \"22\", \"333\""
+        );
+        assert_eq!(regex_test("zz", "abc").unwrap(), "0 matches");
+        assert!(regex_test("(", "x").is_err());
+        assert!(regex_test("", "x").is_err());
+        assert!(regex_test(&"a".repeat(501), "x").is_err());
+        // Look-around and backreferences are not supported, so they are refused, not run.
+        assert!(regex_test(r"(a)\1", "aa").is_err());
+        // The classic catastrophic pattern finishes at once: matching is linear.
+        let t = "a".repeat(50_000);
+        assert_eq!(
+            regex_test("(a+)+$", &t)
+                .unwrap()
+                .chars()
+                .take(9)
+                .collect::<String>(),
+            "1 matches"
+        );
+        // A huge repetition is rejected by the size limit.
+        assert!(regex_test(r"(\w{100}){100}{100}", "x").is_err());
+        let many = regex_test("a", &"a".repeat(30)).unwrap();
+        assert!(many.starts_with("30 matches:") && many.ends_with(", ..."));
     }
 }

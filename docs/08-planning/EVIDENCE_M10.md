@@ -1183,3 +1183,9 @@ Two pure tools for the agent (`crates/jarvis-core/src/agent_pure.rs`): the syste
 - `regex.test` is NOT built: the workspace has no regex crate and a new dependency or a hand-written matcher (catastrophic backtracking risk) needs the owner's decision.
 - Commands run: `cargo test -q -p jarvis-core --lib agent_pure` (4 pass), `--test agent_loop --test agent_eval --test agent_run --test agent_ui --test agent_ui_act --test agents` (all pass), `cargo clippy -q -p jarvis-core --all-targets -- -D warnings` clean, `cargo run -q -p jarvis-check all` all PASS.
 - Not proven: how a real model chooses these tools (no real model call made).
+
+## ADR-043 slice 1b: `regex.test` with the `regex` crate (2026-12-11, owner approved the dependency)
+- `regex 1.13.2` was already in `Cargo.lock` through another crate; `jarvis-core` now depends on it directly (one added line in Cargo.lock, no new download). Matching is linear in the text, with no backtracking, look-around or backreferences.
+- Limits: pattern 1 to 500 characters, compiled size and DFA cache 1 MiB, text up to 200 000 bytes, first 10 matches shown. Pure tool like the others: reads nothing local, never withheld, never taints; catalog now 21 tools.
+- Tests: unit test (matches, empty/invalid/oversized pattern, backreference refused, `(a+)+$` on 50 000 characters finishes at once, oversized repetition refused by the size limit) and an agent-loop test over a scripted model. `cargo test -q -p jarvis-core --lib agent_pure` (5 pass), `--test agent_loop --test agent_eval --test agent_run --test agent_ui --test agent_ui_act --test agents` all pass, clippy clean, `jarvis-check all` all PASS.
+- Not proven: the desktop `src-tauri` build with the new dependency (CI `windows`/`macos` will show it).
