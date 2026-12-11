@@ -173,7 +173,7 @@ describe("Google connection (TEST-UX-905)", () => {
     const core = new FakeCore();
     const { container } = setup(core);
     const g = within(await screen.findByRole("region", { name: "Google connection" }));
-    expect(g.getByText(/cannot send, change or delete anything/)).toBeTruthy();
+    expect(g.getByText(/never sends mail and never deletes anything/)).toBeTruthy();
     // Not signed in: sign-in buttons only, and nothing to read yet.
     expect(g.queryByRole("button", { name: "Show unread mail" })).toBeNull();
     await userEvent.click(g.getAllByRole("button", { name: "Sign in" })[0]);

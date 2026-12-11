@@ -1,7 +1,7 @@
 //! One agent run at a time, in the background, with a live view (ADR-037). The loop itself is in
 //! `agent_loop`; this only starts it, lets the owner watch it and stop it.
 
-use crate::agent_loop::{roles, Ending, Model, Step};
+use crate::agent_loop::{roles, Ending, Model, Role, Step};
 use crate::Core;
 use jarvis_contracts::{ErrorCode, JarvisError};
 use serde_json::{json, Value};
@@ -36,12 +36,22 @@ impl Core {
         role: &str,
         goal: &str,
     ) -> Result<Value, JarvisError> {
-        self.admit()?;
-        self.tools()?;
         let role = roles()
             .into_iter()
             .find(|r| r.name == role)
             .ok_or_else(|| JarvisError::new(ErrorCode::InvalidArgument, "unknown role"))?;
+        self.agent_start_role(model, role, goal)
+    }
+
+    /// Start a run with an explicit role (a skill narrows a role, ADR-043). Refused while another run is going.
+    pub(crate) fn agent_start_role(
+        self: &Arc<Self>,
+        model: Arc<dyn Model>,
+        role: Role,
+        goal: &str,
+    ) -> Result<Value, JarvisError> {
+        self.admit()?;
+        self.tools()?;
         if goal.trim().is_empty() || goal.len() > 4000 {
             return Err(JarvisError::new(
                 ErrorCode::InvalidArgument,

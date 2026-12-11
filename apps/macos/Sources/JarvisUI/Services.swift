@@ -138,7 +138,7 @@ struct ServicesPage: View {
         VStack(alignment: .leading, spacing: 12) {
             Panel(title: "Connection keys", icon: "key", tint: tint) {
                 if !control.creds.keychain { Text("Not available. \(control.creds.reason ?? "")").foregroundStyle(Theme.muted) }
-                else { Text("Kept in the macOS Keychain, never shown again. These connections are read only.").font(.callout).foregroundStyle(Theme.muted) }
+                else { Text("Kept in the macOS Keychain, never shown again. GitHub is read only; Google changes things only with your approval.").font(.callout).foregroundStyle(Theme.muted) }
                 ForEach(control.creds.slots.filter { $0.group == "apps" }) { slot in
                     KeyRow(slot: slot, enabled: control.creds.keychain,
                            onSave: { v in Task { await control.saveKey(slot.id, v) } },
@@ -157,8 +157,8 @@ struct ServicesPage: View {
                 }
             }
             if let g = model.google, g.attached {
-                Panel(title: "Gmail and Google Calendar (read only)", icon: "envelope", tint: tint) {
-                    Text("Save the client id and secret of your own Google OAuth client (desktop app) above, then sign in. JARVIS asks only for read access, reads sender and subject (never the text of a message) and the title and time of events, and cannot send, change or delete anything.").font(.callout).foregroundStyle(Theme.muted)
+                Panel(title: "Gmail and Google Calendar", icon: "envelope", tint: tint) {
+                    Text("Save the client id and secret of your own Google OAuth client (desktop app) above, then sign in. The two read sign-ins show sender and subject and the title and time of events. The two optional sign-ins let a helper add one calendar event or save one mail draft, only after you approve the exact action. JARVIS never sends mail and never deletes anything.").font(.callout).foregroundStyle(Theme.muted)
                     if !g.client { Text("Save both Google client keys first.").foregroundStyle(Theme.focus) }
                     ForEach(g.services) { s in
                         VStack(alignment: .leading, spacing: 4) {

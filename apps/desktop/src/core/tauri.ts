@@ -1,4 +1,4 @@
-import { CursorRefused, type DevicesView, type VoiceView, type UpdateView, type GoogleView, type MailItem, type CalendarItem, type GithubRepo, type AgentsView, type CredentialsView, type LearningView, type WorkflowsView, type KnowledgePassage, type KnowledgeStatus, type SyncReport, type ToolAuditRow, type ToolsStatus, type FsList, type FsRead, type FsSearch, type Requested, type AgentView, type CommandResult, type AiStatus, type ArtifactContent, type CaptionList, type CoreBridge, type Frame, type Host, type ProjectSummary, type ProjectView, type MemoryItem, type PolicyView, type Snapshot, type AiTest, type ModelsView } from "./types";
+import { CursorRefused, type DevicesView, type VoiceView, type UpdateView, type GoogleView, type MailItem, type CalendarItem, type GithubRepo, type AgentsView, type CredentialsView, type LearningView, type WorkflowsView, type KnowledgePassage, type KnowledgeStatus, type SyncReport, type ToolAuditRow, type ToolsStatus, type FsList, type FsRead, type FsSearch, type Requested, type AgentView, type SkillInfo, type CommandResult, type AiStatus, type ArtifactContent, type CaptionList, type CoreBridge, type Frame, type Host, type ProjectSummary, type ProjectView, type MemoryItem, type PolicyView, type Snapshot, type AiTest, type ModelsView } from "./types";
 
 /** The only way the UI reaches the core: Tauri commands of the desktop shell, which talk to the local
  *  socket. The webview itself has no network access (see the content security policy). */
@@ -63,12 +63,17 @@ export function tauriBridge(): CoreBridge {
     async requestFileChange(req) { return JSON.parse(await call("file.request", JSON.stringify(req), crypto.randomUUID())) as Requested; },
     async requestCommand(req) { return JSON.parse(await call("proc.request", JSON.stringify(req), crypto.randomUUID())) as Requested; },
     async commandResult(approval) { return JSON.parse(await call("get.proc.result", JSON.stringify({ approval }))) as CommandResult; },
+    async reminderDone(id) { await call("reminder.done", JSON.stringify({ id }), crypto.randomUUID()); },
+    async setMailCloud(on) { return JSON.parse(await call("mail.cloud", JSON.stringify({ on }), crypto.randomUUID())) as Requested | { mail_cloud: false }; },
+    async setCalendarCloud(on) { return JSON.parse(await call("calendar.cloud", JSON.stringify({ on }), crypto.randomUUID())) as Requested | { calendar_cloud: false }; },
     async setMemoryCloud(on) { return JSON.parse(await call("memory.cloud", JSON.stringify({ on }), crypto.randomUUID())) as Requested | { memory_cloud: false }; },
     async setScreenCloud(on) { return JSON.parse(await call("ui.cloud", JSON.stringify({ on }), crypto.randomUUID())) as Requested | { screen_cloud: false }; },
     async setWebHost(host, on) { return JSON.parse(await call("web.host", JSON.stringify({ host, on }), crypto.randomUUID())) as Requested | { web: false }; },
     async setUiDenied(program, on) { return JSON.parse(await call("ui.deny", JSON.stringify({ program, on }), crypto.randomUUID())) as Requested | { ui_denied: string[] }; },
     async setFolderCloud(path, on) { return JSON.parse(await call("folder.cloud", JSON.stringify({ path, on }), crypto.randomUUID())) as Requested | { cloud: false }; },
     async agent() { return JSON.parse(await call("get.agentrun", "{}")) as AgentView; },
+    async skills() { return JSON.parse(await call("get.skills", "{}")) as SkillInfo[]; },
+    async runSkill(id, params) { await call("skill.run", JSON.stringify({ id, params }), crypto.randomUUID()); },
     async startAgent(role, goal) { await call("agentrun.start", JSON.stringify({ role, goal }), crypto.randomUUID()); },
     async stopAgent() { await call("agentrun.stop", "{}", crypto.randomUUID()); },
     async requestFolder(path) { return JSON.parse(await call("folder.request", JSON.stringify({ path }), crypto.randomUUID())) as Requested; },

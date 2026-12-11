@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import type { AgentView, ControlBridge } from "../core/types";
+import type { AgentView, ControlBridge, SkillInfo } from "../core/types";
 import { Button } from "../ui/Button";
 import { Live } from "../ui/Live";
 
@@ -18,12 +18,17 @@ export function Agent({ bridge, pollMs = 1000 }: { bridge: ControlBridge; pollMs
   const [host, setHost] = useState("");
   const [screenCloud, setScreenCloud] = useState(false);
   const [memoryCloud, setMemoryCloud] = useState(false);
+  const [calendarCloud, setCalendarCloud] = useState(false);
+  const [mailCloud, setMailCloud] = useState(false);
+  const [skills, setSkills] = useState<SkillInfo[]>([]);
+  const [skillValues, setSkillValues] = useState<Record<string, Record<string, string>>>({});
+  const [reminders, setReminders] = useState<{ id: string; due: number; text: string }[]>([]);
   const [denied, setDenied] = useState<string[]>([]);
   const [program, setProgram] = useState("");
 
   const refresh = useCallback(async () => { try { setView(await bridge.agent()); } catch { setProblem("The core did not answer."); } }, [bridge]);
-  const loadHosts = useCallback(async () => { try { const t = await bridge.tools(); setHosts(t.web_hosts ?? []); setScreenCloud(t.screen_cloud === true); setMemoryCloud(t.memory_cloud === true); setDenied(t.ui_denied ?? []); } catch { /* the list stays as it was */ } }, [bridge]);
-  useEffect(() => { void refresh(); void loadHosts(); }, [refresh, loadHosts]);
+  const loadHosts = useCallback(async () => { try { const t = await bridge.tools(); setHosts(t.web_hosts ?? []); setScreenCloud(t.screen_cloud === true); setMemoryCloud(t.memory_cloud === true); setCalendarCloud(t.calendar_cloud === true); setMailCloud(t.mail_cloud === true); setReminders(t.reminders ?? []); setDenied(t.ui_denied ?? []); } catch { /* the list stays as it was */ } }, [bridge]);
+  useEffect(() => { void refresh(); void loadHosts(); void bridge.skills().then(setSkills, () => {}); }, [refresh, loadHosts, bridge]);
   const running = view?.run?.running === true;
   useEffect(() => {
     if (!running) return;
@@ -63,6 +68,33 @@ export function Agent({ bridge, pollMs = 1000 }: { bridge: ControlBridge; pollMs
     } catch { setProblem("The core refused that."); }
   };
 
+  const changeCalendar = async (on: boolean) => {
+    setProblem("");
+    try {
+      const r = await bridge.setCalendarCloud(on);
+      if ("approval" in r) setNote(`${r.summary} Waiting for your approval in Approvals.`); else await loadHosts();
+    } catch { setProblem("The core refused that."); }
+  };
+
+  const changeMail = async (on: boolean) => {
+    setProblem("");
+    try {
+      const r = await bridge.setMailCloud(on);
+      if ("approval" in r) setNote(`${r.summary} Waiting for your approval in Approvals.`); else await loadHosts();
+    } catch { setProblem("The core refused that."); }
+  };
+
+  const runSkill = async (s: SkillInfo) => {
+    setProblem(""); setNote("");
+    try { await bridge.runSkill(s.id, skillValues[s.id] ?? {}); setNote("Started. Anything that changes something will wait for you in Approvals."); await refresh(); }
+    catch { setProblem("The core did not start that skill: check the fields."); }
+  };
+
+  const finishReminder = async (id: string) => {
+    setProblem("");
+    try { await bridge.reminderDone(id); await loadHosts(); } catch { setProblem("The core refused that."); }
+  };
+
   const changeDenied = async (p: string, on: boolean) => {
     setProblem("");
     try {
@@ -99,6 +131,45 @@ export function Agent({ bridge, pollMs = 1000 }: { bridge: ControlBridge; pollMs
         <p className="note">Some helpers can look things up in what you told JARVIS (never items marked sensitive). What they find is shown to you, and kept from the cloud model unless you switch this on.</p>
         <label className="check"><input type="checkbox" checked={memoryCloud} aria-label="Memory may be sent to the cloud model"
           onChange={(e) => void changeMemory(e.target.checked)} /> Memory may be sent to the cloud model</label>
+      </div>
+      <div aria-label="Skills">
+        <h3>Skills</h3>
+        <p className="note">Ready-made recipes. Each one uses only the few tools it needs, and anything that changes something still waits for your approval.</p>
+        {skills.map((s) => (
+          <div key={s.id} role="group" aria-label={`Skill ${s.title}`}>
+            <strong>{s.title}</strong> <span className="note">{s.summary}</span>
+            {s.params.map((p) => (
+              <label key={p.name} className="field">{p.hint}
+                <input type="text" aria-label={`${s.title}: ${p.name}`} value={skillValues[s.id]?.[p.name] ?? ""}
+                  onChange={(e) => setSkillValues({ ...skillValues, [s.id]: { ...(skillValues[s.id] ?? {}), [p.name]: e.target.value } })} />
+              </label>
+            ))}
+            <button type="button" aria-label={`Run skill ${s.title}`} onClick={() => void runSkill(s)}>Run</button>
+          </div>
+        ))}
+      </div>
+      <div aria-label="Reminders">
+        <h3>Reminders</h3>
+        <p className="note">Reminders a helper set for you after you approved the exact text. They stay on this PC.</p>
+        {reminders.length === 0 ? <p className="note">No open reminders.</p> : (
+          <ul>
+            {reminders.map((r) => (
+              <li key={r.id}>{new Date(r.due).toLocaleString()}: {r.text} <button type="button" aria-label={`Mark done: ${r.text}`} onClick={() => void finishReminder(r.id)}>Done</button></li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <div aria-label="Mail">
+        <h3>Mail</h3>
+        <p className="note">When Gmail is connected, a helper can search and read your mail and save a draft you approve. It can never send. Mail text is shown to you, and kept from the cloud model unless you switch this on; it can contain private things and text written by strangers.</p>
+        <label className="check"><input type="checkbox" checked={mailCloud} aria-label="Mail may be sent to the cloud model"
+          onChange={(e) => void changeMail(e.target.checked)} /> Mail may be sent to the cloud model</label>
+      </div>
+      <div aria-label="Calendar">
+        <h3>Calendar</h3>
+        <p className="note">When your Google Calendar is connected, a helper can read the titles and start times of your next events (never notes or guests). They are shown to you, and kept from the cloud model unless you switch this on.</p>
+        <label className="check"><input type="checkbox" checked={calendarCloud} aria-label="Calendar events may be sent to the cloud model"
+          onChange={(e) => void changeCalendar(e.target.checked)} /> Calendar events may be sent to the cloud model</label>
       </div>
       <div aria-label="Programs never looked at">
         <h3>Programs never looked at</h3>

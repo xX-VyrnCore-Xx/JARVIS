@@ -7,6 +7,7 @@ pub mod agent_loop;
 pub mod agent_memory;
 pub mod agent_pure;
 pub mod agent_run;
+pub mod agent_skills;
 pub mod agents;
 pub mod ai;
 pub mod api;
@@ -19,6 +20,7 @@ pub mod converse;
 pub mod core_actions;
 pub mod credentials;
 pub mod devices;
+mod effects;
 pub mod enforce;
 pub mod files;
 pub mod github;
@@ -1286,6 +1288,12 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
             let v = json_of(&text()?)?;
             Ok(core.agent_start(str_of(&v, "role")?, str_of(&v, "goal")?)?.to_string().into_bytes())
         }
+        "skill.run" => {
+            let v = json_of(&text()?)?;
+            let params = v.get("params").cloned().unwrap_or_default();
+            Ok(core.skill_run(str_of(&v, "id")?, &params)?.to_string().into_bytes())
+        }
+        "get.skills" => Ok(core.skills_view().to_string().into_bytes()),
         "agentrun.stop" => Ok(core.agent_stop().to_string().into_bytes()),
         "get.agentrun" => Ok(core.agent_status().to_string().into_bytes()),
         "folder.cloud" => {
@@ -1302,6 +1310,21 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
             let v = json_of(&text()?)?;
             let on = v.get("on").and_then(serde_json::Value::as_bool).ok_or_else(|| JarvisError::new(ErrorCode::InvalidArgument, "on is true or false"))?;
             Ok(core.memory_cloud(on)?.to_string().into_bytes())
+        }
+        "mail.cloud" => {
+            let v = json_of(&text()?)?;
+            let on = v.get("on").and_then(serde_json::Value::as_bool).ok_or_else(|| JarvisError::new(ErrorCode::InvalidArgument, "on is true or false"))?;
+            Ok(core.mail_cloud(on)?.to_string().into_bytes())
+        }
+        "reminder.done" => {
+            let v = json_of(&text()?)?;
+            let id = v.get("id").and_then(serde_json::Value::as_str).ok_or_else(|| JarvisError::new(ErrorCode::InvalidArgument, "no reminder named"))?;
+            Ok(core.reminder_done(id)?.to_string().into_bytes())
+        }
+        "calendar.cloud" => {
+            let v = json_of(&text()?)?;
+            let on = v.get("on").and_then(serde_json::Value::as_bool).ok_or_else(|| JarvisError::new(ErrorCode::InvalidArgument, "on is true or false"))?;
+            Ok(core.calendar_cloud(on)?.to_string().into_bytes())
         }
         "ui.deny" => {
             let v = json_of(&text()?)?;

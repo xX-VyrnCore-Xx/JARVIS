@@ -56,7 +56,10 @@ fn allowed(role: &str, tool: &str) -> bool {
     let act = ["ui.invoke", "ui.type", "ui.key"];
     let write = ["file.create", "file.write", "file.mkdir"];
     let change = ["file.move", "file.delete"];
-    if tool == "clock.now" || tool == "calc.eval" {
+    if matches!(
+        tool,
+        "clock.now" | "calc.eval" | "text.stats" | "unit.convert" | "regex.test"
+    ) {
         return role != "planner"; // pure tools: every role with tools has them
     }
     match role {
@@ -67,7 +70,19 @@ fn allowed(role: &str, tool: &str) -> bool {
                 || look.contains(&tool)
                 || tool == "web.fetch"
                 || tool == "memory.search"
+                || tool == "calendar.list"
         }
+        "assistant" => matches!(
+            tool,
+            "memory.search"
+                | "memory.remember"
+                | "reminder.set"
+                | "calendar.list"
+                | "calendar.create"
+                | "mail.search"
+                | "mail.read"
+                | "mail.draft"
+        ),
         "game_designer" => {
             read.contains(&tool)
                 || look.contains(&tool)

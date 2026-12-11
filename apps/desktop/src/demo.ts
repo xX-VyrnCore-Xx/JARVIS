@@ -75,6 +75,9 @@ export function demoBridge(): CoreBridge {
     requestFolder: async (p) => ({ approval: "demo", summary: `Demo: allow ${p} (nothing is changed in the preview)` }),
     requestCommand: async (r) => ({ approval: "demo", summary: `Demo: run ${r.program} (nothing is started in the preview)` }),
     commandResult: async () => ({ state: "done", status: 0, stdout: "Demo output.", stderr: "", ms: 12 }),
+    reminderDone: async () => {},
+    setMailCloud: async (on) => on ? { approval: "demo", summary: "Demo: nothing is shared in the preview" } : { mail_cloud: false as const },
+    setCalendarCloud: async (on) => on ? { approval: "demo", summary: "Demo: nothing is shared in the preview" } : { calendar_cloud: false as const },
     setMemoryCloud: async (on) => on ? { approval: "demo", summary: "Demo: nothing is shared in the preview" } : { memory_cloud: false as const },
     setScreenCloud: async (on) => on ? { approval: "demo", summary: "Demo: nothing is read in the preview" } : { screen_cloud: false as const },
     setUiDenied: async (_p, on) => on ? { ui_denied: [] as string[] } : { approval: "demo", summary: "Demo: nothing is read in the preview" },
@@ -82,6 +85,8 @@ export function demoBridge(): CoreBridge {
     setFolderCloud: async (_p, on) => on ? { approval: "demo", summary: "Demo: nothing is sent in the preview" } : { cloud: false as const },
     agent: async () => ({ cloud: true, roles: [{ name: "programmer", tools: ["fs.list", "fs.read"] }, { name: "researcher", tools: ["fs.list", "fs.read", "fs.search"] }], run: { running: false, role: "researcher", goal: "Find the budget notes", steps: [{ n: 1, tool: "fs.search", target: "/Users/you/Work", outcome: "ok", withheld: false, shown: "readme.txt" }], ending: "done" as const, reason: "done", answer: "Demo answer: nothing was run in the preview." } }),
     startAgent: async () => {},
+    skills: async () => [{ id: "summarise-folder", version: 1, title: "Summarise a folder", summary: "Reads what is in a folder and tells you what it holds.", role: "researcher", tools: ["fs.list", "fs.read", "fs.search"], params: [{ name: "folder", hint: "Full path of the folder" }] }],
+    runSkill: async () => {},
     stopAgent: async () => {},
     removeFolder: async () => ({ enabled: true, folders: ["/Users/you/Work"], owner_folders: [], tools: [] }),
     credentials: async () => ({ keychain: true, reason: null, slots: [

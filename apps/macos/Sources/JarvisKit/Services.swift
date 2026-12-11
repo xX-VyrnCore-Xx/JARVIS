@@ -55,7 +55,15 @@ public struct GoogleService: Decodable, Equatable, Sendable, Identifiable {
         let c = try d.container(keyedBy: K.self)
         service = c.value(.service, ""); connected = c.value(.connected, false); state = try? c.decodeIfPresent(String.self, forKey: .state)
     }
-    public var name: String { service == "gmail" ? "Gmail" : "Google Calendar" }
+    public var name: String {
+        switch service {
+        case "gmail": return "Gmail (read)"
+        case "calendar": return "Google Calendar (read)"
+        case "calendar_write": return "Google Calendar (add events you approve)"
+        case "mail_compose": return "Gmail (save drafts you approve)"
+        default: return service
+        }
+    }
     public var words: String { connected ? "Signed in" : state == "waiting" ? "Waiting for you in the browser" : "Not signed in" }
 }
 public struct GoogleView: Decodable, Equatable, Sendable {

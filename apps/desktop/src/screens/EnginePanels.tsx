@@ -185,14 +185,14 @@ export function GithubPanel(props: { saved: boolean; onCheck: () => Promise<{ lo
   );
 }
 
-const GOOGLE_NAMES = { gmail: "Gmail", calendar: "Google Calendar" } as const;
+const GOOGLE_NAMES = { gmail: "Gmail (read)", calendar: "Google Calendar (read)", calendar_write: "Google Calendar (add events you approve)", mail_compose: "Gmail (save drafts you approve)" } as const;
 
-/** Gmail and Calendar, read only. Signing in happens in the browser the core opens; this window never
+/** Gmail and Calendar: read, plus two optional approved writes. Signing in happens in the browser the core opens; this window never
  *  sees an address or a token, and what Google returns is shown as plain text. */
 export function GooglePanel(props: {
   view: GoogleView | null;
-  onBegin: (s: "gmail" | "calendar") => void;
-  onDisconnect: (s: "gmail" | "calendar") => void;
+  onBegin: (s: "gmail" | "calendar" | "calendar_write" | "mail_compose") => void;
+  onDisconnect: (s: "gmail" | "calendar" | "calendar_write" | "mail_compose") => void;
   onPoll: () => void;
   onGmail: () => Promise<{ unread: number; messages: MailItem[] }>;
   onCalendar: () => Promise<{ events: CalendarItem[] }>;
@@ -213,10 +213,11 @@ export function GooglePanel(props: {
   const fail = () => setProblem("Google could not be reached, or it did not accept the request. Wait a few seconds, or sign in again.");
   return (
     <section className="slot" aria-label="Google connection">
-      <div className="slot-head"><strong>Gmail and Google Calendar</strong><span className="pill pill-ok">Read only</span></div>
+      <div className="slot-head"><strong>Gmail and Google Calendar</strong><span className="pill pill-ok">Changes only with your approval</span></div>
       <p className="note">
-        Save the client id and secret of your own Google OAuth client (type desktop app) above, then sign in. JARVIS asks only for read access,
-        reads sender and subject (never the text of a message) and the title and time of events, and cannot send, change or delete anything.
+        Save the client id and secret of your own Google OAuth client (type desktop app) above, then sign in. The two read sign-ins show sender and
+        subject and the title and time of events. The two optional sign-ins let a helper add one calendar event or save one mail draft, only after you
+        approve the exact action. JARVIS never sends mail and never deletes anything.
       </p>
       {!v.client && <p className="note">Save both Google client keys first.</p>}
       <ul className="profiles" aria-label="Google services">

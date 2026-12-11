@@ -193,6 +193,7 @@ fn the_roles_only_narrow_and_the_dangerous_ones_stay_narrow() {
             "finance",
             "game_developer",
             "game_designer",
+            "assistant",
             "cybersecurity"
         ]
     );
@@ -206,7 +207,16 @@ fn the_roles_only_narrow_and_the_dangerous_ones_stay_narrow() {
         assert!(!r.instruction.is_empty());
     }
     let tools = |n: &str| rs.iter().find(|r| r.name == n).unwrap().tools.clone();
-    let reads = ["fs.list", "fs.read", "fs.search", "clock.now", "calc.eval"];
+    let reads = [
+        "fs.list",
+        "fs.read",
+        "fs.search",
+        "clock.now",
+        "calc.eval",
+        "text.stats",
+        "unit.convert",
+        "regex.test",
+    ];
     assert!(tools("planner").is_empty());
     for n in ["finance", "cybersecurity"] {
         assert!(
@@ -220,7 +230,7 @@ fn the_roles_only_narrow_and_the_dangerous_ones_stay_narrow() {
         .all(|t| reads.contains(&t.as_str())
             || matches!(
                 t.as_str(),
-                "web.fetch" | "memory.search" | "ui.windows" | "ui.look"
+                "web.fetch" | "memory.search" | "calendar.list" | "ui.windows" | "ui.look"
             )));
     assert!(!tools("game_designer").contains(&"shell.run".to_string()));
     assert!(!tools("game_designer").contains(&"file.delete".to_string()));
