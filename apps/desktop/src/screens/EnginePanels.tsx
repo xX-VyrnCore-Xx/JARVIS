@@ -185,6 +185,21 @@ export function GithubPanel(props: { saved: boolean; onCheck: () => Promise<{ lo
   );
 }
 
+const GOOGLE_ALLOWS = {
+  gmail: "Shows the sender and subject of your newest mail. Nothing is changed.",
+  calendar: "Shows the title and time of your next events. Nothing is changed.",
+  calendar_write: "Lets a helper add one event, only after you approve the exact event.",
+  mail_compose: "Lets a helper save one draft, only after you approve it. Nothing is ever sent.",
+} as const;
+
+/** The fixed words for a service: the state decides the colour, so the list can be scanned at a glance. */
+function googleTone(s: { connected: boolean; state: string | null }): { word: string; cls: string } {
+  if (s.connected) return { word: "Signed in", cls: "pill pill-ok" };
+  if (s.state === "waiting") return { word: "Waiting for you in the browser", cls: "pill pill-warn" };
+  if (s.state && s.state !== "connected") return { word: "Sign-in failed", cls: "pill pill-bad" };
+  return { word: "Not signed in", cls: "pill pill-idle" };
+}
+
 const GOOGLE_NAMES = { gmail: "Gmail (read)", calendar: "Google Calendar (read)", calendar_write: "Google Calendar (add events you approve)", mail_compose: "Gmail (save drafts you approve)" } as const;
 
 /** Gmail and Calendar: read, plus two optional approved writes. Signing in happens in the browser the core opens; this window never
@@ -210,6 +225,7 @@ export function GooglePanel(props: {
   }, [waiting]);
   const v = props.view;
   if (!v || !v.attached) return null;
+  const signed = v.services.filter((x) => x.connected).length;
   const fail = () => setProblem("Google could not be reached, or it did not accept the request. Wait a few seconds, or sign in again.");
   return (
     <section className="slot" aria-label="Google connection">
@@ -220,11 +236,14 @@ export function GooglePanel(props: {
         approve the exact action. JARVIS never sends mail and never deletes anything.
       </p>
       {!v.client && <p className="note">Save both Google client keys first.</p>}
+      <p className="note" aria-live="polite">Step {v.client ? "2 of 2: sign in to the services you want" : "1 of 2: save the client keys"}. {signed} of {v.services.length} signed in.</p>
       <ul className="profiles" aria-label="Google services">
-        {v.services.map((s) => (
+        {v.services.map((s) => {
+          const t = googleTone(s);
+          return (
           <li key={s.service}>
-            <strong>{GOOGLE_NAMES[s.service]}</strong>{" "}
-            <span className="pill">{s.connected ? "Signed in" : s.state === "waiting" ? "Waiting for you in the browser" : "Not signed in"}</span>
+            <div className="slot-head"><strong>{GOOGLE_NAMES[s.service]}</strong><span className={t.cls}>{t.word}</span></div>
+            <p className="note">{GOOGLE_ALLOWS[s.service]}</p>
             {s.state && s.state !== "waiting" && s.state !== "connected" && <p role="alert" className="problem">{s.state}.</p>}
             <div className="row">
               <Button disabled={!v.client || waiting} onClick={() => { setProblem(""); props.onBegin(s.service); }}>{s.connected ? "Sign in again" : "Sign in"}</Button>
@@ -233,7 +252,8 @@ export function GooglePanel(props: {
               {s.connected && s.service === "calendar" && <Button onClick={() => { setProblem(""); void props.onCalendar().then((r) => setEvents(r.events), fail); }}>Show next events</Button>}
             </div>
           </li>
-        ))}
+          );
+        })}
       </ul>
       {problem && <p role="alert" className="problem">{problem}</p>}
       {mail && (
