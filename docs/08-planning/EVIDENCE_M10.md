@@ -1164,3 +1164,7 @@ Not proven until the `macos` CI step "Programs through the core on the sandboxed
 ## R-2 Mac Commands form
 
 `Platform.programsRunHere` is now `true` (the earlier note that it is `false` is superseded by ADR-042). The Commands page explains: system programs only, scripts through `/bin/sh script.sh`, run on a copy, changes back only with the write box. Swift is verified only by the `macos` CI job (no Swift locally); how the page looks on a real Mac is not verified.
+
+## Flaky `agent_ui_act` test: root cause and fix
+
+Two tests in `crates/jarvis-core/tests/agent_ui_act.rs` used the same temp folder tag (`f-data`/`f-docs`), so when they ran in parallel they shared and deleted one store. Symptom on CI (Windows): `an_action_waits_while_the_owner_is_using_the_keyboard_or_mouse` failed with "approval was already decided". Reproduced on Linux by running 14 copies of the test binary at once: 10 or more of 14 runs failed (the sibling test `a_frame_is_shown_around_the_window_during_an_approved_action_and_taken_down_after` with "approval is not pending"). After giving the second test its own tag (`k-*`): 14 of 14 parallel runs pass. A scan of all other test files found no other duplicated tag. No test was skipped or weakened.

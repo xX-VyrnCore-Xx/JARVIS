@@ -483,7 +483,7 @@ fn only_plain_program_names_are_accepted_and_the_built_in_list_cannot_be_taken_o
 
 #[test]
 fn a_frame_is_shown_around_the_window_during_an_approved_action_and_taken_down_after() {
-    let (data, docs) = (tmp("f-data"), tmp("f-docs"));
+    let (data, docs) = (tmp("k-data"), tmp("k-docs"));
     let (core, sh) = start(&data, &docs);
     let m = Script::new(&[
         tool("ui.invoke", json!({"window": "100", "element": "e1"})),
