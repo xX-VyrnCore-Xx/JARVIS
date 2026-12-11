@@ -1224,3 +1224,9 @@ Two pure tools for the agent (`crates/jarvis-core/src/agent_pure.rs`): the syste
 - Difference from ADR-043 wording: the starter skills ship as reviewed code data, so they need no separate quarantine step; a skill the agent proposes itself is still not possible (`jarvis-skills` quarantine is not wired into the core yet and nothing here changes that).
 - **Not built: `mac.open` and `mac.keys`.** Opening apps from the Mac sandbox runner is not possible and window acting on the Mac needs a native accessibility engine (the Windows path is UI Automation) that cannot be written or tested here; they stay in ADR-043 as planned.
 - Not proven: model behaviour with a real model, how the Skills box looks, and every real-account path (Google).
+
+## Google connection panel: status at a glance (both clients)
+
+- Each Google service now shows its own coloured state (signed in, waiting, failed, not signed in), one line saying what it allows, and a step line ("Step 2 of 2 … 1 of 4 signed in"). Same words on Windows and Mac.
+- Evidence: `cd apps/desktop && npx vitest run src/__tests__/keys.test.tsx` (13 pass, includes an axe check) and `npx tsc --noEmit` clean. The Swift model and test were edited but not compiled here (no Swift locally); only the `macos` CI job compiles them.
+- Not proven: how it looks on a real screen.

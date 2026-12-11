@@ -64,7 +64,17 @@ public struct GoogleService: Decodable, Equatable, Sendable, Identifiable {
         default: return service
         }
     }
-    public var words: String { connected ? "Signed in" : state == "waiting" ? "Waiting for you in the browser" : "Not signed in" }
+    public var failed: Bool { !connected && state != nil && state != "waiting" && state != "connected" }
+    public var words: String { connected ? "Signed in" : state == "waiting" ? "Waiting for you in the browser" : failed ? "Sign-in failed" : "Not signed in" }
+    public var allows: String {
+        switch service {
+        case "gmail": return "Shows the sender and subject of your newest mail. Nothing is changed."
+        case "calendar": return "Shows the title and time of your next events. Nothing is changed."
+        case "calendar_write": return "Lets a helper add one event, only after you approve the exact event."
+        case "mail_compose": return "Lets a helper save one draft, only after you approve it. Nothing is ever sent."
+        default: return ""
+        }
+    }
 }
 public struct GoogleView: Decodable, Equatable, Sendable {
     public var attached: Bool; public var client: Bool; public var services: [GoogleService]
@@ -74,6 +84,8 @@ public struct GoogleView: Decodable, Equatable, Sendable {
         attached = c.value(.attached, false); client = c.value(.client, false); services = c.value(.services, [])
     }
     public var waiting: Bool { services.contains { $0.state == "waiting" } }
+    public var signedIn: Int { services.filter { $0.connected }.count }
+    public var step: String { "Step \(client ? "2 of 2: sign in to the services you want" : "1 of 2: save the client keys"). \(signedIn) of \(services.count) signed in." }
 }
 public struct MailItem: Decodable, Equatable, Sendable, Identifiable {
     public var id: String { from + subject }

@@ -160,9 +160,14 @@ struct ServicesPage: View {
                 Panel(title: "Gmail and Google Calendar", icon: "envelope", tint: tint) {
                     Text("Save the client id and secret of your own Google OAuth client (desktop app) above, then sign in. The two read sign-ins show sender and subject and the title and time of events. The two optional sign-ins let a helper add one calendar event or save one mail draft, only after you approve the exact action. JARVIS never sends mail and never deletes anything.").font(.callout).foregroundStyle(Theme.muted)
                     if !g.client { Text("Save both Google client keys first.").foregroundStyle(Theme.focus) }
+                    Text(g.step).font(.callout).foregroundStyle(Theme.muted)
                     ForEach(g.services) { s in
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("\(s.name): \(s.words)").foregroundStyle(Theme.text)
+                            HStack {
+                                Text(s.name).foregroundStyle(Theme.text)
+                                Text(s.words).font(.caption).foregroundStyle(s.connected ? Theme.ok : s.failed ? Theme.danger : s.state == "waiting" ? Theme.focus : Theme.muted)
+                            }
+                            Text(s.allows).font(.caption).foregroundStyle(Theme.muted)
                             if let st = s.state, st != "waiting", st != "connected" { Text("\(st).").foregroundStyle(Theme.danger) }
                             HStack {
                                 Button(s.connected ? "Sign in again" : "Sign in") { Task { await model.begin(s.service) } }.disabled(!g.client || g.waiting)

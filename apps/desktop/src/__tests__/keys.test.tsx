@@ -194,6 +194,26 @@ describe("Google connection (TEST-UX-905)", () => {
     expect((await axe.run(container)).violations).toEqual([]);
   });
 
+  it("shows each service with its own colour, what it allows and how many sign-ins are done", async () => {
+    at("apps");
+    const core = new FakeCore();
+    core.googleNow.services = [
+      { service: "gmail", connected: true, state: "connected" },
+      { service: "calendar", connected: false, state: "waiting" },
+      { service: "calendar_write", connected: false, state: "sign-in was cancelled" },
+      { service: "mail_compose", connected: false, state: null },
+    ];
+    const { container } = setup(core);
+    const g = within(await screen.findByRole("region", { name: "Google connection" }));
+    expect(g.getByText(/Step 2 of 2: sign in to the services you want\. 1 of 4 signed in\./)).toBeTruthy();
+    expect(g.getByText("Signed in").className).toContain("pill-ok");
+    expect(g.getByText("Waiting for you in the browser").className).toContain("pill-warn");
+    expect(g.getByText("Sign-in failed").className).toContain("pill-bad");
+    expect(g.getByText("Not signed in").className).toContain("pill-idle");
+    expect(g.getByText(/Nothing is ever sent\./)).toBeTruthy();
+    expect((await axe.run(container)).violations).toEqual([]);
+  });
+
   it("asks for the client keys first", async () => {
     at("apps");
     const core = new FakeCore();
