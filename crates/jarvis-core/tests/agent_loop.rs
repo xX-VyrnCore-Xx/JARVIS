@@ -867,3 +867,150 @@ fn calendar_list_without_a_connection_says_so_and_a_role_without_it_cannot_use_i
     );
     assert_ne!(r.steps.first().map(|s| s.outcome.as_str()), Some("ok"));
 }
+
+/// The owner answers the next request and says what was put in front of them.
+fn owner_answers(core: &Arc<Core>, grant: bool) -> std::thread::JoinHandle<Vec<String>> {
+    let c = core.clone();
+    std::thread::spawn(move || {
+        for _ in 0..400 {
+            if let Some(p) = c.pending_approvals().unwrap().first() {
+                let said = vec![p.summary.clone()];
+                c.decide_approval(&p.id, grant).unwrap();
+                return said;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(25));
+        }
+        vec![]
+    })
+}
+
+#[test]
+fn remember_and_remind_only_after_the_owner_approves_the_exact_text() {
+    let (data, docs) = (tmp("eff-data"), tmp("eff-docs"));
+    let core = start(&data, &docs);
+    let due =
+        jarvis_core::agent_pure::format_instant(jarvis_contracts::now_unix_ms() / 1000 + 3600)
+            .split(' ')
+            .next()
+            .unwrap()
+            .to_string();
+    // Approved: the fact is stored and the reminder appears in the owner's list.
+    let o = owner_answers(&core, true);
+    let m = Script::new(&[
+        tool(
+            "memory.remember",
+            json!({"text": "The owner likes strong coffee"}),
+        ),
+        fin("ok"),
+    ]);
+    let r = run(
+        &core,
+        &m,
+        &role(&["memory.remember"]),
+        &AtomicBool::new(false),
+        &yes,
+    );
+    assert_eq!(r.steps[0].outcome, "ok", "{:?}", r.steps[0]);
+    assert_eq!(
+        o.join().unwrap()[0],
+        "Remember this about you: \"The owner likes strong coffee\""
+    );
+    let o = owner_answers(&core, true);
+    let m = Script::new(&[
+        tool(
+            "reminder.set",
+            json!({"text": "Call the dentist", "due": due}),
+        ),
+        fin("ok"),
+    ]);
+    let r = run(
+        &core,
+        &m,
+        &role(&["reminder.set"]),
+        &AtomicBool::new(false),
+        &yes,
+    );
+    assert_eq!(r.steps[0].outcome, "ok", "{:?}", r.steps[0]);
+    let said = o.join().unwrap();
+    assert!(
+        said[0].contains("Call the dentist") && said[0].contains("UTC"),
+        "{said:?}"
+    );
+    let list = core.tools_status().unwrap()["reminders"].clone();
+    assert_eq!(list.as_array().unwrap().len(), 1);
+    assert_eq!(list[0]["text"], "Call the dentist");
+    core.reminder_done(list[0]["id"].as_str().unwrap()).unwrap();
+    assert!(core.tools_status().unwrap()["reminders"]
+        .as_array()
+        .unwrap()
+        .is_empty());
+    // Declined: nothing is stored.
+    let o = owner_answers(&core, false);
+    let m = Script::new(&[
+        tool("reminder.set", json!({"text": "Secret plan", "due": due})),
+        fin("ok"),
+    ]);
+    let r = run(
+        &core,
+        &m,
+        &role(&["reminder.set"]),
+        &AtomicBool::new(false),
+        &yes,
+    );
+    o.join().unwrap();
+    assert_eq!(r.steps[0].outcome, "declined");
+    assert!(core.tools_status().unwrap()["reminders"]
+        .as_array()
+        .unwrap()
+        .is_empty());
+}
+
+#[test]
+fn a_vague_or_far_time_or_an_empty_text_never_reaches_the_owner() {
+    let (data, docs) = (tmp("eff2-data"), tmp("eff2-docs"));
+    let core = start(&data, &docs);
+    let m = Script::new(&[
+        tool("reminder.set", json!({"text": "x", "due": "domani"})),
+        tool(
+            "reminder.set",
+            json!({"text": "x", "due": "2099-01-01T00:00:00Z"}),
+        ),
+        tool("memory.remember", json!({"text": "  "})),
+        tool("memory.remember", json!({"text": "line\nbreak"})),
+        fin("done"),
+    ]);
+    let r = run(
+        &core,
+        &m,
+        &role(&["reminder.set", "memory.remember"]),
+        &AtomicBool::new(false),
+        &yes,
+    );
+    assert_eq!(r.steps.len(), 4);
+    assert!(r.steps.iter().all(|s| s.outcome != "ok"), "{:?}", r.steps);
+    assert!(
+        core.pending_approvals().unwrap().is_empty(),
+        "nothing was asked"
+    );
+}
+
+#[test]
+fn the_assistant_role_has_exactly_its_tools_and_no_file_or_program_access() {
+    let a = jarvis_core::agent_loop::roles()
+        .into_iter()
+        .find(|r| r.name == "assistant")
+        .unwrap();
+    for t in [
+        "memory.remember",
+        "reminder.set",
+        "calendar.list",
+        "memory.search",
+        "clock.now",
+    ] {
+        assert!(a.tools.iter().any(|x| x == t), "{t}");
+    }
+    assert!(!a.tools.iter().any(|t| t.starts_with("file.")
+        || t.starts_with("fs.")
+        || t == "shell.run"
+        || t.starts_with("ui.")));
+}

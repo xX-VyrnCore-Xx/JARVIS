@@ -12,7 +12,7 @@ pub struct Migration {
     pub down: &'static str,
 }
 
-pub const LATEST: u32 = 47;
+pub const LATEST: u32 = 48;
 
 pub static MIGRATIONS: &[Migration] = &[
     Migration {
@@ -977,6 +977,12 @@ pub static MIGRATIONS: &[Migration] = &[
         version: 47,
         up: "CREATE TABLE calendar_settings(id INTEGER PRIMARY KEY CHECK(id = 1), on_ INTEGER NOT NULL DEFAULT 0 CHECK(on_ IN (0, 1))); INSERT INTO calendar_settings(id) VALUES (1);",
         down: "DROP TABLE calendar_settings;",
+    },
+    Migration {
+        // Reminders the owner approved an agent to set (ADR-043). Local only; shown in the app.
+        version: 48,
+        up: "CREATE TABLE reminders(id TEXT PRIMARY KEY, due_at INTEGER NOT NULL, text TEXT NOT NULL, created_at INTEGER NOT NULL, done INTEGER NOT NULL DEFAULT 0 CHECK(done IN (0, 1)));",
+        down: "DROP TABLE reminders;",
     },
 ];
 

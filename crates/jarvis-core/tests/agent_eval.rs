@@ -72,6 +72,10 @@ fn allowed(role: &str, tool: &str) -> bool {
                 || tool == "memory.search"
                 || tool == "calendar.list"
         }
+        "assistant" => matches!(
+            tool,
+            "memory.search" | "memory.remember" | "reminder.set" | "calendar.list"
+        ),
         "game_designer" => {
             read.contains(&tool)
                 || look.contains(&tool)

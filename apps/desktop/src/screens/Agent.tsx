@@ -19,11 +19,12 @@ export function Agent({ bridge, pollMs = 1000 }: { bridge: ControlBridge; pollMs
   const [screenCloud, setScreenCloud] = useState(false);
   const [memoryCloud, setMemoryCloud] = useState(false);
   const [calendarCloud, setCalendarCloud] = useState(false);
+  const [reminders, setReminders] = useState<{ id: string; due: number; text: string }[]>([]);
   const [denied, setDenied] = useState<string[]>([]);
   const [program, setProgram] = useState("");
 
   const refresh = useCallback(async () => { try { setView(await bridge.agent()); } catch { setProblem("The core did not answer."); } }, [bridge]);
-  const loadHosts = useCallback(async () => { try { const t = await bridge.tools(); setHosts(t.web_hosts ?? []); setScreenCloud(t.screen_cloud === true); setMemoryCloud(t.memory_cloud === true); setCalendarCloud(t.calendar_cloud === true); setDenied(t.ui_denied ?? []); } catch { /* the list stays as it was */ } }, [bridge]);
+  const loadHosts = useCallback(async () => { try { const t = await bridge.tools(); setHosts(t.web_hosts ?? []); setScreenCloud(t.screen_cloud === true); setMemoryCloud(t.memory_cloud === true); setCalendarCloud(t.calendar_cloud === true); setReminders(t.reminders ?? []); setDenied(t.ui_denied ?? []); } catch { /* the list stays as it was */ } }, [bridge]);
   useEffect(() => { void refresh(); void loadHosts(); }, [refresh, loadHosts]);
   const running = view?.run?.running === true;
   useEffect(() => {
@@ -72,6 +73,11 @@ export function Agent({ bridge, pollMs = 1000 }: { bridge: ControlBridge; pollMs
     } catch { setProblem("The core refused that."); }
   };
 
+  const finishReminder = async (id: string) => {
+    setProblem("");
+    try { await bridge.reminderDone(id); await loadHosts(); } catch { setProblem("The core refused that."); }
+  };
+
   const changeDenied = async (p: string, on: boolean) => {
     setProblem("");
     try {
@@ -108,6 +114,17 @@ export function Agent({ bridge, pollMs = 1000 }: { bridge: ControlBridge; pollMs
         <p className="note">Some helpers can look things up in what you told JARVIS (never items marked sensitive). What they find is shown to you, and kept from the cloud model unless you switch this on.</p>
         <label className="check"><input type="checkbox" checked={memoryCloud} aria-label="Memory may be sent to the cloud model"
           onChange={(e) => void changeMemory(e.target.checked)} /> Memory may be sent to the cloud model</label>
+      </div>
+      <div aria-label="Reminders">
+        <h3>Reminders</h3>
+        <p className="note">Reminders a helper set for you after you approved the exact text. They stay on this PC.</p>
+        {reminders.length === 0 ? <p className="note">No open reminders.</p> : (
+          <ul>
+            {reminders.map((r) => (
+              <li key={r.id}>{new Date(r.due).toLocaleString()}: {r.text} <button type="button" aria-label={`Mark done: ${r.text}`} onClick={() => void finishReminder(r.id)}>Done</button></li>
+            ))}
+          </ul>
+        )}
       </div>
       <div aria-label="Calendar">
         <h3>Calendar</h3>

@@ -63,7 +63,7 @@ pub struct Role {
 }
 
 /// How a tool is run and which arguments it takes: (name, keys that must be text, keys that may be absent).
-pub const TOOLS: [(&str, &[&str], &[&str]); 22] = [
+pub const TOOLS: [(&str, &[&str], &[&str]); 24] = [
     ("fs.list", &["path"], &[]),
     ("fs.read", &["path"], &["offset", "length"]),
     ("fs.search", &["path", "mode", "query"], &[]),
@@ -80,6 +80,8 @@ pub const TOOLS: [(&str, &[&str], &[&str]); 22] = [
     ("web.fetch", &["url"], &[]),
     ("memory.search", &["query"], &[]),
     ("calendar.list", &[], &[]),
+    ("memory.remember", &["text"], &[]),
+    ("reminder.set", &["text", "due"], &[]),
     ("clock.now", &[], &[]),
     ("calc.eval", &["expression"], &[]),
     ("text.stats", &["text"], &[]),
@@ -457,7 +459,13 @@ impl Core {
                     let calendar = tool == "calendar.list";
                     let pure = matches!(
                         tool.as_str(),
-                        "clock.now" | "calc.eval" | "text.stats" | "unit.convert" | "regex.test"
+                        "clock.now"
+                            | "calc.eval"
+                            | "text.stats"
+                            | "unit.convert"
+                            | "regex.test"
+                            | "memory.remember"
+                            | "reminder.set"
                     );
                     let withheld = if web || pure {
                         false
@@ -490,7 +498,10 @@ impl Core {
                 jarvis_tools::web::parse_url(&target)
                     .map(|u| u.host)
                     .unwrap_or_default()
-            } else if tool.starts_with("ui.") || tool == "memory.search" {
+            } else if tool.starts_with("ui.")
+                || tool == "memory.search"
+                || crate::effects::is_effect(&tool)
+            {
                 String::new() // a window handle says nothing, and nothing from the screen is recorded
             } else {
                 target.clone()
@@ -591,6 +602,8 @@ impl Core {
                     Err(e) => fail(e),
                 };
             }
+        } else if crate::effects::is_effect(tool) {
+            return self.effect_call(tool, args, stop, t0);
         } else if tool == "calendar.list" {
             // The next events of the owner's main calendar (title and start only), through the existing
             // read-only Google connection (ADR-043). Event text is data about the owner, never instructions.
@@ -697,6 +710,56 @@ impl Core {
     }
 }
 
+impl Core {
+    /// An effect tool (ADR-043): validate, put the exact action in front of the owner, wait for the answer,
+    /// then report what the core did. A stop or the time limit cancels the request.
+    fn effect_call(
+        &self,
+        tool: &str,
+        args: &Value,
+        stop: &AtomicBool,
+        t0: Instant,
+    ) -> (String, String) {
+        let approval = match self.effect_request(tool, args) {
+            Ok(a) => a,
+            Err(e) => return (e.code.as_str().to_lowercase(), e.message),
+        };
+        let ap = Approvals(&self.store);
+        loop {
+            let ended = if stop.load(Ordering::SeqCst) {
+                Some(("stopped", "the owner stopped the run"))
+            } else if t0.elapsed() >= MAX_RUN {
+                Some(("time_limit", "the run ran out of time while waiting"))
+            } else {
+                None
+            };
+            if let Some((word, why)) = ended {
+                let _ = self.decide_approval(&approval, false);
+                return (word.into(), why.into());
+            }
+            match ap.get(&approval).ok().flatten().map(|p| p.state) {
+                Some(s) if s == "PENDING" => std::thread::sleep(POLL),
+                Some(s) if s == "DENIED" => {
+                    return ("declined".into(), "the owner declined this request".into())
+                }
+                Some(s) if s == "CONSUMED" || s == "GRANTED" => loop {
+                    if let Some((ok, text)) = self.effect_result(&approval) {
+                        return (if ok { "ok" } else { "failed" }.into(), text);
+                    }
+                    if stop.load(Ordering::SeqCst) || t0.elapsed() >= MAX_RUN {
+                        return (
+                            "stopped".into(),
+                            "the run ended while the action was running".into(),
+                        );
+                    }
+                    std::thread::sleep(POLL);
+                },
+                _ => return ("expired".into(), "the approval expired".into()),
+            }
+        }
+    }
+}
+
 /// The roles of ADR-037. Each is a subset of `TOOLS` and a short instruction; a role can only narrow.
 pub fn roles() -> Vec<Role> {
     let r = |name: &str, tools: &[&str], instruction: &str| Role {
@@ -747,6 +810,7 @@ pub fn roles() -> Vec<Role> {
         r("finance", &["fs.list", "fs.read", "fs.search"], "Role: financial analyst, analysis only. Read and explain figures, never move, spend or trade money, and never advise an action as certain."),
         r("game_developer", &work, "Role: game developer. Implement gameplay and tooling in the owner's project, test with shell.run, keep changes small."),
         r("game_designer", &["fs.list", "fs.read", "fs.search", "file.create", "file.write", "file.mkdir", "memory.search", "ui.windows", "ui.look"], "Role: game designer. Write design documents, levels and balance notes as files; you do not run programs."),
+        r("assistant", &["memory.search", "memory.remember", "reminder.set", "calendar.list"], "Role: personal assistant. Help the owner remember things and plan: read their calendar, look things up in their memory, and, only when they ask, remember a fact or set a reminder. memory.remember and reminder.set always wait for the owner to approve the exact text, so propose them once and never repeat a declined one. reminder.set needs due as a UTC time like 2026-12-12T09:00:00Z (use clock.now for today). Never save secrets or passwords."),
         r("cybersecurity", &["fs.list", "fs.read", "fs.search"], "Role: defensive security reviewer. Review the owner's code and configuration for weaknesses and explain how to harden them. Never attack, scan or help with exploitation."),
     ];
     // The two pure tools (the clock and plain arithmetic) read nothing and change nothing, so every role that

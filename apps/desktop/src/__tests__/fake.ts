@@ -171,6 +171,11 @@ export class FakeCore implements CoreBridge {
     if (!on) { this.toolsNow = { ...this.toolsNow, screen_cloud: false }; return { screen_cloud: false as const }; }
     return { approval: "ap-6", summary: "Allow screen text to be sent to the cloud model." };
   }
+  doneCalls: string[] = [];
+  async reminderDone(id: string) {
+    this.doneCalls.push(id);
+    this.toolsNow = { ...this.toolsNow, reminders: (this.toolsNow.reminders ?? []).filter((r) => r.id !== id) };
+  }
   calendarCalls: boolean[] = [];
   async setCalendarCloud(on: boolean) {
     this.calendarCalls.push(on);

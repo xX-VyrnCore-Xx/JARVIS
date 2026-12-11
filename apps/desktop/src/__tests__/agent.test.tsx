@@ -126,6 +126,17 @@ describe("TEST-UX-907 the owner delegates a goal to an agent and watches it (ADR
     expect(check.checked).toBe(false);
   });
 
+  it("lists open reminders and lets the owner mark one done", async () => {
+    const core = new FakeCore();
+    core.toolsNow = { ...core.toolsNow, reminders: [{ id: "rem-1", due: 1_800_000_000_000, text: "Call the dentist" }] };
+    render(<Agent bridge={core} />);
+    const box = within(await screen.findByLabelText("Reminders"));
+    expect(await box.findByText(/Call the dentist/)).toBeTruthy();
+    await userEvent.click(box.getByRole("button", { name: "Mark done: Call the dentist" }));
+    expect(core.doneCalls).toEqual(["rem-1"]);
+    expect(await box.findByText("No open reminders.")).toBeTruthy();
+  });
+
   it("lets the owner add a program an agent never looks at (at once) and asks before taking one off", async () => {
     const core = new FakeCore();
     core.toolsNow = { ...core.toolsNow, ui_denied: ["notepad"] };

@@ -193,6 +193,7 @@ fn the_roles_only_narrow_and_the_dangerous_ones_stay_narrow() {
             "finance",
             "game_developer",
             "game_designer",
+            "assistant",
             "cybersecurity"
         ]
     );

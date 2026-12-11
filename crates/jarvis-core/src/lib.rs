@@ -19,6 +19,7 @@ pub mod converse;
 pub mod core_actions;
 pub mod credentials;
 pub mod devices;
+mod effects;
 pub mod enforce;
 pub mod files;
 pub mod github;
@@ -1302,6 +1303,11 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
             let v = json_of(&text()?)?;
             let on = v.get("on").and_then(serde_json::Value::as_bool).ok_or_else(|| JarvisError::new(ErrorCode::InvalidArgument, "on is true or false"))?;
             Ok(core.memory_cloud(on)?.to_string().into_bytes())
+        }
+        "reminder.done" => {
+            let v = json_of(&text()?)?;
+            let id = v.get("id").and_then(serde_json::Value::as_str).ok_or_else(|| JarvisError::new(ErrorCode::InvalidArgument, "no reminder named"))?;
+            Ok(core.reminder_done(id)?.to_string().into_bytes())
         }
         "calendar.cloud" => {
             let v = json_of(&text()?)?;
