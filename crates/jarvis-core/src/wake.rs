@@ -31,6 +31,50 @@ pub fn parse_heard(line: &str) -> Option<String> {
     (!clean.is_empty()).then_some(clean)
 }
 
+/// Words a recogniser produces from breath, a cough or hesitation. A turn made only of these is not a request.
+const FILLERS: &[&str] = &[
+    "uh", "um", "uhm", "hmm", "mm", "mmm", "ah", "eh", "ehm", "ehh", "oh", "er", "erm",
+];
+
+/// The same sentence heard again inside this window is the recogniser repeating itself (a partial result and
+/// then the final one), not the owner asking twice.
+const REPEAT_WINDOW: Duration = Duration::from_secs(4);
+
+/// Decides which heard turns are worth answering. Pure apart from the clock it is given, so it is tested
+/// without a microphone: it drops turns that are only fillers or punctuation, and a turn that repeats the
+/// previous one inside `REPEAT_WINDOW`.
+#[derive(Default)]
+pub struct TurnFilter {
+    last: Option<(String, std::time::Instant)>,
+}
+
+fn words_of(text: &str) -> Vec<String> {
+    text.split_whitespace()
+        .map(|w| {
+            w.trim_matches(|c: char| !c.is_alphanumeric())
+                .to_lowercase()
+        })
+        .filter(|w| !w.is_empty())
+        .collect()
+}
+
+impl TurnFilter {
+    pub fn accept(&mut self, text: &str, now: std::time::Instant) -> bool {
+        let words = words_of(text);
+        if words.is_empty() || words.iter().all(|w| FILLERS.contains(&w.as_str())) {
+            return false;
+        }
+        let key = words.join(" ");
+        if let Some((prev, at)) = &self.last {
+            if *prev == key && now.saturating_duration_since(*at) < REPEAT_WINDOW {
+                return false;
+            }
+        }
+        self.last = Some((key, now));
+        true
+    }
+}
+
 /// Stops the manager thread and the helper when dropped.
 pub struct WakeGuard(Arc<AtomicBool>);
 impl Drop for WakeGuard {
@@ -58,6 +102,7 @@ impl Core {
             let mut child: Option<Child> = None;
             let mut turns: Option<std::sync::mpsc::Receiver<String>> = None;
             let mut quiet_until = std::time::Instant::now();
+            let mut filter = TurnFilter::default();
             while !flag.load(Ordering::SeqCst) {
                 let on = core.voice_settings().wake_enabled;
                 if !on {
@@ -92,6 +137,9 @@ impl Core {
                         while let Ok(text) = rx.try_recv() {
                             if core.thinking() || std::time::Instant::now() < quiet_until {
                                 continue; // one answer at a time
+                            }
+                            if !filter.accept(&text, std::time::Instant::now()) {
+                                continue; // a filler sound, or the recogniser repeating itself
                             }
                             if let Some(project) = core.voice_project() {
                                 let _ = core.converse(&project, None, &text, true);
@@ -133,7 +181,24 @@ fn start_helper(path: &Path) -> Option<(Child, std::sync::mpsc::Receiver<String>
 
 #[cfg(test)]
 mod tests {
-    use super::parse_heard;
+    use super::{parse_heard, TurnFilter};
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn fillers_and_repeats_are_not_requests_but_a_later_repeat_is() {
+        let mut f = TurnFilter::default();
+        let t0 = Instant::now();
+        for noise in ["uh", "Ehm...", "hmm, mm", "  ", "?!"] {
+            assert!(!f.accept(noise, t0), "{noise:?}");
+        }
+        assert!(f.accept("what time is it", t0));
+        // The recogniser repeating itself (case and punctuation differ): dropped.
+        assert!(!f.accept("What time is it?", t0 + Duration::from_secs(1)));
+        // A different request goes through, and a filler inside a real request does not make it noise.
+        assert!(f.accept("uh set a timer", t0 + Duration::from_secs(2)));
+        // The owner asking the same thing again later is a real second request.
+        assert!(f.accept("set a timer", t0 + Duration::from_secs(10)));
+    }
 
     #[test]
     fn only_heard_lines_become_turns_and_they_are_cleaned() {

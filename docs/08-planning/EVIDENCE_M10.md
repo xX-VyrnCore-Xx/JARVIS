@@ -1168,3 +1168,7 @@ Not proven until the `macos` CI step "Programs through the core on the sandboxed
 ## Flaky `agent_ui_act` test: root cause and fix
 
 Two tests in `crates/jarvis-core/tests/agent_ui_act.rs` used the same temp folder tag (`f-data`/`f-docs`), so when they ran in parallel they shared and deleted one store. Symptom on CI (Windows): `an_action_waits_while_the_owner_is_using_the_keyboard_or_mouse` failed with "approval was already decided". Reproduced on Linux by running 14 copies of the test binary at once: 10 or more of 14 runs failed (the sibling test `a_frame_is_shown_around_the_window_during_an_approved_action_and_taken_down_after` with "approval is not pending"). After giving the second test its own tag (`k-*`): 14 of 14 parallel runs pass. A scan of all other test files found no other duplicated tag. No test was skipped or weakened.
+
+## Wake word: filler and repeat filter
+
+`crates/jarvis-core/src/wake.rs` gets `TurnFilter`: a heard turn made only of filler sounds ("uh", "ehm", "hmm") or punctuation is dropped, and the same sentence heard again within 4 s (a recogniser's partial and then final result) is answered once. A real second request later still goes through. Proof: unit test `fillers_and_repeats_are_not_requests_but_a_later_repeat_is`; `cargo test -p jarvis-core --test wake` and clippy clean. Not proven: how often a real microphone and recogniser produce these cases; that needs a real device (see `CHECKLIST_REAL_DEVICE.md`).
