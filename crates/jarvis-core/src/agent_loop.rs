@@ -63,7 +63,7 @@ pub struct Role {
 }
 
 /// How a tool is run and which arguments it takes: (name, keys that must be text, keys that may be absent).
-pub const TOOLS: [(&str, &[&str], &[&str]); 18] = [
+pub const TOOLS: [(&str, &[&str], &[&str]); 20] = [
     ("fs.list", &["path"], &[]),
     ("fs.read", &["path"], &["offset", "length"]),
     ("fs.search", &["path", "mode", "query"], &[]),
@@ -81,6 +81,8 @@ pub const TOOLS: [(&str, &[&str], &[&str]); 18] = [
     ("memory.search", &["query"], &[]),
     ("clock.now", &[], &[]),
     ("calc.eval", &["expression"], &[]),
+    ("text.stats", &["text"], &[]),
+    ("unit.convert", &["value", "from", "to"], &[]),
     ("ui.windows", &[], &[]),
     ("ui.look", &["window"], &[]),
     ("ui.invoke", &["window", "element"], &[]),
@@ -450,7 +452,10 @@ impl Core {
                     // Text read from the screen follows its own switch, off unless the owner approved it (ADR-039).
                     let screen = matches!(tool.as_str(), "ui.windows" | "ui.look");
                     let memory = tool == "memory.search";
-                    let pure = matches!(tool.as_str(), "clock.now" | "calc.eval");
+                    let pure = matches!(
+                        tool.as_str(),
+                        "clock.now" | "calc.eval" | "text.stats" | "unit.convert"
+                    );
                     let withheld = if web || pure {
                         false
                     } else if screen {
@@ -528,6 +533,31 @@ impl Core {
         }
         if tool == "calc.eval" {
             return match crate::agent_pure::calc(args["expression"].as_str().unwrap_or_default()) {
+                Ok(v) => ("ok".into(), v),
+                Err(why) => ("refused".into(), why.into()),
+            };
+        }
+        if tool == "text.stats" {
+            let text = args["text"].as_str().unwrap_or_default();
+            if text.len() > crate::agent_pure::MAX_TEXT {
+                return ("refused".into(), "the text is too long to count".into());
+            }
+            return ("ok".into(), crate::agent_pure::text_stats(text));
+        }
+        if tool == "unit.convert" {
+            let value = match &args["value"] {
+                Value::Number(n) => n.as_f64(),
+                Value::String(s) => s.trim().replace(',', ".").parse().ok(),
+                _ => None,
+            };
+            let Some(value) = value else {
+                return ("refused".into(), "value must be a number".into());
+            };
+            return match crate::agent_pure::unit_convert(
+                value,
+                args["from"].as_str().unwrap_or_default(),
+                args["to"].as_str().unwrap_or_default(),
+            ) {
                 Ok(v) => ("ok".into(), v),
                 Err(why) => ("refused".into(), why.into()),
             };
@@ -702,6 +732,8 @@ pub fn roles() -> Vec<Role> {
     for role in all.iter_mut().filter(|r| !r.tools.is_empty()) {
         role.tools.push("clock.now".into());
         role.tools.push("calc.eval".into());
+        role.tools.push("text.stats".into());
+        role.tools.push("unit.convert".into());
     }
     all
 }

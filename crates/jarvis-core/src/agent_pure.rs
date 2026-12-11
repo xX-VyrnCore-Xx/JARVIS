@@ -186,9 +186,106 @@ pub fn calc(expression: &str) -> Result<String, &'static str> {
     }
 }
 
+/// Size of a text: characters, words, lines and bytes. A model cannot count reliably, the core can.
+pub fn text_stats(text: &str) -> String {
+    let words = text.split_whitespace().count();
+    let lines = if text.is_empty() {
+        0
+    } else {
+        text.lines().count()
+    };
+    format!(
+        "characters {}, words {words}, lines {lines}, bytes {}",
+        text.chars().count(),
+        text.len()
+    )
+}
+
+/// Longest input accepted by `text.stats`; a bigger text is refused, not counted by guess.
+pub const MAX_TEXT: usize = 200_000;
+
+/// (name, kind, factor to the base unit). Temperature is handled apart.
+const UNITS: &[(&str, &str, f64)] = &[
+    ("mm", "length", 0.001),
+    ("cm", "length", 0.01),
+    ("m", "length", 1.0),
+    ("km", "length", 1000.0),
+    ("in", "length", 0.0254),
+    ("ft", "length", 0.3048),
+    ("yd", "length", 0.9144),
+    ("mi", "length", 1609.344),
+    ("mg", "mass", 0.000_001),
+    ("g", "mass", 0.001),
+    ("kg", "mass", 1.0),
+    ("oz", "mass", 0.028_349_523_125),
+    ("lb", "mass", 0.453_592_37),
+    ("ml", "volume", 0.001),
+    ("l", "volume", 1.0),
+    ("gal", "volume", 3.785_411_784),
+    ("s", "time", 1.0),
+    ("min", "time", 60.0),
+    ("h", "time", 3600.0),
+    ("d", "time", 86_400.0),
+    ("b", "data", 1.0),
+    ("kb", "data", 1000.0),
+    ("mb", "data", 1_000_000.0),
+    ("gb", "data", 1_000_000_000.0),
+    ("tb", "data", 1_000_000_000_000.0),
+    ("kib", "data", 1024.0),
+    ("mib", "data", 1_048_576.0),
+    ("gib", "data", 1_073_741_824.0),
+];
+
+fn to_celsius(v: f64, unit: &str) -> Option<f64> {
+    match unit {
+        "c" => Some(v),
+        "f" => Some((v - 32.0) * 5.0 / 9.0),
+        "k" => Some(v - 273.15),
+        _ => None,
+    }
+}
+
+fn from_celsius(c: f64, unit: &str) -> Option<f64> {
+    match unit {
+        "c" => Some(c),
+        "f" => Some(c * 9.0 / 5.0 + 32.0),
+        "k" => Some(c + 273.15),
+        _ => None,
+    }
+}
+
+/// Convert a number between two units of the same kind (length, mass, volume, time, data, temperature).
+/// Units are matched case-insensitively; anything unknown or of a different kind is refused.
+pub fn unit_convert(value: f64, from: &str, to: &str) -> Result<String, &'static str> {
+    if !value.is_finite() {
+        return Err("the value must be a finite number");
+    }
+    let (f, t) = (from.trim().to_lowercase(), to.trim().to_lowercase());
+    let out = if let (Some(c), true) = (to_celsius(value, &f), from_celsius(0.0, &t).is_some()) {
+        from_celsius(c, &t).ok_or("unknown unit")?
+    } else {
+        let find = |u: &str| UNITS.iter().find(|x| x.0 == u);
+        let (Some(a), Some(b)) = (find(&f), find(&t)) else {
+            return Err("unknown unit: use mm cm m km in ft yd mi, mg g kg oz lb, ml l gal, s min h d, b kb mb gb tb kib mib gib, c f k");
+        };
+        if a.1 != b.1 {
+            return Err("those units measure different things");
+        }
+        value * a.2 / b.2
+    };
+    if !out.is_finite() {
+        return Err("the result is out of range");
+    }
+    let mut text = format!("{out:.6}");
+    if text.contains('.') {
+        text = text.trim_end_matches('0').trim_end_matches('.').to_string();
+    }
+    Ok(format!("{value} {f} = {text} {t}"))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{calc, format_instant};
+    use super::{calc, format_instant, text_stats, unit_convert};
 
     #[test]
     fn dates_and_weekdays_are_right() {
@@ -242,5 +339,28 @@ mod tests {
         ] {
             assert!(calc(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn text_is_counted_and_units_convert() {
+        assert_eq!(text_stats(""), "characters 0, words 0, lines 0, bytes 0");
+        assert_eq!(
+            text_stats("ciao a\ntutti"),
+            "characters 12, words 3, lines 2, bytes 12"
+        );
+        assert_eq!(text_stats("è"), "characters 1, words 1, lines 1, bytes 2");
+        assert_eq!(unit_convert(1.0, "km", "m").unwrap(), "1 km = 1000 m");
+        assert_eq!(unit_convert(1.0, "MI", "km").unwrap(), "1 mi = 1.609344 km");
+        assert_eq!(unit_convert(100.0, "c", "f").unwrap(), "100 c = 212 f");
+        assert_eq!(unit_convert(0.0, "k", "c").unwrap(), "0 k = -273.15 c");
+        assert_eq!(
+            unit_convert(1.0, "gib", "mb").unwrap(),
+            "1 gib = 1073.741824 mb"
+        );
+        assert!(unit_convert(1.0, "kg", "m").is_err());
+        assert!(unit_convert(1.0, "c", "kg").is_err());
+        assert!(unit_convert(1.0, "parsec", "m").is_err());
+        assert!(unit_convert(f64::NAN, "m", "km").is_err());
+        assert!(unit_convert(f64::MAX, "tb", "b").is_err());
     }
 }

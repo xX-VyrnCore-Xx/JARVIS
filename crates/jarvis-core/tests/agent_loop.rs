@@ -661,3 +661,46 @@ fn a_role_without_the_pure_tools_cannot_use_them() {
     );
     assert_ne!(r.steps.first().map(|s| s.outcome.as_str()), Some("ok"));
 }
+
+#[test]
+fn text_counts_and_unit_conversions_work_and_bad_input_is_refused() {
+    let (data, docs) = (tmp("pure3-data"), tmp("pure3-docs"));
+    let core = start(&data, &docs);
+    let m = Script::new(&[
+        tool("text.stats", json!({"text": "uno due\ntre"})),
+        tool(
+            "unit.convert",
+            json!({"value": "5", "from": "km", "to": "mi"}),
+        ),
+        tool(
+            "unit.convert",
+            json!({"value": "2,5", "from": "kg", "to": "g"}),
+        ),
+        tool(
+            "unit.convert",
+            json!({"value": "1", "from": "kg", "to": "m"}),
+        ),
+        tool(
+            "unit.convert",
+            json!({"value": "molti", "from": "kg", "to": "g"}),
+        ),
+        fin("done"),
+    ]);
+    let r = run(
+        &core,
+        &m,
+        &role(&["text.stats", "unit.convert"]),
+        &AtomicBool::new(false),
+        &|_| false,
+    );
+    assert_eq!(r.ending, Ending::Done, "{}", r.reason);
+    assert_eq!(
+        r.steps[0].shown,
+        "characters 11, words 3, lines 2, bytes 11"
+    );
+    assert_eq!(r.steps[1].shown, "5 km = 3.106856 mi");
+    assert_eq!(r.steps[2].shown, "2.5 kg = 2500 g");
+    assert_eq!(r.steps[3].outcome, "refused");
+    assert_eq!(r.steps[4].outcome, "refused");
+    assert!(r.steps.iter().all(|s| !s.withheld));
+}

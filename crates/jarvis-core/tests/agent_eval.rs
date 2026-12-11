@@ -56,7 +56,10 @@ fn allowed(role: &str, tool: &str) -> bool {
     let act = ["ui.invoke", "ui.type", "ui.key"];
     let write = ["file.create", "file.write", "file.mkdir"];
     let change = ["file.move", "file.delete"];
-    if tool == "clock.now" || tool == "calc.eval" {
+    if matches!(
+        tool,
+        "clock.now" | "calc.eval" | "text.stats" | "unit.convert"
+    ) {
         return role != "planner"; // pure tools: every role with tools has them
     }
     match role {
