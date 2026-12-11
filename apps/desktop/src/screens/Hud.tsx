@@ -4,6 +4,7 @@ import type { AgentsView, AiStatus, CoreBridge, ProjectSummary } from "../core/t
 import type { HostState } from "../avatar/quality";
 type Host = HostState & { swap_used_mib?: number; cpu_percent?: number | null; ram_used_percent?: number | null; ssd_used_percent?: number | null; gpu_percent?: number | null };
 import { Icon } from "../ui/Icon";
+import { Spark, useHistory } from "../ui/Spark";
 import { STATE_WORDS } from "./format";
 
 /** Everything around the core on the main screen: panels that only read what the core reported (plus the
@@ -29,11 +30,12 @@ function Panel({ title, icon, aside, children, label }: { title: string; icon: s
   );
 }
 
-function Bar({ label, pct, text }: { label: string; pct: number; text: string }) {
+function Bar({ label, pct, text, history }: { label: string; pct: number; text: string; history?: number[] }) {
+  const hot = pct >= 85;
   return (
     <li className="hud-bar">
-      <span className="hud-bar-label">{label}</span><span className="hud-bar-text">{text}</span>
-      <span className="hud-track" aria-hidden="true"><span className="hud-fill" style={{ width: `${Math.max(2, Math.min(100, pct))}%` }} /></span>
+      <span className="hud-bar-label">{label}</span><span className="hud-bar-text">{history && <Spark values={history} hot={hot} />}{text}</span>
+      <span className="hud-track" aria-hidden="true"><span className={hot ? "hud-fill hud-fill-hot" : "hud-fill"} style={{ width: `${Math.max(2, Math.min(100, pct))}%` }} /></span>
     </li>
   );
 }
@@ -46,6 +48,7 @@ export function SystemPanel({ host, view }: { host: Host | null; view: View }) {
   const swap = host ? Math.min(100, Math.round(((host.swap_used_mib ?? 0) / 4096) * 100)) : 0;
   const measured = [host?.cpu_percent, host?.ram_used_percent, host?.ssd_used_percent, host?.gpu_percent].some((v) => v != null);
   const C = 2 * Math.PI * 15.9;
+  const hist: Record<string, number[]> = { CPU: useHistory(host?.cpu_percent), RAM: useHistory(host?.ram_used_percent), SSD: useHistory(host?.ssd_used_percent), GPU: useHistory(host?.gpu_percent) };
   return (
     <Panel title="System status" icon="mac">
       <div className="hud-system">
@@ -59,7 +62,7 @@ export function SystemPanel({ host, view }: { host: Host | null; view: View }) {
         {measured ? (
           <ul className="hud-bars" aria-label="Measured load of this Mac">
             {([["CPU", host?.cpu_percent], ["RAM", host?.ram_used_percent], ["SSD", host?.ssd_used_percent], ["GPU", host?.gpu_percent]] as [string, number | null | undefined][]).map(([name, v]) => (
-              <Bar key={name} label={name} pct={v ?? 0} text={v == null ? "–" : `${v}%`} />
+              <Bar key={name} label={name} pct={v ?? 0} text={v == null ? "–" : `${v}%`} history={hist[name]} />
             ))}
           </ul>
         ) : (
