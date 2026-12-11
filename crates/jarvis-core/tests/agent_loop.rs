@@ -777,6 +777,34 @@ fn calendar_core(tag: &str) -> Arc<Core> {
     core
 }
 
+/// The owner approves "calendar events may be sent to the cloud model".
+fn switch_calendar_on(core: &Arc<Core>) {
+    let c = core.clone();
+    let owner = std::thread::spawn(move || {
+        for _ in 0..400 {
+            if let Some(p) = c.pending_approvals().unwrap().first() {
+                c.decide_approval(&p.id, true).unwrap();
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(25));
+        }
+    });
+    core.calendar_cloud(true).unwrap();
+    owner.join().unwrap();
+}
+
+#[test]
+fn the_calendar_switch_is_off_by_default_needs_the_owner_and_turns_off_without_asking() {
+    let (data, docs) = (tmp("cal4-data"), tmp("cal4-docs"));
+    let core = start(&data, &docs);
+    assert!(!core.calendar_cloud_ok());
+    switch_calendar_on(&core);
+    assert!(core.calendar_cloud_ok());
+    assert_eq!(core.tools_status().unwrap()["calendar_cloud"], true);
+    core.calendar_cloud(false).unwrap();
+    assert!(!core.calendar_cloud_ok());
+}
+
 #[test]
 fn calendar_list_reads_the_connected_calendar_and_event_text_is_data_not_orders() {
     let core = calendar_core("cal");

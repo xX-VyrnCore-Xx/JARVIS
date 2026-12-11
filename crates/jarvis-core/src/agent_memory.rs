@@ -11,6 +11,7 @@ use serde_json::{json, Value};
 
 pub(crate) const PREFIX: &str = "core.mem.";
 const CLOUD: &str = "core.mem.cloud";
+const CAL_CLOUD: &str = "core.mem.calendar";
 const MAX_QUERY: usize = 200;
 const MAX_ITEMS: usize = 5;
 const MAX_ITEM_CHARS: usize = 500;
@@ -43,7 +44,40 @@ impl Core {
         Ok(json!({"approval": id, "summary": summary}))
     }
 
+    /// May the owner's calendar events be shown to the cloud model? Off unless the owner approved it.
+    pub fn calendar_cloud_ok(&self) -> bool {
+        self.store
+            .read(|c| {
+                c.query_row("SELECT on_ FROM calendar_settings WHERE id = 1", [], |r| {
+                    r.get::<_, i64>(0)
+                })
+            })
+            .map(|v| v == 1)
+            .unwrap_or(false)
+    }
+
+    /// Switch "calendar events may be sent to the cloud model" (ADR-043). Turning it on shows the owner what it
+    /// means and waits for the approval; turning it off needs none.
+    pub fn calendar_cloud(&self, on: bool) -> Result<Value, JarvisError> {
+        self.admit()?;
+        if !on {
+            self.store
+                .write(|tx| tx.execute("UPDATE calendar_settings SET on_ = 0 WHERE id = 1", []))?;
+            self.audit_tool("calendar.cloud", "", "allowed", "OFF");
+            return Ok(json!({"calendar_cloud": false}));
+        }
+        let summary = "Allow the titles and start times of your next calendar events, read from your connected Google Calendar, to be sent to the cloud model while an agent works for you. You can switch this off at any time.";
+        let id = self.ask_core(CAL_CLOUD, "{}", summary)?;
+        Ok(json!({"approval": id, "summary": summary}))
+    }
+
     pub(crate) fn run_mem(&self, p: &Pending) -> Result<(), JarvisError> {
+        if p.tool == CAL_CLOUD {
+            self.store
+                .write(|tx| tx.execute("UPDATE calendar_settings SET on_ = 1 WHERE id = 1", []))?;
+            self.audit_tool("calendar.cloud", "", "allowed", "ON");
+            return Ok(());
+        }
         if p.tool != CLOUD {
             return Err(JarvisError::new(
                 ErrorCode::InvalidArgument,

@@ -12,7 +12,7 @@ pub struct Migration {
     pub down: &'static str,
 }
 
-pub const LATEST: u32 = 46;
+pub const LATEST: u32 = 47;
 
 pub static MIGRATIONS: &[Migration] = &[
     Migration {
@@ -971,6 +971,12 @@ pub static MIGRATIONS: &[Migration] = &[
         version: 46,
         up: "CREATE TABLE memory_settings(id INTEGER PRIMARY KEY CHECK(id = 1), on_ INTEGER NOT NULL DEFAULT 0 CHECK(on_ IN (0, 1))); INSERT INTO memory_settings(id) VALUES (1);",
         down: "DROP TABLE memory_settings;",
+    },
+    Migration {
+        // Whether the owner's calendar events may be shown to the cloud model while an agent works (ADR-043). Off by default.
+        version: 47,
+        up: "CREATE TABLE calendar_settings(id INTEGER PRIMARY KEY CHECK(id = 1), on_ INTEGER NOT NULL DEFAULT 0 CHECK(on_ IN (0, 1))); INSERT INTO calendar_settings(id) VALUES (1);",
+        down: "DROP TABLE calendar_settings;",
     },
 ];
 

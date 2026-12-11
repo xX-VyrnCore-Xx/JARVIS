@@ -454,6 +454,7 @@ impl Core {
                     // Text read from the screen follows its own switch, off unless the owner approved it (ADR-039).
                     let screen = matches!(tool.as_str(), "ui.windows" | "ui.look");
                     let memory = tool == "memory.search";
+                    let calendar = tool == "calendar.list";
                     let pure = matches!(
                         tool.as_str(),
                         "clock.now" | "calc.eval" | "text.stats" | "unit.convert" | "regex.test"
@@ -464,6 +465,8 @@ impl Core {
                         !self.screen_cloud_ok()
                     } else if memory {
                         !self.memory_cloud_ok()
+                    } else if calendar {
+                        !self.calendar_cloud_ok()
                     } else {
                         !(tree.may_send)(&target)
                     };
@@ -472,9 +475,10 @@ impl Core {
                         && outcome == "ok"
                         && (screen
                             || memory
+                            || calendar
                             || matches!(
                                 tool.as_str(),
-                                "fs.list" | "fs.read" | "fs.search" | "shell.run" | "calendar.list"
+                                "fs.list" | "fs.read" | "fs.search" | "shell.run"
                             ))
                     {
                         tree.tainted.set(true);

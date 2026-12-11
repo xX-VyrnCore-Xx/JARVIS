@@ -114,6 +114,18 @@ describe("TEST-UX-907 the owner delegates a goal to an agent and watches it (ADR
     expect(check.checked).toBe(false);
   });
 
+  it("keeps calendar events from the cloud model by default and asks for approval to allow it", async () => {
+    const core = new FakeCore();
+    render(<Agent bridge={core} />);
+    const box = within(await screen.findByLabelText("Calendar"));
+    const check = box.getByLabelText("Calendar events may be sent to the cloud model") as HTMLInputElement;
+    expect(check.checked).toBe(false);
+    await userEvent.click(check);
+    expect(core.calendarCalls).toEqual([true]);
+    expect(await screen.findByText(/Waiting for your approval in Approvals/)).toBeTruthy();
+    expect(check.checked).toBe(false);
+  });
+
   it("lets the owner add a program an agent never looks at (at once) and asks before taking one off", async () => {
     const core = new FakeCore();
     core.toolsNow = { ...core.toolsNow, ui_denied: ["notepad"] };
