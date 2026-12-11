@@ -206,7 +206,7 @@ fn the_roles_only_narrow_and_the_dangerous_ones_stay_narrow() {
         assert!(!r.instruction.is_empty());
     }
     let tools = |n: &str| rs.iter().find(|r| r.name == n).unwrap().tools.clone();
-    let reads = ["fs.list", "fs.read", "fs.search"];
+    let reads = ["fs.list", "fs.read", "fs.search", "clock.now", "calc.eval"];
     assert!(tools("planner").is_empty());
     for n in ["finance", "cybersecurity"] {
         assert!(

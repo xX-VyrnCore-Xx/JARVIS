@@ -5,6 +5,7 @@
 mod actor;
 pub mod agent_loop;
 pub mod agent_memory;
+pub mod agent_pure;
 pub mod agent_run;
 pub mod agents;
 pub mod ai;

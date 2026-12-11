@@ -209,6 +209,7 @@ public struct ControlCenterScreen: View {
                 DecisionDialog(approval: a, tint: tint, onDecide: onDecide)
             }
         }
+        .buttonStyle(.jarvis)
         .task { await model.refresh(); await dashboard.refresh() }
         .confirmationDialog("Stop everything?", isPresented: $confirmStop) {
             Button("Stop everything", role: .destructive) { Task { await model.stopEverything() } }

@@ -616,3 +616,48 @@ fn stopping_stops_the_whole_tree() {
     assert_eq!(r.ending, Ending::Stopped);
     assert_eq!(m.1.calls(), 2, "nobody asked the model again");
 }
+
+#[test]
+fn the_clock_and_the_calculator_work_without_any_folder_and_bad_input_is_refused() {
+    let (data, docs) = (tmp("pure-data"), tmp("pure-docs"));
+    let core = start(&data, &docs);
+    let m = Script::new(&[
+        tool("clock.now", json!({})),
+        tool("calc.eval", json!({"expression": "(1200 + 300) * 2 ^ 3"})),
+        tool("calc.eval", json!({"expression": "system('rm -rf /')"})),
+        fin("done"),
+    ]);
+    // The switch for sending local results to the model is off for everything: pure tools are not local data.
+    let r = run(
+        &core,
+        &m,
+        &role(&["clock.now", "calc.eval"]),
+        &AtomicBool::new(false),
+        &|_| false,
+    );
+    assert_eq!(r.ending, Ending::Done, "{}", r.reason);
+    assert_eq!(r.steps.len(), 3);
+    assert_eq!(r.steps[0].outcome, "ok");
+    assert!(r.steps[0].shown.contains("UTC"), "{}", r.steps[0].shown);
+    assert!(!r.steps[0].withheld && !r.steps[1].withheld);
+    assert_eq!(
+        (r.steps[1].outcome.as_str(), r.steps[1].shown.as_str()),
+        ("ok", "12000")
+    );
+    assert_eq!(r.steps[2].outcome, "refused");
+}
+
+#[test]
+fn a_role_without_the_pure_tools_cannot_use_them() {
+    let (data, docs) = (tmp("pure2-data"), tmp("pure2-docs"));
+    let core = start(&data, &docs);
+    let m = Script::new(&[tool("calc.eval", json!({"expression": "1+1"})), fin("x")]);
+    let r = run(
+        &core,
+        &m,
+        &role(&["fs.list"]),
+        &AtomicBool::new(false),
+        &yes,
+    );
+    assert_ne!(r.steps.first().map(|s| s.outcome.as_str()), Some("ok"));
+}

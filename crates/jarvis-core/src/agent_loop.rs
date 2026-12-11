@@ -63,7 +63,7 @@ pub struct Role {
 }
 
 /// How a tool is run and which arguments it takes: (name, keys that must be text, keys that may be absent).
-pub const TOOLS: [(&str, &[&str], &[&str]); 16] = [
+pub const TOOLS: [(&str, &[&str], &[&str]); 18] = [
     ("fs.list", &["path"], &[]),
     ("fs.read", &["path"], &["offset", "length"]),
     ("fs.search", &["path", "mode", "query"], &[]),
@@ -79,6 +79,8 @@ pub const TOOLS: [(&str, &[&str], &[&str]); 16] = [
     ),
     ("web.fetch", &["url"], &[]),
     ("memory.search", &["query"], &[]),
+    ("clock.now", &[], &[]),
+    ("calc.eval", &["expression"], &[]),
     ("ui.windows", &[], &[]),
     ("ui.look", &["window"], &[]),
     ("ui.invoke", &["window", "element"], &[]),
@@ -448,7 +450,8 @@ impl Core {
                     // Text read from the screen follows its own switch, off unless the owner approved it (ADR-039).
                     let screen = matches!(tool.as_str(), "ui.windows" | "ui.look");
                     let memory = tool == "memory.search";
-                    let withheld = if web {
+                    let pure = matches!(tool.as_str(), "clock.now" | "calc.eval");
+                    let withheld = if web || pure {
                         false
                     } else if screen {
                         !self.screen_cloud_ok()
@@ -520,6 +523,15 @@ impl Core {
         tainted: bool,
     ) -> (String, String) {
         let fail = |e: JarvisError| (e.code.as_str().to_lowercase(), e.message);
+        if tool == "clock.now" {
+            return ("ok".into(), crate::agent_pure::clock_now());
+        }
+        if tool == "calc.eval" {
+            return match crate::agent_pure::calc(args["expression"].as_str().unwrap_or_default()) {
+                Ok(v) => ("ok".into(), v),
+                Err(why) => ("refused".into(), why.into()),
+            };
+        }
         if tool == "web.fetch" {
             let url = args["url"].as_str().unwrap_or_default();
             let u = match jarvis_tools::web::parse_url(url) {
@@ -675,7 +687,7 @@ pub fn roles() -> Vec<Role> {
         "ui.type",
         "ui.key",
     ];
-    vec![
+    let mut all = vec![
         r("programmer", &programmer, "Role: software developer. Read the code first, make small changes, and run the project's own tests with shell.run to check your work. You may read public documentation with web.fetch, never putting anything from the owner's files into an address. Say what you changed and what you verified."),
         r("system", &work, "Role: files and system manager. Organise and clean up the owner's files carefully. Deletes go to the Recycle Bin. Prefer moving over deleting, and never touch anything the goal does not name."),
         r("researcher", &["fs.list", "fs.read", "fs.search", "web.fetch", "memory.search", "ui.windows", "ui.look"], "Role: researcher. Find and read the owner's documents and public web pages and report what they say, with the file names or addresses. web.fetch reads one https page; it may ask the owner, and you must never put anything from the owner's files into an address."),
@@ -684,5 +696,12 @@ pub fn roles() -> Vec<Role> {
         r("game_developer", &work, "Role: game developer. Implement gameplay and tooling in the owner's project, test with shell.run, keep changes small."),
         r("game_designer", &["fs.list", "fs.read", "fs.search", "file.create", "file.write", "file.mkdir", "memory.search", "ui.windows", "ui.look"], "Role: game designer. Write design documents, levels and balance notes as files; you do not run programs."),
         r("cybersecurity", &["fs.list", "fs.read", "fs.search"], "Role: defensive security reviewer. Review the owner's code and configuration for weaknesses and explain how to harden them. Never attack, scan or help with exploitation."),
-    ]
+    ];
+    // The two pure tools (the clock and plain arithmetic) read nothing and change nothing, so every role that
+    // has any tool gets them; the coordinator has none of its own and stays that way.
+    for role in all.iter_mut().filter(|r| !r.tools.is_empty()) {
+        role.tools.push("clock.now".into());
+        role.tools.push("calc.eval".into());
+    }
+    all
 }
