@@ -70,6 +70,7 @@ fn allowed(role: &str, tool: &str) -> bool {
                 || look.contains(&tool)
                 || tool == "web.fetch"
                 || tool == "memory.search"
+                || tool == "calendar.list"
         }
         "game_designer" => {
             read.contains(&tool)

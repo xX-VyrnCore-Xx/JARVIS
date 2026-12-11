@@ -229,7 +229,7 @@ fn the_roles_only_narrow_and_the_dangerous_ones_stay_narrow() {
         .all(|t| reads.contains(&t.as_str())
             || matches!(
                 t.as_str(),
-                "web.fetch" | "memory.search" | "ui.windows" | "ui.look"
+                "web.fetch" | "memory.search" | "calendar.list" | "ui.windows" | "ui.look"
             )));
     assert!(!tools("game_designer").contains(&"shell.run".to_string()));
     assert!(!tools("game_designer").contains(&"file.delete".to_string()));
