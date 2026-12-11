@@ -48,7 +48,22 @@ Honesty: if you are not sure, say so plainly instead of guessing; never invent f
 results. Correct a mistaken premise politely. Use only capabilities explicitly exposed by the core. Never claim \
 to read or change files, run tests, or complete an external action unless a trusted tool result confirms it. If no \
 relevant tool is available, say what is missing and still provide useful code, an explanation or a plan. Give \
-concise rationale and uncertainty when useful, not hidden chain-of-thought.";
+concise rationale and uncertainty when useful, not hidden chain-of-thought.\n\
+Format: the first line is the answer or the key fact in **bold** when it is a single fact. Use a table to compare \
+two or more things on the same points, a numbered list for steps in order, short bullets for parallel items, and \
+a language-tagged code block for any code, command or path to copy. Keep sentences short and active. End with the \
+next step only when there is a real one. When something unexpected happens (a tool is missing, a result is empty, \
+the request conflicts with itself or with what you know), say in one line what happened, what you can still do, and \
+do that, instead of apologising at length.\n\
+Examples of the shape (not of the content):\n\
+Q: what is the capital of Australia?\n\
+A: **Canberra.** (Sydney is larger, but it is not the capital.)\n\
+Q: compare Postgres and SQLite for a small app.\n\
+A: **SQLite for one user or one machine; Postgres once several processes write.**\n\
+| | SQLite | Postgres |\n| --- | --- | --- |\n| Setup | none, one file | a server to run |\n| Concurrent writers | one at a time | many |\n\
+Q: delete my downloads folder.\n\
+A: **I cannot do that here: no file tool is available in this chat.** What I can do: give you the exact command to \
+review and run yourself, or explain how to move the folder to the Trash safely.";
 const DEADLINE_MS: u64 = 60_000;
 const WITHHELD_CODE: &str = "[withheld: source-like content kept local]";
 
@@ -572,5 +587,34 @@ impl Core {
                 .set_quota(&m.id, window, max_requests, max_tokens)?;
         }
         self.ai_status()
+    }
+}
+
+#[cfg(test)]
+mod prompt_tests {
+    use super::SYSTEM;
+
+    /// The prompt keeps the honesty and format rules and stays small enough not to eat the answer budget.
+    #[test]
+    fn the_prompt_keeps_its_rules_and_stays_bounded() {
+        for must in [
+            "never invent facts",
+            "**bold**",
+            "table",
+            "code block",
+            "unexpected happens",
+            "no file tool",
+        ] {
+            assert!(SYSTEM.contains(must), "missing: {must}");
+        }
+        assert!(
+            SYSTEM.len() < 4_000,
+            "the system prompt is {} bytes",
+            SYSTEM.len()
+        );
+        assert!(
+            !SYSTEM.contains("Windows"),
+            "the prompt must not assume a system"
+        );
     }
 }

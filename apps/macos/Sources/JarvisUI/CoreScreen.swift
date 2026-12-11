@@ -156,13 +156,7 @@ public struct CoreScreen: View {
     private var stage: some View {
         VStack(spacing: 14) {
             Spacer()
-            ZStack {
-                Circle().stroke(tint.opacity(0.35), lineWidth: 2).frame(width: 220, height: 220)
-                Circle().fill(RadialGradient(colors: [tint.opacity(0.55), tint.opacity(0.05)], center: .center, startRadius: 4, endRadius: 100))
-                    .frame(width: 180, height: 180)
-                    .shadow(color: tint.opacity(0.6), radius: 24)
-            }
-            .accessibilityHidden(true)
+            Orb(mood: mood, speaking: view.speaking, tint: tint)
             Text(status).font(.title3).foregroundStyle(Theme.muted).accessibilityHidden(true)
             if let p = problemLine(view.incidents.count) {
                 Text(p).foregroundStyle(Theme.danger).accessibilityAddTraits(.isStaticText)

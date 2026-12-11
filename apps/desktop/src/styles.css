@@ -578,3 +578,9 @@ html { scroll-behavior: smooth; }
 .core .status { color: var(--mood); }
 .scrim { backdrop-filter: blur(6px); }
 .dialog { border-color: var(--c-warn, var(--c-accent)); border-radius: calc(var(--radius) * 2); box-shadow: 0 0 2.5rem color-mix(in srgb, var(--c-warn, var(--c-accent)) 25%, transparent); }
+
+/* Trend lines next to the measured load, and a warm colour when a load is high. */
+.spark { width: 3.2rem; height: .9rem; margin-right: var(--space-2); vertical-align: middle; overflow: visible; }
+.spark path { stroke: var(--c-accent); stroke-width: 1.4; vector-effect: non-scaling-stroke; stroke-linecap: round; stroke-linejoin: round; }
+.spark-hot path { stroke: var(--c-danger); }
+.hud-fill-hot { background: var(--c-danger); }
