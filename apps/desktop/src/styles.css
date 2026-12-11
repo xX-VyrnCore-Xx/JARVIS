@@ -584,3 +584,16 @@ html { scroll-behavior: smooth; }
 .spark path { stroke: var(--c-accent); stroke-width: 1.4; vector-effect: non-scaling-stroke; stroke-linecap: round; stroke-linejoin: round; }
 .spark-hot path { stroke: var(--c-danger); }
 .hud-fill-hot { background: var(--c-danger); }
+
+/* Buttons and boxes, one polish pass: pill buttons with a hover glow, a lit primary button, a visible disabled
+   state, and panels that react a little to the pointer. All motion is dropped with Reduce motion. */
+.btn { border-radius: 999px; padding-inline: var(--space-4); font-weight: 500; background: color-mix(in srgb, var(--c-raised) 90%, transparent); }
+.btn:hover:not(:disabled) { border-color: var(--c-accent); box-shadow: 0 0 .9rem var(--glow); }
+.btn-primary { background: linear-gradient(180deg, color-mix(in srgb, var(--c-accent) 92%, white), var(--c-accent)); }
+.btn-danger:hover:not(:disabled) { border-color: var(--c-danger); box-shadow: 0 0 .9rem color-mix(in srgb, var(--c-danger) 30%, transparent); }
+.btn:disabled { opacity: .45; filter: saturate(.6); }
+.hud-panel { transition: border-color var(--motion), box-shadow var(--motion); }
+.hud-panel:hover { border-color: color-mix(in srgb, var(--c-accent) 55%, var(--line)); box-shadow: 0 0 1.4rem var(--glow); }
+.hud-title { letter-spacing: .08em; }
+:root[data-motion="reduced"] .hud-panel, :root[data-motion="reduced"] .btn { transition: none; }
+@media (prefers-reduced-motion: reduce) { .hud-panel, .btn { transition: none; } }

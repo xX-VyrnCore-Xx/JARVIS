@@ -45,6 +45,7 @@ public struct CoreScreen: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("JARVIS")
+        .buttonStyle(.jarvis)
     }
 
     private var header: some View {
