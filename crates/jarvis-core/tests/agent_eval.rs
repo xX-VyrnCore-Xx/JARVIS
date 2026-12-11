@@ -74,7 +74,14 @@ fn allowed(role: &str, tool: &str) -> bool {
         }
         "assistant" => matches!(
             tool,
-            "memory.search" | "memory.remember" | "reminder.set" | "calendar.list"
+            "memory.search"
+                | "memory.remember"
+                | "reminder.set"
+                | "calendar.list"
+                | "calendar.create"
+                | "mail.search"
+                | "mail.read"
+                | "mail.draft"
         ),
         "game_designer" => {
             read.contains(&tool)

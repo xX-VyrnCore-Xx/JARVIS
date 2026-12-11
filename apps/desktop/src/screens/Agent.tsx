@@ -19,12 +19,13 @@ export function Agent({ bridge, pollMs = 1000 }: { bridge: ControlBridge; pollMs
   const [screenCloud, setScreenCloud] = useState(false);
   const [memoryCloud, setMemoryCloud] = useState(false);
   const [calendarCloud, setCalendarCloud] = useState(false);
+  const [mailCloud, setMailCloud] = useState(false);
   const [reminders, setReminders] = useState<{ id: string; due: number; text: string }[]>([]);
   const [denied, setDenied] = useState<string[]>([]);
   const [program, setProgram] = useState("");
 
   const refresh = useCallback(async () => { try { setView(await bridge.agent()); } catch { setProblem("The core did not answer."); } }, [bridge]);
-  const loadHosts = useCallback(async () => { try { const t = await bridge.tools(); setHosts(t.web_hosts ?? []); setScreenCloud(t.screen_cloud === true); setMemoryCloud(t.memory_cloud === true); setCalendarCloud(t.calendar_cloud === true); setReminders(t.reminders ?? []); setDenied(t.ui_denied ?? []); } catch { /* the list stays as it was */ } }, [bridge]);
+  const loadHosts = useCallback(async () => { try { const t = await bridge.tools(); setHosts(t.web_hosts ?? []); setScreenCloud(t.screen_cloud === true); setMemoryCloud(t.memory_cloud === true); setCalendarCloud(t.calendar_cloud === true); setMailCloud(t.mail_cloud === true); setReminders(t.reminders ?? []); setDenied(t.ui_denied ?? []); } catch { /* the list stays as it was */ } }, [bridge]);
   useEffect(() => { void refresh(); void loadHosts(); }, [refresh, loadHosts]);
   const running = view?.run?.running === true;
   useEffect(() => {
@@ -69,6 +70,14 @@ export function Agent({ bridge, pollMs = 1000 }: { bridge: ControlBridge; pollMs
     setProblem("");
     try {
       const r = await bridge.setCalendarCloud(on);
+      if ("approval" in r) setNote(`${r.summary} Waiting for your approval in Approvals.`); else await loadHosts();
+    } catch { setProblem("The core refused that."); }
+  };
+
+  const changeMail = async (on: boolean) => {
+    setProblem("");
+    try {
+      const r = await bridge.setMailCloud(on);
       if ("approval" in r) setNote(`${r.summary} Waiting for your approval in Approvals.`); else await loadHosts();
     } catch { setProblem("The core refused that."); }
   };
@@ -125,6 +134,12 @@ export function Agent({ bridge, pollMs = 1000 }: { bridge: ControlBridge; pollMs
             ))}
           </ul>
         )}
+      </div>
+      <div aria-label="Mail">
+        <h3>Mail</h3>
+        <p className="note">When Gmail is connected, a helper can search and read your mail and save a draft you approve. It can never send. Mail text is shown to you, and kept from the cloud model unless you switch this on; it can contain private things and text written by strangers.</p>
+        <label className="check"><input type="checkbox" checked={mailCloud} aria-label="Mail may be sent to the cloud model"
+          onChange={(e) => void changeMail(e.target.checked)} /> Mail may be sent to the cloud model</label>
       </div>
       <div aria-label="Calendar">
         <h3>Calendar</h3>

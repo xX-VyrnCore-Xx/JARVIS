@@ -126,6 +126,18 @@ describe("TEST-UX-907 the owner delegates a goal to an agent and watches it (ADR
     expect(check.checked).toBe(false);
   });
 
+  it("keeps mail from the cloud model by default and asks for approval to allow it", async () => {
+    const core = new FakeCore();
+    render(<Agent bridge={core} />);
+    const box = within(await screen.findByLabelText("Mail"));
+    const check = box.getByLabelText("Mail may be sent to the cloud model") as HTMLInputElement;
+    expect(check.checked).toBe(false);
+    await userEvent.click(check);
+    expect(core.mailCalls).toEqual([true]);
+    expect(await screen.findByText(/Waiting for your approval in Approvals/)).toBeTruthy();
+    expect(check.checked).toBe(false);
+  });
+
   it("lists open reminders and lets the owner mark one done", async () => {
     const core = new FakeCore();
     core.toolsNow = { ...core.toolsNow, reminders: [{ id: "rem-1", due: 1_800_000_000_000, text: "Call the dentist" }] };

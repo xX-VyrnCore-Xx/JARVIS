@@ -42,7 +42,7 @@ pub(crate) struct Service {
     pub scope: &'static str,
 }
 
-pub(crate) const SERVICES: [Service; 2] = [
+pub(crate) const SERVICES: [Service; 4] = [
     Service {
         name: "gmail",
         slot: "connector:gmail",
@@ -52,6 +52,18 @@ pub(crate) const SERVICES: [Service; 2] = [
         name: "calendar",
         slot: "connector:google-calendar",
         scope: "https://www.googleapis.com/auth/calendar.readonly",
+    },
+    // The two write services exist only for the approved actions of ADR-043: one event, one draft. The owner
+    // connects each on purpose, apart from the read ones, and the core calls nothing but those two endpoints.
+    Service {
+        name: "calendar_write",
+        slot: "connector:google-calendar-write",
+        scope: "https://www.googleapis.com/auth/calendar.events",
+    },
+    Service {
+        name: "mail_compose",
+        slot: "connector:gmail-compose",
+        scope: "https://www.googleapis.com/auth/gmail.compose",
     },
 ];
 
@@ -662,6 +674,208 @@ impl Core {
             .collect();
         Ok(json!({"events": events, "untrusted": true}))
     }
+
+    fn google_post(
+        g: &Google,
+        token: &str,
+        url: String,
+        body: String,
+    ) -> Result<Value, JarvisError> {
+        send(
+            g.transport.as_ref(),
+            "POST",
+            url,
+            vec![
+                ("Authorization".into(), format!("Bearer {token}")),
+                ("Content-Type".into(), "application/json".into()),
+            ],
+            body,
+        )
+    }
+
+    /// Add one event to the main calendar (an approved action, ADR-043). The times are UTC milliseconds.
+    pub(crate) fn google_calendar_create(
+        &self,
+        title: &str,
+        start_ms: i64,
+        end_ms: i64,
+    ) -> Result<(), JarvisError> {
+        let (g, token) = self.google_access(Self::service("calendar_write")?)?;
+        let body = json!({
+            "summary": title,
+            "start": {"dateTime": rfc3339(start_ms), "timeZone": "UTC"},
+            "end": {"dateTime": rfc3339(end_ms), "timeZone": "UTC"},
+        })
+        .to_string();
+        Self::google_post(
+            &g,
+            &token,
+            "https://www.googleapis.com/calendar/v3/calendars/primary/events".into(),
+            body,
+        )
+        .map(|_| ())
+    }
+
+    /// Save one draft (an approved action, ADR-043). It is never sent: the core calls the drafts endpoint only,
+    /// and the owner sends from Gmail themselves.
+    pub(crate) fn google_mail_draft(
+        &self,
+        to: &str,
+        subject: &str,
+        text: &str,
+    ) -> Result<(), JarvisError> {
+        let (g, token) = self.google_access(Self::service("mail_compose")?)?;
+        let subject = if subject.is_ascii() {
+            subject.to_string()
+        } else {
+            format!("=?UTF-8?B?{}?=", b64std(subject.as_bytes()))
+        };
+        let mime = format!(
+            "To: {to}\r\nSubject: {subject}\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n{}",
+            b64std(text.as_bytes())
+        );
+        let body = json!({"message": {"raw": b64url(mime.as_bytes())}}).to_string();
+        Self::google_post(
+            &g,
+            &token,
+            "https://gmail.googleapis.com/gmail/v1/users/me/drafts".into(),
+            body,
+        )
+        .map(|_| ())
+    }
+
+    /// Search the owner's mail: sender, subject, date and a snippet of the newest matches. Untrusted.
+    pub fn google_mail_search(&self, query: &str) -> Result<Value, JarvisError> {
+        let (g, token) = self.google_access(Self::service("gmail")?)?;
+        let base = "https://gmail.googleapis.com/gmail/v1/users/me";
+        let list = Self::google_get(
+            &g,
+            &token,
+            format!("{base}/messages?maxResults=5&q={}", enc(query)),
+        )?;
+        let mut messages = Vec::new();
+        for m in list["messages"].as_array().into_iter().flatten().take(5) {
+            let Some(id) = m["id"]
+                .as_str()
+                .filter(|i| !i.is_empty() && i.chars().all(|c| c.is_ascii_alphanumeric()))
+            else {
+                continue;
+            };
+            let v = Self::google_get(
+                &g,
+                &token,
+                format!("{base}/messages/{id}?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date"),
+            )?;
+            let header = |n: &str| {
+                v["payload"]["headers"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .find(|h| {
+                        h["name"]
+                            .as_str()
+                            .is_some_and(|x| x.eq_ignore_ascii_case(n))
+                    })
+                    .map_or_else(String::new, |h| clean(&h["value"], 200))
+            };
+            messages.push(
+                json!({"id": id, "from": header("From"), "subject": header("Subject"),
+                "date": header("Date"), "snippet": clean(&v["snippet"], 200)}),
+            );
+        }
+        Ok(json!({"messages": messages, "untrusted": true}))
+    }
+
+    /// Read one message's plain text (at most 4000 characters). Untrusted: it can say anything.
+    pub fn google_mail_read(&self, id: &str) -> Result<Value, JarvisError> {
+        if id.is_empty() || id.len() > 64 || !id.chars().all(|c| c.is_ascii_alphanumeric()) {
+            return Err(invalid("that is not a message id from mail.search"));
+        }
+        let (g, token) = self.google_access(Self::service("gmail")?)?;
+        let v = Self::google_get(
+            &g,
+            &token,
+            format!("https://gmail.googleapis.com/gmail/v1/users/me/messages/{id}?format=full"),
+        )?;
+        let header = |n: &str| {
+            v["payload"]["headers"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .find(|h| {
+                    h["name"]
+                        .as_str()
+                        .is_some_and(|x| x.eq_ignore_ascii_case(n))
+                })
+                .map_or_else(String::new, |h| clean(&h["value"], 200))
+        };
+        let text = plain_text(&v["payload"], 0).unwrap_or_default();
+        let text: String = text
+            .chars()
+            .map(|c| if c.is_control() && c != '\n' { ' ' } else { c })
+            .take(4000)
+            .collect();
+        Ok(
+            json!({"from": header("From"), "subject": header("Subject"), "date": header("Date"),
+            "text": text, "untrusted": true}),
+        )
+    }
+}
+
+/// The first text/plain part of a message, decoded (depth-limited).
+fn plain_text(part: &Value, depth: u32) -> Option<String> {
+    if depth > 6 {
+        return None;
+    }
+    if part["mimeType"] == "text/plain" {
+        if let Some(d) = part["body"]["data"].as_str() {
+            return String::from_utf8(b64url_decode(d)?).ok();
+        }
+    }
+    part["parts"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find_map(|p| plain_text(p, depth + 1))
+}
+
+fn b64url_decode(s: &str) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    let (mut acc, mut bits) = (0u32, 0u32);
+    for c in s.trim_end_matches('=').bytes() {
+        let v = match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'-' | b'+' => 62,
+            b'_' | b'/' => 63,
+            _ => return None,
+        };
+        acc = (acc << 6) | u32::from(v);
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((acc >> bits) as u8);
+            acc &= (1 << bits) - 1;
+        }
+    }
+    Some(out)
+}
+
+/// Standard base64 with padding (RFC 2045 body and RFC 2047 subjects).
+fn b64std(b: &[u8]) -> String {
+    let mut s: String = b64url(b)
+        .chars()
+        .map(|c| match c {
+            '-' => '+',
+            '_' => '/',
+            c => c,
+        })
+        .collect();
+    while s.len() & 3 != 0 {
+        s.push('=');
+    }
+    s
 }
 
 #[cfg(test)]
@@ -718,9 +932,32 @@ mod tests {
     }
 
     #[test]
-    fn the_sign_in_address_asks_only_for_the_read_scope() {
+    fn base64_helpers_round_trip_and_pad() {
+        use super::{b64std, b64url, b64url_decode, plain_text};
+        assert_eq!(b64std(b"Ma"), "TWE=");
+        assert_eq!(b64std("è".as_bytes()), "w6g=");
+        assert_eq!(
+            b64url_decode(&b64url(b"any carnal pleas")).unwrap(),
+            b"any carnal pleas"
+        );
+        assert_eq!(b64url_decode("SGVsbG8gdGhlcmU").unwrap(), b"Hello there");
+        assert!(b64url_decode("a$b").is_none());
+        let deep = (0..10).fold(
+            serde_json::json!({"mimeType": "text/plain", "body": {"data": "SGk"}}),
+            |inner, _| serde_json::json!({"parts": [inner]}),
+        );
+        assert!(plain_text(&deep, 0).is_none(), "depth is limited");
+    }
+
+    #[test]
+    fn the_sign_in_address_asks_for_one_scope_and_only_the_two_approved_writes_are_not_read_only() {
+        let writes: Vec<&str> = SERVICES
+            .iter()
+            .filter(|s| !s.scope.ends_with(".readonly"))
+            .map(|s| s.name)
+            .collect();
+        assert_eq!(writes, ["calendar_write", "mail_compose"]);
         for s in &SERVICES {
-            assert!(s.scope.ends_with(".readonly"));
             let u = auth_url("id", "http://127.0.0.1:1/callback", s.scope, "st", "ch");
             assert!(u.starts_with("https://accounts.google.com/"));
             assert!(u.contains("code_challenge_method=S256"));

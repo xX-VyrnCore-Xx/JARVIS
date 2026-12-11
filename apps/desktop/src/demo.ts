@@ -76,6 +76,7 @@ export function demoBridge(): CoreBridge {
     requestCommand: async (r) => ({ approval: "demo", summary: `Demo: run ${r.program} (nothing is started in the preview)` }),
     commandResult: async () => ({ state: "done", status: 0, stdout: "Demo output.", stderr: "", ms: 12 }),
     reminderDone: async () => {},
+    setMailCloud: async (on) => on ? { approval: "demo", summary: "Demo: nothing is shared in the preview" } : { mail_cloud: false as const },
     setCalendarCloud: async (on) => on ? { approval: "demo", summary: "Demo: nothing is shared in the preview" } : { calendar_cloud: false as const },
     setMemoryCloud: async (on) => on ? { approval: "demo", summary: "Demo: nothing is shared in the preview" } : { memory_cloud: false as const },
     setScreenCloud: async (on) => on ? { approval: "demo", summary: "Demo: nothing is read in the preview" } : { screen_cloud: false as const },

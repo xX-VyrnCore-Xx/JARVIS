@@ -33,7 +33,10 @@ fn lock() -> std::sync::MutexGuard<'static, HashMap<String, (bool, String)>> {
 
 /// The tools that change something and so always ask first.
 pub(crate) fn is_effect(tool: &str) -> bool {
-    matches!(tool, "memory.remember" | "reminder.set")
+    matches!(
+        tool,
+        "memory.remember" | "reminder.set" | "calendar.create" | "mail.draft"
+    )
 }
 
 fn invalid(m: &str) -> JarvisError {
@@ -48,6 +51,45 @@ fn clean_text(v: &Value, what: &str) -> Result<String, JarvisError> {
         )));
     }
     Ok(t.to_string())
+}
+
+const MAX_BODY: usize = 2000;
+const MAX_EVENT_MS: i64 = 7 * 86_400_000;
+
+/// A mail body: up to 2000 characters, newlines allowed, no other control characters.
+fn clean_body(v: &Value) -> Result<String, JarvisError> {
+    let t = v.as_str().unwrap_or_default().replace("\r\n", "\n");
+    let t = t.trim();
+    if t.is_empty()
+        || t.chars().count() > MAX_BODY
+        || t.chars().any(|c| c.is_control() && c != '\n')
+    {
+        return Err(invalid(&format!(
+            "the message must be 1 to {MAX_BODY} characters"
+        )));
+    }
+    Ok(t.to_string())
+}
+
+/// One plain address: no spaces, quotes, angle brackets, commas or line breaks, one `@`, a dot in the domain.
+fn clean_address(v: &Value) -> Result<String, JarvisError> {
+    let a = v.as_str().unwrap_or_default().trim();
+    let ok = a.len() <= 254
+        && a.matches('@').count() == 1
+        && !a.starts_with('@')
+        && !a.ends_with('@')
+        && a.split('@')
+            .nth(1)
+            .is_some_and(|d| d.contains('.') && !d.starts_with('.') && !d.ends_with('.'))
+        && a.chars()
+            .all(|c| c.is_ascii_alphanumeric() || "@.+-_".contains(c));
+    if ok {
+        Ok(a.to_string())
+    } else {
+        Err(invalid(
+            "to is one plain email address like name@example.com",
+        ))
+    }
 }
 
 impl Core {
@@ -75,6 +117,46 @@ impl Core {
                     format!(
                         "Set a reminder for {}: \"{text}\"",
                         format_instant(due / 1_000)
+                    ),
+                )
+            }
+            "calendar.create" => {
+                let title = clean_text(&args["title"], "the title")?;
+                let now = jarvis_contracts::now_unix_ms();
+                let (start, end) = (
+                    parse_rfc3339(args["start"].as_str().unwrap_or_default()),
+                    parse_rfc3339(args["end"].as_str().unwrap_or_default()),
+                );
+                let (Some(start), Some(end)) = (start, end) else {
+                    return Err(invalid(
+                        "start and end are dates and times like 2026-12-12T09:00:00Z",
+                    ));
+                };
+                if end <= start
+                    || end - start > MAX_EVENT_MS
+                    || start < now - 86_400_000
+                    || start > now + FIVE_YEARS_MS
+                {
+                    return Err(invalid("the event must end after it starts, last at most seven days and be within five years"));
+                }
+                (
+                    json!({"title": title, "start": start, "end": end}).to_string(),
+                    format!(
+                        "Add to your Google Calendar: \"{title}\" from {} to {}",
+                        format_instant(start / 1_000),
+                        format_instant(end / 1_000)
+                    ),
+                )
+            }
+            "mail.draft" => {
+                let to = clean_address(&args["to"])?;
+                let subject = clean_text(&args["subject"], "the subject")?;
+                let body = clean_body(&args["body"])?;
+                (
+                    json!({"to": to, "subject": subject, "body": body}).to_string(),
+                    format!(
+                        "Save a draft email to {to} in your Gmail (it is NOT sent; you send it yourself). Subject: \"{subject}\". Text (line breaks shown as /): \"{}\"",
+                        body.replace('\n', " / ")
                     ),
                 )
             }
@@ -143,6 +225,21 @@ impl Core {
                     )
                 })?;
                 Ok("reminder set".into())
+            }
+            "calendar.create" => {
+                let title = clean_text(&t["title"], "the title")?;
+                let (Some(start), Some(end)) = (t["start"].as_i64(), t["end"].as_i64()) else {
+                    return Err(invalid("no times"));
+                };
+                self.google_calendar_create(&title, start, end)?;
+                Ok("event added".into())
+            }
+            "mail.draft" => {
+                let to = clean_address(&t["to"])?;
+                let subject = clean_text(&t["subject"], "the subject")?;
+                let body = clean_body(&t["body"])?;
+                self.google_mail_draft(&to, &subject, &body)?;
+                Ok("draft saved (not sent)".into())
             }
             _ => Err(invalid("unknown action")),
         }

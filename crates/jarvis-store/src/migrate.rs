@@ -12,7 +12,7 @@ pub struct Migration {
     pub down: &'static str,
 }
 
-pub const LATEST: u32 = 48;
+pub const LATEST: u32 = 49;
 
 pub static MIGRATIONS: &[Migration] = &[
     Migration {
@@ -983,6 +983,12 @@ pub static MIGRATIONS: &[Migration] = &[
         version: 48,
         up: "CREATE TABLE reminders(id TEXT PRIMARY KEY, due_at INTEGER NOT NULL, text TEXT NOT NULL, created_at INTEGER NOT NULL, done INTEGER NOT NULL DEFAULT 0 CHECK(done IN (0, 1)));",
         down: "DROP TABLE reminders;",
+    },
+    Migration {
+        // Whether mail text may be shown to the cloud model while an agent works (ADR-043). Off by default.
+        version: 49,
+        up: "CREATE TABLE mail_settings(id INTEGER PRIMARY KEY CHECK(id = 1), on_ INTEGER NOT NULL DEFAULT 0 CHECK(on_ IN (0, 1))); INSERT INTO mail_settings(id) VALUES (1);",
+        down: "DROP TABLE mail_settings;",
     },
 ];
 

@@ -176,6 +176,12 @@ export class FakeCore implements CoreBridge {
     this.doneCalls.push(id);
     this.toolsNow = { ...this.toolsNow, reminders: (this.toolsNow.reminders ?? []).filter((r) => r.id !== id) };
   }
+  mailCalls: boolean[] = [];
+  async setMailCloud(on: boolean) {
+    this.mailCalls.push(on);
+    if (!on) { this.toolsNow = { ...this.toolsNow, mail_cloud: false }; return { mail_cloud: false as const }; }
+    return { approval: "ap-9", summary: "Allow mail text to be sent to the cloud model." };
+  }
   calendarCalls: boolean[] = [];
   async setCalendarCloud(on: boolean) {
     this.calendarCalls.push(on);

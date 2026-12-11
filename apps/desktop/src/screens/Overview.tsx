@@ -116,7 +116,7 @@ function Connectors({ ai, google, creds }: { ai: AiStatus | null; google: Google
   const github = creds?.slots.find((x) => x.id === "connector:github");
   const rows: { key: string; name: string; state: string; tone: Tone; href: string }[] = [
     { key: "ai", name: "Cloud AI", state: !ai ? "Unknown" : ai.ready ? "Ready" : ai.configured ? "Not ready" : "Off", tone: ai?.ready ? "ok" : ai?.configured ? "warn" : "idle", href: "#sec-cloud" },
-    ...(google?.services ?? []).map((x) => ({ key: x.service, name: x.service === "gmail" ? "Gmail" : "Calendar", state: x.connected ? "Connected" : "Not connected", tone: (x.connected ? "ok" : "idle") as Tone, href: "#sec-apps" })),
+    ...(google?.services ?? []).map((x) => ({ key: x.service, name: { gmail: "Gmail", calendar: "Calendar", calendar_write: "Calendar (add events)", mail_compose: "Gmail (drafts)" }[x.service], state: x.connected ? "Connected" : "Not connected", tone: (x.connected ? "ok" : "idle") as Tone, href: "#sec-apps" })),
     { key: "github", name: "GitHub", state: !creds ? "Unknown" : github?.saved ? "Key saved" : "No key", tone: (github?.saved ? "ok" : "idle") as Tone, href: "#sec-apps" },
   ];
   const problem = ai?.link?.last_error?.reason;

@@ -79,7 +79,7 @@ export interface KnowledgeStatus { enabled: boolean; reason?: string; folders: s
 export interface KnowledgePassage { chunk_id: string; path: string; text: string; score: number; untrusted: boolean }
 export interface SyncReport { added: number; changed: number; removed: number; unchanged: number; skipped: number }
 export interface ToolInfo { id: string; version: string; risk: string; effects: string; status: string }
-export interface ToolsStatus { enabled: boolean; reason?: string; folders: string[]; owner_folders?: string[]; cloud_folders?: string[]; web_hosts?: string[]; screen_cloud?: boolean; memory_cloud?: boolean; calendar_cloud?: boolean; reminders?: { id: string; due: number; text: string }[]; ui_denied?: string[]; tools: ToolInfo[] }
+export interface ToolsStatus { enabled: boolean; reason?: string; folders: string[]; owner_folders?: string[]; cloud_folders?: string[]; web_hosts?: string[]; screen_cloud?: boolean; memory_cloud?: boolean; calendar_cloud?: boolean; mail_cloud?: boolean; reminders?: { id: string; due: number; text: string }[]; ui_denied?: string[]; tools: ToolInfo[] }
 /** A change to a file, asked for and then approved by the owner in Approvals; nothing happens before. */
 export type FileRequest =
   | { op: "create" | "write"; path: string; content: string }
@@ -104,7 +104,7 @@ export interface CredentialSlot { id: string; label: string; group: "ai" | "apps
 /** Which key slots hold a key. A key itself is never returned by the core, so it cannot be shown. */
 export interface CredentialsView { keychain: boolean; reason: string | null; slots: CredentialSlot[] }
 export interface GithubRepo { name: string; private: boolean; updated_at: string; open_issues: number }
-export interface GoogleView { attached: boolean; client: boolean; services: { service: "gmail" | "calendar"; connected: boolean; state: string | null }[] }
+export interface GoogleView { attached: boolean; client: boolean; services: { service: "gmail" | "calendar" | "calendar_write" | "mail_compose"; connected: boolean; state: string | null }[] }
 export interface MailItem { from: string; subject: string }
 export interface CalendarItem { title: string; start: string }
 export interface DeviceInfo { id: string; name: string; state: "pending" | "approved" | "expired" | "revoked"; capabilities: string[]; expires_at: number }
@@ -175,6 +175,7 @@ export interface ControlBridge {
   setScreenCloud(on: boolean): Promise<Requested | { screen_cloud: false }>;
   setMemoryCloud(on: boolean): Promise<Requested | { memory_cloud: false }>;
   reminderDone(id: string): Promise<void>;
+  setMailCloud(on: boolean): Promise<Requested | { mail_cloud: false }>;
   setCalendarCloud(on: boolean): Promise<Requested | { calendar_cloud: false }>;
   setWebHost(host: string, on: boolean): Promise<Requested | { web: false }>;
   setUiDenied(program: string, on: boolean): Promise<Requested | { ui_denied: string[] }>;
@@ -196,8 +197,8 @@ export interface ControlBridge {
   githubRepos(): Promise<GithubRepo[]>;
   /** Gmail and Calendar, read only. Signing in opens the owner's browser from the core; no token or address reaches the window. */
   google(): Promise<GoogleView>;
-  googleBegin(service: "gmail" | "calendar"): Promise<void>;
-  googleDisconnect(service: "gmail" | "calendar"): Promise<void>;
+  googleBegin(service: "gmail" | "calendar" | "calendar_write" | "mail_compose"): Promise<void>;
+  googleDisconnect(service: "gmail" | "calendar" | "calendar_write" | "mail_compose"): Promise<void>;
   googleGmail(): Promise<{ unread: number; messages: MailItem[] }>;
   googleCalendar(): Promise<{ events: CalendarItem[] }>;
   workflows(): Promise<WorkflowsView>;

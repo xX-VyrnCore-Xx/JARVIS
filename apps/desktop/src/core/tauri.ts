@@ -64,6 +64,7 @@ export function tauriBridge(): CoreBridge {
     async requestCommand(req) { return JSON.parse(await call("proc.request", JSON.stringify(req), crypto.randomUUID())) as Requested; },
     async commandResult(approval) { return JSON.parse(await call("get.proc.result", JSON.stringify({ approval }))) as CommandResult; },
     async reminderDone(id) { await call("reminder.done", JSON.stringify({ id }), crypto.randomUUID()); },
+    async setMailCloud(on) { return JSON.parse(await call("mail.cloud", JSON.stringify({ on }), crypto.randomUUID())) as Requested | { mail_cloud: false }; },
     async setCalendarCloud(on) { return JSON.parse(await call("calendar.cloud", JSON.stringify({ on }), crypto.randomUUID())) as Requested | { calendar_cloud: false }; },
     async setMemoryCloud(on) { return JSON.parse(await call("memory.cloud", JSON.stringify({ on }), crypto.randomUUID())) as Requested | { memory_cloud: false }; },
     async setScreenCloud(on) { return JSON.parse(await call("ui.cloud", JSON.stringify({ on }), crypto.randomUUID())) as Requested | { screen_cloud: false }; },
