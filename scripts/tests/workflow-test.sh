@@ -9,7 +9,13 @@ for f in "$ci" "$win" "$mac" "$tag"; do
   [ -f "$f" ] || fail "$f is missing"
   grep -q "pull_request_target" "$f" && fail "$f runs untrusted code with secrets (pull_request_target)"
   grep -qE "^permissions:" "$f" || fail "$f does not restrict its token"
-  grep -q "secrets\." "$f" && fail "$f must not use secrets"
+  # ADR-046: the Windows release may read exactly the two update-signing secrets and nothing else.
+  if [ "$f" = "$win" ]; then
+    bad=$(grep -o 'secrets\.[A-Za-z_]*' "$f" | sort -u | grep -vxE 'secrets\.(TAURI_SIGNING_PRIVATE_KEY|TAURI_SIGNING_PRIVATE_KEY_PASSWORD)')
+    [ -z "$bad" ] || fail "$f uses a secret that is not the update signing key: $bad"
+  else
+    grep -q "secrets\." "$f" && fail "$f must not use secrets"
+  fi
 done
 # The gate (ADR-034): Windows is the product; it checks the interface and the core on Windows, the rest on Linux.
 grep -qE "^name: ci$" "$ci" || fail "auto-tag waits for a workflow named ci"
