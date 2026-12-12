@@ -1,6 +1,9 @@
 //! Provider registry: static facts (capabilities, price, evaluation score, privacy policy) from a
 //! validated config, plus runtime health (circuit breaker, latency, quota exhaustion).
 
+/// A cloud model may think for a while before it sends its first byte; the conversation's own deadline is 60 s.
+const CLOUD_TIMEOUT_MS: u64 = 55_000;
+
 use crate::adapter::{Adapter, Capability, CloudAdapter, ErrKind, HealthState, MockLocalAdapter};
 use crate::breaker::{Breaker, BreakerCfg};
 use crate::codec::Api;
@@ -330,7 +333,7 @@ pub fn build_registry(
                         p.model.as_deref().unwrap_or(""),
                         cap.clone(),
                         price.clone(),
-                        p.timeout_ms.unwrap_or(30_000),
+                        p.timeout_ms.unwrap_or(CLOUD_TIMEOUT_MS),
                         transport.clone(),
                         keys.clone(),
                     )
