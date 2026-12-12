@@ -10,7 +10,7 @@ export function Dot({ bridge }: { bridge: ControlBridge }) {
   const [notes, setNotes] = useState<DotNote[] | null>(null);
   const [problem, setProblem] = useState("");
   const load = useCallback(async () => { try { setNotes(await bridge.dot()); setProblem(""); } catch { setProblem("The core did not answer."); } }, [bridge]);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void load(); const t = setInterval(() => void load(), 30_000); return () => clearInterval(t); }, [load]);
   const dismiss = async (id: string) => { try { await bridge.dotDismiss(id); await load(); } catch { setProblem("The core refused that."); } };
   return (
     <section id="sec-dot" className="panel" aria-label="Dot inbox">

@@ -263,6 +263,21 @@ impl Core {
         })
     }
 
+    /// Puts a reminder straight into the table, for tests only: the real path is the approved `reminder.set`.
+    /// Not reachable over the RPC, and it does not validate; it exists so a test can make a reminder that is already due.
+    #[doc(hidden)]
+    pub fn test_insert_reminder(&self, id: &str, due_at: i64, text: &str) {
+        let (id, text) = (id.to_string(), text.to_string());
+        self.store
+            .write(|tx| {
+                tx.execute(
+                    "INSERT INTO reminders(id, due_at, text, created_at) VALUES (?1, ?2, ?3, ?2)",
+                    jarvis_store::rusqlite::params![id, due_at, text],
+                )
+            })
+            .unwrap();
+    }
+
     /// The owner marks a reminder done. Their own action, so it needs no approval.
     pub fn reminder_done(&self, id: &str) -> Result<Value, JarvisError> {
         self.admit()?;

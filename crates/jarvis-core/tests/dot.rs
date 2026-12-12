@@ -71,3 +71,49 @@ fn the_inbox_holds_at_most_200_waiting_notes() {
     core.dot_dismiss(&first).unwrap();
     assert!(core.dot_note("note", "fits now", "", &[]).is_ok());
 }
+
+#[test]
+fn a_due_reminder_is_announced_once_and_a_future_one_is_not() {
+    let core = start(&tmp("remind"));
+    let now = jarvis_contracts::now_unix_ms();
+    core.test_insert_reminder("rem-past", now - 1_000, "Call Ann");
+    core.test_insert_reminder("rem-later", now + 3_600_000, "Later");
+    let list = core.dot_inbox().unwrap();
+    let list = list.as_array().unwrap();
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0]["kind"], "reminder");
+    assert_eq!(list[0]["title"], "Call Ann");
+    assert_eq!(list[0]["sources"][0], "reminders");
+    // Reading again does not announce it a second time, even after the note is dismissed.
+    assert_eq!(core.dot_inbox().unwrap().as_array().unwrap().len(), 1);
+    core.dot_dismiss(list[0]["id"].as_str().unwrap()).unwrap();
+    assert_eq!(core.dot_inbox().unwrap().as_array().unwrap().len(), 0);
+}
+
+#[test]
+fn a_done_reminder_is_not_announced_and_a_full_inbox_keeps_it_for_later() {
+    let core = start(&tmp("remind2"));
+    let now = jarvis_contracts::now_unix_ms();
+    core.test_insert_reminder("rem-done", now - 1_000, "Already done");
+    core.reminder_done("rem-done").unwrap();
+    assert_eq!(core.dot_inbox().unwrap().as_array().unwrap().len(), 0);
+    let mut first = String::new();
+    for i in 0..200 {
+        let id = core.dot_note("note", &format!("n{i}"), "", &[]).unwrap();
+        if i == 0 {
+            first = id;
+        }
+    }
+    core.test_insert_reminder("rem-wait", now - 1_000, "Waits");
+    assert_eq!(core.dot_inbox().unwrap().as_array().unwrap().len(), 50); // the view shows 50
+    core.dot_dismiss(&first).unwrap();
+    let titles: Vec<String> = core
+        .dot_inbox()
+        .unwrap()
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| n["title"].as_str().unwrap().to_string())
+        .collect();
+    assert!(titles.contains(&"Waits".to_string()));
+}

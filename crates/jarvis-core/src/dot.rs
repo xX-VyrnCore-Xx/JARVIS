@@ -75,8 +75,49 @@ impl Core {
         Ok(id)
     }
 
-    /// The notes still waiting, newest first.
+    /// Turns each reminder that has come due into one inbox note, once. Quiet when the inbox is full: the
+    /// reminder stays unannounced and is tried again after the owner dismisses some notes.
+    fn announce_due_reminders(&self) -> Result<(), JarvisError> {
+        let now = jarvis_contracts::now_unix_ms();
+        let due: Vec<(String, String)> = self.store.read(|c| {
+            let mut st = c.prepare(
+                "SELECT id, text FROM reminders WHERE done = 0 AND announced = 0 AND due_at <= ?1 ORDER BY due_at LIMIT 20",
+            )?;
+            let rows = st.query_map([now], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            rows.collect::<Result<Vec<_>, _>>()
+        })?;
+        for (id, text) in due {
+            let title: String = text
+                .chars()
+                .filter(|c| !c.is_control())
+                .take(MAX_TITLE)
+                .collect();
+            let title = if title.trim().is_empty() {
+                "A reminder is due".to_string()
+            } else {
+                title
+            };
+            if self
+                .dot_note(
+                    "reminder",
+                    &title,
+                    "This reminder is due now.",
+                    &["reminders"],
+                )
+                .is_err()
+            {
+                break;
+            }
+            self.store.write(|tx| {
+                tx.execute("UPDATE reminders SET announced = 1 WHERE id = ?1", [&id])
+            })?;
+        }
+        Ok(())
+    }
+
+    /// The notes still waiting, newest first. Reading the inbox first announces any reminder that came due.
     pub fn dot_inbox(&self) -> Result<Value, JarvisError> {
+        self.announce_due_reminders()?;
         self.store.read(|c| {
             let mut st = c.prepare(
                 "SELECT id, created_at, kind, title, body, sources FROM dot_inbox WHERE dismissed = 0 ORDER BY created_at DESC, id LIMIT 50",

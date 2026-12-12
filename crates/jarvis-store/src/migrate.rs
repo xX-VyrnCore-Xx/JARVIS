@@ -12,7 +12,7 @@ pub struct Migration {
     pub down: &'static str,
 }
 
-pub const LATEST: u32 = 50;
+pub const LATEST: u32 = 51;
 
 pub static MIGRATIONS: &[Migration] = &[
     Migration {
@@ -995,6 +995,12 @@ pub static MIGRATIONS: &[Migration] = &[
         version: 50,
         up: "CREATE TABLE dot_inbox(id TEXT PRIMARY KEY, created_at INTEGER NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, sources TEXT NOT NULL, dismissed INTEGER NOT NULL DEFAULT 0 CHECK(dismissed IN (0, 1)));",
         down: "DROP TABLE dot_inbox;",
+    },
+    Migration {
+        // A due reminder is announced in the Dot inbox once (ADR-044, slice 2).
+        version: 51,
+        up: "ALTER TABLE reminders ADD COLUMN announced INTEGER NOT NULL DEFAULT 0 CHECK(announced IN (0, 1));",
+        down: "ALTER TABLE reminders DROP COLUMN announced;",
     },
 ];
 
