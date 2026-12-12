@@ -525,12 +525,21 @@ fn a_long_answer_is_shortened_not_refused_and_the_responder_sees_the_earlier_tur
         "shortened, not refused"
     );
     assert!(
-        r.0.lock().unwrap().is_empty(),
-        "the first turn has no history"
+        r.0.lock()
+            .unwrap()
+            .iter()
+            .all(|(role, _)| role == "context"),
+        "the first turn has no history (only the live-facts note)"
     );
     let conv = first["conversation"].as_str().unwrap().to_string();
     core.converse(&p, Some(&conv), "two", false).unwrap();
-    let h = r.0.lock().unwrap().clone();
+    let h: Vec<_> =
+        r.0.lock()
+            .unwrap()
+            .iter()
+            .filter(|(role, _)| role != "context")
+            .cloned()
+            .collect();
     assert_eq!(h.len(), 2, "{h:?}");
     assert_eq!((h[0].0.as_str(), h[0].1.as_str()), ("user", "one"));
     assert_eq!(h[1].0, "assistant");
