@@ -181,6 +181,8 @@ export interface ControlBridge {
   dotName(): Promise<string>;
   dotRename(name: string): Promise<string>;
   dotAutonomy(): Promise<boolean>;
+  analytics(): Promise<AiAnalytics>;
+  setAnalyticsBudget(usd: number): Promise<number>;
   dotSetAutonomy(on: boolean): Promise<boolean>;
   /** Asks for the approval of the action a note proposes. Nothing happens until it is approved. */
   dotAct(id: string): Promise<void>;
@@ -232,3 +234,23 @@ export interface ControlBridge {
 
 /** A note Dot left in the inbox (ADR-044). Text only: it carries no action. */
 export type DotNote = { id: string; at: number; kind: "note" | "reminder" | "suggestion" | "done"; title: string; body: string; sources: string[]; proposal: string | null };
+
+/** AI usage and what the same tokens would cost at Claude's list prices (an estimate, not an invoice). */
+export type AnalyticsPeriod = {
+  requests: number; input_tokens: number; output_tokens: number;
+  by_model: { provider: string; model: string; tier: "fast" | "general" | "strong"; requests: number; input_tokens: number; output_tokens: number }[];
+  by_agent: { agent: string; requests: number; input_tokens: number; output_tokens: number }[];
+  claude: { id: string; name: string; cost_micros: number }[];
+  mixed_cost_micros: number;
+};
+export type AiAnalytics = {
+  currency: "USD"; prices_as_of: string; note: string;
+  prices: { id: string; name: string; input_micros_per_mtok: number; output_micros_per_mtok: number }[];
+  today: AnalyticsPeriod; month: AnalyticsPeriod; all: AnalyticsPeriod;
+  budget_micros: number;
+  projection: {
+    basis_days: number; month_input_tokens: number; month_output_tokens: number;
+    month_micros_mixed: number; mixed_budget_pct: number | null;
+    claude: { id: string; name: string; cost_micros: number; budget_pct: number | null }[];
+  };
+};

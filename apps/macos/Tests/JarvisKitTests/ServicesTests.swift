@@ -42,6 +42,15 @@ final class ServicesDecodeTests: XCTestCase {
         XCTAssertEqual(try dec(DotNote.self, #"{"id":"x","proposal":"Set a reminder"}"#).proposal, "Set a reminder")
     }
 
+    func testAnalyticsDecodeWithMissingFieldsAndDollarsNeverShowAsFree() throws {
+        let a = try dec(AiAnalytics.self, #"{"prices_as_of":"2026-11-03","month":{"requests":3,"input_tokens":10,"output_tokens":5,"claude":[{"id":"claude-sonnet-5-5","name":"Claude Sonnet 5.5","cost_micros":60}],"mixed_cost_micros":60},"budget_micros":50000000,"projection":{"basis_days":2,"month_micros_mixed":900000,"claude":[{"id":"x","name":"X","cost_micros":1,"budget_pct":120}]}}"#)
+        XCTAssertEqual(a.month.requests, 3); XCTAssertEqual(a.month.claude.first?.name, "Claude Sonnet 5.5")
+        XCTAssertEqual(a.today.requests, 0); XCTAssertEqual(a.budgetMicros, 50_000_000)
+        XCTAssertEqual(a.basisDays, 2); XCTAssertEqual(a.projection.first?.budgetPct, 120)
+        XCTAssertEqual(try dec(AiAnalytics.self, "{}").projectedMicros, 0)
+        XCTAssertEqual(AiAnalytics.usd(0), "$0.00"); XCTAssertEqual(AiAnalytics.usd(600), "$0.0006"); XCTAssertEqual(AiAnalytics.usd(12_000_000), "$12.00")
+    }
+
     func testTheCoresLastWordsAreShownAsPlainShortText() {
         XCTAssertEqual(CoreLauncher.logTail(""), "")
         XCTAssertEqual(CoreLauncher.logTail("jarvisd: cannot bind ipc\u{7}\n"), "jarvisd: cannot bind ipc")

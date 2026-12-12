@@ -2,7 +2,7 @@ import SwiftUI
 import JarvisKit
 
 public enum ControlPage: String, CaseIterable, Identifiable {
-    case overview, dot, chat, autonomy, work, memory, knowledge, tools, files, commands, delegate, workflows, agents, learning, devices, voice, cloud, keys, apps, appearance, emergency
+    case overview, dot, chat, autonomy, work, memory, knowledge, tools, files, commands, delegate, workflows, agents, learning, devices, voice, cloud, analytics, keys, apps, appearance, emergency
     public var id: String { rawValue }
     var title: String {
         switch self {
@@ -24,6 +24,7 @@ public enum ControlPage: String, CaseIterable, Identifiable {
         case .voice: return "Voice"
         case .apps: return "Connections"
         case .cloud: return "Cloud AI"
+        case .analytics: return "AI analytics"
         case .keys: return "API keys"
         case .appearance: return "Appearance"
         case .emergency: return "Emergency"
@@ -49,6 +50,7 @@ public enum ControlPage: String, CaseIterable, Identifiable {
         case .voice: return "mic"
         case .apps: return "link"
         case .cloud: return "cloud"
+        case .analytics: return "chart.bar"
         case .keys: return "key"
         case .appearance: return "paintpalette"
         case .emergency: return "exclamationmark.octagon"
@@ -75,6 +77,7 @@ public enum ControlPage: String, CaseIterable, Identifiable {
         case .voice: return "Speech models, the voice JARVIS speaks with, and the wake word."
         case .apps: return "Read-only connections to GitHub, Gmail and Calendar."
         case .cloud: return "The cloud answer path (NVIDIA NIM): status and a connection test."
+        case .analytics: return "Tokens used, and what the same use would cost on Claude models, so you can see what real spending would be."
         case .keys: return "Keys kept in the macOS Keychain, never shown again."
         case .appearance: return "How JARVIS looks: the colours."
         case .emergency: return "Stop everything, now."
@@ -250,7 +253,7 @@ public struct ControlCenterScreen: View {
         case .autonomy: autonomy
         case .work: work
         case .memory: memory
-        case .voice, .apps, .dot: ServicesPage(page: page, model: services, control: model, tint: tint)
+        case .voice, .apps, .dot, .analytics: ServicesPage(page: page, model: services, control: model, tint: tint)
         case .files, .commands, .delegate: ActionPage(page: page, model: actions, tint: tint)
         case .knowledge, .tools, .workflows, .agents, .learning, .devices: EnginePage(page: page, model: engines, tint: tint)
         case .cloud: cloud

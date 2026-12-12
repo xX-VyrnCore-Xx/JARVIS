@@ -1,4 +1,4 @@
-import { CursorRefused, type AiStatus, type ArtifactContent, type CoreBridge, type DotNote, type EventRow, type Frame, type Host, type MemoryItem, type PolicyView, type Message, type ProjectSummary, type ProjectView, type SkillInfo, type Snapshot } from "../core/types";
+import { CursorRefused, type AiStatus, type ArtifactContent, type CoreBridge, type DotNote, type AiAnalytics, type EventRow, type Frame, type Host, type MemoryItem, type PolicyView, type Message, type ProjectSummary, type ProjectView, type SkillInfo, type Snapshot } from "../core/types";
 
 export const task = (id: string, state: string, origin = "owner") => ({ id, state, priority: "interactive", origin, deadline: 0 });
 export const snapshot = (over: Partial<Snapshot> = {}): Snapshot => ({
@@ -177,6 +177,10 @@ export class FakeCore implements CoreBridge {
   actCalls: string[] = [];
   dotNameNow = "Dot";
   async dotName() { return this.dotNameNow; }
+  analyticsNow: AiAnalytics | null = null;
+  budgetUsdNow = 0;
+  async analytics() { return this.analyticsNow ?? sampleAnalytics(); }
+  async setAnalyticsBudget(usd: number) { this.budgetUsdNow = usd; return Math.round(usd * 1_000_000); }
   autonomyNow = false;
   async dotAutonomy() { return this.autonomyNow; }
   async dotSetAutonomy(on: boolean) { this.autonomyNow = on; return on; }
@@ -312,3 +316,22 @@ export const until = async (f: () => boolean, ms = 2000) => {
   const t = Date.now();
   while (!f()) { if (Date.now() - t > ms) throw new Error("timeout"); await new Promise((r) => setTimeout(r, 5)); }
 };
+
+const period = (req: number, inp: number, out: number): AiAnalytics["today"] => ({
+  requests: req, input_tokens: inp, output_tokens: out,
+  by_model: req ? [{ provider: "nvidia-nim", model: "nvidia/nemotron", tier: "general", requests: req, input_tokens: inp, output_tokens: out }] : [],
+  by_agent: req ? [{ agent: "conversation", requests: req, input_tokens: inp, output_tokens: out }] : [],
+  claude: [
+    { id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5", cost_micros: Math.ceil(inp * 2 + out * 10) },
+    { id: "claude-haiku-5-5", name: "Claude Haiku 5.5", cost_micros: Math.ceil(inp * 0.1 + out * 0.5) },
+  ],
+  mixed_cost_micros: Math.ceil(inp * 2 + out * 10),
+});
+export const sampleAnalytics = (): AiAnalytics => ({
+  currency: "USD", prices_as_of: "2026-11-03", note: "List prices per million tokens; no caching, batch or long-prompt tiers. An estimate, not an invoice.",
+  prices: [{ id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5", input_micros_per_mtok: 2_000_000, output_micros_per_mtok: 10_000_000 }],
+  today: period(3, 1_000_000, 500_000), month: period(30, 10_000_000, 5_000_000), all: period(30, 10_000_000, 5_000_000),
+  budget_micros: 0,
+  projection: { basis_days: 2, month_input_tokens: 150_000_000, month_output_tokens: 75_000_000, month_micros_mixed: 1_050_000_000, mixed_budget_pct: null,
+    claude: [{ id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5", cost_micros: 1_050_000_000, budget_pct: null }] },
+});

@@ -77,7 +77,7 @@ pub(crate) enum Tier {
 }
 
 impl Tier {
-    fn of_entry(id: &str) -> Self {
+    pub(crate) fn of_entry(id: &str) -> Self {
         if id.ends_with("-fast") {
             Self::Fast
         } else if id.ends_with("-strong") {
@@ -86,7 +86,7 @@ impl Tier {
             Self::General
         }
     }
-    fn name(self) -> &'static str {
+    pub(crate) fn name(self) -> &'static str {
         match self {
             Self::Fast => "fast",
             Self::General => "general",
@@ -114,11 +114,34 @@ const HARD: [&str; 16] = [
     "in detail",
 ];
 
-/// Short chat is quick work; long or analytical requests are hard work; the rest is general.
+/// Words that ask for engineering work (code, debugging, design): the strong model, as for analysis.
+const CODE: [&str; 18] = [
+    "implementa",
+    "implement ",
+    "refactor",
+    "rifattorizza",
+    "debug",
+    "stack trace",
+    "traceback",
+    "scrivi una funzione",
+    "write a function",
+    "write a script",
+    "scrivi uno script",
+    "unit test",
+    "test unitari",
+    "algoritmo",
+    "algorithm",
+    "architettura",
+    "architecture",
+    "ottimizza",
+];
+
+/// Short chat is quick work; long, analytical or engineering requests are hard work; the rest is general.
 pub(crate) fn wanted_tier(text: &str) -> Tier {
     let lower = text.to_lowercase();
     if text.chars().count() > 500
         || HARD.iter().any(|k| lower.contains(k))
+        || CODE.iter().any(|k| lower.contains(k))
         || lower.contains("plan ")
     {
         return Tier::Strong;
@@ -329,7 +352,7 @@ impl Responder for CloudResponder {
 /// chose which folders may be sent.
 /// The cloud model behind an agent run. `agent` names who the spend is counted for (the gateway keeps budgets
 /// per agent): `conversation` for a run the owner starts, `proactive` for Dot's background passes.
-struct AgentModel(Arc<CloudAi>, &'static str);
+struct AgentModel(Arc<CloudAi>, &'static str, Tier);
 
 const AGENT_DEADLINE_MS: u64 = 30_000;
 const AGENT_MAX_TOKENS: u32 = 4096;
@@ -358,12 +381,8 @@ impl crate::agent_loop::Model for AgentModel {
         let deadline = u64::try_from(now).unwrap_or(0) + AGENT_DEADLINE_MS;
         let started = std::time::Instant::now();
         let responder = CloudResponder(self.0.clone());
-        let result = responder.try_models(
-            &req,
-            try_order(&self.0.models, Tier::Strong),
-            deadline,
-            self.1,
-        );
+        let result =
+            responder.try_models(&req, try_order(&self.0.models, self.2), deadline, self.1);
         responder.record(&result, now, started);
         Ok(result?.text)
     }
@@ -375,16 +394,17 @@ impl Core {
         let c = self.cloud().ok_or_else(|| {
             unavailable("the agent needs the cloud model: set it up in Cloud AI first")
         })?;
-        Ok(Arc::new(AgentModel(c, "conversation")))
+        Ok(Arc::new(AgentModel(c, "conversation", Tier::Strong)))
     }
 
-    /// The agent's model for Dot's background passes: the same model, with its spend counted as `proactive`,
-    /// so the proactive daily and monthly budget gates see it.
+    /// The agent's model for Dot's background passes: the general model first (a background look at the owner's
+    /// calendar or mail is routine work, so it should not spend the strong model), with its spend counted as
+    /// `proactive` so the proactive daily and monthly budget gates see it. The others stay as fallbacks.
     pub(crate) fn proactive_model(&self) -> Result<Arc<dyn crate::agent_loop::Model>, JarvisError> {
         let c = self.cloud().ok_or_else(|| {
             unavailable("the agent needs the cloud model: set it up in Cloud AI first")
         })?;
-        Ok(Arc::new(AgentModel(c, "proactive")))
+        Ok(Arc::new(AgentModel(c, "proactive", Tier::General)))
     }
 
     /// Attach the NIM answer path. Fails closed with the reason when any precondition is missing.
@@ -638,5 +658,59 @@ mod prompt_tests {
             !SYSTEM.contains("Windows"),
             "the prompt must not assume a system"
         );
+    }
+}
+
+#[cfg(test)]
+mod tier_tests {
+    use super::{try_order, wanted_tier, Model, Tier};
+
+    #[test]
+    fn engineering_requests_go_to_the_strong_model_and_small_talk_stays_quick() {
+        assert_eq!(wanted_tier("ciao come stai"), Tier::Fast);
+        assert_eq!(wanted_tier("che ore sono a Tokyo"), Tier::Fast);
+        assert_eq!(
+            wanted_tier("Scrivi una funzione che ordina le righe di un file"),
+            Tier::Strong
+        );
+        assert_eq!(
+            wanted_tier("fai il debug di questo errore nel login"),
+            Tier::Strong
+        );
+        assert_eq!(
+            wanted_tier("write a function that parses dates"),
+            Tier::Strong
+        );
+        assert_eq!(
+            wanted_tier("analizza le mie spese di novembre"),
+            Tier::Strong
+        );
+        assert_eq!(
+            wanted_tier("spiegami come funziona la fotosintesi clorofilliana"),
+            Tier::General
+        );
+    }
+
+    #[test]
+    fn the_order_starts_with_the_wanted_tier_and_falls_back_to_the_nearest() {
+        let m = |id: &str, tier| Model {
+            id: id.into(),
+            tier,
+            name: id.into(),
+        };
+        let all = [
+            m("f", Tier::Fast),
+            m("g", Tier::General),
+            m("s", Tier::Strong),
+        ];
+        let ids = |want| {
+            try_order(&all, want)
+                .iter()
+                .map(|x| x.id.clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(ids(Tier::General), ["g", "s", "f"]);
+        assert_eq!(ids(Tier::Strong), ["s", "g", "f"]);
+        assert_eq!(ids(Tier::Fast), ["f", "g", "s"]);
     }
 }

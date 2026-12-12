@@ -80,6 +80,8 @@ export function demoBridge(): CoreBridge {
     dotDismiss: async () => {},
     dotName: async () => "Dot",
     dotRename: async (n: string) => n,
+    analytics: async () => { const p = { requests: 0, input_tokens: 0, output_tokens: 0, by_model: [], by_agent: [], claude: [], mixed_cost_micros: 0 }; return { currency: "USD" as const, prices_as_of: "2026-11-03", note: "", prices: [], today: p, month: p, all: p, budget_micros: 0, projection: { basis_days: 1, month_input_tokens: 0, month_output_tokens: 0, month_micros_mixed: 0, mixed_budget_pct: null, claude: [] } }; },
+    setAnalyticsBudget: async (usd: number) => Math.round(usd * 1_000_000),
     dotAutonomy: async () => false,
     dotSetAutonomy: async (on: boolean) => on,
     dotAct: async () => {},
