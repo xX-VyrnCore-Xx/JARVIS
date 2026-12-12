@@ -1237,3 +1237,8 @@ Two pure tools for the agent (`crates/jarvis-core/src/agent_pure.rs`): the syste
 - Windows: Control Center page "Dot" (inbox, dismiss). Mac: the same page in the Control Center. Notes render as plain text.
 - Evidence: `cargo test -q -p jarvis-core --test dot` (3 pass: order and dismiss, refused text, 200 limit); `cargo test -q -p jarvis-store`; `cd apps/desktop && npx vitest run` (25 files pass, includes axe) and `npx tsc --noEmit`. The Swift code is compiled only by the `macos` CI job.
 - Not proven: nothing creates notes yet (slices 2 and 3 do); look on a real screen.
+
+## Installer smoke: processes left after uninstall (PR for Dot slice 1)
+
+- The `installer` job failed twice (one rerun used) with "The per-user application directory remained after uninstallation"; the list of what was left was exactly `jarvisd.exe` and `jarvis-worker.exe`, so the core processes outlived the app and kept their files locked. The uninstall hook now also stops `jarvisd.exe`, `jarvis-worker.exe` and `jarvis-thermal.exe` of the same user ("not found" is accepted). The smoke test itself is unchanged and not relaxed.
+- Not proven locally (Windows only): the `installer` CI job is the evidence. The root cause (why the tree kill missed them) is inferred from the leftover list, not reproduced.
