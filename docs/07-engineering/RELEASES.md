@@ -8,6 +8,12 @@ Local builds without the signing key are **unsigned and not notarized** and must
 
 A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/SECURITY.md)): see [BUILD.md](BUILD.md).
 
+## Release 0.8.3: NIM models that work, and slow models no longer starve the others
+- **New default models** (measured with a real NVIDIA key): fast `nemotron-3.5-bolt-e4b`, general `nemotron-3.5-super-vl-120b-a12b`, strong `nemotron-3-ultra-550b-a55b`. The old fast model answered 404 and the old strong one took up to 53 s.
+- **Orchestrator:** each model except the last gets at most 25 s, so a slow one cannot use the whole deadline; agent deadline 60 s; answers up to 2048 tokens; the connection test asks for 256 tokens (the model's reasoning used up the old 16).
+- **Existing installs** get the new providers file when theirs is still the old default (Windows: identical file; Mac: names all three old models); the old one is kept as `providers.toml.bak`. A file you edited is left alone.
+- **Not proven:** the new defaults after the change with a real key (the test key could not be reused), the Windows/Mac migration outside CI.
+
 ## Release 0.8.2: JARVIS acts by itself on safe things, and AI analytics
 - **Acts by itself on safe things (ADR-045):** a switch in the Dot tab (off by default). When on, a reminder or a remembered fact that a background pass proposes is done at once, announced as a "Done" note and recorded in the tool audit; at most 10 a day. Calendar, mail and everything else still wait for your approval.
 - **AI analytics:** a new page in both apps shows tokens in and out by period, model and agent, what the same tokens would cost at Claude's list prices (Fable 5.2, Opus 5.5, Sonnet 5.5, Haiku 5.5, Haiku 4.5), a cost with the same routing, a 30-day projection and a monthly budget you set (it limits nothing). The cloud path itself is free credits: these are estimates of what it would cost, from list prices of 2026-11-03 without caching or batch discounts.
