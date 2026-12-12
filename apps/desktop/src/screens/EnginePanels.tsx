@@ -1,3 +1,4 @@
+import { visibleInterval } from "../core/visibleInterval";
 import { useEffect, useRef, useState } from "react";
 import type { CalendarItem, DevicesView, GoogleView, MailItem, GithubRepo, AgentsView, CredentialSlot, CredentialsView, LearningView, WorkflowsView } from "../core/types";
 import { Button } from "../ui/Button";
@@ -253,7 +254,7 @@ export function GooglePanel(props: {
   poll.current = props.onPoll;
   useEffect(() => {
     if (!waiting) return;
-    const t = setInterval(() => poll.current(), 2000);
+    const t = visibleInterval(() => poll.current(), 2000);
     return () => clearInterval(t);
   }, [waiting]);
   const v = props.view;

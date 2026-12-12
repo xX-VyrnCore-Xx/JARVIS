@@ -1,3 +1,4 @@
+import { visibleInterval } from "./visibleInterval";
 import { useEffect, useState } from "react";
 import type { CoreBridge, Host } from "./types";
 
@@ -9,7 +10,7 @@ export function useHost(bridge: CoreBridge, everyMs = 3000): Host | null {
     let alive = true;
     const poll = () => bridge.host().then((h) => alive && setHost(h), () => alive && setHost(null));
     void poll();
-    const id = setInterval(poll, everyMs);
+    const id = visibleInterval(poll, everyMs);
     return () => { alive = false; clearInterval(id); };
   }, [bridge, everyMs]);
   return host;

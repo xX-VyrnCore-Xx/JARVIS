@@ -50,3 +50,12 @@ unsafe_code = "forbid"
 
 [workspace.lints.clippy]
 all = { level = "deny", priority = -1 }
+
+# Smaller and faster binaries.
+[profile.release]
+lto = "thin"
+strip = "symbols"
+
+# Faster builds and a smaller target folder: line numbers are enough for backtraces.
+[profile.dev]
+debug = "line-tables-only"

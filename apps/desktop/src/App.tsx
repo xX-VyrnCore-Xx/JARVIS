@@ -1,3 +1,4 @@
+import { visibleInterval } from "./core/visibleInterval";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { applyPrefs, effectiveTheme, MAX_SCALE, MIN_SCALE, parsePrefs, THEME_LABELS, THEMES, type Prefs, type ThemeName } from "./theme";
 import { Palette, type Command } from "./ui/Palette";
@@ -56,7 +57,7 @@ export function App({ bridge }: { bridge: CoreBridge }) {
   }, [view]);
   const facts = useAvatarFacts(events);
   const [now, setNow] = useState(Date.now());
-  useEffect(() => { const i = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(i); }, []);
+  useEffect(() => { const i = visibleInterval(() => setNow(Date.now()), 1000); return () => clearInterval(i); }, []);
   const core = useMemo(() => <CoreScreen bridge={bridge} view={view} link={link} now={now} facts={facts} host={host} captions={captions} reducedMotion={prefs.reducedMotion} onDecide={decide} onCancel={cancel} onWorkspace={() => setSurface("workspace")} onControl={() => setSurface("control")} />,
     [bridge, view, link, now, facts, host, captions, prefs.reducedMotion, decide, cancel]);
   const commands: Command[] = [

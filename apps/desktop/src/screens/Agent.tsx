@@ -1,3 +1,4 @@
+import { visibleInterval } from "../core/visibleInterval";
 import { useCallback, useEffect, useState } from "react";
 import type { AgentView, ControlBridge, SkillInfo } from "../core/types";
 import { Button } from "../ui/Button";
@@ -32,7 +33,7 @@ export function Agent({ bridge, pollMs = 1000 }: { bridge: ControlBridge; pollMs
   const running = view?.run?.running === true;
   useEffect(() => {
     if (!running) return;
-    const t = setInterval(() => void refresh(), pollMs);
+    const t = visibleInterval(() => void refresh(), pollMs);
     return () => clearInterval(t);
   }, [running, pollMs, refresh]);
 

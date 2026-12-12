@@ -1,3 +1,4 @@
+import { visibleInterval } from "../core/visibleInterval";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { View } from "../core/state";
 import type { AgentsView, AiStatus, CoreBridge, ProjectSummary } from "../core/types";
@@ -266,6 +267,6 @@ export function useDashboard(bridge: CoreBridge | undefined, cursor: number) {
     ]);
   }, [bridge]);
   useEffect(() => { void read(); }, [read, cursor]);
-  useEffect(() => { const i = setInterval(() => void read(), 10_000); return () => clearInterval(i); }, [read]);
+  useEffect(() => { const i = visibleInterval(() => void read(), 10_000); return () => clearInterval(i); }, [read]);
   return { projects, agents, wake, ai };
 }

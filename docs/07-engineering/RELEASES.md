@@ -8,6 +8,12 @@ Local builds without the signing key are **unsigned and not notarized** and must
 
 A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/SECURITY.md)): see [BUILD.md](BUILD.md).
 
+## Release 0.8.10: nothing polls while the window is hidden, layout guards, leaner builds
+- **Resources:** every refresh timer pauses while the window is hidden or minimised.
+- **Look:** guards against text or media pushing the layout sideways and against the page jumping when a scroll bar appears; a clear focus ring in high-contrast mode.
+- **Builds:** release builds use thin LTO and strip symbols; debug builds keep line tables only.
+- **Not proven:** size and speed gains (not measured), the look of any screen.
+
 ## Release 0.8.9: Mac Storage page, calmer and livelier lists, tests that keep motion switchable
 - **Mac:** a Storage page like Windows (clear safe leftovers, remove installed voice models, each confirmed).
 - **Look:** list items rise in one after another, buttons answer a press, download bars shimmer; all of it stops under reduced motion (tests TEST-UX-908).

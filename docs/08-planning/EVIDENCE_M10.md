@@ -1420,3 +1420,9 @@ NOT proven: that any of these answers for the owner's account (no key in this se
 - Core: `storage.rs`, `get.storage`, `storage.clear`; gateway `https::harden()` for every agent. Tests: `cargo test -p jarvis-core --lib storage` (2), `--test storage` (1), `cargo test -p jarvis-gateway` all pass, clippy `-D warnings` clean.
 - Windows UI: page "Storage", tests TEST-UX-907; `npx tsc --noEmit` clean, `npx vitest run` 286 pass.
 - NOT proven: the shell build (Windows CI only), a real data folder, TLS 1.3-only (not possible via the library), the Mac page (not written).
+
+## Slice: fewer layout bugs, less idle work, leaner builds (0.8.10)
+- UI: `core/visibleInterval.ts` replaces `setInterval` for every poll, so nothing polls while the window is hidden (TEST-PERF-901); CSS guards for long text, wide media, scroll-bar shift and forced-colors focus (TEST-UX-909).
+- Build: `[profile.release]` with thin LTO and stripped symbols, `[profile.dev]` with line tables only (faster builds, smaller target) in both Cargo workspaces. Checked: `cargo test -p jarvis-gateway` passes with the new profiles; `npx vitest run` 292 pass; `jarvis-check` PASS.
+- Security: no change to the shell door or the CSP (already pinned by `security.test.ts`); the workflows use no third-party actions, so no build-cache action was added.
+- NOT proven: install size and start-up gain (not measured), that the shell compiles with the new release profile (Windows CI only), how any screen looks.

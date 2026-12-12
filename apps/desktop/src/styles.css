@@ -684,3 +684,12 @@ ul[aria-label="Repositories"] { list-style: none; margin: var(--space-3) 0 0; pa
 .control progress::-webkit-progress-value { background: linear-gradient(90deg, var(--c-accent), color-mix(in srgb, var(--c-accent) 55%, white), var(--c-accent)); background-size: 200% 100%; animation: bar-shimmer 2.4s linear infinite; transition: width 400ms; }
 @media (prefers-reduced-motion: reduce) { .slots > li, .control progress::-webkit-progress-value { animation: none; } .btn:active:not(:disabled) { transform: none; } }
 :root[data-motion="reduced"] .slots > li, :root[data-motion="reduced"] .control progress::-webkit-progress-value { animation: none; }
+
+/* Guards against layout bugs (0.8.9): nothing may push the page sideways, shift it when a scroll bar appears,
+   or hide the focus ring in high-contrast mode. */
+html { scrollbar-gutter: stable; }
+img, svg, canvas, video { max-width: 100%; }
+.panel, .card, .slot, .msg, .toast, .readout-text, .hud-name { min-width: 0; overflow-wrap: break-word; }
+.panel > *, .card > *, .slot > * { min-width: 0; }
+button, .btn { max-width: 100%; }
+@media (forced-colors: active) { :focus-visible { outline: 2px solid Highlight; outline-offset: 2px; } .toast { border: 1px solid CanvasText; } }
