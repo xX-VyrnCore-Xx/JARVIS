@@ -300,3 +300,57 @@ fn at_most_eight_passes_start_in_a_day() {
         Pass::Started
     );
 }
+
+const NIM: &str = r#"
+[[provider]]
+id = "nvidia-nim"
+kind = "cloud"
+api = "openai"
+base_url = "https://integrate.api.nvidia.com/v1"
+model = "test/model"
+enabled = true
+modalities = ["text"]
+tools = false
+context_tokens = 8192
+eval_score = 0.5
+latency_ms = 100
+"#;
+
+#[test]
+fn a_pass_with_the_cloud_model_reaches_the_model_and_without_one_it_is_skipped() {
+    use jarvis_gateway::transport::{FixtureTransport, Step};
+    use jarvis_privacy::keystore::{KeyStore, MemoryKeyStore};
+    let core = pass_core("pass-cloud", true);
+    switch_calendar_on(&core);
+    let p = Proactive::new(core.clone(), limits());
+    assert_eq!(
+        core.dot_pass_cloud(&p, NOW).unwrap(),
+        Pass::Skipped("no_cloud_model")
+    );
+    let net = Arc::new(FixtureTransport::default());
+    net.always(
+        "integrate.api.nvidia.com",
+        Step::Respond {
+            status: 200,
+            body: include_str!("../../jarvis-gateway/tests/fixtures/openai.json").into(),
+        },
+    );
+    let keys = Arc::new(MemoryKeyStore::default());
+    keys.put("provider:nvidia-nim", b"test-key").unwrap();
+    let ai = jarvis_config::Ai {
+        cloud_enabled: true,
+        free_credits_only: false,
+        max_local_generation_models: 1,
+    };
+    core.attach_cloud_ai(&ai, NIM, net.clone(), keys).unwrap();
+    assert_eq!(core.dot_pass_cloud(&p, NOW).unwrap(), Pass::Started);
+    let mut calls = 0;
+    for _ in 0..200 {
+        calls = net.requests("integrate.api.nvidia.com").len();
+        if calls > 0 {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    assert!(calls > 0, "the pass asked the cloud model");
+}

@@ -251,12 +251,13 @@ impl CloudResponder {
         req: &GenRequest,
         order: Vec<&Model>,
         deadline: u64,
+        agent: &str,
     ) -> Result<jarvis_gateway::gateway::Outcome, JarvisError> {
         let mut failures: Vec<String> = Vec::new();
         let mut only = None;
         for m in &order {
             let opts = Options {
-                agent: "conversation".into(),
+                agent: agent.into(),
                 task_id: "turn".into(),
                 override_provider: Some(m.id.clone()),
                 deadline_ms: Some(deadline),
@@ -311,7 +312,12 @@ impl Responder for CloudResponder {
         let now = jarvis_contracts::now_unix_ms();
         let deadline = u64::try_from(now).unwrap_or(0) + DEADLINE_MS;
         let started = std::time::Instant::now();
-        let result = self.try_models(&req, try_order(&self.0.models, wanted_tier(text)), deadline);
+        let result = self.try_models(
+            &req,
+            try_order(&self.0.models, wanted_tier(text)),
+            deadline,
+            "conversation",
+        );
         self.record(&result, now, started);
         Ok(result?.text)
     }
@@ -321,7 +327,9 @@ impl Responder for CloudResponder {
 /// instruction, the goal, and results from folders the owner switched on. The gateway's own filter for
 /// secrets still runs; the chat rule that holds source code back does not apply here, because the owner
 /// chose which folders may be sent.
-struct AgentModel(Arc<CloudAi>);
+/// The cloud model behind an agent run. `agent` names who the spend is counted for (the gateway keeps budgets
+/// per agent): `conversation` for a run the owner starts, `proactive` for Dot's background passes.
+struct AgentModel(Arc<CloudAi>, &'static str);
 
 const AGENT_DEADLINE_MS: u64 = 30_000;
 const AGENT_MAX_TOKENS: u32 = 4096;
@@ -350,7 +358,12 @@ impl crate::agent_loop::Model for AgentModel {
         let deadline = u64::try_from(now).unwrap_or(0) + AGENT_DEADLINE_MS;
         let started = std::time::Instant::now();
         let responder = CloudResponder(self.0.clone());
-        let result = responder.try_models(&req, try_order(&self.0.models, Tier::Strong), deadline);
+        let result = responder.try_models(
+            &req,
+            try_order(&self.0.models, Tier::Strong),
+            deadline,
+            self.1,
+        );
         responder.record(&result, now, started);
         Ok(result?.text)
     }
@@ -362,7 +375,16 @@ impl Core {
         let c = self.cloud().ok_or_else(|| {
             unavailable("the agent needs the cloud model: set it up in Cloud AI first")
         })?;
-        Ok(Arc::new(AgentModel(c)))
+        Ok(Arc::new(AgentModel(c, "conversation")))
+    }
+
+    /// The agent's model for Dot's background passes: the same model, with its spend counted as `proactive`,
+    /// so the proactive daily and monthly budget gates see it.
+    pub(crate) fn proactive_model(&self) -> Result<Arc<dyn crate::agent_loop::Model>, JarvisError> {
+        let c = self.cloud().ok_or_else(|| {
+            unavailable("the agent needs the cloud model: set it up in Cloud AI first")
+        })?;
+        Ok(Arc::new(AgentModel(c, "proactive")))
     }
 
     /// Attach the NIM answer path. Fails closed with the reason when any precondition is missing.
@@ -540,7 +562,7 @@ impl Core {
             let deadline =
                 u64::try_from(jarvis_contracts::now_unix_ms()).unwrap_or(0) + DEADLINE_MS;
             let (now, began) = (jarvis_contracts::now_unix_ms(), std::time::Instant::now());
-            let result = responder.try_models(&req, vec![m], deadline);
+            let result = responder.try_models(&req, vec![m], deadline, "conversation");
             responder.record(&result, now, began);
             match result {
                 Ok(o) if sample.is_empty() => sample = o.text.trim().chars().take(80).collect(),
