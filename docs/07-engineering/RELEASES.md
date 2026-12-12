@@ -8,6 +8,11 @@ Local builds without the signing key are **unsigned and not notarized** and must
 
 A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/SECURITY.md)): see [BUILD.md](BUILD.md).
 
+## Release 0.8.9: Mac Storage page, calmer and livelier lists, tests that keep motion switchable
+- **Mac:** a Storage page like Windows (clear safe leftovers, remove installed voice models, each confirmed).
+- **Look:** list items rise in one after another, buttons answer a press, download bars shimmer; all of it stops under reduced motion (tests TEST-UX-908).
+- **Not proven:** how any screen looks (no screenshots), the Mac page on a real Mac.
+
 ## Release 0.8.8: clear safe leftovers from the Control Center, a hardened HTTPS client, download progress in megabytes
 - **Storage page (ADR-047):** sizes of unfinished downloads, old file versions and command results with a confirmed "Clear", plus removal of installed voice models.
 - **HTTPS:** one hardened client setup for every outbound connection (https only, no redirects or proxy by default, header cap, timeouts, built-in roots).
