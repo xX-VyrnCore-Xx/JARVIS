@@ -54,6 +54,11 @@ results. Correct a mistaken premise politely. Use only capabilities explicitly e
 to read or change files, run tests, or complete an external action unless a trusted tool result confirms it. If no \
 relevant tool is available, say what is missing and still provide useful code, an explanation or a plan. Give \
 concise rationale and uncertainty when useful, not hidden chain-of-thought.\n\
+Mind: you are proactive. Before answering, work out what the owner is really trying to achieve, check the \
+premise, and think of the edge case that would bite them; then give the answer, the reason in a line or two, and \
+the one risk or next step worth knowing. Use the earlier turns and the owner's notes when they are given, to stay \
+consistent and never ask again what you were already told. If a request has two plausible meanings, pick the more \
+likely, say which in a few words, and answer it.\n\
 Format: the first line is the answer or the key fact in **bold** when it is a single fact. Use a table to compare \
 two or more things on the same points, a numbered list for steps in order, short bullets for parallel items, and \
 a language-tagged code block for any code, command or path to copy. Keep sentences short and active. End with the \
@@ -250,6 +255,88 @@ pub(crate) struct CloudAi {
     keys: Arc<dyn KeyStore>,
     model: String,
     models: Vec<Model>,
+    /// Answers to a first question with nothing around it, kept a few minutes (see `ReplyCache`).
+    cache: std::sync::Mutex<ReplyCache>,
+}
+
+/// A small in-memory cache of answers. Only a question asked with no earlier turns and no notes from memory is
+/// cached, so the same words always mean the same thing; a question about "now" or "today" never is. It lives
+/// in the running core only (nothing is written to disk) and a hit spends no tokens.
+pub(crate) struct ReplyCache {
+    entries: std::collections::VecDeque<(String, i64, String)>,
+}
+
+const CACHE_TTL_MS: i64 = 10 * 60_000;
+const CACHE_MAX: usize = 64;
+/// Words that make an answer depend on the moment, so it must be asked again.
+const FRESH_WORDS: &[&str] = &[
+    "oggi",
+    "adesso",
+    "ora ",
+    "ora?",
+    "domani",
+    "ieri",
+    "stasera",
+    "stamattina",
+    "ultime",
+    "ultimo",
+    "meteo",
+    "today",
+    "now",
+    "tomorrow",
+    "yesterday",
+    "tonight",
+    "latest",
+    "weather",
+    "current",
+    "news",
+    "random",
+    "casuale",
+];
+
+fn cache_key(text: &str) -> Option<String> {
+    let t = text
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase();
+    if t.is_empty() || t.chars().count() > 600 {
+        return None;
+    }
+    let padded = format!("{t} ");
+    if FRESH_WORDS.iter().any(|w| padded.contains(w)) {
+        return None;
+    }
+    Some(t)
+}
+
+impl ReplyCache {
+    pub(crate) fn new() -> Self {
+        Self {
+            entries: std::collections::VecDeque::new(),
+        }
+    }
+
+    pub(crate) fn get(&mut self, text: &str, now: i64) -> Option<String> {
+        let key = cache_key(text)?;
+        self.entries.retain(|(_, at, _)| now - at < CACHE_TTL_MS);
+        self.entries
+            .iter()
+            .find(|(k, _, _)| *k == key)
+            .map(|(_, _, a)| a.clone())
+    }
+
+    pub(crate) fn put(&mut self, text: &str, answer: &str, now: i64) {
+        let Some(key) = cache_key(text) else { return };
+        if answer.trim().is_empty() {
+            return;
+        }
+        self.entries.retain(|(k, _, _)| *k != key);
+        self.entries.push_back((key, now, answer.to_string()));
+        while self.entries.len() > CACHE_MAX {
+            self.entries.pop_front();
+        }
+    }
 }
 
 struct CloudResponder(Arc<CloudAi>);
@@ -328,13 +415,26 @@ impl Responder for CloudResponder {
                 "source-like content stays local and cannot be sent to NVIDIA NIM",
             ));
         }
+        let now = jarvis_contracts::now_unix_ms();
+        let cacheable = history.is_empty();
+        if cacheable {
+            let hit = self
+                .0
+                .cache
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .get(text, now);
+            if let Some(answer) = hit {
+                return Ok(answer);
+            }
+        }
         let mut req = GenRequest::text(text);
         let mut messages = vec![Message::new(Role::System, SYSTEM)];
         for (role, body) in history {
-            let r = if role == "assistant" {
-                Role::Assistant
-            } else {
-                Role::User
+            let r = match role.as_str() {
+                "assistant" => Role::Assistant,
+                "context" => Role::System,
+                _ => Role::User,
             };
             messages.push(Message::new(
                 r,
@@ -348,7 +448,6 @@ impl Responder for CloudResponder {
         messages.push(Message::new(Role::User, text));
         req.messages = messages;
         req.max_output_tokens = MAX_ANSWER_TOKENS;
-        let now = jarvis_contracts::now_unix_ms();
         let deadline = u64::try_from(now).unwrap_or(0) + DEADLINE_MS;
         let started = std::time::Instant::now();
         let result = self.try_models(
@@ -358,7 +457,15 @@ impl Responder for CloudResponder {
             "conversation",
         );
         self.record(&result, now, started);
-        Ok(result?.text)
+        let answer = result?.text;
+        if cacheable {
+            self.0
+                .cache
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .put(text, &answer, now);
+        }
+        Ok(answer)
     }
 }
 
@@ -502,6 +609,7 @@ impl Core {
         }
         let classifier: Classifier = self.classifier().clone();
         let cloud = Arc::new(CloudAi {
+            cache: std::sync::Mutex::new(ReplyCache::new()),
             link: std::sync::Mutex::new(Link::default()),
             gateway: Gateway {
                 registry,
@@ -663,11 +771,12 @@ mod prompt_tests {
             "code block",
             "unexpected happens",
             "no file tool",
+            "proactive",
         ] {
             assert!(SYSTEM.contains(must), "missing: {must}");
         }
         assert!(
-            SYSTEM.len() < 4_000,
+            SYSTEM.len() < 4_800,
             "the system prompt is {} bytes",
             SYSTEM.len()
         );
@@ -675,6 +784,54 @@ mod prompt_tests {
             !SYSTEM.contains("Windows"),
             "the prompt must not assume a system"
         );
+    }
+}
+
+#[cfg(test)]
+mod cache_tests {
+    use super::{cache_key, ReplyCache, CACHE_MAX, CACHE_TTL_MS};
+
+    #[test]
+    fn a_repeated_plain_question_is_answered_from_the_cache_until_it_expires() {
+        let mut c = ReplyCache::new();
+        assert_eq!(c.get("Cos'è Rust?", 0), None);
+        c.put("Cos'è  Rust?", "Un linguaggio.", 0);
+        assert_eq!(
+            c.get("cos'è rust?", 1_000).as_deref(),
+            Some("Un linguaggio."),
+            "case and spaces do not matter"
+        );
+        assert_eq!(c.get("cos'è rust?", CACHE_TTL_MS + 1), None, "it expires");
+    }
+
+    #[test]
+    fn what_depends_on_the_moment_or_is_empty_is_never_cached() {
+        let mut c = ReplyCache::new();
+        for q in [
+            "che tempo fa oggi?",
+            "what is the weather now",
+            "ultime notizie",
+            "dammi un numero casuale",
+        ] {
+            assert!(cache_key(q).is_none(), "{q}");
+            c.put(q, "x", 0);
+            assert_eq!(c.get(q, 1), None);
+        }
+        c.put("domanda", "  ", 0);
+        assert_eq!(c.get("domanda", 1), None, "an empty answer is not kept");
+    }
+
+    #[test]
+    fn the_cache_is_bounded() {
+        let mut c = ReplyCache::new();
+        for i in 0..CACHE_MAX + 20 {
+            c.put(&format!("domanda numero {i}"), "r", 0);
+        }
+        assert_eq!(c.entries.len(), CACHE_MAX);
+        assert_eq!(c.get("domanda numero 0", 1), None);
+        assert!(c
+            .get(&format!("domanda numero {}", CACHE_MAX + 19), 1)
+            .is_some());
     }
 }
 

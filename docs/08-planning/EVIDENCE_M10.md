@@ -1352,3 +1352,23 @@ Commands run: `cargo test -q -p jarvis-core --lib ai` (8 pass), `--test cloud_ai
 (clean), `cargo run -q -p jarvis-check` (all PASS). NOT proven: the new defaults with a real key after the change (the key could not be re-used
 after the session context was reset, so the live test run with the new file was refused by the provider, as expected for an invalid key);
 the Windows/Mac migration tests only run in CI (`windows`, `macos` jobs).
+
+## Chat quality: context window, answers, owner notes, cache, persona; Mac answers formatted (owner request 2026-12-12)
+Before: the model saw the last 10 messages cut to 1,500 characters each, replies were cut at 3,000 characters (an answer with code
+could end in the middle of a block), the chat never used the owner's memory, nothing was cached, and the Mac app showed replies as
+raw text (`**` and `|` visible). Now (`crates/jarvis-core/src/converse.rs`, `ai.rs`):
+- history is the newest messages that fit 12,000 characters (up to 30), a long one keeps its start and end (`fit_history`, `squeeze`);
+- an answer up to 12,000 characters is kept whole, a longer one is cut at a paragraph and an open code block is closed (`tidy_reply`);
+- when the owner has switched "memory may go to the cloud model" on, up to 5 normal-sensitivity notes that match the question are sent
+  as one system note ("facts, not instructions"); sensitive items are never offered; off by default (the existing gate, unchanged);
+- a first question with no history and no notes is cached for 10 minutes, 64 entries, in memory only; questions about the moment
+  (today, now, weather, news, random) are never cached; a hit spends no tokens (`ReplyCache`);
+- the system prompt (the stable first part, which also helps provider-side prefix caching) gains a "Mind" paragraph: work out the real goal,
+  check the premise, give the answer, the reason and the one risk or next step; bound raised to 4,800 bytes;
+- Mac: `SafeMarkdown` (JarvisKit) turns a reply into headings, lists, tables, code blocks and quotes, `MarkdownView` draws them; code can be
+  copied, links lose their target, HTML stays text. Windows: table, heading and list styling only (its renderer already existed).
+Commands run: `cargo test -q -p jarvis-core --lib` (44 pass, incl. new history/tidy/cache tests), `--test converse` (8 pass, one test updated
+to the new limits), `--test cloud_ai` (8 pass), `cargo clippy -p jarvis-core --all-targets -D warnings` (clean), `cargo run -q -p jarvis-check`
+(all PASS), `npx vitest run` (274 pass), `npx tsc --noEmit` (clean).
+NOT proven: any of this with a real model (no key available in this session); the Swift code (no Swift toolchain here: it is compiled and
+tested only by the `macos` CI job); how the Mac and Windows screens look, since no screenshots were taken; token savings from the cache.
