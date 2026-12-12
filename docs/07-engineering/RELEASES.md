@@ -11,7 +11,9 @@ A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/
 ## Release 0.9.0: bigger side menu and card sections, no Dot page, cleaner pop-ups, a richer core, slower cloud models no longer cut off
 - **Look:** side menu 19 rem wide with larger entries and separated groups, every section a card, clearer text boxes, pop-ups fade in; the avatar gets a second lattice and a denser particle cloud.
 - **Fixes:** what one page says (saved switch, error, dialog) no longer follows you to the next page; cloud (NIM) requests may take up to 55 s instead of 30 s.
-- **Removed:** the Dot page from the Control Center (its core methods remain).
+- **Removed:** the Dot page from the Control Center on Windows and Mac (its core methods remain).
+- **Dashboard (Windows and Mac):** top bar with Overview / Activity / Conversations / Agents / Memory / Settings, status pill, bell, clock; the core on glowing rings; "How can I help you today?" with a prompt box (sends to the first project) and four starting points; softer cards; Updates page (Windows: signed in-app update; Mac: version and the releases page); knowledge on by default in its own folder.
+- **Mac not compiled here:** the Swift changes were written without a Swift toolchain; only the `macos` CI job compiles and tests them.
 - **Not proven:** how any screen looks; that the time limit was the owner's NIM failure; the wake word still cannot work on Windows (no microphone code yet).
 
 ## Release 0.8.10: nothing polls while the window is hidden, layout guards, leaner builds

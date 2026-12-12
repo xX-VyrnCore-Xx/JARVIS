@@ -119,12 +119,12 @@ struct ServicesPage: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                if page == .storage { storagePage } else if page == .voice { voice } else if page == .dot { dotInbox } else if page == .analytics { analyticsView } else { connections }
+                if page == .storage { storagePage } else if page == .voice { voice } else if page == .updates { updatesPage } else if page == .analytics { analyticsView } else { connections }
                 if !model.message.isEmpty { Text(model.message).foregroundStyle(model.failed ? Theme.danger : Theme.muted).accessibilityAddTraits(.updatesFrequently) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .task(id: page) { if page == .storage { await model.refreshStorage() } else if page == .voice { await model.refreshVoice() } else if page == .dot { await model.refreshDot() } else if page == .analytics { await model.refreshAnalytics() } else { await model.refreshConnections(); await control.refresh() } }
+        .task(id: page) { model.message = ""; if page == .storage { await model.refreshStorage() } else if page == .voice { await model.refreshVoice() } else if page == .updates { model.message = "" } else if page == .analytics { await model.refreshAnalytics() } else { await model.refreshConnections(); await control.refresh() } }
     }
 
     private var storagePage: some View {
@@ -229,27 +229,14 @@ struct ServicesPage: View {
         }
     }
 
-    private var dotInbox: some View {
-        Panel(title: "Dot inbox", icon: "sparkle", tint: tint) {
-            Text("\(model.dotName) looks only at what you allow, and only reads. It leaves notes here. Nothing is changed, sent or saved until you approve it.").font(.callout).foregroundStyle(Theme.muted)
-            Toggle("Let \(model.dotName) do safe things by itself", isOn: Binding(get: { model.dotAuto }, set: { v in Task { await model.setDotAuto(v) } }))
-            Text(model.dotAuto ? "\(model.dotName) may set reminders and remember facts on its own, up to 10 a day, and tells you each time. Calendar, mail and anything that leaves this Mac still wait for your approval." : "Off: \(model.dotName) only proposes. Switching it on allows reminders and remembered facts without asking each time; calendar and mail still need approval.").font(.callout).foregroundStyle(Theme.muted)
-            HStack {
-                TextField("Name", text: $nameDraft).textFieldStyle(.roundedBorder).accessibilityLabel("Name").onAppear { if nameDraft.isEmpty { nameDraft = model.dotName } }
-                Button("Save name") { Task { await model.renameDot(nameDraft) } }
+    private var updatesPage: some View {
+        let v = (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "unknown"
+        return Panel(title: "Updates", icon: "arrow.down.circle", tint: tint) {
+            Text("This app is version \(v).").foregroundStyle(Theme.text)
+            Text("New versions are published on the releases page as a signed disk image. Download it, open it and drag JARVIS over the old copy; your data stays where it is.").font(.callout).foregroundStyle(Theme.muted)
+            if let url = URL(string: "https://github.com/xX-VyrnCore-Xx/JARVIS/releases/latest") {
+                Link(destination: url) { Label("Open the releases page", systemImage: "safari") }
             }
-            if let n = model.notes {
-                if n.isEmpty { Text("Nothing is waiting for you.").foregroundStyle(Theme.text) }
-                ForEach(n) { x in
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack { Text(x.title).foregroundStyle(Theme.text); Text(x.kindWords).font(.caption).foregroundStyle(Theme.muted) }
-                        if !x.body.isEmpty { Text(x.body).font(.callout).foregroundStyle(Theme.text) }
-                        if !x.sources.isEmpty { Text("from \(x.sources.joined(separator: ", "))").font(.caption).foregroundStyle(Theme.muted) }
-                        if let p = x.proposal { Text("Proposed: \(p)").font(.callout).foregroundStyle(Theme.text); Button("Review and approve") { Task { await model.actNote(x.id) } }.accessibilityLabel("Review and approve: \(x.title)") }
-                        Button("Dismiss") { Task { await model.dismissNote(x.id) } }.accessibilityLabel("Dismiss: \(x.title)")
-                    }
-                }
-            } else { Text("Reading the inbox…").foregroundStyle(Theme.muted) }
         }
     }
 

@@ -2,12 +2,11 @@ import SwiftUI
 import JarvisKit
 
 public enum ControlPage: String, CaseIterable, Identifiable {
-    case overview, dot, chat, autonomy, work, memory, knowledge, tools, files, commands, delegate, workflows, agents, learning, devices, voice, cloud, analytics, keys, apps, appearance, storage, emergency
+    case overview, chat, autonomy, work, memory, knowledge, tools, files, commands, delegate, workflows, agents, learning, devices, voice, cloud, analytics, keys, apps, appearance, storage, updates, emergency
     public var id: String { rawValue }
     var title: String {
         switch self {
         case .overview: return "Overview"
-        case .dot: return "Dot"
         case .chat: return "Conversations"
         case .autonomy: return "Autonomy"
         case .work: return "Running work"
@@ -28,13 +27,13 @@ public enum ControlPage: String, CaseIterable, Identifiable {
         case .keys: return "API keys"
         case .appearance: return "Appearance"
         case .storage: return "Storage"
+        case .updates: return "Updates"
         case .emergency: return "Emergency"
         }
     }
     var icon: String {
         switch self {
         case .overview: return "square.grid.2x2"
-        case .dot: return "sparkle"
         case .chat: return "bubble.left.and.bubble.right"
         case .autonomy: return "dial.medium"
         case .work: return "bolt"
@@ -55,6 +54,7 @@ public enum ControlPage: String, CaseIterable, Identifiable {
         case .keys: return "key"
         case .appearance: return "paintpalette"
         case .storage: return "internaldrive"
+        case .updates: return "arrow.down.circle"
         case .emergency: return "exclamationmark.octagon"
         }
     }
@@ -62,7 +62,6 @@ public enum ControlPage: String, CaseIterable, Identifiable {
     var note: String {
         switch self {
         case .overview: return "What needs you now, and how JARVIS is doing."
-        case .dot: return "What Dot left for you. It only reads and writes notes; nothing changes without your approval."
         case .chat: return "Projects and conversations: talk to JARVIS and read what was said."
         case .autonomy: return "How much JARVIS may do by itself, from observe-only to supervised."
         case .work: return "Tasks that are running or waiting, and the ones you can stop."
@@ -83,6 +82,7 @@ public enum ControlPage: String, CaseIterable, Identifiable {
         case .keys: return "Keys kept in the macOS Keychain, never shown again."
         case .appearance: return "How JARVIS looks: the colours."
         case .storage: return "What JARVIS keeps on this Mac, and what you can safely clear to free space."
+        case .updates: return "The version you run, and where new ones are published."
         case .emergency: return "Stop everything, now."
         }
     }
@@ -103,7 +103,7 @@ public final class ControlModel: ObservableObject {
     @Published public var aiNote = ""
     @Published public var creds = CredentialsView()
     /// Kept here so a theme change, which rebuilds the screen, does not send the owner back to the first page.
-    @Published public var page = ControlPage.overview
+    @Published public var page = ControlPage.overview { didSet { if page != oldValue { message = ""; aiNote = ""; failed = false } } }
     private let api: any ControlAPI
 
     public init(api: any ControlAPI) { self.api = api }
@@ -246,11 +246,11 @@ public struct ControlCenterScreen: View {
 
     /// The pages in groups, so twenty-two entries do not read as one list (the same groups as the Windows app).
     private static let groups: [(String, [ControlPage])] = [
-        ("Today", [.overview, .chat, .dot, .work]),
+        ("Today", [.overview, .chat, .work]),
         ("Mind", [.memory, .knowledge, .learning, .autonomy]),
         ("Actions", [.tools, .files, .commands, .delegate, .workflows, .agents]),
         ("Connections", [.cloud, .analytics, .keys, .apps, .devices, .voice]),
-        ("System", [.appearance, .storage, .emergency]),
+        ("System", [.appearance, .updates, .storage, .emergency]),
     ]
 
     /// What waits on the owner, shown beside the page where it is handled.
@@ -312,7 +312,7 @@ public struct ControlCenterScreen: View {
         case .autonomy: autonomy
         case .work: work
         case .memory: memory
-        case .voice, .apps, .dot, .analytics, .storage: ServicesPage(page: page, model: services, control: model, tint: tint)
+        case .voice, .apps, .updates, .analytics, .storage: ServicesPage(page: page, model: services, control: model, tint: tint)
         case .files, .commands, .delegate: ActionPage(page: page, model: actions, tint: tint)
         case .knowledge, .tools, .workflows, .agents, .learning, .devices: EnginePage(page: page, model: engines, tint: tint)
         case .cloud: cloud
