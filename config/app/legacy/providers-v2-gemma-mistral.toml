@@ -1,0 +1,56 @@
+# Written by the app on first start when the owner has no providers file (ADR-024, extended by the
+# orchestrator): the local mock and NVIDIA NIM with three models that share one key. The key lives only in the
+# Keychain. JARVIS picks a model per request: short chat -> the "-fast" entry, long or analytical requests ->
+# the "-strong" entry, everything else -> "nvidia-nim"; if one fails the others are tried. Change `model` in
+# any entry to use another model from the NVIDIA catalogue (ids checked against the public list on 2026-12-09).
+
+[[provider]]
+id = "local-mock"
+kind = "local"
+enabled = true
+modalities = ["text"]
+tools = false
+context_tokens = 8192
+eval_score = 0.5
+latency_ms = 80
+
+[[provider]]
+id = "nvidia-nim"
+kind = "cloud"
+api = "openai"
+base_url = "https://integrate.api.nvidia.com/v1"
+model = "nvidia/nemotron-3.5-lightning-30b-a3b"
+enabled = true
+modalities = ["text"]
+tools = true
+context_tokens = 32768
+eval_score = 0.6
+latency_ms = 600
+
+[[provider]]
+id = "nvidia-nim-fast"
+kind = "cloud"
+api = "openai"
+base_url = "https://integrate.api.nvidia.com/v1"
+model = "google/gemma-3-12b-it"
+key_from = "nvidia-nim"
+enabled = true
+modalities = ["text"]
+tools = false
+context_tokens = 32768
+eval_score = 0.4
+latency_ms = 300
+
+[[provider]]
+id = "nvidia-nim-strong"
+kind = "cloud"
+api = "openai"
+base_url = "https://integrate.api.nvidia.com/v1"
+model = "mistralai/mistral-large-4-1t-a52b"
+key_from = "nvidia-nim"
+enabled = true
+modalities = ["text"]
+tools = true
+context_tokens = 32768
+eval_score = 0.8
+latency_ms = 1500

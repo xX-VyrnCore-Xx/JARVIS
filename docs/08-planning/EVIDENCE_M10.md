@@ -1336,3 +1336,19 @@ Two pure tools for the agent (`crates/jarvis-core/src/agent_pure.rs`): the syste
 - NIM models: NOT changed. I cannot check the live NVIDIA catalogue without the owner's key; a web search could not confirm replacements (it showed Qwen3 Coder and Magistral Small as free endpoints but no complete list). A wrong model id would break the owner's working setup, so the entries stay as written on 2026-12-09 and the owner can change `model` in `providers.toml`.
 - Commands run: `cargo test -q -p jarvis-core --test analytics` 7 pass; `--lib ai` 7 pass (2 new); `--test cloud_ai` 8 pass; `--test dot` 20 pass; `cargo test -q -p jarvis-store` 22 pass; `cargo clippy --workspace --all-targets -D warnings` clean; `cargo run -q -p jarvis-check` all PASS; `npx vitest run` 274 pass (3 new in `analytics.test.tsx`, with axe; the navigation test lists the new page); `npx tsc --noEmit` clean. The Swift code and its decode test run only in the `macos` CI job.
 - Not proven: the Mac page on a real Mac; the figures with a real NIM key (only synthetic ledger rows were used); that the new keywords pick the better model in practice.
+
+## NIM models and orchestrator deadlines, from a live test (owner test key, 2026-12-12)
+The owner volunteered a free NVIDIA NIM test key in chat (to be deleted by him). It was used only in the session, through the
+environment variable `JARVIS_LIVE_NIM_KEY` and the ignored test `crates/jarvis-core/tests/live_nim.rs`; it is in no file, commit or log.
+Found with the real path (curl and JARVIS): `google/gemma-3-12b-it` (old fast) answers 404 "Function not found for account";
+`mistralai/mistral-large-4-1t-a52b` (old strong) takes 17-53 s and a code request used the whole 60 s deadline, so the chat failed;
+`nvidia/nemotron-3.5-lightning-30b-a3b` works but is slow and its reasoning ate the 16 tokens of the connection test ("no content").
+Measured on the same short prompts: bolt-e4b 0.3-0.7 s short, super-vl-120b 1.8-3.5 s, ultra-550b 1.5-5 s short (21 s for a 700-token analysis).
+Changes: defaults are now fast bolt-e4b / general super-vl-120b / strong ultra-550b (`config/app/providers.toml`); each model but the last gets
+at most 25 s (`attempt_deadline`), so a slow model cannot starve the fallbacks; agent deadline 60 s; answers up to 2048 tokens; connection
+test asks for 256 tokens. Existing installs: Windows replaces a providers file that is still byte-for-byte the old default (backup
+`providers.toml.bak`), Mac replaces one that still names all three old models (same backup); edited files are left alone.
+Commands run: `cargo test -q -p jarvis-core --lib ai` (8 pass), `--test cloud_ai` (8 pass), `cargo clippy -p jarvis-core --all-targets -D warnings`
+(clean), `cargo run -q -p jarvis-check` (all PASS). NOT proven: the new defaults with a real key after the change (the key could not be re-used
+after the session context was reset, so the live test run with the new file was refused by the provider, as expected for an invalid key);
+the Windows/Mac migration tests only run in CI (`windows`, `macos` jobs).

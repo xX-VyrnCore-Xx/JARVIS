@@ -41,9 +41,21 @@ public enum CoreLauncher {
             let source = resources.appendingPathComponent("config").appendingPathComponent(name)
             if !fm.fileExists(atPath: target.path), fm.fileExists(atPath: source.path), (try? fm.copyItem(at: source, to: target)) != nil {
                 wrote.append(name)
+            } else if name == "providers.toml", fm.fileExists(atPath: source.path), retiredProviders(at: target),
+                      (try? fm.copyItem(at: target, to: dir.appendingPathComponent("providers.toml.bak"))) != nil || fm.fileExists(atPath: dir.appendingPathComponent("providers.toml.bak").path),
+                      (try? fm.removeItem(at: target)) != nil, (try? fm.copyItem(at: source, to: target)) != nil {
+                wrote.append(name)
             }
         }
         return wrote
+    }
+
+    /// True when the providers file still names all three models of the 0.8.x default. A real key showed that two
+    /// of them do not work (the fast one answers 404, the strong one is too slow), so the app replaces that file
+    /// and keeps the old text as `providers.toml.bak`. A file where the owner chose other models is left alone.
+    static func retiredProviders(at file: URL) -> Bool {
+        guard let text = try? String(contentsOf: file, encoding: .utf8) else { return false }
+        return ["google/gemma-3-12b-it", "mistralai/mistral-large-4-1t-a52b", "nvidia/nemotron-3.5-lightning-30b-a3b"].allSatisfy { text.contains("model = \"\($0)\"") }
     }
 
     /// The last lines of the core's own log, as plain text for the owner: control characters are dropped and at most
