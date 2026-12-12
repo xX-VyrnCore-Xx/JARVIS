@@ -1,8 +1,12 @@
 # Written by the app on first start when the owner has no providers file (ADR-024, extended by the
 # orchestrator): the local mock and NVIDIA NIM with three models that share one key. The key lives only in the
-# Keychain. JARVIS picks a model per request: short chat -> the "-fast" entry, long or analytical requests ->
+# Keychain. JARVIS picks a model per request: short chat -> the "-fast" entry, long, analytical or coding requests ->
 # the "-strong" entry, everything else -> "nvidia-nim"; if one fails the others are tried. Change `model` in
-# any entry to use another model from the NVIDIA catalogue (ids checked against the public list on 2026-12-09).
+# any entry to use another model from the NVIDIA catalogue.
+# Models chosen on 2026-12-12 from a live test with a real key (catalogue listing, then real answers to the same
+# short questions): the earlier "fast" model (google/gemma-3-12b-it) is listed but answers 404, and the earlier
+# "strong" one (mistral-large-4-1t) took 17 to 53 s, which used up the whole deadline. Times are of that test and
+# vary with the load on the free endpoints.
 
 [[provider]]
 id = "local-mock"
@@ -19,38 +23,38 @@ id = "nvidia-nim"
 kind = "cloud"
 api = "openai"
 base_url = "https://integrate.api.nvidia.com/v1"
-model = "nvidia/nemotron-3.5-lightning-30b-a3b"
+model = "nvidia/nemotron-3.5-super-vl-120b-a12b"
 enabled = true
 modalities = ["text"]
 tools = true
 context_tokens = 32768
-eval_score = 0.6
-latency_ms = 600
+eval_score = 0.7
+latency_ms = 3000
 
 [[provider]]
 id = "nvidia-nim-fast"
 kind = "cloud"
 api = "openai"
 base_url = "https://integrate.api.nvidia.com/v1"
-model = "google/gemma-3-12b-it"
+model = "nvidia/nemotron-3.5-bolt-e4b"
 key_from = "nvidia-nim"
 enabled = true
 modalities = ["text"]
 tools = false
 context_tokens = 32768
 eval_score = 0.4
-latency_ms = 300
+latency_ms = 700
 
 [[provider]]
 id = "nvidia-nim-strong"
 kind = "cloud"
 api = "openai"
 base_url = "https://integrate.api.nvidia.com/v1"
-model = "mistralai/mistral-large-4-1t-a52b"
+model = "nvidia/nemotron-3-ultra-550b-a55b"
 key_from = "nvidia-nim"
 enabled = true
 modalities = ["text"]
 tools = true
 context_tokens = 32768
-eval_score = 0.8
-latency_ms = 1500
+eval_score = 0.85
+latency_ms = 4000

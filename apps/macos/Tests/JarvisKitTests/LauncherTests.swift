@@ -52,6 +52,26 @@ final class DefaultSettingsTests: XCTestCase {
         XCTAssertEqual(CoreLauncher.installDefaultSettings(from: res, into: support), [], "a second start writes nothing")
     }
 
+    func testTheUnusableThreeModelDefaultIsReplacedWithABackupButOtherChoicesAreKept() throws {
+        let res = try temp(), support = try temp()
+        try FileManager.default.createDirectory(at: res.appendingPathComponent("config"), withIntermediateDirectories: true)
+        try "app default".write(to: res.appendingPathComponent("config/default.toml"), atomically: true, encoding: .utf8)
+        try "app providers".write(to: res.appendingPathComponent("config/providers.toml"), atomically: true, encoding: .utf8)
+        let cfg = support.appendingPathComponent("config")
+        try FileManager.default.createDirectory(at: cfg, withIntermediateDirectories: true)
+        let old = "google/gemma-3-12b-it mistralai/mistral-large-4-1t-a52b nvidia/nemotron-3.5-lightning-30b-a3b"
+        try old.write(to: cfg.appendingPathComponent("providers.toml"), atomically: true, encoding: .utf8)
+        try "app default".write(to: cfg.appendingPathComponent("default.toml"), atomically: true, encoding: .utf8)
+
+        XCTAssertEqual(CoreLauncher.installDefaultSettings(from: res, into: support), ["providers.toml"])
+        XCTAssertEqual(try String(contentsOf: cfg.appendingPathComponent("providers.toml")), "app providers")
+        XCTAssertEqual(try String(contentsOf: cfg.appendingPathComponent("providers.toml.bak")), old)
+        // A file where the owner picked other models is left alone.
+        try "my/own-model".write(to: cfg.appendingPathComponent("providers.toml"), atomically: true, encoding: .utf8)
+        XCTAssertEqual(CoreLauncher.installDefaultSettings(from: res, into: support), [])
+        XCTAssertEqual(try String(contentsOf: cfg.appendingPathComponent("providers.toml")), "my/own-model")
+    }
+
     func testNothingIsWrittenWhenTheAppCarriesNoDefaults() throws {
         let res = try temp(), support = try temp()
         XCTAssertEqual(CoreLauncher.installDefaultSettings(from: res, into: support), [])

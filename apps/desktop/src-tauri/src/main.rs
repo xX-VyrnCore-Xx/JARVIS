@@ -105,9 +105,18 @@ const OLD_MODEL_LINE: &str = "model = \"meta/llama-3.3-70b-instruct\"";
 
 /// A providers file that still holds the retired default model and has not been given the new entries is the
 /// app's own old default: it is replaced, and the old text is kept next to it as `providers.toml.bak`.
+/// The three-model file of 0.8.x. Two of its models turned out unusable with a real key (the fast one answers
+/// 404, the strong one is too slow), so a file that is still byte-for-byte this one is replaced as well.
+const PREVIOUS_DEFAULT: &str = include_str!("../../../../config/app/legacy/providers-v2-gemma-mistral.toml");
+
+fn same_text(a: &str, b: &str) -> bool {
+    a.replace("\r\n", "\n").trim() == b.replace("\r\n", "\n").trim()
+}
+
 fn migrate_providers(file: &Path) {
     let Ok(text) = std::fs::read_to_string(file) else { return };
-    if text.contains(OLD_MODEL_LINE) && !text.contains("nvidia-nim-fast") {
+    let retired = text.contains(OLD_MODEL_LINE) && !text.contains("nvidia-nim-fast");
+    if retired || same_text(&text, PREVIOUS_DEFAULT) {
         let _ = std::fs::write(file.with_extension("toml.bak"), &text);
         let _ = std::fs::write(file, DEFAULT_PROVIDERS);
     }
@@ -490,6 +499,23 @@ mod tests {
         assert_eq!(std::fs::read_to_string(d.join("config/providers.toml.bak")).unwrap(), old);
         // The owner's own choice of model is never touched.
         let mine = old.replace("meta/llama-3.3-70b-instruct", "my/own-model");
+        std::fs::write(d.join("config/providers.toml"), &mine).unwrap();
+        write_default_settings(&d);
+        assert_eq!(std::fs::read_to_string(d.join("config/providers.toml")).unwrap(), mine);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn the_unusable_three_model_default_is_replaced_but_an_edited_copy_is_not() {
+        let d = std::env::temp_dir().join(format!("jarvis-migrate2-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("config")).unwrap();
+        std::fs::write(d.join("config/providers.toml"), PREVIOUS_DEFAULT).unwrap();
+        write_default_settings(&d);
+        let now = std::fs::read_to_string(d.join("config/providers.toml")).unwrap();
+        assert!(now.contains("nemotron-3.5-bolt-e4b") && !now.contains("google/gemma-3-12b-it"));
+        assert_eq!(std::fs::read_to_string(d.join("config/providers.toml.bak")).unwrap(), PREVIOUS_DEFAULT);
+        let mine = PREVIOUS_DEFAULT.replace("google/gemma-3-12b-it", "my/own-model");
         std::fs::write(d.join("config/providers.toml"), &mine).unwrap();
         write_default_settings(&d);
         assert_eq!(std::fs::read_to_string(d.join("config/providers.toml")).unwrap(), mine);

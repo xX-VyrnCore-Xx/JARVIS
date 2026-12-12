@@ -29,7 +29,12 @@ pub const PROVIDER: &str = "nvidia-nim";
 pub const HOST: &str = "integrate.api.nvidia.com";
 /// Keychain service and account under which the owner stores the key.
 pub const KEY_SERVICE: &str = "dev.jarvis.keys";
-const MAX_ANSWER_TOKENS: u32 = 1024;
+/// Room for a complete answer (the system prompt asks for complete code): reasoning models spend part of it
+/// thinking, and a model that runs out before it writes anything returns no content at all.
+const MAX_ANSWER_TOKENS: u32 = 2048;
+/// One model may use at most this long of the shared deadline, so a slow or stuck model cannot starve the
+/// fallbacks behind it (a live test: a 1T model took the whole 60 s and the others were never tried).
+const PER_MODEL_MS: u64 = 25_000;
 /// With no quota set by the owner, this ceiling applies per window (it is the largest the API accepts).
 const DEFAULT_MAX_REQUESTS: u64 = 1_000_000;
 const DEFAULT_MAX_TOKENS: u64 = 1_000_000_000;
@@ -153,6 +158,16 @@ pub(crate) fn wanted_tier(text: &str) -> Tier {
 }
 
 /// The entries to try, the best fit first, then the others as fallbacks.
+/// When the attempt of model number `index` (of `count`) must be over: a share of the whole deadline for every
+/// model but the last, which may use what remains.
+pub(crate) fn attempt_deadline(index: usize, count: usize, now: u64, deadline: u64) -> u64 {
+    if index + 1 >= count {
+        deadline
+    } else {
+        now.saturating_add(PER_MODEL_MS).min(deadline)
+    }
+}
+
 pub(crate) fn try_order(models: &[Model], want: Tier) -> Vec<&Model> {
     let rank = |t: Tier| match (want, t) {
         (a, b) if a == b => 0,
@@ -278,12 +293,13 @@ impl CloudResponder {
     ) -> Result<jarvis_gateway::gateway::Outcome, JarvisError> {
         let mut failures: Vec<String> = Vec::new();
         let mut only = None;
-        for m in &order {
+        for (index, m) in order.iter().enumerate() {
+            let now = u64::try_from(jarvis_contracts::now_unix_ms()).unwrap_or(0);
             let opts = Options {
                 agent: agent.into(),
                 task_id: "turn".into(),
                 override_provider: Some(m.id.clone()),
-                deadline_ms: Some(deadline),
+                deadline_ms: Some(attempt_deadline(index, order.len(), now, deadline)),
                 ..Options::default()
             };
             match self.0.gateway.generate(req, &opts, &mut |_| {}) {
@@ -354,7 +370,7 @@ impl Responder for CloudResponder {
 /// per agent): `conversation` for a run the owner starts, `proactive` for Dot's background passes.
 struct AgentModel(Arc<CloudAi>, &'static str, Tier);
 
-const AGENT_DEADLINE_MS: u64 = 30_000;
+const AGENT_DEADLINE_MS: u64 = 60_000;
 const AGENT_MAX_TOKENS: u32 = 4096;
 
 impl crate::agent_loop::Model for AgentModel {
@@ -578,7 +594,8 @@ impl Core {
         let mut bad: Vec<(String, String, String)> = Vec::new(); // model, full line, reason
         for m in &c.models {
             let mut req = GenRequest::text("Reply with the single word: ready");
-            req.max_output_tokens = 16;
+            // A reasoning model thinks before it answers: 16 tokens would end with no content at all.
+            req.max_output_tokens = 256;
             let deadline =
                 u64::try_from(jarvis_contracts::now_unix_ms()).unwrap_or(0) + DEADLINE_MS;
             let (now, began) = (jarvis_contracts::now_unix_ms(), std::time::Instant::now());
@@ -663,7 +680,7 @@ mod prompt_tests {
 
 #[cfg(test)]
 mod tier_tests {
-    use super::{try_order, wanted_tier, Model, Tier};
+    use super::{attempt_deadline, try_order, wanted_tier, Model, Tier};
 
     #[test]
     fn engineering_requests_go_to_the_strong_model_and_small_talk_stays_quick() {
@@ -689,6 +706,17 @@ mod tier_tests {
             wanted_tier("spiegami come funziona la fotosintesi clorofilliana"),
             Tier::General
         );
+    }
+
+    #[test]
+    fn a_slow_model_cannot_use_the_whole_deadline_but_the_last_one_may() {
+        let (now, deadline) = (1_000_000, 1_060_000);
+        assert_eq!(attempt_deadline(0, 3, now, deadline), now + 25_000);
+        assert_eq!(attempt_deadline(1, 3, now, deadline), now + 25_000);
+        assert_eq!(attempt_deadline(2, 3, now, deadline), deadline);
+        assert_eq!(attempt_deadline(0, 1, now, deadline), deadline);
+        // Never past the shared deadline, even late in the turn.
+        assert_eq!(attempt_deadline(0, 3, deadline - 5_000, deadline), deadline);
     }
 
     #[test]
