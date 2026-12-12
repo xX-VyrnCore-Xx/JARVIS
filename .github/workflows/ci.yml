@@ -23,9 +23,12 @@ jobs:
       # actions/checkout cannot clone this repo: it uses the SHA-256 object format
       # ("mismatched algorithms: client sha1; server sha256"). Check out manually, full history.
       - name: checkout (sha256 repo)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           git init --object-format=sha256 .
           git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git config http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 | tr -d '\n')"
           git fetch --no-tags origin "+refs/heads/*:refs/remotes/origin/*" "+refs/pull/*:refs/remotes/pull/*"
           git checkout --detach "${GITHUB_SHA}"
       - name: interface typecheck and tests
@@ -82,9 +85,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: checkout (sha256 repo)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           git init --object-format=sha256 .
           git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git config http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 | tr -d '\n')"
           git fetch --no-tags origin "+refs/heads/*:refs/remotes/origin/*" "+refs/pull/*:refs/remotes/pull/*"
           git checkout --detach "${GITHUB_SHA}"
       - name: format and lint

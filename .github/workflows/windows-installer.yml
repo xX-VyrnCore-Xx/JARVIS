@@ -16,9 +16,12 @@ jobs:
         shell: bash
     steps:
       - name: checkout (sha256 repo)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           git init --object-format=sha256 .
           git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git config http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 | tr -d '\n')"
           git fetch --no-tags origin "+refs/heads/*:refs/remotes/origin/*" "+refs/pull/*:refs/remotes/pull/*"
           git checkout --detach "${GITHUB_SHA}"
       - run: npm install -g pnpm
