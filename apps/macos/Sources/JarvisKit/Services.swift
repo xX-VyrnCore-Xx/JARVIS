@@ -120,11 +120,11 @@ public struct GithubLogin: Decodable, Equatable, Sendable {
 }
 
 public struct DotNote: Decodable, Equatable, Sendable, Identifiable {
-    public var id: String; public var at: Int; public var kind: String; public var title: String; public var body: String; public var sources: [String]
-    enum K: String, CodingKey { case id, at, kind, title, body, sources }
+    public var id: String; public var at: Int; public var kind: String; public var title: String; public var body: String; public var sources: [String]; public var proposal: String?
+    enum K: String, CodingKey { case id, at, kind, title, body, sources, proposal }
     public init(from d: Decoder) throws {
         let c = try d.container(keyedBy: K.self)
-        id = c.value(.id, ""); at = c.value(.at, 0); kind = c.value(.kind, "note"); title = c.value(.title, ""); body = c.value(.body, ""); sources = c.value(.sources, [])
+        id = c.value(.id, ""); at = c.value(.at, 0); kind = c.value(.kind, "note"); title = c.value(.title, ""); body = c.value(.body, ""); sources = c.value(.sources, []); proposal = try? c.decodeIfPresent(String.self, forKey: .proposal)
     }
     /// The fixed word shown for the kind of note.
     public var kindWords: String { switch kind { case "reminder": return "Reminder"; case "suggestion": return "Suggestion"; default: return "Note" } }
@@ -133,6 +133,7 @@ public struct DotNote: Decodable, Equatable, Sendable, Identifiable {
 public protocol ServicesAPI: Sendable {
     func dot() throws -> [DotNote]
     func dotDismiss(_ id: String) throws
+    func dotAct(_ id: String) throws
     func models() throws -> ModelsView
     func requestModel(_ id: String) throws
     func removeModel(_ id: String) throws -> ModelsView
@@ -172,6 +173,7 @@ public struct CoreServices: ServicesAPI {
         struct R: Decodable { var inbox: [DotNote] }
         return try decode(R.self, "get.dot").inbox
     }
+    public func dotAct(_ id: String) throws { _ = try call("dot.act", try json(["id": id]), effect: true) }
     public func dotDismiss(_ id: String) throws { _ = try call("dot.dismiss", try json(["id": id]), effect: true) }
     public func models() throws -> ModelsView { try decode(ModelsView.self, "get.models") }
     public func requestModel(_ id: String) throws { _ = try call("models.request", try json(["id": id]), effect: true) }

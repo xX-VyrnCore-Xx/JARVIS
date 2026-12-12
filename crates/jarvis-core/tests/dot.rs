@@ -400,3 +400,78 @@ fn a_pass_looks_only_at_the_sources_the_owner_switched_on() {
     assert!(!seen.contains("calendar.list"), "{seen}");
     assert!(!seen.contains("memory.search"), "{seen}");
 }
+
+#[test]
+fn a_proposed_action_waits_for_the_owner_and_can_be_asked_once() {
+    let core = start(&tmp("act"));
+    let when = (jarvis_contracts::now_unix_ms() + 3_600_000) / 1_000;
+    let due = {
+        // RFC 3339 from unix seconds, built by hand (the effects helper is private).
+        {
+            let days = when / 86_400;
+            let secs = when % 86_400;
+            // civil from days (Howard Hinnant)
+            let z = days + 719_468;
+            let era = z / 146_097;
+            let doe = z - era * 146_097;
+            let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+            let y = yoe + era * 400;
+            let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+            let mp = (5 * doy + 2) / 153;
+            let d = doy - (153 * mp + 2) / 5 + 1;
+            let m = if mp < 10 { mp + 3 } else { mp - 9 };
+            let y = if m <= 2 { y + 1 } else { y };
+            format!(
+                "{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z",
+                secs / 3_600,
+                secs % 3_600 / 60,
+                secs % 60
+            )
+        }
+    };
+    let args = json!({"text": "Call the dentist", "due": due});
+    let id = core
+        .dot_note_with(
+            "suggestion",
+            "Dentist",
+            "You mentioned it twice.",
+            &["mail"],
+            Some(("reminder.set", &args)),
+        )
+        .unwrap();
+    let list = core.dot_inbox().unwrap();
+    assert!(list[0]["proposal"]
+        .as_str()
+        .unwrap()
+        .contains("Call the dentist"));
+    // Nothing is set yet: no reminder exists until the owner approves.
+    let first = core.dot_act(&id).unwrap();
+    assert!(first["approval"].is_object() || first["approval"].is_string());
+    assert!(core.dot_act(&id).is_err(), "a proposal can be used once");
+    assert!(core.dot_inbox().unwrap()[0]["proposal"].is_null());
+}
+
+#[test]
+fn only_safe_actions_with_valid_arguments_can_be_proposed() {
+    let core = start(&tmp("actbad"));
+    let draft = json!({"to": "a@b.c", "subject": "x", "body": "y"});
+    assert!(core
+        .dot_note_with("suggestion", "t", "", &[], Some(("mail.draft", &draft)))
+        .is_err());
+    assert!(core
+        .dot_note_with(
+            "suggestion",
+            "t",
+            "",
+            &[],
+            Some(("files.delete", &json!({})))
+        )
+        .is_err());
+    let bad = json!({"text": "x", "due": "tomorrow"});
+    assert!(core
+        .dot_note_with("suggestion", "t", "", &[], Some(("reminder.set", &bad)))
+        .is_err());
+    assert_eq!(core.dot_inbox().unwrap().as_array().unwrap().len(), 0);
+    let plain = core.dot_note("note", "plain", "", &[]).unwrap();
+    assert!(core.dot_act(&plain).is_err());
+}

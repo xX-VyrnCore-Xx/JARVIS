@@ -96,6 +96,20 @@ impl Core {
     /// Validate an effect and put it in front of the owner. Returns the approval to wait for.
     pub(crate) fn effect_request(&self, tool: &str, args: &Value) -> Result<String, JarvisError> {
         self.admit()?;
+        let (target, summary) = effect_plan(tool, args)?;
+        self.ask_core(&format!("{PREFIX}{tool}"), &target, &summary)
+    }
+
+    /// Carry out an approved effect from the stored target, never from what the model said later.
+    pub(crate) fn run_eff(&self, p: &Pending) -> Result<(), JarvisError> {
+        self.run_eff_checked(p)
+    }
+}
+
+/// Checks an effect's arguments and builds what is stored and what the owner is shown: `(target, summary)`.
+/// Nothing is asked and nothing is changed here.
+pub(crate) fn effect_plan(tool: &str, args: &Value) -> Result<(String, String), JarvisError> {
+    {
         let (target, summary) = match tool {
             "memory.remember" => {
                 let text = clean_text(&args["text"], "the fact")?;
@@ -162,11 +176,12 @@ impl Core {
             }
             _ => return Err(invalid("unknown action")),
         };
-        self.ask_core(&format!("{PREFIX}{tool}"), &target, &summary)
+        Ok((target, summary))
     }
+}
 
-    /// Carry out an approved effect from the stored target, never from what the model said later.
-    pub(crate) fn run_eff(&self, p: &Pending) -> Result<(), JarvisError> {
+impl Core {
+    fn run_eff_checked(&self, p: &Pending) -> Result<(), JarvisError> {
         let tool = p.tool.trim_start_matches(PREFIX).to_string();
         let out = self.run_eff_inner(&tool, &p.target);
         self.audit_tool(
