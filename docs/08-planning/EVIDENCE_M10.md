@@ -1397,3 +1397,9 @@ Change: each tier now has a spare on the same key (fast: `nemotron-3.5-bolt-e4b`
 already moves on when a model is not found or too slow. The 0.8.3 file is replaced like the older ones (backup `providers.toml.bak`).
 Commands run: `cargo test -p jarvis-core --test cloud_ai` (8 pass, the settings test now checks the models and tiers), clippy clean, `jarvis-check` PASS.
 NOT proven: that any of these answers for the owner's account (no key in this session); the spare models were not called by me.
+
+## Slice: confirmation pop-up, key guides, Google client file, tools on in their own folder (0.8.6, in progress)
+- Windows: `ui/Toast.tsx` replaces the sr-only note; `EnginePanels.tsx` gets `KeyGuide` and `parseGoogleClient`; tests `TEST-UX-906`. Commands run: `npx tsc --noEmit` (clean), `npx vitest run` (278 pass).
+- Mac: `Toast.swift` + overlay in `ControlCenter.swift`. NOT compiled here (CI only).
+- Tools: `jarvisd` now uses `<data>/workspace` (empty, created by the core) when no `tools.roots` is configured, so the tools engine is on but touches nothing else. Real folders still need the owner's approval. Checked: `cargo build -p jarvis-core --bin jarvisd`, `cargo clippy ... -D warnings` clean, a real `jarvisd` run printed `tools attached` and created `workspace`.
+- NOT switched on (consent gates, owner decides one by one): cloud for memory/calendar/mail/screen, autonomy ceilings, learning, Dot autonomy, wake word.
