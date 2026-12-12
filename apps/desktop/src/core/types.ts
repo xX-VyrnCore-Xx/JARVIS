@@ -24,6 +24,8 @@ export interface Host { level: string; pressure: string; thermal: string; swap_u
 export interface CoreBridge extends WorkspaceBridge, ControlBridge {
   snapshot(): Promise<Snapshot>;
   host(): Promise<Host>;
+  /** The end of the core's own log (the desktop shell only), shown when the core does not answer. */
+  coreLog?(): Promise<string>;
   /** Start a stream after `cursor`; resolves when it ends. Calling `signal.abort()` cancels it. */
   subscribe(cursor: number, onFrame: (f: Frame) => void, signal: AbortSignal): Promise<void>;
   decideApproval(id: string, grant: boolean): Promise<void>;

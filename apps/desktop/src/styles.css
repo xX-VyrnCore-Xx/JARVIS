@@ -625,3 +625,12 @@ ul[aria-label="Repositories"] { list-style: none; margin: var(--space-3) 0 0; pa
 .chat .md li::marker { color: var(--c-accent); }
 .chat .md li { margin-block: .15rem; }
 .chat .md > p:first-child strong:first-child { color: var(--c-text); }
+
+/* Control Center side navigation: grouped, with a count where something waits */
+.cc-side { overflow-y: auto; }
+.cc-side nav { display: grid; gap: var(--space-4); }
+.cc-group { display: grid; gap: .25rem; }
+.cc-group-title { margin: 0; padding: 0 .75rem; font-size: .7rem; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--c-muted); }
+.cc-badge { margin-left: auto; min-width: 1.4rem; padding: .05rem .4rem; border-radius: 999px; text-align: center; font-size: .75rem; font-weight: 600; background: var(--c-accent); color: var(--c-onAccent); }
+@media (max-width: 48em) { .cc-group-title { display: none; } .cc-group { display: contents; } .cc-side nav { display: block; } }
+.core-problem { position: absolute; inset-inline: var(--space-4); bottom: var(--space-4); z-index: 5; white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -11,11 +11,14 @@ public final class CoreFeed: @unchecked Sendable {
     private var stopped = false
     private var streamClient: CoreClient?
     private let onChange: @Sendable (CoreView, CoreLink) -> Void
+    private let onProblem: (@Sendable (String) -> Void)?
     private let retryDelay: TimeInterval
 
+    /// `onProblem` is told why the link is down each time it fails (plain words), and with an empty text once it is live.
     public init(dir: URL, actor: String = "owner", retryDelay: TimeInterval = 1,
+                onProblem: (@Sendable (String) -> Void)? = nil,
                 onChange: @escaping @Sendable (CoreView, CoreLink) -> Void) {
-        self.dir = dir; self.actor = actor; self.retryDelay = retryDelay; self.onChange = onChange
+        self.dir = dir; self.actor = actor; self.retryDelay = retryDelay; self.onChange = onChange; self.onProblem = onProblem
     }
 
     public func stop() {
@@ -35,6 +38,7 @@ public final class CoreFeed: @unchecked Sendable {
                 try session(&link)
             } catch {
                 if isStopped { return }
+                onProblem?(connectionProblem(error))
                 link = .reconnecting
                 onChange(CoreView(), link)
                 Thread.sleep(forTimeInterval: retryDelay)
@@ -47,6 +51,7 @@ public final class CoreFeed: @unchecked Sendable {
         defer { caller.close() }
         var view = try caller.snapshot()
         link = .live
+        onProblem?("")
         onChange(view, link)
         let stream = try CoreClient.connect(dir: dir, actor: actor)
         setStream(stream)

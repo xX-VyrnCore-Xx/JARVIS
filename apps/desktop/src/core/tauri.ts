@@ -97,6 +97,7 @@ export function tauriBridge(): CoreBridge {
     async googleDisconnect(service) { await call("google.disconnect", JSON.stringify({ service }), crypto.randomUUID()); },
     async googleGmail() { return JSON.parse(await call("google.gmail", "{}", crypto.randomUUID())) as { unread: number; messages: MailItem[] }; },
     async googleCalendar() { return JSON.parse(await call("google.calendar", "{}", crypto.randomUUID())) as { events: CalendarItem[] }; },
+    async coreLog() { return (await invoke("core_log_tail")) as string; },
     async workflows() { return JSON.parse(await call("get.workflows")) as WorkflowsView; },
     async devices() { return JSON.parse(await call("get.devices")) as DevicesView; },
     async requestDevice(name, publicKey, capabilities, days) { await call("device.request", JSON.stringify({ name, public_key: publicKey, capabilities, days }), crypto.randomUUID()); },

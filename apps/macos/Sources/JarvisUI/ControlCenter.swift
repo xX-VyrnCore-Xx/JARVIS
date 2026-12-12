@@ -225,25 +225,65 @@ public struct ControlCenterScreen: View {
         }
     }
 
+    /// The pages in groups, so twenty-two entries do not read as one list (the same groups as the Windows app).
+    private static let groups: [(String, [ControlPage])] = [
+        ("Today", [.overview, .chat, .dot, .work]),
+        ("Mind", [.memory, .knowledge, .learning, .autonomy]),
+        ("Actions", [.tools, .files, .commands, .delegate, .workflows, .agents]),
+        ("Connections", [.cloud, .analytics, .keys, .apps, .devices, .voice]),
+        ("System", [.appearance, .emergency]),
+    ]
+
+    /// What waits on the owner, shown beside the page where it is handled.
+    private func waiting(_ p: ControlPage) -> Int {
+        switch p {
+        case .work: return view.tasks.filter { $0.state == "RUNNING" || $0.state == "QUEUED" }.count
+        case .overview: return view.approvals.count
+        default: return 0
+        }
+    }
+
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 6) {
             Button { onBack() } label: { Label("JARVIS", systemImage: "chevron.left") }
                 .buttonStyle(.borderless).foregroundStyle(tint)
             Divider().padding(.vertical, 4)
-            ForEach(ControlPage.allCases) { p in
-                Button { page = p } label: {
-                    Label(p.title, systemImage: p.icon)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.vertical, 6).padding(.horizontal, 10)
-                        .background(page == p ? tint.opacity(0.18) : Color.clear, in: RoundedRectangle(cornerRadius: 8))
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(Array(Self.groups.enumerated()), id: \.offset) { _, group in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(group.0.uppercased()).font(.caption2.weight(.semibold)).foregroundStyle(Theme.muted)
+                                .padding(.horizontal, 10).accessibilityAddTraits(.isHeader)
+                            ForEach(group.1) { p in
+                                Button { page = p } label: {
+                                    HStack {
+                                        Label(p.title, systemImage: p.icon).frame(maxWidth: .infinity, alignment: .leading)
+                                        if waiting(p) > 0 {
+                                            Text("\(waiting(p))").font(.caption.weight(.semibold)).foregroundStyle(Theme.onAccent)
+                                                .padding(.horizontal, 6).padding(.vertical, 1)
+                                                .background(Theme.accent, in: Capsule())
+                                                .accessibilityLabel("\(waiting(p)) waiting")
+                                        }
+                                    }
+                                    .padding(.vertical, 6).padding(.horizontal, 10)
+                                    .background(page == p ? tint.opacity(0.18) : Color.clear, in: RoundedRectangle(cornerRadius: 8))
+                                }
+                                .buttonStyle(.plain)
+                                .foregroundStyle(page == p ? Theme.text : Theme.muted)
+                                .accessibilityAddTraits(page == p ? .isSelected : [])
+                            }
+                        }
+                    }
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(page == p ? Theme.text : Theme.muted)
-                .accessibilityAddTraits(page == p ? .isSelected : [])
             }
-            Spacer()
+            Spacer(minLength: 0)
+            HStack(spacing: 6) {
+                Circle().fill(model.policy.safeMode ? Theme.danger : Theme.ok).frame(width: 8, height: 8)
+                Text(model.policy.safeMode ? "Safe mode" : "Running normally").font(.caption).foregroundStyle(Theme.muted)
+            }
+            .padding(.horizontal, 10).accessibilityElement(children: .combine)
         }
-        .frame(width: 190)
+        .frame(width: 200)
     }
 
     @ViewBuilder private var content: some View {

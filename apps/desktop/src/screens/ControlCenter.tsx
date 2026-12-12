@@ -22,11 +22,21 @@ import type { Prefs } from "../theme";
 import { AgentsPanel, DevicesPanel, GithubPanel, GooglePanel, KeysPanel, LearningPanel, ReconcilePanel, WorkflowsPanel } from "./EnginePanels";
 
 export const NAV: [string, string, string][] = [
-  ["overview", "Overview", "core"], ["dot", "Dot", "spark"], ["autonomy", "Autonomy", "autonomy"], ["work", "Running work", "work"],
-  ["memory", "Memory", "memory"], ["knowledge", "Knowledge", "book"], ["tools", "Tools", "tool"], ["files", "Files", "folder"], ["commands", "Commands", "terminal"], ["agent", "Delegate", "agent"],
-  ["workflows", "Workflows", "flow"], ["agents", "Agents", "agent"], ["learning", "Learning", "spark"], ["devices", "Devices", "mac"], ["voice", "Voice", "mic"],
-  ["cloud", "Cloud AI", "cloud"], ["analytics", "AI analytics", "cloud"], ["keys", "API keys", "key"], ["apps", "Connections", "plug"], ["appearance", "Appearance", "palette"], ["emergency", "Emergency", "stop"],
+  ["overview", "Overview", "core"], ["dot", "Dot", "spark"], ["work", "Running work", "work"],
+  ["memory", "Memory", "memory"], ["knowledge", "Knowledge", "book"], ["learning", "Learning", "spark"], ["autonomy", "Autonomy", "autonomy"],
+  ["tools", "Tools", "tool"], ["files", "Files", "folder"], ["commands", "Commands", "terminal"], ["agent", "Delegate", "agent"], ["workflows", "Workflows", "flow"], ["agents", "Agents", "agent"],
+  ["cloud", "Cloud AI", "cloud"], ["analytics", "AI analytics", "cloud"], ["keys", "API keys", "key"], ["apps", "Connections", "plug"], ["devices", "Devices", "mac"], ["voice", "Voice", "mic"],
+  ["appearance", "Appearance", "palette"], ["emergency", "Emergency", "stop"],
 ];
+
+/** The side navigation reads in groups, so twenty pages are not one long list. */
+const GROUP_OF: Record<string, string> = {
+  overview: "Today", dot: "Today", work: "Today",
+  memory: "Mind", knowledge: "Mind", learning: "Mind", autonomy: "Mind",
+  tools: "Actions", files: "Actions", commands: "Actions", agent: "Actions", workflows: "Actions", agents: "Actions",
+  cloud: "Connections", analytics: "Connections", keys: "Connections", apps: "Connections", devices: "Connections", voice: "Connections",
+  appearance: "System", emergency: "System",
+};
 
 /** What each page is for, in one line (shown under the page title). */
 const PAGE_NOTE: Record<string, string> = {
@@ -122,17 +132,30 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; host?: Ho
     await load(query);
   };
   const running = props.view.tasks.filter((t) => ["RUNNING", "QUEUED"].includes(t.state));
+  /** What waits on the owner, shown next to the page where it is handled. */
+  const badge: Record<string, number> = { work: running.length, overview: props.view.approvals.length };
+  const groups = NAV.filter(([id]) => id !== "appearance" || props.prefs).reduce<[string, [string, string, string][]][]>((out, item) => {
+    const g = GROUP_OF[item[0]] ?? "More";
+    const last = out[out.length - 1];
+    if (last && last[0] === g) last[1].push(item); else out.push([g, [item]]);
+    return out;
+  }, []);
 
   return (
     <div className="cc">
     <aside className="cc-side">
       <div className="brand"><Logo size={36} /><span className="brand-word">JARVIS</span></div>
       <nav aria-label="Sections">
-        <ul>
-          {NAV.filter(([id]) => id !== "appearance" || props.prefs).map(([id, label, icon]) => (
-            <li key={id}><a href={`#sec-${id}`} aria-current={page === id ? "page" : undefined} onClick={(e) => { e.preventDefault(); go(id); }}><Icon name={icon} size={18} /><span>{label}</span></a></li>
-          ))}
-        </ul>
+        {groups.map(([group, items]) => (
+          <div key={group} role="group" aria-label={group} className="cc-group">
+            <h2 className="cc-group-title">{group}</h2>
+            <ul>
+              {items.map(([id, label, icon]) => (
+                <li key={id}><a href={`#sec-${id}`} aria-current={page === id ? "page" : undefined} onClick={(e) => { e.preventDefault(); go(id); }}><Icon name={icon} size={18} /><span>{label}</span>{badge[id] ? <span className="cc-badge" role="img" aria-label={`${badge[id]} waiting`}>{badge[id]}</span> : null}</a></li>
+              ))}
+            </ul>
+          </div>
+        ))}
       </nav>
       <p className={`cc-state ${policy.safe_mode ? "cc-state-bad" : ""}`}>
         <span className="dot" aria-hidden="true" />{policy.safe_mode ? "Safe mode" : "Running normally"}

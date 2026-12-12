@@ -64,3 +64,19 @@ export function useCore(bridge: CoreBridge, retryMs = 1000) {
   }, [bridge]);
   return { view, link, decide, cancel };
 }
+
+/** What to tell the owner when the link to the core stays down: after a few seconds, the end of the core's log.
+ *  Empty while the link is live (or when this app has no log to read). */
+export function useCoreProblem(bridge: CoreBridge | undefined, link: Link, afterMs = 6000): string {
+  const [text, setText] = useState("");
+  useEffect(() => {
+    const read = bridge?.coreLog?.bind(bridge);
+    if (link === "live" || !read) { setText(""); return; }
+    let alive = true;
+    const t = setTimeout(() => {
+      void read().then((log) => { if (alive) setText(log.trim() ? `The core is not answering. Its last words: ${log.trim()}` : "The core is not answering and has said nothing yet. It may still be starting."); }).catch(() => {});
+    }, afterMs);
+    return () => { alive = false; clearTimeout(t); };
+  }, [bridge, link, afterMs]);
+  return text;
+}
