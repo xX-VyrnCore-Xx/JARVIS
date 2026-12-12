@@ -133,6 +133,9 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; host?: Ho
     return () => window.removeEventListener("hashchange", on);
   }, []);
   const go = (id: string) => { setPage(id); window.history.replaceState(null, "", `#sec-${id}`); window.scrollTo?.({ top: 0 }); };
+  // What one page just said (a saved switch, an error, an open question) belongs to that page only: leaving it
+  // clears the pop-up, the messages and any dialog, so nothing seen after a change follows the owner around.
+  useEffect(() => { setNote(""); setError(""); setAiNote(""); setConfirmStop(false); setConfirmUpdate(false); }, [page]);
   const title = NAV.find(([n]) => n === page)?.[1] ?? "Overview";
 
   const run = async (label: string, f: () => Promise<unknown>) => {

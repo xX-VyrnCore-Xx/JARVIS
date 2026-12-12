@@ -42,4 +42,16 @@ describe("TEST-UX-907 the owner clears safe things from the Control Center (ADR-
     await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(core.modelRemovals).toEqual(["voice-it-paola"]));
   });
+
+  it("TEST-UX-910 what one page said does not follow the owner to the next page", async () => {
+    const core = new FakeCore();
+    setup(core);
+    const s = within(await screen.findByRole("region", { name: "Storage" }));
+    await userEvent.click((await s.findAllByRole("button", { name: "Clear" }))[0]);
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Clear" }));
+    expect(await screen.findByText(/freed/)).toBeTruthy();
+    window.location.hash = "#sec-memory";
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    await waitFor(() => expect(screen.queryByText(/freed/)).toBeNull());
+  });
 });
