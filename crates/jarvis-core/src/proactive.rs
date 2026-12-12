@@ -42,7 +42,7 @@ pub enum Skip {
 }
 
 impl Skip {
-    fn label(&self) -> &'static str {
+    pub fn label(&self) -> &'static str {
         match self {
             Self::PolicyOff => "policy_off",
             Self::DailyStartLimit => "daily_start_limit",

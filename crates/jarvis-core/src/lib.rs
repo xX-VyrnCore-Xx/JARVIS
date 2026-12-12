@@ -20,7 +20,7 @@ pub mod converse;
 pub mod core_actions;
 pub mod credentials;
 pub mod devices;
-mod dot;
+pub mod dot;
 mod effects;
 pub mod enforce;
 pub mod files;

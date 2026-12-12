@@ -12,7 +12,7 @@ pub struct Migration {
     pub down: &'static str,
 }
 
-pub const LATEST: u32 = 51;
+pub const LATEST: u32 = 52;
 
 pub static MIGRATIONS: &[Migration] = &[
     Migration {
@@ -1001,6 +1001,12 @@ pub static MIGRATIONS: &[Migration] = &[
         version: 51,
         up: "ALTER TABLE reminders ADD COLUMN announced INTEGER NOT NULL DEFAULT 0 CHECK(announced IN (0, 1));",
         down: "ALTER TABLE reminders DROP COLUMN announced;",
+    },
+    Migration {
+        // One row per Dot pass that started, to keep to the daily limit (ADR-044, slice 3).
+        version: 52,
+        up: "CREATE TABLE dot_passes(id TEXT PRIMARY KEY, started_at INTEGER NOT NULL);",
+        down: "DROP TABLE dot_passes;",
     },
 ];
 

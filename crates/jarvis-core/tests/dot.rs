@@ -1,8 +1,13 @@
 //! Dot's inbox (ADR-044, slice 1): notes are text only, limited, listed newest first and dismissed by the owner.
+use jarvis_contracts::JarvisError;
+use jarvis_core::agent_loop::{Model, Turn};
+use jarvis_core::dot::Pass;
 use jarvis_core::policy::Gate;
+use jarvis_core::proactive::{Limits, Proactive};
 use jarvis_core::{Core, CoreConfig};
+use serde_json::json;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 fn tmp(tag: &str) -> PathBuf {
     let d = std::env::temp_dir().join(format!("jdot-{}-{tag}", std::process::id()));
@@ -116,4 +121,182 @@ fn a_done_reminder_is_not_announced_and_a_full_inbox_keeps_it_for_later() {
         .map(|n| n["title"].as_str().unwrap().to_string())
         .collect();
     assert!(titles.contains(&"Waits".to_string()));
+}
+
+/// A model that answers with one final text straight away.
+struct Says(Mutex<Option<String>>);
+impl Model for Says {
+    fn next(&self, _i: &str, _t: &[Turn]) -> Result<String, JarvisError> {
+        let a = self
+            .0
+            .lock()
+            .unwrap()
+            .take()
+            .unwrap_or_else(|| "NOTHING".into());
+        Ok(json!({"final": a}).to_string())
+    }
+}
+fn says(t: &str) -> Arc<dyn Model> {
+    Arc::new(Says(Mutex::new(Some(t.into()))))
+}
+
+const NOW: i64 = 1_796_209_414_000;
+
+fn limits() -> Limits {
+    Limits {
+        max_starts_per_day: 100,
+        max_cost_micros_per_day: 1_000_000,
+        monthly_limit_micros: 10_000_000,
+        share_percent: 50,
+    }
+}
+
+fn pass_core(tag: &str, proactive: bool) -> Arc<Core> {
+    let data = tmp(tag);
+    let docs = tmp(&format!("{tag}-docs"));
+    let mut c = CoreConfig::new(&data, Path::new(env!("CARGO_BIN_EXE_jarvis-worker")));
+    c.hb_interval_ms = 100;
+    c.hb_timeout_ms = 1_500;
+    c.ready_timeout_ms = 3_000;
+    c.proactive_allowed = proactive;
+    let core = Core::start(c, Gate::default()).unwrap();
+    core.attach_tools(&[docs]).unwrap();
+    if proactive {
+        core.set_proactive(true).unwrap();
+    }
+    core
+}
+
+fn switch_calendar_on(core: &Arc<Core>) {
+    let c = core.clone();
+    let owner = std::thread::spawn(move || {
+        for _ in 0..400 {
+            if let Some(p) = c.pending_approvals().unwrap().first() {
+                c.decide_approval(&p.id, true).unwrap();
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(25));
+        }
+    });
+    core.calendar_cloud(true).unwrap();
+    owner.join().unwrap();
+}
+
+fn wait_for_notes(core: &Core, n: usize) -> usize {
+    for _ in 0..200 {
+        let len = core.dot_inbox().unwrap().as_array().unwrap().len();
+        if len >= n {
+            return len;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    core.dot_inbox().unwrap().as_array().unwrap().len()
+}
+
+#[test]
+fn a_pass_does_not_start_while_the_policy_or_the_calendar_switch_is_off() {
+    let off = pass_core("pass-off", false);
+    let p = Proactive::new(off.clone(), limits());
+    assert_eq!(
+        off.dot_pass(&p, says("x"), NOW).unwrap(),
+        Pass::Skipped("calendar_off")
+    );
+    switch_calendar_on(&off);
+    assert_eq!(
+        off.dot_pass(&p, says("x"), NOW).unwrap(),
+        Pass::Skipped("policy_off")
+    );
+    let on = pass_core("pass-nocal", true);
+    let p = Proactive::new(on.clone(), limits());
+    assert_eq!(
+        on.dot_pass(&p, says("x"), NOW).unwrap(),
+        Pass::Skipped("calendar_off")
+    );
+    assert_eq!(on.dot_inbox().unwrap().as_array().unwrap().len(), 0);
+}
+
+#[test]
+fn a_zero_budget_stops_a_pass_before_it_starts() {
+    let core = pass_core("pass-budget", true);
+    switch_calendar_on(&core);
+    let zero = Limits {
+        max_cost_micros_per_day: 0,
+        ..limits()
+    };
+    let p = Proactive::new(core.clone(), zero);
+    assert_eq!(
+        core.dot_pass(&p, says("x"), NOW).unwrap(),
+        Pass::Skipped("daily_budget")
+    );
+}
+
+#[test]
+fn a_pass_leaves_one_plain_text_note_and_nothing_when_there_is_nothing() {
+    let core = pass_core("pass-note", true);
+    switch_calendar_on(&core);
+    let p = Proactive::new(core.clone(), limits());
+    let said = "Dentist at 10:00 <b>and</b> a call at 10:15.\u{7}Leave early.";
+    assert_eq!(core.dot_pass(&p, says(said), NOW).unwrap(), Pass::Started);
+    assert_eq!(wait_for_notes(&core, 1), 1);
+    let n = core.dot_inbox().unwrap();
+    assert_eq!(n[0]["kind"], "suggestion");
+    assert_eq!(n[0]["sources"][0], "calendar");
+    let body = n[0]["body"].as_str().unwrap();
+    assert!(body.contains("<b>and</b>"), "kept as plain text: {body}");
+    assert!(!body.contains('\u{7}'));
+    // A second pass that finds nothing adds no note.
+    let mut ended = false;
+    for _ in 0..200 {
+        if core.agent_status()["run"]["running"] == json!(false) {
+            ended = true;
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    assert!(ended);
+    assert_eq!(
+        core.dot_pass(&p, says("NOTHING"), NOW).unwrap(),
+        Pass::Started
+    );
+    std::thread::sleep(std::time::Duration::from_millis(600));
+    assert_eq!(core.dot_inbox().unwrap().as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn at_most_eight_passes_start_in_a_day() {
+    let core = pass_core("pass-cap", true);
+    switch_calendar_on(&core);
+    let p = Proactive::new(core.clone(), limits());
+    for i in 0..8 {
+        // Each pass must have ended before the next starts (one agent at a time).
+        for _ in 0..400 {
+            if core.agent_status()["run"].is_null()
+                || core.agent_status()["run"]["running"] == json!(false)
+            {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(25));
+        }
+        assert_eq!(
+            core.dot_pass(&p, says("NOTHING"), NOW).unwrap(),
+            Pass::Started,
+            "pass {i}"
+        );
+    }
+    for _ in 0..400 {
+        if core.agent_status()["run"]["running"] == json!(false) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    assert_eq!(
+        core.dot_pass(&p, says("NOTHING"), NOW).unwrap(),
+        Pass::Skipped("daily_limit")
+    );
+    // The next day it may run again.
+    assert_eq!(
+        core.dot_pass(&p, says("NOTHING"), NOW + 86_400_000)
+            .unwrap(),
+        Pass::Started
+    );
 }
