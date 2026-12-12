@@ -108,6 +108,8 @@ const OLD_MODEL_LINE: &str = "model = \"meta/llama-3.3-70b-instruct\"";
 /// The three-model file of 0.8.x. Two of its models turned out unusable with a real key (the fast one answers
 /// 404, the strong one is too slow), so a file that is still byte-for-byte this one is replaced as well.
 const PREVIOUS_DEFAULT: &str = include_str!("../../../../config/app/legacy/providers-v2-gemma-mistral.toml");
+/// The 0.8.3 file: three Nemotron models and no spare, replaced by the file with a second choice per tier.
+const PREVIOUS_DEFAULT_V3: &str = include_str!("../../../../config/app/legacy/providers-v3-nemotron.toml");
 
 fn same_text(a: &str, b: &str) -> bool {
     a.replace("\r\n", "\n").trim() == b.replace("\r\n", "\n").trim()
@@ -116,7 +118,7 @@ fn same_text(a: &str, b: &str) -> bool {
 fn migrate_providers(file: &Path) {
     let Ok(text) = std::fs::read_to_string(file) else { return };
     let retired = text.contains(OLD_MODEL_LINE) && !text.contains("nvidia-nim-fast");
-    if retired || same_text(&text, PREVIOUS_DEFAULT) {
+    if retired || same_text(&text, PREVIOUS_DEFAULT) || same_text(&text, PREVIOUS_DEFAULT_V3) {
         let _ = std::fs::write(file.with_extension("toml.bak"), &text);
         let _ = std::fs::write(file, DEFAULT_PROVIDERS);
     }
@@ -553,6 +555,19 @@ mod tests {
         let t = tail_text(&long, 600);
         assert!(t.starts_with('…') && t.ends_with("END") && t.chars().count() == 601);
         assert_eq!(tail_text("", 600), "");
+    }
+
+    #[test]
+    fn the_083_default_gets_the_spare_models_with_a_backup() {
+        let d = std::env::temp_dir().join(format!("jarvis-migrate3-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("config")).unwrap();
+        std::fs::write(d.join("config/providers.toml"), PREVIOUS_DEFAULT_V3).unwrap();
+        write_default_settings(&d);
+        let now = std::fs::read_to_string(d.join("config/providers.toml")).unwrap();
+        assert!(now.contains("model = \"poolside/laguna-xs-2.1\""));
+        assert_eq!(std::fs::read_to_string(d.join("config/providers.toml.bak")).unwrap(), PREVIOUS_DEFAULT_V3);
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

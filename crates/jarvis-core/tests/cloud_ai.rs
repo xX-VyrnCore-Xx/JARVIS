@@ -289,6 +289,23 @@ fn the_settings_the_app_writes_on_first_start_load_and_attach_the_answer_path() 
     assert_eq!(v["ready"], json!(false));
     assert_eq!(v["blockers"].as_array().unwrap().len(), 1, "{v}");
     assert_eq!(net.total_calls(), 0);
+    // Every tier has more than one model to fall back on, and the models the live test showed unusable are gone.
+    let models = v["models"].as_array().unwrap();
+    let ids: Vec<&str> = models.iter().filter_map(|m| m["model"].as_str()).collect();
+    for m in [
+        "nvidia/nemotron-3.5-bolt-e4b",
+        "poolside/laguna-xs-2.1",
+        "nvidia/nemotron-3.5-super-vl-120b-a12b",
+        "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+        "nvidia/nemotron-3-ultra-550b-a55b",
+    ] {
+        assert!(ids.contains(&m), "{m} missing from {ids:?}");
+    }
+    for gone in ["google/gemma-3-12b-it", "mistralai/mistral-large-4-1t-a52b"] {
+        assert!(!ids.contains(&gone), "{gone} must not be a default");
+    }
+    let tier = |name: &str| models.iter().filter(|m| m["tier"] == json!(name)).count();
+    assert!(tier("fast") >= 2 && tier("general") >= 2 && tier("strong") >= 1);
     core.shutdown();
 }
 
