@@ -103,8 +103,9 @@ struct WorkspaceView: View {
                             ForEach(model.messages) { m in
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(m.fromOwner ? "You" : "JARVIS").font(.caption).foregroundStyle(m.fromOwner ? Theme.muted : tint)
-                                    // Plain text on purpose: a reply is shown as it is, never interpreted.
-                                    Text(m.body).foregroundStyle(Theme.text).textSelection(.enabled)
+                                    // The owner's own words stay plain text. JARVIS's replies are drawn from a fixed
+                                    // set of blocks (headings, lists, tables, code); nothing in them is run or followed.
+                                    if m.fromOwner { Text(m.body).foregroundStyle(Theme.text).textSelection(.enabled) } else { MarkdownView(m.body) }
                                 }
                                 .accessibilityElement(children: .combine)
                             }
