@@ -8,6 +8,12 @@ Local builds without the signing key are **unsigned and not notarized** and must
 
 A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/SECURITY.md)): see [BUILD.md](BUILD.md).
 
+## Release 0.9.0: bigger side menu and card sections, no Dot page, cleaner pop-ups, a richer core, slower cloud models no longer cut off
+- **Look:** side menu 19 rem wide with larger entries and separated groups, every section a card, clearer text boxes, pop-ups fade in; the avatar gets a second lattice and a denser particle cloud.
+- **Fixes:** what one page says (saved switch, error, dialog) no longer follows you to the next page; cloud (NIM) requests may take up to 55 s instead of 30 s.
+- **Removed:** the Dot page from the Control Center (its core methods remain).
+- **Not proven:** how any screen looks; that the time limit was the owner's NIM failure; the wake word still cannot work on Windows (no microphone code yet).
+
 ## Release 0.8.10: nothing polls while the window is hidden, layout guards, leaner builds
 - **Resources:** every refresh timer pauses while the window is hidden or minimised.
 - **Look:** guards against text or media pushing the layout sideways and against the page jumping when a scroll bar appears; a clear focus ring in high-contrast mode.
