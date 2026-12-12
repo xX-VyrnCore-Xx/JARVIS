@@ -4,7 +4,7 @@
 
 [package]
 name = "jarvis-desktop"
-version = "0.8.9"
+version = "0.8.10"
 edition = "2021"
 publish = false
 license = "LicenseRef-Proprietary"
@@ -25,3 +25,12 @@ tauri-plugin-updater = "2"
 
 [lints.rust]
 unsafe_code = "forbid"
+
+# Smaller and faster binaries.
+[profile.release]
+lto = "thin"
+strip = "symbols"
+
+# Faster builds and a smaller target folder: line numbers are enough for backtraces.
+[profile.dev]
+debug = "line-tables-only"

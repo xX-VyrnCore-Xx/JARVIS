@@ -1,3 +1,4 @@
+import { visibleInterval } from "../core/visibleInterval";
 import { useCallback, useEffect, useState } from "react";
 import type { ControlBridge, DotNote } from "../core/types";
 import { Button } from "../ui/Button";
@@ -10,7 +11,7 @@ export function Dot({ bridge }: { bridge: ControlBridge }) {
   const [notes, setNotes] = useState<DotNote[] | null>(null);
   const [problem, setProblem] = useState("");
   const load = useCallback(async () => { try { setNotes(await bridge.dot()); setProblem(""); } catch { setProblem("The core did not answer."); } }, [bridge]);
-  useEffect(() => { void load(); const t = setInterval(() => void load(), 30_000); return () => clearInterval(t); }, [load]);
+  useEffect(() => { void load(); const t = visibleInterval(() => void load(), 30_000); return () => clearInterval(t); }, [load]);
   const [name, setName] = useState("Dot");
   const [draft, setDraft] = useState("Dot");
   useEffect(() => { bridge.dotName().then((n) => { setName(n); setDraft(n); }).catch(() => {}); }, [bridge]);

@@ -1,3 +1,4 @@
+import { visibleInterval } from "../core/visibleInterval";
 import { SpeechPanel } from "./SpeechPanel";
 import { useCallback, useEffect, useState } from "react";
 import { ApprovalDialog } from "./CoreScreen";
@@ -119,7 +120,7 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; host?: Ho
   const downloading = vm?.models.some((m) => m.state === "downloading") ?? false;
   useEffect(() => {
     if (!downloading) return;
-    const i = setInterval(() => void loadModels(), 2000);
+    const i = visibleInterval(() => void loadModels(), 2000);
     return () => clearInterval(i);
   }, [downloading, loadModels]);
   // One page per section. The address (#sec-<id>) says which, so a link from another page, the back

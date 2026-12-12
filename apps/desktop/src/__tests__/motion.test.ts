@@ -23,3 +23,17 @@ describe("TEST-UX-908 motion is polite", () => {
     expect(m && Number(m[1])).toBeLessThanOrEqual(400);
   });
 });
+
+describe("TEST-UX-909 layout guards", () => {
+  it("keeps long text, wide media and scroll bars from breaking the layout", () => {
+    expect(css).toMatch(/html \{ scrollbar-gutter: stable; \}/);
+    expect(css).toMatch(/img, svg, canvas, video \{ max-width: 100%; \}/);
+    expect(css).toMatch(/\.panel, \.card, \.slot, \.msg[^{]*\{ min-width: 0; overflow-wrap: break-word; \}/);
+    expect(css).toMatch(/@media \(forced-colors: active\) \{ :focus-visible/);
+  });
+
+  it("uses only relative units for text and spacing in the new rules", () => {
+    const tail = css.slice(css.indexOf("/* Polish (0.8.9)"));
+    expect(tail).not.toMatch(/font-size:\s*\d+px/);
+  });
+});

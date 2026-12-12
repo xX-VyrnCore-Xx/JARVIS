@@ -1,3 +1,4 @@
+import { visibleInterval } from "../core/visibleInterval";
 import { useEffect, useState } from "react";
 import { moodOf, type Mood } from "../core/state";
 import { Avatar } from "../avatar/Avatar";
@@ -103,7 +104,7 @@ function TaskItem({ t, onCancel }: { t: TaskRow; onCancel: (id: string) => void 
 
 export function ApprovalDialog({ a, now, onDecide }: { a: ApprovalRow; now: number; onDecide: (id: string, grant: boolean) => void }) {
   const [left, setLeft] = useState(now);
-  useEffect(() => { const i = setInterval(() => setLeft(Date.now()), 1000); return () => clearInterval(i); }, []);
+  useEffect(() => { const i = visibleInterval(() => setLeft(Date.now()), 1000); return () => clearInterval(i); }, []);
   const expired = a.expires_at <= left;
   return (
     <DecisionDialog title="Approve this action?" onDismiss={() => onDecide(a.id, false)} describedBy={`d-${a.id}`}>

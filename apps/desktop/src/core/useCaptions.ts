@@ -1,3 +1,4 @@
+import { visibleInterval } from "./visibleInterval";
 import { useEffect, useState } from "react";
 import type { CoreBridge } from "./types";
 
@@ -20,7 +21,7 @@ export function useCaptions(bridge: CoreBridge, everyMs = 1000, keep = 3): strin
         () => {},
       );
     void poll();
-    const id = setInterval(poll, everyMs);
+    const id = visibleInterval(poll, everyMs);
     return () => { alive = false; clearInterval(id); };
   }, [bridge, everyMs, keep]);
   return lines;
