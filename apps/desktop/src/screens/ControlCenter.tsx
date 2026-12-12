@@ -27,7 +27,7 @@ export const NAV: [string, string, string][] = [
   ["memory", "Memory", "memory"], ["knowledge", "Knowledge", "book"], ["learning", "Learning", "spark"], ["autonomy", "Autonomy", "autonomy"],
   ["tools", "Tools", "tool"], ["files", "Files", "folder"], ["commands", "Commands", "terminal"], ["agent", "Delegate", "agent"], ["workflows", "Workflows", "flow"], ["agents", "Agents", "agent"],
   ["cloud", "Cloud AI", "cloud"], ["analytics", "AI analytics", "cloud"], ["keys", "API keys", "key"], ["apps", "Connections", "plug"], ["devices", "Devices", "mac"], ["voice", "Voice", "mic"],
-  ["appearance", "Appearance", "palette"], ["storage", "Storage", "folder"], ["emergency", "Emergency", "stop"],
+  ["appearance", "Appearance", "palette"], ["updates", "Updates", "spark"], ["storage", "Storage", "folder"], ["emergency", "Emergency", "stop"],
 ];
 
 /** The side navigation reads in groups, so twenty pages are not one long list. */
@@ -36,7 +36,7 @@ const GROUP_OF: Record<string, string> = {
   memory: "Mind", knowledge: "Mind", learning: "Mind", autonomy: "Mind",
   tools: "Actions", files: "Actions", commands: "Actions", agent: "Actions", workflows: "Actions", agents: "Actions",
   cloud: "Connections", analytics: "Connections", keys: "Connections", apps: "Connections", devices: "Connections", voice: "Connections",
-  appearance: "System", storage: "System", emergency: "System",
+  appearance: "System", updates: "System", storage: "System", emergency: "System",
 };
 
 /** What each page is for, in one line (shown under the page title). */
@@ -60,6 +60,7 @@ const PAGE_NOTE: Record<string, string> = {
   keys: "Keys kept in the macOS Keychain, never shown again.",
   apps: "Read-only connections to GitHub, Gmail and Calendar.",
   appearance: "Theme, text size and motion.",
+  updates: "Check for a newer JARVIS and install it after you confirm.",
   storage: "What JARVIS keeps on this PC, and what you can safely clear to free space.",
   emergency: "Stop everything, now.",
 };
@@ -192,8 +193,12 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; host?: Ho
 
       {page === "overview" && (
         <div id="sec-overview" className="panel"><Overview onAsk={props.onBack} view={props.view} policy={policy} ai={ai} memories={items.length} host={props.host ?? null} google={gg} creds={creds} />
-        <div aria-label="Updates">
-          <h3>Updates</h3>
+      </div>
+      )}
+
+      {page === "updates" && (
+        <section id="sec-updates" className="panel" aria-label="Updates">
+          <h2>Updates</h2>
           <p className="note">Asks GitHub, read only, whether a newer JARVIS exists. When the build carries the update key, you can install the new version here: it is downloaded, checked against the signature and installed only after you confirm. Otherwise you download it from the release page.</p>
           <div className="row">
             <Button onClick={() => void run("Checked for updates", async () => {
@@ -206,7 +211,7 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; host?: Ho
           {signed?.configured && signed.available && signed.notes && <p className="note">{signed.notes}</p>}
           {upd?.available && signed && !signed.configured && <p className="note">This build has no update key yet, so it cannot install by itself.</p>}
           {upd && <p role="status">{upd.available ? `Version ${upd.latest} is available (you have ${upd.current}).` : `You have the latest version (${upd.current}).`}</p>}
-        </div></div>
+        </section>
       )}
 
       {confirmUpdate && signed?.latest && (

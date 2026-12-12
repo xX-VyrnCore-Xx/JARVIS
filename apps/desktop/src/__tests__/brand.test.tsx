@@ -14,7 +14,7 @@ describe("TEST-UX-902 the dashboard has one navigation, and the app has its own 
     const { container } = render(<ControlCenter bridge={new FakeCore()} view={fromSnapshot(snapshot())} onBack={() => {}} onCancel={() => {}} />);
     const nav = within(screen.getByRole("navigation", { name: "Sections" }));
     const links = nav.getAllByRole("link");
-    expect(links.map((l) => l.textContent)).toEqual(["Overview", "Running work", "Memory", "Knowledge", "Learning", "Autonomy", "Tools", "Files", "Commands", "Delegate", "Workflows", "Agents", "Cloud AI", "AI analytics", "API keys", "Connections", "Devices", "Voice", "Storage", "Emergency"]);
+    expect(links.map((l) => l.textContent)).toEqual(["Overview", "Running work", "Memory", "Knowledge", "Learning", "Autonomy", "Tools", "Files", "Commands", "Delegate", "Workflows", "Agents", "Cloud AI", "AI analytics", "API keys", "Connections", "Devices", "Voice", "Updates", "Storage", "Emergency"]);
     for (const l of links) {
       await userEvent.click(l);
       const id = l.getAttribute("href")!.slice(1);
