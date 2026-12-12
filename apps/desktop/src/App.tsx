@@ -58,7 +58,7 @@ export function App({ bridge }: { bridge: CoreBridge }) {
   const facts = useAvatarFacts(events);
   const [now, setNow] = useState(Date.now());
   useEffect(() => { const i = visibleInterval(() => setNow(Date.now()), 1000); return () => clearInterval(i); }, []);
-  const core = useMemo(() => <CoreScreen bridge={bridge} view={view} link={link} now={now} facts={facts} host={host} captions={captions} reducedMotion={prefs.reducedMotion} onDecide={decide} onCancel={cancel} onWorkspace={() => setSurface("workspace")} onControl={() => setSurface("control")} />,
+  const core = useMemo(() => <CoreScreen bridge={bridge} view={view} link={link} now={now} facts={facts} host={host} captions={captions} reducedMotion={prefs.reducedMotion} onDecide={decide} onCancel={cancel} onWorkspace={() => setSurface("workspace")} onControl={() => setSurface("control")} onOpen={(id) => { window.location.hash = `#sec-${id}`; setSurface("control"); }} />,
     [bridge, view, link, now, facts, host, captions, prefs.reducedMotion, decide, cancel]);
   const commands: Command[] = [
     { id: "go-core", group: "Go to", label: "JARVIS", run: () => setSurface("core") },
