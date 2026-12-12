@@ -8,6 +8,12 @@ Local builds without the signing key are **unsigned and not notarized** and must
 
 A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/SECURITY.md)): see [BUILD.md](BUILD.md).
 
+## Release 0.8.5: the window says why the core does not answer, spare models, a grouped Control Center menu
+- **Why the core does not answer:** after 6 seconds without a link both apps say why in plain words with the last lines of the core's log (Windows now keeps `core.log` too, it used to throw the core's output away). The Mac window has a "Restart the core" button.
+- **NVIDIA models:** a listed model can still answer "not found" on one account, so each tier now has a second choice on the same key: fast `nemotron-3.5-bolt-e4b` then `laguna-xs-2.1`; general `nemotron-3.5-super-vl-120b-a12b` then `nemotron-3-nano-omni-30b-a3b-reasoning`; strong `nemotron-3-ultra-550b-a55b`. The 0.8.3 providers file is replaced (backup `providers.toml.bak`); one you edited is kept.
+- **Control Center menu:** pages in five groups (Today, Mind, Actions, Connections, System), with a count on Overview (approvals) and Running work; on Mac the list scrolls and shows safe mode.
+- **Not proven:** the cause of a core that does not connect on your computer (the new message will show it), the spare models on your key, the Mac and Windows code outside CI, how the screens look.
+
 ## Release 0.8.4: a chat that remembers more, answers whole and shows them formatted
 - **More context:** JARVIS sees the newest messages that fit about 3,000 tokens (before: the last 10, cut to 1,500 characters each); a long message keeps its start and its end.
 - **Whole answers:** an answer up to 12,000 characters is kept whole (before: cut at 3,000, sometimes inside a code block); a longer one is cut at a paragraph and any open code block is closed.
