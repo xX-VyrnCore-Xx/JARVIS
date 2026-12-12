@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 import JarvisKit
 import JarvisUI
 
@@ -57,6 +58,28 @@ final class AppModel: ObservableObject {
             }
             await MainActor.run { self.feed = feed }
             feed.run()
+        }
+        startReminderBanner()
+    }
+
+    /// Every five seconds asks the core for the inbox and shows one banner with fixed words when a new
+    /// reminder note appeared. Needs the app to be a real bundle (a plain `swift run` has none) and the
+    /// owner's permission, which macOS asks for once; refused means no banner and nothing else changes.
+    private func startReminderBanner() {
+        guard Bundle.main.bundleIdentifier != nil else { return }
+        let api = CoreServices(dir: ipc)
+        Task.detached {
+            _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
+            var watch = ReminderWatch()
+            while !Task.isCancelled {
+                if let notes = try? api.dot(), watch.shouldNotify(notes: notes) {
+                    let c = UNMutableNotificationContent()
+                    c.title = "JARVIS"
+                    c.body = ReminderWatch.words
+                    try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: c, trigger: nil))
+                }
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
+            }
         }
     }
 
