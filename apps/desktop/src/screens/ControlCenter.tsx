@@ -17,6 +17,7 @@ import { Files } from "./Files";
 import { Commands } from "./Commands";
 import { Agent } from "./Agent";
 import { Dot } from "./Dot";
+import { Analytics } from "./Analytics";
 import type { Prefs } from "../theme";
 import { AgentsPanel, DevicesPanel, GithubPanel, GooglePanel, KeysPanel, LearningPanel, ReconcilePanel, WorkflowsPanel } from "./EnginePanels";
 
@@ -24,7 +25,7 @@ export const NAV: [string, string, string][] = [
   ["overview", "Overview", "core"], ["dot", "Dot", "spark"], ["autonomy", "Autonomy", "autonomy"], ["work", "Running work", "work"],
   ["memory", "Memory", "memory"], ["knowledge", "Knowledge", "book"], ["tools", "Tools", "tool"], ["files", "Files", "folder"], ["commands", "Commands", "terminal"], ["agent", "Delegate", "agent"],
   ["workflows", "Workflows", "flow"], ["agents", "Agents", "agent"], ["learning", "Learning", "spark"], ["devices", "Devices", "mac"], ["voice", "Voice", "mic"],
-  ["cloud", "Cloud AI", "cloud"], ["keys", "API keys", "key"], ["apps", "Connections", "plug"], ["appearance", "Appearance", "palette"], ["emergency", "Emergency", "stop"],
+  ["cloud", "Cloud AI", "cloud"], ["analytics", "AI analytics", "cloud"], ["keys", "API keys", "key"], ["apps", "Connections", "plug"], ["appearance", "Appearance", "palette"], ["emergency", "Emergency", "stop"],
 ];
 
 /** What each page is for, in one line (shown under the page title). */
@@ -45,6 +46,7 @@ const PAGE_NOTE: Record<string, string> = {
   voice: "Natural voices and speech engines you can download, used automatically once installed.",
   devices: "Paired devices, each one approved and revocable by you.",
   cloud: "The cloud answer path (NVIDIA NIM): status and an optional usage ceiling.",
+  analytics: "Tokens used, and what the same use would cost on Claude models, so you can see what real spending would be.",
   keys: "Keys kept in the macOS Keychain, never shown again.",
   apps: "Read-only connections to GitHub, Gmail and Calendar.",
   appearance: "Theme, text size and motion.",
@@ -283,6 +285,7 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; host?: Ho
       {page === "commands" && <Commands bridge={props.bridge} />}
       {page === "agent" && <Agent bridge={props.bridge} />}
       {page === "dot" && <Dot bridge={props.bridge} />}
+      {page === "analytics" && <Analytics bridge={props.bridge} />}
 
       {page === "workflows" && (
         <section id="sec-workflows" className="panel" aria-label="Workflows">

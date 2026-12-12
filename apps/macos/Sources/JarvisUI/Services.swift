@@ -17,6 +17,7 @@ public final class ServicesModel: ObservableObject {
     @Published public var notes: [DotNote]?
     @Published public var dotName = "Dot"
     @Published public var dotAuto = false
+    @Published public var analytics: AiAnalytics?
     @Published public var message = ""
     @Published public var failed = false
     private let api: any ServicesAPI
@@ -56,6 +57,8 @@ public final class ServicesModel: ObservableObject {
         if let s = await run(nil, { try self.api.dotName() }) { dotName = s }
         if let a = await run(nil, { try self.api.dotAutonomy() }) { dotAuto = a }
     }
+    public func refreshAnalytics() async { if let a = await run(nil, { try self.api.analytics() }) { analytics = a } }
+    public func saveBudget(_ usd: Double) async { if await run("Budget saved", { try self.api.setAnalyticsBudget(usd) }) != nil { await refreshAnalytics() } }
     public func setDotAuto(_ on: Bool) async { if let a = await run(on ? "Safe things will be done by itself" : "Only proposals now", { try self.api.dotSetAutonomy(on) }) { dotAuto = a } }
     public func renameDot(_ name: String) async { if let s = await run("Name saved", { try self.api.dotRename(name) }) { dotName = s } }
     public func actNote(_ id: String) async { if await run("Approve it in the approvals list; nothing happens before that", { try self.api.dotAct(id) }) != nil { await refreshDot() } }
@@ -100,12 +103,12 @@ struct ServicesPage: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                if page == .voice { voice } else if page == .dot { dotInbox } else { connections }
+                if page == .voice { voice } else if page == .dot { dotInbox } else if page == .analytics { analyticsView } else { connections }
                 if !model.message.isEmpty { Text(model.message).foregroundStyle(model.failed ? Theme.danger : Theme.muted).accessibilityAddTraits(.updatesFrequently) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .task(id: page) { if page == .voice { await model.refreshVoice() } else if page == .dot { await model.refreshDot() } else { await model.refreshConnections(); await control.refresh() } }
+        .task(id: page) { if page == .voice { await model.refreshVoice() } else if page == .dot { await model.refreshDot() } else if page == .analytics { await model.refreshAnalytics() } else { await model.refreshConnections(); await control.refresh() } }
     }
 
     private var voice: some View {
@@ -145,6 +148,35 @@ struct ServicesPage: View {
                     Toggle("Listen for \"Jarvis\"", isOn: Binding(get: { w }, set: { v in Task { await model.setWake(v) } }))
                 }
             }
+        }
+    }
+
+    @State private var budgetDraft = ""
+
+    private func periodLine(_ title: String, _ p: AiAnalytics.Period) -> some View {
+        Text("\(title): \(p.requests) requests, \(p.inputTokens) tokens in, \(p.outputTokens) out, about \(AiAnalytics.usd(p.mixedCostMicros)) on Claude with the same routing").foregroundStyle(Theme.text)
+    }
+
+    private var analyticsView: some View {
+        Panel(title: "AI analytics", icon: "chart.bar", tint: tint) {
+            Text("Tokens JARVIS sent to and received from the cloud models, and what the same tokens would cost at Claude's list prices. Nothing here is charged: the cloud path runs on free credits.").font(.callout).foregroundStyle(Theme.muted)
+            if let a = model.analytics {
+                periodLine("Today", a.today)
+                periodLine("This month", a.month)
+                periodLine("All time", a.all)
+                Text("This month at each Claude model").font(.headline).foregroundStyle(Theme.text)
+                ForEach(a.month.claude) { c in Text("\(c.name): \(AiAnalytics.usd(c.costMicros))").foregroundStyle(Theme.text) }
+                Text("Projection for 30 days, at the pace of the last \(a.basisDays) day(s): about \(AiAnalytics.usd(a.projectedMicros)) with the same routing").font(.headline).foregroundStyle(Theme.text)
+                ForEach(a.projection) { c in
+                    Text("\(c.name): \(AiAnalytics.usd(c.costMicros))" + (c.budgetPct.map { " (\($0) % of your budget)" } ?? "")).foregroundStyle(Theme.text)
+                }
+                HStack {
+                    TextField("Monthly budget in USD", text: $budgetDraft).textFieldStyle(.roundedBorder).accessibilityLabel("Monthly budget in USD")
+                        .onAppear { if budgetDraft.isEmpty, a.budgetMicros > 0 { budgetDraft = String(Double(a.budgetMicros) / 1_000_000) } }
+                    Button("Save budget") { Task { await model.saveBudget(Double(budgetDraft.replacingOccurrences(of: ",", with: ".")) ?? 0) } }
+                }
+                Text("The budget only frames these figures; it does not limit anything. Prices checked \(a.pricesAsOf): list prices per million tokens, no caching or batch discounts.").font(.callout).foregroundStyle(Theme.muted)
+            } else { Text("Reading the figures…").foregroundStyle(Theme.muted) }
         }
     }
 

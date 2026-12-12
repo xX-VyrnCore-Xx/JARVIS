@@ -12,7 +12,7 @@ pub struct Migration {
     pub down: &'static str,
 }
 
-pub const LATEST: u32 = 55;
+pub const LATEST: u32 = 56;
 
 pub static MIGRATIONS: &[Migration] = &[
     Migration {
@@ -1026,6 +1026,12 @@ pub static MIGRATIONS: &[Migration] = &[
         version: 55,
         up: "ALTER TABLE dot_settings ADD COLUMN autonomy INTEGER NOT NULL DEFAULT 0;",
         down: "ALTER TABLE dot_settings DROP COLUMN autonomy;",
+    },
+    Migration {
+        // The monthly budget the owner compares the AI analytics with, in USD micros (0 = none). It limits nothing.
+        version: 56,
+        up: "CREATE TABLE analytics_settings(id INTEGER PRIMARY KEY CHECK (id = 1), monthly_budget_micros INTEGER NOT NULL DEFAULT 0 CHECK (monthly_budget_micros >= 0)); INSERT INTO analytics_settings(id) VALUES (1);",
+        down: "DROP TABLE analytics_settings;",
     },
 ];
 

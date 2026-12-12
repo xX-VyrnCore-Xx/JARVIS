@@ -8,6 +8,13 @@ Local builds without the signing key are **unsigned and not notarized** and must
 
 A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/SECURITY.md)): see [BUILD.md](BUILD.md).
 
+## Release 0.8.2: JARVIS acts by itself on safe things, and AI analytics
+- **Acts by itself on safe things (ADR-045):** a switch in the Dot tab (off by default). When on, a reminder or a remembered fact that a background pass proposes is done at once, announced as a "Done" note and recorded in the tool audit; at most 10 a day. Calendar, mail and everything else still wait for your approval.
+- **AI analytics:** a new page in both apps shows tokens in and out by period, model and agent, what the same tokens would cost at Claude's list prices (Fable 5.2, Opus 5.5, Sonnet 5.5, Haiku 5.5, Haiku 4.5), a cost with the same routing, a 30-day projection and a monthly budget you set (it limits nothing). The cloud path itself is free credits: these are estimates of what it would cost, from list prices of 2026-11-03 without caching or batch discounts.
+- **Orchestrator:** requests for code, debugging and design go to the strong model; Dot's background passes try the general model first.
+- **NIM model ids unchanged** (could not be checked without your key).
+- **Not proven:** the figures with a real key, the Mac pages on a real Mac, the automatic actions with a real model.
+
 ## Release 0.8.1: Mac icon, install window and visible core start problems
 - **Mac app icon:** the app now carries the same icon as the Windows app (it had none in 0.8.0).
 - **Install window:** the disk image opens with the app on the left, a shortcut to Applications on the right and an arrow between them, so dragging is obvious. The `macos` CI job mounts the image and checks the shortcut, the window layout, the signature, the icon and the core inside.

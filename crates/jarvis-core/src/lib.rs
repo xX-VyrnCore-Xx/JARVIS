@@ -10,6 +10,7 @@ pub mod agent_run;
 pub mod agent_skills;
 pub mod agents;
 pub mod ai;
+pub mod analytics;
 pub mod api;
 pub mod approvals;
 pub mod attention;
@@ -1316,6 +1317,12 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
             let v = json_of(&text()?)?;
             let on = v.get("on").and_then(serde_json::Value::as_bool).ok_or_else(|| JarvisError::new(ErrorCode::InvalidArgument, "on is true or false"))?;
             Ok(core.mail_cloud(on)?.to_string().into_bytes())
+        }
+        "get.analytics" => Ok(core.ai_analytics()?.to_string().into_bytes()),
+        "analytics.budget" => {
+            let v = json_of(&text()?)?;
+            let usd = v.get("usd").and_then(serde_json::Value::as_f64).ok_or_else(|| JarvisError::new(ErrorCode::InvalidArgument, "usd is a number"))?;
+            Ok(serde_json::json!({"budget_micros": core.ai_set_budget_usd(usd)?}).to_string().into_bytes())
         }
         "get.dot" => Ok(serde_json::json!({"inbox": core.dot_inbox()?}).to_string().into_bytes()),
         "get.dot_name" => Ok(serde_json::json!({"name": core.dot_name()?}).to_string().into_bytes()),

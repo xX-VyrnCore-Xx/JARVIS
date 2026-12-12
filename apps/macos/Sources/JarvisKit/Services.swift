@@ -130,7 +130,49 @@ public struct DotNote: Decodable, Equatable, Sendable, Identifiable {
     public var kindWords: String { switch kind { case "reminder": return "Reminder"; case "suggestion": return "Suggestion"; case "done": return "Done"; default: return "Note" } }
 }
 
+/// What the AI used and what the same tokens would cost at Claude's list prices (an estimate, not an invoice).
+public struct AiAnalytics: Decodable, Equatable, Sendable {
+    public struct Cost: Decodable, Equatable, Sendable, Identifiable {
+        public var id: String; public var name: String; public var costMicros: Int; public var budgetPct: Int?
+        enum K: String, CodingKey { case id, name, cost_micros, budget_pct }
+        public init(from d: Decoder) throws {
+            let c = try d.container(keyedBy: K.self)
+            id = c.value(.id, ""); name = c.value(.name, ""); costMicros = c.value(.cost_micros, 0); budgetPct = try? c.decodeIfPresent(Int.self, forKey: .budget_pct)
+        }
+    }
+    public struct Period: Decodable, Equatable, Sendable {
+        public var requests: Int; public var inputTokens: Int; public var outputTokens: Int; public var claude: [Cost]; public var mixedCostMicros: Int
+        enum K: String, CodingKey { case requests, input_tokens, output_tokens, claude, mixed_cost_micros }
+        public init() { requests = 0; inputTokens = 0; outputTokens = 0; claude = []; mixedCostMicros = 0 }
+        public init(from d: Decoder) throws {
+            let c = try d.container(keyedBy: K.self)
+            requests = c.value(.requests, 0); inputTokens = c.value(.input_tokens, 0); outputTokens = c.value(.output_tokens, 0); claude = c.value(.claude, []); mixedCostMicros = c.value(.mixed_cost_micros, 0)
+        }
+    }
+    public var pricesAsOf: String; public var today: Period; public var month: Period; public var all: Period
+    public var budgetMicros: Int; public var basisDays: Int; public var projectedMicros: Int; public var projection: [Cost]
+    enum K: String, CodingKey { case prices_as_of, today, month, all, budget_micros, projection }
+    enum P: String, CodingKey { case basis_days, month_micros_mixed, claude }
+    public init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: K.self)
+        let empty = Period()
+        pricesAsOf = c.value(.prices_as_of, ""); today = c.value(.today, empty); month = c.value(.month, empty); all = c.value(.all, empty)
+        budgetMicros = c.value(.budget_micros, 0)
+        if let p = try? c.nestedContainer(keyedBy: P.self, forKey: .projection) {
+            basisDays = p.value(.basis_days, 1); projectedMicros = p.value(.month_micros_mixed, 0); projection = p.value(.claude, [])
+        } else { basisDays = 1; projectedMicros = 0; projection = [] }
+    }
+    /// Dollars as read: cents above one dollar, four decimals below so a small use never shows as free.
+    public static func usd(_ micros: Int) -> String {
+        if micros <= 0 { return "$0.00" }
+        let v = Double(micros) / 1_000_000
+        return v >= 1 ? String(format: "$%.2f", v) : String(format: "$%.4f", v)
+    }
+}
+
 public protocol ServicesAPI: Sendable {
+    func analytics() throws -> AiAnalytics
+    func setAnalyticsBudget(_ usd: Double) throws
     func dot() throws -> [DotNote]
     func dotDismiss(_ id: String) throws
     func dotAct(_ id: String) throws
@@ -180,6 +222,8 @@ public struct CoreServices: ServicesAPI {
     public func dotName() throws -> String { struct R: Decodable { var name: String }; return try decode(R.self, "get.dot_name").name }
     public func dotAutonomy() throws -> Bool { struct R: Decodable { var on: Bool }; return try decode(R.self, "get.dot_autonomy").on }
     public func dotSetAutonomy(_ on: Bool) throws -> Bool { struct R: Decodable { var on: Bool }; return try decode(R.self, "dot.autonomy", try json(["on": on]), effect: true).on }
+    public func analytics() throws -> AiAnalytics { try decode(AiAnalytics.self, "get.analytics") }
+    public func setAnalyticsBudget(_ usd: Double) throws { _ = try call("analytics.budget", try json(["usd": usd]), effect: true) }
     public func dotRename(_ name: String) throws -> String { struct R: Decodable { var name: String }; return try decode(R.self, "dot.rename", try json(["name": name]), effect: true).name }
     public func dotAct(_ id: String) throws { _ = try call("dot.act", try json(["id": id]), effect: true) }
     public func dotDismiss(_ id: String) throws { _ = try call("dot.dismiss", try json(["id": id]), effect: true) }
