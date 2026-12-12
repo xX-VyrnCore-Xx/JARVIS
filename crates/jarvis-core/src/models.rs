@@ -193,21 +193,22 @@ impl Models {
             .iter()
             .map(|e| {
                 let total: u64 = e.files.iter().map(|f| f.bytes).sum();
-                let (state, percent, error) = if self.installed(e) {
-                    ("installed", 100, String::new())
+                let (state, percent, error, got) = if self.installed(e) {
+                    ("installed", 100, String::new(), total)
                 } else {
                     match st.get(e.id) {
                         Some(State::Downloading { done, total }) => (
                             "downloading",
                             if *total == 0 { 0 } else { done * 100 / total },
                             String::new(),
+                            (*done).min(*total),
                         ),
-                        Some(State::Failed(m)) => ("failed", 0, m.clone()),
-                        None => ("absent", 0, String::new()),
+                        Some(State::Failed(m)) => ("failed", 0, m.clone(), 0),
+                        None => ("absent", 0, String::new(), 0),
                     }
                 };
                 json!({"id": e.id, "kind": e.kind, "title": e.title, "note": e.note,
-                       "bytes": total, "state": state, "percent": percent, "error": error})
+                       "bytes": total, "done": got, "state": state, "percent": percent, "error": error})
             })
             .collect();
         let ready = CATALOG

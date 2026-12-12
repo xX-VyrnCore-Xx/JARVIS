@@ -369,10 +369,15 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; host?: Ho
                   <li key={m.id} className="slot">
                     <div className="slot-head"><strong>{m.title}</strong><span className={`pill pill-${m.state === "installed" ? "ok" : m.state === "failed" ? "bad" : "idle"}`}>{({ installed: "Installed", downloading: "Downloading", failed: "Failed", absent: "Not installed" } as const)[m.state]}</span></div>
                     <p className="note">{m.note} {(m.bytes / 1_000_000).toFixed(0)} MB.</p>
-                    {m.state === "downloading" && <progress max={100} value={m.percent} aria-label={`${m.title} download`} />}
-                    {m.state === "failed" && <p className="problem">{m.error}</p>}
+                    {m.state === "downloading" && (
+                      <p className="dl">
+                        <progress max={100} value={m.percent} aria-label={`${m.title} download`} />{" "}
+                        <span className="note">{m.done != null ? `${Math.round(m.done / 1_000_000)} of ${Math.round(m.bytes / 1_000_000)} MB, ` : ""}{m.percent}%. You can leave this page: the download goes on.</span>
+                      </p>
+                    )}
+                    {m.state === "failed" && <p role="alert" className="problem">{m.error} Nothing half-downloaded was kept. Press Try again to start over.</p>}
                     <div className="row">
-                      {(m.state === "absent" || m.state === "failed") && <Button onClick={() => void run("Approve the download to start it", () => bridge.requestModel(m.id))}>Download</Button>}
+                      {(m.state === "absent" || m.state === "failed") && <Button onClick={() => void run("Approve the download in Approvals to start it", () => bridge.requestModel(m.id))}>{m.state === "failed" ? "Try again" : "Download"}</Button>}
                       {m.state === "installed" && <Button tone="danger" onClick={() => void run("Removed", async () => setVm(await bridge.removeModel(m.id)))}>Remove</Button>}
                     </div>
                   </li>
