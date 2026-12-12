@@ -198,7 +198,23 @@ public struct AiAnalytics: Decodable, Equatable, Sendable {
     }
 }
 
+/// Live facts for the model (ADR-048): the switch, the place as the core keeps it (rounded) and its name.
+public struct RealtimeView: Decodable, Equatable, Sendable {
+    public var on: Bool; public var hasPlace: Bool; public var lat: Double?; public var lon: Double?; public var label: String
+    enum K: String, CodingKey { case on, hasPlace = "has_place", lat, lon, label }
+    public init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: K.self)
+        on = c.value(.on, false); hasPlace = c.value(.hasPlace, false); label = c.value(.label, "")
+        lat = try? c.decodeIfPresent(Double.self, forKey: .lat); lon = try? c.decodeIfPresent(Double.self, forKey: .lon)
+    }
+    public init(on: Bool = false, hasPlace: Bool = false, lat: Double? = nil, lon: Double? = nil, label: String = "") {
+        self.on = on; self.hasPlace = hasPlace; self.lat = lat; self.lon = lon; self.label = label
+    }
+}
+
 public protocol ServicesAPI: Sendable {
+    func realtime() throws -> RealtimeView
+    func setRealtime(on: Bool?, lat: Double?, lon: Double?, label: String?, clear: Bool) throws -> RealtimeView
     func analytics() throws -> AiAnalytics
     func setAnalyticsBudget(_ usd: Double) throws
     func dot() throws -> [DotNote]
@@ -260,6 +276,15 @@ public struct CoreServices: ServicesAPI {
     public func models() throws -> ModelsView { try decode(ModelsView.self, "get.models") }
     public func requestModel(_ id: String) throws { _ = try call("models.request", try json(["id": id]), effect: true) }
     public func removeModel(_ id: String) throws -> ModelsView { try decode(ModelsView.self, "models.remove", try json(["id": id]), effect: true) }
+    public func realtime() throws -> RealtimeView { try decode(RealtimeView.self, "get.realtime") }
+    public func setRealtime(on: Bool?, lat: Double?, lon: Double?, label: String?, clear: Bool) throws -> RealtimeView {
+        var o: [String: Any] = ["tz_min": TimeZone.current.secondsFromGMT() / 60]
+        if let on { o["on"] = on }
+        if let lat, let lon { o["lat"] = lat; o["lon"] = lon }
+        if let label { o["label"] = label }
+        if clear { o["clear"] = true }
+        return try decode(RealtimeView.self, "realtime.set", try json(o), effect: true)
+    }
     public func storage() throws -> StorageView { try decode(StorageView.self, "get.storage") }
     public func storageClear(_ id: String) throws -> StorageCleared { try decode(StorageCleared.self, "storage.clear", try json(["id": id]), effect: true) }
     public func speech() throws -> SpeechChoice { try decode(SpeechChoice.self, "get.speech") }

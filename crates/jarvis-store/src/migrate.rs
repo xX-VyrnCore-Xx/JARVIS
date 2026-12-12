@@ -12,7 +12,7 @@ pub struct Migration {
     pub down: &'static str,
 }
 
-pub const LATEST: u32 = 56;
+pub const LATEST: u32 = 57;
 
 pub static MIGRATIONS: &[Migration] = &[
     Migration {
@@ -1032,6 +1032,12 @@ pub static MIGRATIONS: &[Migration] = &[
         version: 56,
         up: "CREATE TABLE analytics_settings(id INTEGER PRIMARY KEY CHECK (id = 1), monthly_budget_micros INTEGER NOT NULL DEFAULT 0 CHECK (monthly_budget_micros >= 0)); INSERT INTO analytics_settings(id) VALUES (1);",
         down: "DROP TABLE analytics_settings;",
+    },
+    Migration {
+        // Live facts for the model (ADR-048): off by default; the place is rounded to one decimal before it is stored.
+        version: 57,
+        up: "CREATE TABLE realtime_settings(id INTEGER PRIMARY KEY CHECK (id = 1), on_ INTEGER NOT NULL DEFAULT 0 CHECK (on_ IN (0, 1)), lat REAL, lon REAL, label TEXT NOT NULL DEFAULT '', tz_min INTEGER NOT NULL DEFAULT 0); INSERT INTO realtime_settings(id) VALUES (1);",
+        down: "DROP TABLE realtime_settings;",
     },
 ];
 

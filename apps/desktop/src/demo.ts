@@ -124,6 +124,8 @@ export function demoBridge(): CoreBridge {
     setWake: async (on: boolean) => (on ? { wake: false, approval: "demo" } : { wake: false }),
     models: async () => ({ voice_ready: false, recognition_ready: false, models: [{ id: "piper-engine", kind: "engine" as const, title: "Piper voice engine", note: "demo", bytes: 19000000, state: "absent" as const, percent: 0, error: "" }] }),
     requestModel: async () => {},
+    realtime: async () => ({ on: false, has_place: false, lat: null, lon: null, label: "", tz_min: 0 }),
+    setRealtime: async (p) => ({ on: !!p.on, has_place: true, lat: p.lat ?? null, lon: p.lon ?? null, label: p.label ?? "", tz_min: p.tz_min ?? 0 }),
     storage: async () => ({ items: [{ id: "downloads", title: "Unfinished downloads", note: "demo", bytes: 0 }], data_bytes: 1000000 }),
     storageClear: async (id) => ({ id, freed: 0 }),
     removeModel: async () => ({ voice_ready: false, recognition_ready: false, models: [] }),

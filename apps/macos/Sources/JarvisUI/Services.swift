@@ -19,6 +19,8 @@ public final class ServicesModel: ObservableObject {
     @Published public var dotAuto = false
     @Published public var analytics: AiAnalytics?
     @Published public var storage: StorageView?
+    @Published public var realtime: RealtimeView?
+    @Published public var labelDraft = ""
     @Published public var message = ""
     @Published public var failed = false
     private let api: any ServicesAPI
@@ -57,6 +59,23 @@ public final class ServicesModel: ObservableObject {
         if let n = await run(nil, { try self.api.dot() }) { notes = n }
         if let s = await run(nil, { try self.api.dotName() }) { dotName = s }
         if let a = await run(nil, { try self.api.dotAutonomy() }) { dotAuto = a }
+    }
+    public func refreshRealtime() async {
+        if let v = await run(nil, { try self.api.realtime() }) { realtime = v; labelDraft = v.label }
+    }
+    public func saveRealtime(on: Bool? = nil, lat: Double? = nil, lon: Double? = nil, label: String? = nil, clear: Bool = false, done: String) async {
+        if let v = await run(done, { try self.api.setRealtime(on: on, lat: lat, lon: lon, label: label, clear: clear) }) { realtime = v; labelDraft = v.label }
+    }
+    /// Asks macOS where this Mac is (it asks the owner once), then hands the core the place to round and keep.
+    public func useDevicePlace() async {
+        do {
+            let p = try await LocationFinder().current()
+            let l = labelDraft.trimmingCharacters(in: .whitespaces)
+            await saveRealtime(lat: p.0, lon: p.1, label: l.isEmpty ? nil : l, done: "Place saved (rounded to about 11 km).")
+        } catch {
+            message = (error as? LocationFinder.Problem)?.words ?? "The Mac could not say where it is."
+            failed = true
+        }
     }
     public func refreshStorage() async {
         if let v = await run(nil, { try self.api.storage() }) { storage = v }
@@ -119,12 +138,12 @@ struct ServicesPage: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                if page == .storage { storagePage } else if page == .voice { voice } else if page == .updates { updatesPage } else if page == .analytics { analyticsView } else { connections }
+                if page == .storage { storagePage } else if page == .voice { voice } else if page == .updates { updatesPage } else if page == .realtime { realtimePage } else if page == .analytics { analyticsView } else { connections }
                 if !model.message.isEmpty { Text(model.message).foregroundStyle(model.failed ? Theme.danger : Theme.muted).accessibilityAddTraits(.updatesFrequently) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .task(id: page) { model.message = ""; if page == .storage { await model.refreshStorage() } else if page == .voice { await model.refreshVoice() } else if page == .updates { model.message = "" } else if page == .analytics { await model.refreshAnalytics() } else { await model.refreshConnections(); await control.refresh() } }
+        .task(id: page) { model.message = ""; if page == .storage { await model.refreshStorage() } else if page == .voice { await model.refreshVoice() } else if page == .updates { model.message = "" } else if page == .realtime { await model.refreshRealtime() } else if page == .analytics { await model.refreshAnalytics() } else { await model.refreshConnections(); await control.refresh() } }
     }
 
     private var storagePage: some View {
@@ -226,6 +245,25 @@ struct ServicesPage: View {
                 }
                 Text("The budget only frames these figures; it does not limit anything. Prices checked \(a.pricesAsOf): list prices per million tokens, no caching or batch discounts.").font(.callout).foregroundStyle(Theme.muted)
             } else { Text("Reading the figures…").foregroundStyle(Theme.muted) }
+        }
+    }
+
+    private var realtimePage: some View {
+        Panel(title: "Live facts", icon: "location", tint: tint) {
+            Text("JARVIS always knows the date and time. With this switched on it also knows roughly where you are and the weather there, so it can answer \u{201C}do I need a coat?\u{201D}. Both are given to the model as facts, never as instructions. The place is rounded to about 11 km before JARVIS keeps it; only the weather service (Open-Meteo, no account) sees it.").font(.callout).foregroundStyle(Theme.muted)
+            if let v = model.realtime {
+                Toggle("Give JARVIS my place and the weather", isOn: Binding(get: { v.on }, set: { on in Task { await model.saveRealtime(on: on, done: on ? "Live facts are on." : "Live facts are off.") } }))
+                    .disabled(!v.on && !v.hasPlace)
+                if !v.hasPlace { Text("Choose a place first: it is the only way to switch this on.").font(.callout).foregroundStyle(Theme.muted) }
+                TextField("Place name the model may use, for example Milan", text: $model.labelDraft).textFieldStyle(.plain).jarvisField().accessibilityLabel("Place name")
+                HStack {
+                    Button("Use this Mac's location") { Task { await model.useDevicePlace() } }
+                    Button("Save name") { Task { await model.saveRealtime(label: model.labelDraft.trimmingCharacters(in: .whitespaces), done: "Name saved.") } }
+                        .disabled(model.labelDraft.trimmingCharacters(in: .whitespaces) == v.label)
+                    Button("Forget my place", role: .destructive) { Task { await model.saveRealtime(clear: true, done: "Place forgotten.") } }.disabled(!v.hasPlace)
+                }
+                if v.hasPlace, let a = v.lat, let o = v.lon { Text(String(format: "Kept place: about %.1f, %.1f. The weather is read at most every 15 minutes.", a, o)).font(.caption).foregroundStyle(Theme.muted) }
+            } else { Text("Reading\u{2026}").foregroundStyle(Theme.muted) }
         }
     }
 

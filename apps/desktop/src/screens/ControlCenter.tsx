@@ -15,6 +15,7 @@ import { Logo } from "../ui/Brand";
 import { Icon } from "../ui/Icon";
 import { Appearance } from "./Appearance";
 import { Storage } from "./Storage";
+import { Realtime } from "./Realtime";
 import { Files } from "./Files";
 import { Commands } from "./Commands";
 import { Agent } from "./Agent";
@@ -26,7 +27,7 @@ export const NAV: [string, string, string][] = [
   ["overview", "Overview", "core"], ["work", "Running work", "work"],
   ["memory", "Memory", "memory"], ["knowledge", "Knowledge", "book"], ["learning", "Learning", "spark"], ["autonomy", "Autonomy", "autonomy"],
   ["tools", "Tools", "tool"], ["files", "Files", "folder"], ["commands", "Commands", "terminal"], ["agent", "Delegate", "agent"], ["workflows", "Workflows", "flow"], ["agents", "Agents", "agent"],
-  ["cloud", "Cloud AI", "cloud"], ["analytics", "AI analytics", "cloud"], ["keys", "API keys", "key"], ["apps", "Connections", "plug"], ["devices", "Devices", "mac"], ["voice", "Voice", "mic"],
+  ["cloud", "Cloud AI", "cloud"], ["analytics", "AI analytics", "cloud"], ["keys", "API keys", "key"], ["apps", "Connections", "plug"], ["devices", "Devices", "mac"], ["voice", "Voice", "mic"], ["realtime", "Live facts", "cloud"],
   ["appearance", "Appearance", "palette"], ["updates", "Updates", "spark"], ["storage", "Storage", "folder"], ["emergency", "Emergency", "stop"],
 ];
 
@@ -35,7 +36,7 @@ const GROUP_OF: Record<string, string> = {
   overview: "Today", work: "Today",
   memory: "Mind", knowledge: "Mind", learning: "Mind", autonomy: "Mind",
   tools: "Actions", files: "Actions", commands: "Actions", agent: "Actions", workflows: "Actions", agents: "Actions",
-  cloud: "Connections", analytics: "Connections", keys: "Connections", apps: "Connections", devices: "Connections", voice: "Connections",
+  cloud: "Connections", analytics: "Connections", keys: "Connections", apps: "Connections", devices: "Connections", voice: "Connections", realtime: "Connections",
   appearance: "System", updates: "System", storage: "System", emergency: "System",
 };
 
@@ -54,6 +55,7 @@ const PAGE_NOTE: Record<string, string> = {
   agents: "Helpers you create; each needs your approval first.",
   learning: "Learning from how work ends, only if you allow it.",
   voice: "Natural voices and speech engines you can download, used automatically once installed.",
+  realtime: "The date and time, and optionally your place and the weather, so answers are current.",
   devices: "Paired devices, each one approved and revocable by you.",
   cloud: "The cloud answer path (NVIDIA NIM): status and an optional usage ceiling.",
   analytics: "Tokens used, and what the same use would cost on Claude models, so you can see what real spending would be.",
@@ -224,6 +226,7 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; host?: Ho
         </DecisionDialog>
       )}
 
+      {page === "realtime" && <Realtime bridge={bridge} onDone={(label) => { setNote(label); setStamp((n) => n + 1); }} />}
       {page === "storage" && <Storage bridge={bridge} onDone={(label) => { setNote(label); setStamp((n) => n + 1); }} />}
 
       {page === "appearance" && props.prefs && props.onPrefs && <Appearance prefs={props.prefs} onChange={props.onPrefs} />}

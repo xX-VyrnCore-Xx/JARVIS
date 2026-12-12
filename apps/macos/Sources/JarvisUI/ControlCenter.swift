@@ -2,7 +2,7 @@ import SwiftUI
 import JarvisKit
 
 public enum ControlPage: String, CaseIterable, Identifiable {
-    case overview, chat, autonomy, work, memory, knowledge, tools, files, commands, delegate, workflows, agents, learning, devices, voice, cloud, analytics, keys, apps, appearance, storage, updates, emergency
+    case overview, chat, autonomy, work, memory, knowledge, tools, files, commands, delegate, workflows, agents, learning, devices, voice, cloud, analytics, keys, apps, appearance, storage, updates, realtime, emergency
     public var id: String { rawValue }
     var title: String {
         switch self {
@@ -28,6 +28,7 @@ public enum ControlPage: String, CaseIterable, Identifiable {
         case .appearance: return "Appearance"
         case .storage: return "Storage"
         case .updates: return "Updates"
+        case .realtime: return "Live facts"
         case .emergency: return "Emergency"
         }
     }
@@ -55,6 +56,7 @@ public enum ControlPage: String, CaseIterable, Identifiable {
         case .appearance: return "paintpalette"
         case .storage: return "internaldrive"
         case .updates: return "arrow.down.circle"
+        case .realtime: return "location"
         case .emergency: return "exclamationmark.octagon"
         }
     }
@@ -83,6 +85,7 @@ public enum ControlPage: String, CaseIterable, Identifiable {
         case .appearance: return "How JARVIS looks: the colours."
         case .storage: return "What JARVIS keeps on this Mac, and what you can safely clear to free space."
         case .updates: return "The version you run, and where new ones are published."
+        case .realtime: return "The date and time, and optionally your place and the weather, so answers are current."
         case .emergency: return "Stop everything, now."
         }
     }
@@ -251,7 +254,7 @@ public struct ControlCenterScreen: View {
         ("Today", [.overview, .chat, .work]),
         ("Mind", [.memory, .knowledge, .learning, .autonomy]),
         ("Actions", [.tools, .files, .commands, .delegate, .workflows, .agents]),
-        ("Connections", [.cloud, .analytics, .keys, .apps, .devices, .voice]),
+        ("Connections", [.cloud, .analytics, .keys, .apps, .devices, .voice, .realtime]),
         ("System", [.appearance, .updates, .storage, .emergency]),
     ]
 
@@ -318,7 +321,7 @@ public struct ControlCenterScreen: View {
         case .autonomy: autonomy
         case .work: work
         case .memory: memory
-        case .voice, .apps, .updates, .analytics, .storage: ServicesPage(page: page, model: services, control: model, tint: tint)
+        case .voice, .apps, .updates, .realtime, .analytics, .storage: ServicesPage(page: page, model: services, control: model, tint: tint)
         case .files, .commands, .delegate: ActionPage(page: page, model: actions, tint: tint)
         case .knowledge, .tools, .workflows, .agents, .learning, .devices: EnginePage(page: page, model: engines, tint: tint)
         case .cloud: cloud

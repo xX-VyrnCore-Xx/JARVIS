@@ -276,6 +276,9 @@ impl Core {
                 if let Some(note) = self.memory_note(text) {
                     turns.insert(0, ("context".to_string(), note));
                 }
+                if let Some(note) = self.realtime_note() {
+                    turns.insert(0, ("context".to_string(), note));
+                }
                 responder.respond_in(&turns, text)?
             }
         };
