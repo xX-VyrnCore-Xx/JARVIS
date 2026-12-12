@@ -26,6 +26,34 @@ public struct ModelsView: Decodable, Equatable, Sendable {
     }
     public var downloading: Bool { models.contains { $0.state == "downloading" } }
 }
+public struct StorageItem: Decodable, Equatable, Sendable, Identifiable {
+    public var id: String; public var title: String; public var note: String; public var bytes: Int
+    enum K: String, CodingKey { case id, title, note, bytes }
+    public init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: K.self)
+        id = c.value(.id, ""); title = c.value(.title, ""); note = c.value(.note, ""); bytes = c.value(.bytes, 0)
+    }
+}
+public struct StorageCleared: Decodable, Equatable, Sendable {
+    public var id: String; public var freed: Int
+    enum K: String, CodingKey { case id, freed }
+    public init(from d: Decoder) throws { let c = try d.container(keyedBy: K.self); id = c.value(.id, ""); freed = c.value(.freed, 0) }
+}
+public struct StorageView: Decodable, Equatable, Sendable {
+    public var items: [StorageItem]; public var dataBytes: Int
+    enum K: String, CodingKey { case items, dataBytes = "data_bytes" }
+    public init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: K.self)
+        items = c.value(.items, []); dataBytes = c.value(.dataBytes, 0)
+    }
+    /// Bytes in words a person reads, the same as the Windows app: 12 B, 3 KB, 2.5 MB, 63 MB, 3.1 GB.
+    public static func words(_ n: Int) -> String {
+        if n < 1_000 { return "\(n) B" }
+        if n < 1_000_000 { return "\(Int((Double(n) / 1_000).rounded())) KB" }
+        if n < 1_000_000_000 { return n < 10_000_000 ? String(format: "%.1f MB", Double(n) / 1_000_000) : "\(Int((Double(n) / 1_000_000).rounded())) MB" }
+        return String(format: "%.1f GB", Double(n) / 1_000_000_000)
+    }
+}
 public struct SpeechChoice: Decodable, Equatable, Sendable {
     public var voice: String?; public var rate: Int
     enum K: String, CodingKey { case voice, rate }
@@ -183,6 +211,8 @@ public protocol ServicesAPI: Sendable {
     func models() throws -> ModelsView
     func requestModel(_ id: String) throws
     func removeModel(_ id: String) throws -> ModelsView
+    func storage() throws -> StorageView
+    func storageClear(_ id: String) throws -> StorageCleared
     func speech() throws -> SpeechChoice
     func voices() throws -> [SystemVoice]
     func setSpeech(voice: String?, rate: Int?) throws -> SpeechChoice
@@ -230,6 +260,8 @@ public struct CoreServices: ServicesAPI {
     public func models() throws -> ModelsView { try decode(ModelsView.self, "get.models") }
     public func requestModel(_ id: String) throws { _ = try call("models.request", try json(["id": id]), effect: true) }
     public func removeModel(_ id: String) throws -> ModelsView { try decode(ModelsView.self, "models.remove", try json(["id": id]), effect: true) }
+    public func storage() throws -> StorageView { try decode(StorageView.self, "get.storage") }
+    public func storageClear(_ id: String) throws -> StorageCleared { try decode(StorageCleared.self, "storage.clear", try json(["id": id]), effect: true) }
     public func speech() throws -> SpeechChoice { try decode(SpeechChoice.self, "get.speech") }
     public func voices() throws -> [SystemVoice] {
         struct R: Decodable { var voices: [SystemVoice] }
