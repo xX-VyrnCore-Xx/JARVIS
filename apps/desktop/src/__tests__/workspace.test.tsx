@@ -381,3 +381,15 @@ describe("code in answers can be copied", () => {
     expect(screen.getByRole("button", { name: "Copy code" }).textContent).toBe("Copied");
   });
 });
+
+describe("chat polish", () => {
+  it("explains an empty conversation and the keys of the composer, without accessibility violations", async () => {
+    const core = new FakeCore();
+    core.projects = [project("p1", "Alpha", { conversations: [] })];
+    const { container } = setup(core);
+    expect(await screen.findByText(/No messages yet\. Ask JARVIS anything/)).toBeTruthy();
+    expect(screen.getByText("Enter sends. Shift+Enter starts a new line.")).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: /Message/ }).getAttribute("aria-describedby")).toBe("composer-hint");
+    expect(await audit(container)).toEqual([]);
+  });
+});

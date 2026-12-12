@@ -1281,3 +1281,9 @@ Two pure tools for the agent (`crates/jarvis-core/src/agent_pure.rs`): the syste
 - Migration 54 `dot_settings` (default name "Dot"). `get.dot_name` / `dot.rename`: the owner names Dot, 1 to 24 characters, trimmed, no control characters. Presentation only: the name is shown in the inbox text and changes nothing Dot may read or do (it is not put in any model prompt). Renaming is the owner's own cosmetic action and needs no approval. Windows and Mac pages have a Name field and "Save name".
 - Evidence: `cargo test -q -p jarvis-core --test dot` (14 pass, including the name limits), `cargo test -q -p jarvis-store`, `cargo clippy -q -p jarvis-core --all-targets -- -D warnings`, `npx vitest run` (269 pass), `npx tsc --noEmit`.
 - Not done / not proven: the tab label in the sidebar stays "Dot" (it does not follow the name); no native Mac notification for due reminders yet; the Swift code is compiled only by the `macos` CI job; nothing looked at on a real screen.
+
+## Chat polish (Windows workspace)
+
+- The composer stays in reach (sticky, accent border while typing), has a one-line hint ("Enter sends. Shift+Enter starts a new line.") tied to the text box with `aria-describedby`; an empty conversation shows a short invitation instead of a bare line; bubbles get a light shadow, and the copy/time row dims until hovered or focused (it stays in the page and keyboard-reachable).
+- Evidence: `npx vitest run` (270 pass, incl. a new test with axe) and `npx tsc --noEmit`.
+- Not proven: how it looks on a real screen (no browser look was taken; CSS was not rendered here). The macOS app has no equivalent chat window, so nothing changed there.

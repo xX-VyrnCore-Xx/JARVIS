@@ -166,7 +166,7 @@ export function Workspace(props: {
               <input type="search" aria-label="Search messages" placeholder="Search messages" value={query} onChange={(e) => setQuery(e.target.value)} />
             </div>
             {needle && <p role="status" aria-label="Search results" className="note">{shown.length} of {all.length} messages match.</p>}
-            {all.length === 0 && pending === null && <p>No messages yet.</p>}
+            {all.length === 0 && pending === null && <p className="chat-empty">No messages yet. Ask JARVIS anything, or press the microphone on the main screen and speak.</p>}
             {shown.map((m) => (
               <article key={m.id} className={`msg msg-${m.role}`} aria-label={m.role === "user" ? "You said" : m.role === "assistant" ? "JARVIS said" : "System note"}>
                 <Rendered format={m.format} body={m.body} />
@@ -183,12 +183,13 @@ export function Workspace(props: {
             <div ref={endRef} />
             <form className="composer" onSubmit={(e) => { e.preventDefault(); void send(); }}>
               <label>Message
-                <textarea value={draft} onChange={(e) => { setDraft(e.target.value); setFixes(null); }} rows={3} maxLength={60000}
+                <textarea aria-describedby="composer-hint" value={draft} onChange={(e) => { setDraft(e.target.value); setFixes(null); }} rows={3} maxLength={60000}
                   onKeyDown={(e) => {
                     // Enter sends; Shift+Enter is a new line; a key that confirms an IME choice never sends.
                     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); }
                   }} />
               </label>
+              <p className="note composer-hint" id="composer-hint">Enter sends. Shift+Enter starts a new line.</p>
               <label className="check"><input type="checkbox" checked={aloud} onChange={(e) => chooseAloud(e.target.checked)} /> Read answers aloud</label>
               <Button onClick={() => void correct()} disabled={waiting || !draft.trim()}>Correct</Button>
               {fixes && (
