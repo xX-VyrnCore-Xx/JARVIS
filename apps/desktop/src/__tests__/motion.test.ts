@@ -37,3 +37,11 @@ describe("TEST-UX-909 layout guards", () => {
     expect(tail).not.toMatch(/font-size:\s*\d+px/);
   });
 });
+
+describe("TEST-UX-911 the design pass", () => {
+  it("keeps the side menu large, every panel a card, and the pop-up animation switchable", () => {
+    expect(css).toMatch(/\.cc \{ grid-template-columns: 19rem/);
+    expect(css).toMatch(/\.control \.panel, \.cc-main \.panel \{ padding/);
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{ \.scrim, \.dialog \{ animation: none; \}/);
+  });
+});

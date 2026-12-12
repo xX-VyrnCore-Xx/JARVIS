@@ -34,7 +34,7 @@ describe("the panels around the core", () => {
     const host = { level: "NORMAL", pressure: "Normal", thermal: "Nominal", swap_used_mib: 0, cpu_percent: 28, ram_used_percent: 46, ssd_used_percent: 58, gpu_percent: null };
     const { container } = render(<SystemPanel host={host} view={view} />);
     const text = container.textContent ?? "";
-    expect(text).toMatch(/CPU28%/); expect(text).toMatch(/RAM46%/); expect(text).toMatch(/SSD58%/); expect(text).toMatch(/GPU–/);
+    expect(text).toMatch(/CPU28%/); expect(text).toMatch(/RAM46%/); expect(text).toMatch(/Storage58%/); expect(text).toMatch(/GPU–/);
     expect(text).not.toMatch(/Swap/);
   });
 
@@ -43,8 +43,8 @@ describe("the panels around the core", () => {
     render(<ProjectsPanel projects={[{ id: "a", name: "Alpha", ...base, tasks: 4, tasks_done: 3 }, { id: "b", name: "Beta", ...base, tasks: 0, tasks_done: 0 }, { id: "c", name: "Gamma", ...base, tasks: 2 }]} />);
     expect(screen.getByRole("progressbar", { name: "Alpha progress" }).getAttribute("aria-valuenow")).toBe("75");
     expect(screen.getByText("75%")).toBeTruthy();
-    expect(screen.getByText("0 tasks, 1 files")).toBeTruthy();
-    expect(screen.getByText("2 tasks, 1 files")).toBeTruthy();
+    expect(screen.getByText("0 tasks · 1 files")).toBeTruthy();
+    expect(screen.getByText("2 tasks · 1 files")).toBeTruthy();
     expect(screen.queryByRole("progressbar", { name: "Beta progress" })).toBeNull();
   });
 
@@ -61,7 +61,7 @@ describe("the panels around the core", () => {
     await user.type(screen.getByLabelText("New goal"), "Write the report{Enter}");
     await user.type(screen.getByLabelText("New goal"), "Call back{Enter}");
     await user.click(screen.getByRole("checkbox", { name: "Write the report" }));
-    expect(screen.getByText("1 / 2")).toBeTruthy();
+    expect(screen.getByText("1/2")).toBeTruthy();
     unmount();
     render(<GoalsPanel />);
     expect(screen.getByRole("checkbox", { name: "Write the report" })).toHaveProperty("checked", true);

@@ -34,3 +34,13 @@ extension ButtonStyle where Self == JarvisButtonStyle {
     static var jarvis: JarvisButtonStyle { JarvisButtonStyle() }
     static var jarvisProminent: JarvisButtonStyle { JarvisButtonStyle(prominent: true) }
 }
+
+extension View {
+    /// A clearer text box: its own filled background, a visible edge and room around the text.
+    func jarvisField() -> some View {
+        self.padding(.horizontal, 12).padding(.vertical, 9)
+            .background(Theme.raised, in: RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.border.opacity(0.7)))
+            .foregroundStyle(Theme.text)
+    }
+}

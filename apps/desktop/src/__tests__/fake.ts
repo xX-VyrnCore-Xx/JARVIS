@@ -106,6 +106,16 @@ export class FakeCore implements CoreBridge {
     { id: "old_versions", title: "Old versions of files", note: "Copies kept for 30 days.", bytes: 0 },
     { id: "run_results", title: "Results of commands", note: "Output of approved commands.", bytes: 4_000 },
   ], data_bytes: 9_000_000 };
+  realtimeNow: import("../core/types").RealtimeView = { on: false, has_place: false, lat: null, lon: null, label: "", tz_min: 0 };
+  async realtime() { return structuredClone(this.realtimeNow); }
+  async setRealtime(p: { on?: boolean; lat?: number; lon?: number; label?: string; tz_min?: number; clear?: boolean }) {
+    const r = this.realtimeNow;
+    if (p.clear) { Object.assign(r, { on: false, has_place: false, lat: null, lon: null, label: "" }); return structuredClone(r); }
+    if (p.lat !== undefined && p.lon !== undefined) { r.lat = Math.round(p.lat * 10) / 10; r.lon = Math.round(p.lon * 10) / 10; r.has_place = true; }
+    if (p.label !== undefined) r.label = p.label;
+    if (p.on !== undefined) { if (p.on && !r.has_place) throw new Error("a place is needed"); r.on = p.on; }
+    return structuredClone(r);
+  }
   storageCleared: string[] = [];
   async storage() { return structuredClone(this.storageNow); }
   async storageClear(id: string) {

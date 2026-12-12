@@ -45,7 +45,7 @@ function lay(buf: Float32Array, r: number, len: (i: number) => number) {
 
 function Reactor({ state, amplitude, fps, still, detail }: { state: AvatarState; amplitude: () => number; fps: number; still: boolean; detail: number }) {
   const shell = useRef<Mesh>(null), core = useRef<Mesh>(null), swarm = useRef<Points>(null), dialRef = useRef<LineSegments>(null);
-  const a = useRef<Mesh>(null), b = useRef<Mesh>(null), c = useRef<Mesh>(null), root = useRef<Group>(null);
+  const outer = useRef<Mesh>(null), swarm2 = useRef<Points>(null), a = useRef<Mesh>(null), b = useRef<Mesh>(null), c = useRef<Mesh>(null), root = useRef<Group>(null);
   const burst = useRef<Mesh>(null), dial2 = useRef<LineSegments>(null), bars = useRef<LineSegments>(null), halo = useRef<Mesh>(null);
   // Speed and pulse glide toward the new state's values, so a change of state is a transition and not a jump.
   const glide = useRef({ pulse: MOTION[state].pulse, spin: MOTION[state].spin, amp: 0 });
@@ -57,15 +57,17 @@ function Reactor({ state, amplitude, fps, still, detail }: { state: AvatarState;
   const parts = useMemo(() => {
     const uniforms = () => ({ uTime: { value: 0 }, uAmp: { value: 0 }, uPulse: { value: 1 }, uColor: { value: accent.clone() } });
     const shellMat = new ShaderMaterial({ vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true, wireframe: true, blending: AdditiveBlending, depthWrite: false, uniforms: uniforms() });
+    // A second, larger wire shell turning the other way gives the core depth: two lattices that cross as they move.
+    const outerMat = new ShaderMaterial({ vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true, wireframe: true, blending: AdditiveBlending, depthWrite: false, uniforms: uniforms() });
     const coreMat = new ShaderMaterial({ vertexShader: VERTEX, fragmentShader: CORE_FRAGMENT, transparent: true, blending: AdditiveBlending, depthWrite: false, uniforms: uniforms() });
     const ring = () => new MeshBasicMaterial({ color: accent.clone(), transparent: true, opacity: 0.85, blending: AdditiveBlending, depthWrite: false });
-    const swarmGeo = new BufferGeometry(); swarmGeo.setAttribute("position", new Float32BufferAttribute(cloud(detail >= 12 ? 220 : 90), 3));
+    const swarmGeo = new BufferGeometry(); swarmGeo.setAttribute("position", new Float32BufferAttribute(cloud(detail >= 12 ? 420 : 120), 3));
     const dialGeo = new BufferGeometry(); dialGeo.setAttribute("position", new Float32BufferAttribute(dial(1.52), 3));
     const barsGeo = new BufferGeometry(); barsGeo.setAttribute("position", new Float32BufferAttribute(spectrum(), 3));
     const haloMat = new ShaderMaterial({ vertexShader: HALO_VERTEX, fragmentShader: HALO_FRAGMENT, transparent: true, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, uniforms: { uTime: { value: 0 }, uAmp: { value: 0 }, uColor: { value: accent.clone() } } });
     const dial2Geo = new BufferGeometry(); dial2Geo.setAttribute("position", new Float32BufferAttribute(dial(1.17, 48), 3));
     return {
-      shellMat, coreMat, ringA: ring(), ringB: ring(), ringC: ring(),
+      shellMat, outerMat, coreMat, ringA: ring(), ringB: ring(), ringC: ring(),
       geoA: new TorusGeometry(1.26, 0.02, 8, 160, TAU * 0.86), geoB: new TorusGeometry(1.08, 0.014, 8, 128, TAU * 0.62), geoC: new TorusGeometry(1.42, 0.01, 6, 160, TAU * 0.4),
       swarmGeo, swarmMat: new PointsMaterial({ color: accent.clone(), size: 0.026, transparent: true, opacity: 0.9, blending: AdditiveBlending, depthWrite: false, sizeAttenuation: true }),
       dialGeo, dialMat: new LineBasicMaterial({ color: accent.clone(), transparent: true, opacity: 0.55, blending: AdditiveBlending, depthWrite: false }),
@@ -75,7 +77,7 @@ function Reactor({ state, amplitude, fps, still, detail }: { state: AvatarState;
     };
   }, [accent, detail]);
   useEffect(() => () => {
-    parts.shellMat.dispose(); parts.coreMat.dispose(); parts.ringA.dispose(); parts.ringB.dispose(); parts.ringC.dispose();
+    parts.shellMat.dispose(); parts.outerMat.dispose(); parts.coreMat.dispose(); parts.ringA.dispose(); parts.ringB.dispose(); parts.ringC.dispose();
     parts.geoA.dispose(); parts.geoB.dispose(); parts.geoC.dispose(); parts.swarmGeo.dispose(); parts.swarmMat.dispose(); parts.dialGeo.dispose(); parts.dialMat.dispose();
     parts.dial2Geo.dispose(); parts.dial2Mat.dispose(); parts.burstGeo.dispose(); parts.burstMat.dispose(); parts.barsGeo.dispose(); parts.barsMat.dispose(); parts.haloMat.dispose();
   }, [parts]);
@@ -102,12 +104,14 @@ function Reactor({ state, amplitude, fps, still, detail }: { state: AvatarState;
       lay(pos.array as Float32Array, 1.74, (i) => 0.03 + 0.2 * barLevel(state, i, BARS, t, amp));
       pos.needsUpdate = true; bars.current.rotation.x = 1.15; bars.current.rotation.z = still ? 0 : t * 0.04;
     }
-    for (const mat of [parts.shellMat, parts.coreMat]) {
+    for (const mat of [parts.shellMat, parts.outerMat, parts.coreMat]) {
       const u = mat.uniforms; u.uTime.value = t; u.uPulse.value = m.pulse; u.uAmp.value = amp; (u.uColor.value as Color).copy(color);
     }
     for (const mat of [parts.ringA, parts.ringB, parts.ringC, parts.swarmMat, parts.dialMat, parts.dial2Mat, parts.burstMat]) mat.color.copy(color);
     const spin = m.spin;
     if (shell.current) { shell.current.rotation.y = still ? 0.4 : t * spin * 0.5; shell.current.rotation.x = still ? 0.2 : Math.sin(t * 0.2) * 0.15; }
+    if (outer.current) { outer.current.rotation.y = still ? -0.3 : -t * spin * 0.35; outer.current.rotation.z = still ? 0.15 : Math.sin(t * 0.17) * 0.2; outer.current.scale.setScalar(1.18 + 0.05 * amp + (still ? 0 : 0.02 * Math.sin(t * m.pulse * 0.5))); }
+    if (swarm2.current) { swarm2.current.rotation.y = still ? -0.4 : -t * (0.05 + spin * 0.09); swarm2.current.rotation.z = still ? 0.6 : t * 0.04; }
     if (core.current) core.current.scale.setScalar(0.46 + (still ? 0 : 0.05 * Math.sin(t * m.pulse)) + 0.16 * amp);
     if (a.current) { a.current.rotation.set(1.2 + (still ? 0 : Math.sin(t * 0.3) * 0.2), 0.1, still ? 0.6 : t * spin * 1.4 + 0.6); }
     if (b.current) { b.current.rotation.set(0.5, still ? 0.8 : t * spin * 1.1, 0.3); }
@@ -127,6 +131,7 @@ function Reactor({ state, amplitude, fps, still, detail }: { state: AvatarState;
       <mesh ref={halo} material={parts.haloMat} position={[0, 0, -0.6]}><planeGeometry args={[4.4, 4.4]} /></mesh>
       <lineSegments ref={bars} geometry={parts.barsGeo} material={parts.barsMat} />
       <mesh ref={shell} material={parts.shellMat}><icosahedronGeometry args={[1, detail >= 12 ? 2 : 1]} /></mesh>
+      <mesh ref={outer} material={parts.outerMat}><icosahedronGeometry args={[1, 1]} /></mesh>
       <mesh ref={core} material={parts.coreMat}><icosahedronGeometry args={[1, 3]} /></mesh>
       <mesh ref={a} material={parts.ringA} geometry={parts.geoA} />
       <mesh ref={b} material={parts.ringB} geometry={parts.geoB} />
@@ -135,6 +140,7 @@ function Reactor({ state, amplitude, fps, still, detail }: { state: AvatarState;
       <lineSegments ref={dial2} geometry={parts.dial2Geo} material={parts.dial2Mat} />
       <mesh ref={burst} geometry={parts.burstGeo} material={parts.burstMat} visible={false} />
       <points ref={swarm} geometry={parts.swarmGeo} material={parts.swarmMat} />
+      <points ref={swarm2} geometry={parts.swarmGeo} material={parts.swarmMat} scale={0.93} />
     </group>
   );
 }

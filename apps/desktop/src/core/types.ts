@@ -159,6 +159,9 @@ export interface ControlBridge {
   /** Is there a newer release? Read only. `updateOpen` shows the release page in the browser. */
   updateCheck(): Promise<UpdateView>;
   updateOpen(): Promise<void>;
+  /** Live facts for the model: the date and time always, a place and the weather only when switched on (ADR-048). */
+  realtime(): Promise<RealtimeView>;
+  setRealtime(p: { on?: boolean; lat?: number; lon?: number; label?: string; tz_min?: number; clear?: boolean }): Promise<RealtimeView>;
   /** What JARVIS keeps on disk that can safely be cleared (ADR-047). */
   storage(): Promise<StorageView>;
   storageClear(id: string): Promise<{ id: string; freed: number }>;
@@ -266,3 +269,5 @@ export type AiAnalytics = {
     claude: { id: string; name: string; cost_micros: number; budget_pct: number | null }[];
   };
 };
+
+export interface RealtimeView { on: boolean; has_place: boolean; lat: number | null; lon: number | null; label: string; tz_min: number }

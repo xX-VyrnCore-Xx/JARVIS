@@ -28,6 +28,19 @@ pub fn harden(
         .tls_config(TlsConfig::builder().root_certs(RootCerts::WebPki).build())
 }
 
+/// The agent for one request. A model that thinks sends nothing until it has an answer, so the first-byte and
+/// read limits follow the request's own time limit instead of the short defaults of `harden` (which would cut a
+/// slow cloud model off after 30 seconds even when the caller allowed a minute).
+pub(crate) fn request_agent(timeout_ms: u64) -> ureq::Agent {
+    let t = Duration::from_millis(timeout_ms.max(1));
+    harden(ureq::Agent::config_builder())
+        .timeout_global(Some(t))
+        .timeout_recv_response(Some(t))
+        .timeout_per_read(Some(t))
+        .build()
+        .into()
+}
+
 pub struct HttpsTransport {
     /// Exact authorities (`host` or `host:port`, lowercase) that may be contacted.
     allowed: Vec<String>,
@@ -59,10 +72,7 @@ impl Transport for HttpsTransport {
         if !self.url_ok(&req.url) || !matches!(req.method, "GET" | "POST") {
             return Err(TransportError::Connect);
         }
-        let agent: ureq::Agent = harden(ureq::Agent::config_builder())
-            .timeout_global(Some(Duration::from_millis(req.timeout_ms.max(1))))
-            .build()
-            .into();
+        let agent = request_agent(req.timeout_ms);
         let result = if req.method == "POST" {
             let mut b = agent.post(&req.url);
             for (k, v) in &req.headers {
@@ -224,6 +234,19 @@ mod tests {
             );
         }
         assert!(!dest.exists());
+    }
+
+    #[test]
+    fn a_slow_model_is_not_cut_off_by_the_short_defaults() {
+        let cfg = request_agent(55_000);
+        let t = cfg.config().timeouts();
+        assert_eq!(t.recv_response, Some(Duration::from_millis(55_000)));
+        assert!(cfg.config().timeout_per_read().is_some());
+        assert_eq!(t.global, Some(Duration::from_millis(55_000)));
+        assert!(
+            t.connect.is_some(),
+            "connecting still has its own short limit"
+        );
     }
 
     #[test]

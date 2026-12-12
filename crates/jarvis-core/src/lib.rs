@@ -39,6 +39,7 @@ pub mod policy;
 pub mod polish;
 pub mod proactive;
 pub mod proc;
+pub mod realtime;
 pub mod recovery;
 pub mod screen;
 pub mod speech;
@@ -219,6 +220,8 @@ pub struct Core {
     credentials: Mutex<Option<Arc<dyn jarvis_privacy::keystore::KeyStore>>>,
     github: Mutex<Option<Arc<github::Github>>>,
     web: Mutex<Option<Arc<web::WebNet>>>,
+    /// The last weather line read for the live facts: when, for which rounded place, and the text (empty = a miss).
+    realtime_cache: Mutex<Option<(i64, String, String)>>,
     ui: Mutex<Option<Arc<dyn jarvis_tools::ui::Ui>>>,
     /// When the last action on a window ran: actions are at least 300 ms apart (ADR-039).
     ui_last: Mutex<Option<std::time::Instant>>,
@@ -368,6 +371,7 @@ impl Core {
             credentials: Mutex::new(None),
             github: Mutex::new(None),
             web: Mutex::new(None),
+            realtime_cache: Mutex::new(None),
             ui: Mutex::new(None),
             ui_last: Mutex::new(None),
             ui_owner_wait: Mutex::new(std::time::Duration::from_secs(30)),
@@ -1324,6 +1328,26 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
             let v = json_of(&text()?)?;
             let on = v.get("on").and_then(serde_json::Value::as_bool).ok_or_else(|| JarvisError::new(ErrorCode::InvalidArgument, "on is true or false"))?;
             Ok(core.mail_cloud(on)?.to_string().into_bytes())
+        }
+        "get.realtime" => Ok(core.realtime_view().to_string().into_bytes()),
+        // Owner action: live facts are off until the owner gives a place and switches them on.
+        "realtime.set" => {
+            let v = json_of(&text()?)?;
+            let place = match (v.get("lat").and_then(serde_json::Value::as_f64), v.get("lon").and_then(serde_json::Value::as_f64)) {
+                (Some(a), Some(o)) => Some((a, o)),
+                _ => None,
+            };
+            let tz = v.get("tz_min").and_then(serde_json::Value::as_i64).and_then(|t| i32::try_from(t).ok());
+            Ok(core
+                .realtime_set(
+                    v.get("on").and_then(serde_json::Value::as_bool),
+                    place,
+                    v.get("label").and_then(serde_json::Value::as_str),
+                    tz,
+                    v.get("clear").and_then(serde_json::Value::as_bool).unwrap_or(false),
+                )?
+                .to_string()
+                .into_bytes())
         }
         "get.analytics" => Ok(core.ai_analytics()?.to_string().into_bytes()),
         "analytics.budget" => {

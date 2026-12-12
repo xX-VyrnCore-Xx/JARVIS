@@ -8,6 +8,17 @@ Local builds without the signing key are **unsigned and not notarized** and must
 
 A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/SECURITY.md)): see [BUILD.md](BUILD.md).
 
+## Release 0.9.0: bigger side menu and card sections, no Dot page, cleaner pop-ups, a richer core, slower cloud models no longer cut off
+- **Look:** side menu 19 rem wide with larger entries and separated groups, every section a card, clearer text boxes, pop-ups fade in; the avatar gets a second lattice and a denser particle cloud.
+- **Fixes:** what one page says (saved switch, error, dialog) no longer follows you to the next page; cloud (NIM) requests may take up to 55 s instead of 30 s.
+- **Removed:** the Dot page from the Control Center on Windows and Mac (its core methods remain).
+- **Dashboard (Windows and Mac):** top bar with Overview / Activity / Conversations / Agents / Memory / Settings, status pill, bell, clock; the core on glowing rings; "How can I help you today?" with a prompt box (sends to the first project) and four starting points; softer cards; Updates page (Windows: signed in-app update; Mac: version and the releases page); knowledge on by default in its own folder.
+- **Live facts (Windows and Mac, ADR-048):** JARVIS tells the model the date and time on every turn; with the new "Live facts" page switched on (off by default, needs a place from the device, rounded to about 11 km) it also adds the place name you typed and the weather from Open-Meteo, read at most every 15 minutes. Tests: core `realtime` (3 integration, 2 unit), UI TEST-UX-912, Swift decode test.
+- **Wake word on Windows (ADR-049):** a new helper `jarvis-wake.exe` (Windows' own offline recogniser, no new dependency) so the Voice switch can work; still off until you turn it on and approve. Not proven: that it hears "Jarvis" on your microphone and language.
+- **Mac design pass:** side menu 260 pt with larger entries, a selection bar and dividers between groups; filled text boxes; pop-ups scale in; second lattice on the core; polling pauses while the app is in the background.
+- **Mac not compiled here:** the Swift changes were written without a Swift toolchain; only the `macos` CI job compiles and tests them.
+- **Not proven:** how any screen looks; that the time limit was the owner's NIM failure; the wake word still cannot work on Windows (no microphone code yet).
+
 ## Release 0.8.10: nothing polls while the window is hidden, layout guards, leaner builds
 - **Resources:** every refresh timer pauses while the window is hidden or minimised.
 - **Look:** guards against text or media pushing the layout sideways and against the page jumping when a scroll bar appears; a clear focus ring in high-contrast mode.

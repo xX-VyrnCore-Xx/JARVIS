@@ -41,6 +41,13 @@ final class ServicesDecodeTests: XCTestCase {
         XCTAssertFalse(try dec(GoogleView.self, "{}").attached)
     }
 
+    func testRealtimeDecodesAndDefaultsToOff() throws {
+        let v = try dec(RealtimeView.self, #"{"on":true,"has_place":true,"lat":45.5,"lon":9.2,"label":"Milan","tz_min":60}"#)
+        XCTAssertTrue(v.on); XCTAssertTrue(v.hasPlace); XCTAssertEqual(v.lat, 45.5); XCTAssertEqual(v.label, "Milan")
+        let empty = try dec(RealtimeView.self, "{}")
+        XCTAssertFalse(empty.on); XCTAssertFalse(empty.hasPlace); XCTAssertNil(empty.lat)
+    }
+
     func testDotNotesDecodeAsPlainText() throws {
         let n = try dec(DotNote.self, #"{"id":"dot-1","at":5,"kind":"suggestion","title":"T <b>x</b>","body":"a\nb","sources":["calendar"]}"#)
         XCTAssertEqual(n.kindWords, "Suggestion"); XCTAssertEqual(n.title, "T <b>x</b>"); XCTAssertEqual(n.sources, ["calendar"])

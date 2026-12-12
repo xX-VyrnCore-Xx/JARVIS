@@ -22,9 +22,9 @@ export function healthOf(h: Host | null): number {
   return Math.max(0, Math.min(100, s));
 }
 
-function Panel({ title, icon, aside, children, label }: { title: string; icon: string; aside?: ReactNode; children: ReactNode; label?: string }) {
+function Panel({ title, icon, aside, children, label, id }: { title: string; icon: string; aside?: ReactNode; children: ReactNode; label?: string; id?: string }) {
   return (
-    <section className="hud-panel" aria-label={label ?? title}>
+    <section className="hud-panel" id={id} aria-label={label ?? title}>
       <h2 className="hud-title"><Icon name={icon} size={16} /><span>{title}</span>{aside !== undefined && <span className="hud-aside">{aside}</span>}</h2>
       {children}
     </section>
@@ -49,7 +49,7 @@ export function SystemPanel({ host, view }: { host: Host | null; view: View }) {
   const swap = host ? Math.min(100, Math.round(((host.swap_used_mib ?? 0) / 4096) * 100)) : 0;
   const measured = [host?.cpu_percent, host?.ram_used_percent, host?.ssd_used_percent, host?.gpu_percent].some((v) => v != null);
   const C = 2 * Math.PI * 15.9;
-  const hist: Record<string, number[]> = { CPU: useHistory(host?.cpu_percent), RAM: useHistory(host?.ram_used_percent), SSD: useHistory(host?.ssd_used_percent), GPU: useHistory(host?.gpu_percent) };
+  const hist: Record<string, number[]> = { CPU: useHistory(host?.cpu_percent), RAM: useHistory(host?.ram_used_percent), Storage: useHistory(host?.ssd_used_percent), GPU: useHistory(host?.gpu_percent) };
   return (
     <Panel title="System status" icon="mac">
       <div className="hud-system">
@@ -62,7 +62,7 @@ export function SystemPanel({ host, view }: { host: Host | null; view: View }) {
         </figure>
         {measured ? (
           <ul className="hud-bars" aria-label="Measured load of this Mac">
-            {([["CPU", host?.cpu_percent], ["RAM", host?.ram_used_percent], ["SSD", host?.ssd_used_percent], ["GPU", host?.gpu_percent]] as [string, number | null | undefined][]).map(([name, v]) => (
+            {([["CPU", host?.cpu_percent], ["RAM", host?.ram_used_percent], ["Storage", host?.ssd_used_percent], ["GPU", host?.gpu_percent]] as [string, number | null | undefined][]).map(([name, v]) => (
               <Bar key={name} label={name} pct={v ?? 0} text={v == null ? "–" : `${v}%`} history={hist[name]} />
             ))}
           </ul>
@@ -75,8 +75,16 @@ export function SystemPanel({ host, view }: { host: Host | null; view: View }) {
           </ul>
         )}
       </div>
+      <p className="hud-foot"><span className="hud-foot-dot" aria-hidden="true" />{running} {running === 1 ? "task" : "tasks"} active<span aria-hidden="true"> · </span>Uptime {uptime()}</p>
     </Panel>
   );
+}
+
+const STARTED = Date.now();
+/** How long this window has been open, in the shortest honest words (it is the window's uptime, not the machine's). */
+function uptime(): string {
+  const m = Math.floor((Date.now() - STARTED) / 60_000);
+  return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`;
 }
 
 const AGENT_ICON: Record<string, string> = { reader: "book", researcher: "spark", coder: "tool", writer: "chat", analyst: "flow" };
@@ -88,11 +96,11 @@ export function AgentsPanel({ agents }: { agents: AgentsView | null }) {
     <Panel title="Agents" icon="agent" aside={`${live.size} active`}>
       {profiles.length === 0 ? <p className="note">No helpers are defined yet.</p> : (
         <ul className="hud-agents" aria-label="Helper profiles">
-          {profiles.slice(0, 8).map((p) => (
+          {profiles.slice(0, 8).map((p, i) => (
             <li key={p.name} className={live.has(p.name) ? "hud-agent on" : "hud-agent"}>
-              <Icon name={AGENT_ICON[p.name] ?? "agent"} size={20} />
-              <span>{p.name}</span>
-              <span className="sr-only">{live.has(p.name) ? ", active" : ", idle"}</span>
+              <span className={`tile tone-${i % 8}`}><Icon name={AGENT_ICON[p.name] ?? "agent"} size={18} /></span>
+              <span className="hud-agent-name">{p.name}</span>
+              <span className="hud-agent-state">{live.has(p.name) ? "Active" : "Idle"}</span>
               <span className="hud-led" aria-hidden="true" />
             </li>
           ))}
@@ -102,21 +110,22 @@ export function AgentsPanel({ agents }: { agents: AgentsView | null }) {
   );
 }
 
-export function ActivityPanel({ view }: { view: View }) {
+export function ActivityPanel({ view, onAll }: { view: View; onAll?: () => void }) {
   const recent = view.tasks.slice(0, 4);
   return (
-    <Panel title="Recent activity" icon="work">
+    <Panel title="Recent Activity" icon="work">
       {recent.length === 0 ? <p className="note">Nothing has run yet.</p> : (
         <ul className="hud-list">
-          {recent.map((t) => (
+          {recent.map((t, i) => (
             <li key={t.id} className={`hud-item hud-${t.state === "DONE" ? "ok" : t.state === "RUNNING" || t.state === "QUEUED" ? "warn" : "idle"}`}>
-              <span className="hud-dot" aria-hidden="true" />
-              <span className="mono">{t.id.slice(0, 8)}</span>
-              <span className="hud-when">{STATE_WORDS[t.state] ?? t.state}{t.origin === "autonomous" ? ", by JARVIS" : ""}</span>
+              <span className={`tile tone-${(i + 2) % 8}`}><Icon name={t.origin === "autonomous" ? "spark" : "work"} size={16} /></span>
+              <span className="hud-text"><span className="hud-name mono">{t.id.slice(0, 8)}</span><span className="hud-when">{STATE_WORDS[t.state] ?? t.state}{t.origin === "autonomous" ? ", by JARVIS" : ""}</span></span>
+              {t.state === "DONE" && <span className="hud-check" aria-hidden="true"><Icon name="check" size={14} /></span>}
             </li>
           ))}
         </ul>
       )}
+      {onAll && <button type="button" className="hud-link" onClick={onAll}>View all activity <span aria-hidden="true">→</span></button>}
     </Panel>
   );
 }
@@ -143,11 +152,11 @@ export function GoalsPanel() {
   const change = (next: Goal[]) => { setItems(next); saveGoals(next); };
   const done = items.filter((g) => g.done).length;
   return (
-    <Panel title="Today's goals" icon="decisions" aside={`${done} / ${items.length}`}>
+    <Panel title="Today's Goals" icon="decisions" aside={`${done}/${items.length}`}>
       <ul className="hud-goals" aria-label="Goals">
         {items.map((g) => (
           <li key={g.id} className={g.done ? "hud-goal done" : "hud-goal"}>
-            <label className="check"><input type="checkbox" checked={g.done} onChange={() => change(items.map((x) => x.id === g.id ? { ...x, done: !x.done } : x))} /> <span>{g.text}</span></label>
+            <label className="check"><input type="checkbox" checked={g.done} onChange={() => change(items.map((x) => x.id === g.id ? { ...x, done: !x.done } : x))} /> <span className="check-circle" aria-hidden="true"><Icon name="check" size={12} /></span> <span>{g.text}</span></label>
             <button type="button" className="hud-x" aria-label={`Remove goal ${g.text}`} onClick={() => change(items.filter((x) => x.id !== g.id))}>×</button>
           </li>
         ))}
@@ -155,7 +164,7 @@ export function GoalsPanel() {
       {items.length === 0 && <p className="note">No goals yet. They stay on this Mac.</p>}
       <form className="hud-add" onSubmit={(e) => { e.preventDefault(); const t = draft.trim().slice(0, 80); if (!t || items.length >= 12) return; setDraft(""); change([...items, { id: crypto.randomUUID(), text: t, done: false }]); }}>
         <label className="sr-only" htmlFor="goal-new">New goal</label>
-        <input id="goal-new" value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={80} placeholder="Add a goal" />
+        <input id="goal-new" value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={80} placeholder="+ Add goal" />
       </form>
     </Panel>
   );
@@ -166,15 +175,19 @@ export function ProjectsPanel({ projects }: { projects: ProjectSummary[] | null 
     <Panel title="Projects" icon="book">
       {projects === null ? <p className="note">Reading…</p> : projects.length === 0 ? <p className="note">No projects yet: make one in the Workspace.</p> : (
         <ul className="hud-list">
-          {projects.slice(0, 4).map((p) => (
-            <li key={p.id} className="hud-item hud-ok hud-project">
-              <span className="hud-dot" aria-hidden="true" /><span className="hud-name">{p.name}</span>
-              <span className="hud-when">{p.tasks > 0 && p.tasks_done !== undefined ? `${Math.round((p.tasks_done / p.tasks) * 100)}%` : `${p.tasks} tasks, ${p.artifacts} files`}</span>
-              {p.tasks > 0 && p.tasks_done !== undefined && (
-                <span className="hud-track" role="progressbar" aria-label={`${p.name} progress`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((p.tasks_done / p.tasks) * 100)}><span className="hud-fill" style={{ width: `${(p.tasks_done / p.tasks) * 100}%` }} /></span>
-              )}
-            </li>
-          ))}
+          {projects.slice(0, 4).map((p, i) => {
+            const pct = p.tasks > 0 && p.tasks_done !== undefined ? Math.round((p.tasks_done / p.tasks) * 100) : null;
+            return (
+              <li key={p.id} className="hud-item hud-project">
+                <span className={`tile tone-${(i + 4) % 8}`}><Icon name="folder" size={18} /></span>
+                <span className="hud-text"><span className="hud-name">{p.name}</span><span className="hud-when">{`${p.tasks} tasks · ${p.artifacts} files`}</span></span>
+                {pct !== null && <span className="hud-pct">{pct}%</span>}
+                {pct !== null && (
+                  <span className="hud-track" role="progressbar" aria-label={`${p.name} progress`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><span className="hud-fill" style={{ width: `${pct}%` }} /></span>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
     </Panel>
@@ -193,13 +206,14 @@ export function noticesOf(view: View): { key: string; icon: string; title: strin
 }
 
 export function NoticesPanel({ view }: { view: View }) {
-  const list = noticesOf(view);
+  const [cleared, setCleared] = useState<string[]>([]);
+  const list = noticesOf(view).filter((n) => !cleared.includes(n.key));
   return (
-    <Panel title="Notices" icon="problems" aside={list.length ? String(list.length) : undefined}>
+    <Panel id="notices" title="Notifications" icon="bell" aside={list.length > 0 ? <button type="button" className="hud-link hud-clear" onClick={() => setCleared(noticesOf(view).map((n) => n.key))}>Clear all</button> : undefined}>
       {list.length === 0 ? <p className="note">Nothing new.</p> : (
         <ul className="hud-notices" aria-label="Notices">
-          {list.map((n) => (
-            <li key={n.key} className="hud-notice"><span className="readout-icon"><Icon name={n.icon} size={18} /></span><span className="readout-text"><span className="readout-label">{n.title}</span><span className="readout-value">{n.text}</span></span></li>
+          {list.map((n, i) => (
+            <li key={n.key} className="hud-notice"><span className={`tile tone-${(i * 3 + 1) % 8}`}><Icon name={n.icon} size={16} /></span><span className="readout-text"><span className="readout-label">{n.title}</span><span className="readout-value">{n.text}</span></span></li>
           ))}
         </ul>
       )}

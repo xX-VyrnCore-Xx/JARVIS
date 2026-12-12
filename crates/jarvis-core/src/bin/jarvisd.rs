@@ -88,12 +88,25 @@ fn main() {
             PathBuf::from(h),
         )));
     }
-    // Knowledge: only the folders the owner lists in `knowledge.roots`; nothing is indexed until asked.
-    if let Some(c) = loaded.as_ref().filter(|c| !c.knowledge.roots.is_empty()) {
-        let roots: Vec<PathBuf> = c.knowledge.roots.iter().map(PathBuf::from).collect();
-        match core.attach_knowledge(&roots) {
-            Ok(()) => println!("knowledge attached ({} folder(s))", roots.len()),
-            Err(e) => eprintln!("knowledge not attached: {e}"),
+    // Knowledge: the folders the owner lists in `knowledge.roots` and, with none listed, one folder of its own
+    // inside the app's data directory (`<data>/knowledge`), so the engine is on and reads nothing else. The
+    // owner drops notes there or adds real folders; nothing is indexed until asked.
+    {
+        let mut roots: Vec<PathBuf> = loaded
+            .as_ref()
+            .map(|c| c.knowledge.roots.iter().map(PathBuf::from).collect())
+            .unwrap_or_default();
+        if roots.is_empty() {
+            let own = PathBuf::from(&data).join("knowledge");
+            if std::fs::create_dir_all(&own).is_ok() {
+                roots.push(own);
+            }
+        }
+        if !roots.is_empty() {
+            match core.attach_knowledge(&roots) {
+                Ok(()) => println!("knowledge attached ({} folder(s))", roots.len()),
+                Err(e) => eprintln!("knowledge not attached: {e}"),
+            }
         }
     }
     // Tools: only the folders listed in `tools.roots` and those the owner added through an approval

@@ -158,7 +158,7 @@ struct ActionPage: View {
                     }
                 }
                 HStack {
-                    TextField("Folder to allow (full path)", text: $folder).textFieldStyle(.roundedBorder).autocorrectionDisabled()
+                    TextField("Folder to allow (full path)", text: $folder).textFieldStyle(.plain).jarvisField().autocorrectionDisabled()
                     Button("Ask to allow") { let f = folder.trimmingCharacters(in: .whitespaces); folder = ""; Task { await model.askFolder(f) } }.disabled(folder.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
@@ -172,7 +172,7 @@ struct ActionPage: View {
                     }
                     HStack {
                         Picker("Search by", selection: $byText) { Text("file name").tag(false); Text("text inside").tag(true) }.frame(maxWidth: 240)
-                        TextField("Search for", text: $query).textFieldStyle(.roundedBorder).onSubmit { Task { await model.search(byText: byText, query) } }
+                        TextField("Search for", text: $query).textFieldStyle(.plain).jarvisField().onSubmit { Task { await model.search(byText: byText, query) } }
                         Button("Search") { Task { await model.search(byText: byText, query) } }
                     }
                     if let m = model.matches {
@@ -184,12 +184,12 @@ struct ActionPage: View {
                     }
                     Divider()
                     HStack {
-                        TextField("New file name", text: $name).textFieldStyle(.roundedBorder)
-                        TextField("Content", text: $content).textFieldStyle(.roundedBorder)
+                        TextField("New file name", text: $name).textFieldStyle(.plain).jarvisField()
+                        TextField("Content", text: $content).textFieldStyle(.plain).jarvisField()
                         Button("Ask to create the file") { let n = name.trimmingCharacters(in: .whitespaces); let c = content; name = ""; content = ""; Task { await model.ask(.create(path: join(d, n), content: c)) } }.disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
                     HStack {
-                        TextField("New folder name", text: $dirName).textFieldStyle(.roundedBorder)
+                        TextField("New folder name", text: $dirName).textFieldStyle(.plain).jarvisField()
                         Button("Ask to create the folder") { let n = dirName.trimmingCharacters(in: .whitespaces); dirName = ""; Task { await model.ask(.mkdir(path: join(d, n))) } }.disabled(dirName.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
                 }
@@ -204,7 +204,7 @@ struct ActionPage: View {
                         Button("Ask to replace the content") { Task { await model.ask(.write(path: f.path, content: model.draft)) } }
                     }
                     HStack {
-                        TextField("Move to (full path)", text: $moveTo).textFieldStyle(.roundedBorder)
+                        TextField("Move to (full path)", text: $moveTo).textFieldStyle(.plain).jarvisField()
                         Button("Ask to move") { let t = moveTo.trimmingCharacters(in: .whitespaces); moveTo = ""; Task { await model.ask(.move(path: f.path, to: t)) } }.disabled(moveTo.trimmingCharacters(in: .whitespaces).isEmpty)
                         Button("Ask to move to the Trash", role: .destructive) { Task { await model.ask(.delete(path: f.path)) } }
                     }
@@ -218,11 +218,11 @@ struct ActionPage: View {
             Text("Nothing runs until you approve the exact command. Only system programs run (for example /bin/ls or /usr/bin/grep); to run a script, use a system interpreter such as /bin/sh with the script as an argument. The program works on a copy of the working folder in a sandbox with no network, and the copy is never written back unless you tick the box. Dangerous commands are refused outright.").font(.callout).foregroundStyle(Theme.muted)
             if model.folders.isEmpty { Text("No folder is allowed yet: allow one in Files first.").foregroundStyle(Theme.muted) }
             else {
-                TextField("Program (a system program, full path)", text: $program).textFieldStyle(.roundedBorder).autocorrectionDisabled()
+                TextField("Program (a system program, full path)", text: $program).textFieldStyle(.plain).jarvisField().autocorrectionDisabled()
                 Text("Arguments, one per line").font(.caption).foregroundStyle(Theme.muted)
                 TextEditor(text: $args).frame(height: 70).font(.callout.monospaced())
                 Picker("Working folder", selection: Binding(get: { cwd.isEmpty ? model.folders[0] : cwd }, set: { cwd = $0 })) { ForEach(model.folders, id: \.self) { Text($0).tag($0) } }
-                TextField("Stop after (seconds, 1 to 120)", text: $timeout).textFieldStyle(.roundedBorder).frame(maxWidth: 260)
+                TextField("Stop after (seconds, 1 to 120)", text: $timeout).textFieldStyle(.plain).jarvisField().frame(maxWidth: 260)
                 Toggle("May change files in the working folder", isOn: $write)
                 Button("Ask to run") {
                     let a = args.split(separator: "\n", omittingEmptySubsequences: true).map(String.init)

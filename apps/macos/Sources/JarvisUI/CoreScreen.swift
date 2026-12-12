@@ -10,10 +10,13 @@ public struct CoreScreen: View {
     public var onCancel: (String) -> Void
     public var onControl: (() -> Void)?
     public var dashboard: DashboardModel?
+    public var onOpen: ((ControlPage) -> Void)?
 
     @State private var tray = false
+    @State private var draft = ""
 
-    public init(view: CoreView, link: CoreLink, onDecide: @escaping (String, Bool) -> Void, onCancel: @escaping (String) -> Void, onControl: (() -> Void)? = nil, dashboard: DashboardModel? = nil) {
+    public init(view: CoreView, link: CoreLink, onDecide: @escaping (String, Bool) -> Void, onCancel: @escaping (String) -> Void, onControl: (() -> Void)? = nil, dashboard: DashboardModel? = nil, onOpen: ((ControlPage) -> Void)? = nil) {
+        self.onOpen = onOpen
         self.view = view; self.link = link; self.onDecide = onDecide; self.onCancel = onCancel; self.onControl = onControl; self.dashboard = dashboard
     }
 
@@ -41,38 +44,71 @@ public struct CoreScreen: View {
             if let a = view.approvals.first {
                 Color.black.opacity(0.55).ignoresSafeArea()
                 DecisionDialog(approval: a, tint: tint, onDecide: onDecide)
+                    .transition(.scale(scale: 0.96).combined(with: .opacity))
             }
         }
+        .animation(.easeOut(duration: 0.18), value: view.approvals.first?.id)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("JARVIS")
         .buttonStyle(.jarvis)
     }
 
     private var header: some View {
-        HStack {
-            Text("JARVIS").font(.system(size: 20, weight: .semibold, design: .rounded)).foregroundStyle(Theme.text)
-            Spacer()
+        HStack(spacing: 18) {
+            Text("JARVIS").font(.system(size: 20, weight: .semibold, design: .rounded)).tracking(2).foregroundStyle(Theme.text)
+            Spacer(minLength: 8)
+            HStack(spacing: 4) {
+                Label("Overview", systemImage: "square.grid.2x2")
+                    .padding(.horizontal, 14).padding(.vertical, 7)
+                    .background(tint.opacity(0.2), in: Capsule())
+                    .overlay(Capsule().stroke(tint.opacity(0.45)))
+                    .foregroundStyle(Theme.text)
+                    .accessibilityAddTraits(.isSelected)
+                tab("Activity", "waveform.path.ecg") { tray.toggle() }
+                tab("Conversations", "bubble.left") { open(.chat) }
+                tab("Agents", "person.2") { open(.agents) }
+                tab("Memory", "brain") { open(.memory) }
+                tab("Settings", "gearshape") { onControl?() }
+            }
+            Spacer(minLength: 8)
             HStack(spacing: 8) {
                 Circle().fill(tint).frame(width: 9, height: 9).shadow(color: tint.opacity(0.8), radius: 5)
-                Text(status).font(.callout).foregroundStyle(Theme.muted)
+                Text(fine ? "All Systems Operational" : status).font(.callout).foregroundStyle(Theme.text)
             }
-            .padding(.horizontal, 13).padding(.vertical, 4)
+            .padding(.horizontal, 13).padding(.vertical, 5)
             .background(.ultraThinMaterial, in: Capsule())
             .overlay(Capsule().stroke(Theme.border.opacity(0.55)))
+            Button { onControl?() } label: { Image(systemName: "bell") }
+                .buttonStyle(.plain).foregroundStyle(Theme.muted)
+                .accessibilityLabel("\(view.notices.count) notices")
+                .overlay(alignment: .topTrailing) {
+                    if !view.notices.isEmpty {
+                        Text("\(view.notices.count)").font(.caption2.weight(.bold)).foregroundStyle(Theme.onAccent)
+                            .padding(.horizontal, 4).background(Theme.danger, in: Capsule()).offset(x: 8, y: -6)
+                            .accessibilityHidden(true)
+                    }
+                }
+            TimelineView(.periodic(from: .now, by: 20)) { ctx in
+                VStack(alignment: .trailing, spacing: 0) {
+                    Text(ctx.date, format: .dateTime.hour().minute()).font(.title3.weight(.medium)).foregroundStyle(Theme.text)
+                    Text(ctx.date, format: .dateTime.weekday(.abbreviated).day().month(.abbreviated)).font(.caption).foregroundStyle(Theme.muted)
+                }
+                .accessibilityElement(children: .combine)
+            }
         }
+    }
+
+    private var fine: Bool { link == .live && mood != .error && mood != .attention }
+
+    private func open(_ p: ControlPage) { if let onOpen { onOpen(p) } else { onControl?() } }
+
+    private func tab(_ title: String, _ icon: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) { Label(title, systemImage: icon).padding(.horizontal, 12).padding(.vertical, 7) }
+            .buttonStyle(.plain).foregroundStyle(Theme.muted)
     }
 
     private var bar: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                let n = activeCount(view.tasks)
-                Button { tray.toggle() } label: { Label(n > 0 ? "Activity (\(n))" : "Activity", systemImage: "bolt") }
-                    .accessibilityHint(tray ? "Hide recent work" : "Show recent work")
-                if let onControl {
-                    Button { onControl() } label: { Label("Control Center", systemImage: "shield") }
-                }
-                Spacer()
-            }
             if tray {
                 Panel(title: "Recent work", icon: "bolt", tint: tint) {
                     if view.tasks.isEmpty {
@@ -100,7 +136,7 @@ public struct CoreScreen: View {
         VStack(spacing: 12) {
             if let d = dashboard { SystemPanel(model: d, activeTasks: activeCount(view.tasks), tint: tint); AgentsPanel(model: d, tint: tint) }
             else { placeholder("System"); placeholder("Agents") }
-            Panel(title: "Recent activity", icon: "bolt", tint: tint) {
+            Panel(title: "Recent Activity", icon: "bolt", tint: tint) {
                 if view.activity.isEmpty {
                     Text("Nothing has run yet.").foregroundStyle(Theme.muted)
                 } else {
@@ -123,7 +159,7 @@ public struct CoreScreen: View {
         VStack(spacing: 12) {
             if let d = dashboard { GoalsPanel(model: d, tint: tint); ProjectsPanel(model: d, tint: tint) }
             else { placeholder("Goals"); placeholder("Projects") }
-            Panel(title: "Notices", icon: "exclamationmark.bubble", tint: tint) {
+            Panel(title: "Notifications", icon: "exclamationmark.bubble", tint: tint) {
                 if view.notices.isEmpty {
                     Text("Nothing new.").foregroundStyle(Theme.muted)
                 } else {
@@ -155,21 +191,76 @@ public struct CoreScreen: View {
     }
 
     private var stage: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 12) {
             Spacer()
             Orb(mood: mood, speaking: view.speaking, tint: tint)
-            Text(status).font(.title3).foregroundStyle(Theme.muted).accessibilityHidden(true)
+                .background(alignment: .bottom) { rings.offset(y: 26) }
+                .padding(.bottom, 24)
+            Text(status).font(.callout).foregroundStyle(tint).accessibilityHidden(true)
+            Text("How can I help you today?").font(.system(size: 30, weight: .light)).foregroundStyle(Theme.text).accessibilityHidden(true)
             if let p = problemLine(view.incidents.count) {
                 Text(p).foregroundStyle(Theme.danger).accessibilityAddTraits(.isStaticText)
             }
-            HStack(spacing: 12) {
-                Image(systemName: view.listening ? "mic.fill" : "mic.slash").foregroundStyle(view.listening ? tint : Theme.muted)
-                Image(systemName: view.speaking ? "speaker.wave.2.fill" : "speaker.slash").foregroundStyle(view.speaking ? tint : Theme.muted)
+            askBox
+            HStack(spacing: 10) {
+                chip("Research", "magnifyingglass", "Research: ")
+                chip("Code", "chevron.left.forwardslash.chevron.right", "Write code: ")
+                chip("Plan", "list.clipboard", "Make a plan for: ")
+                chip("Automate", "bolt", "Automate: ")
             }
-            .font(.title3)
             Spacer()
         }
         .frame(maxWidth: .infinity)
+    }
+
+    private var rings: some View {
+        ZStack {
+            ForEach(0..<4, id: \.self) { i in
+                Ellipse().stroke(tint.opacity(0.6 - 0.13 * Double(i)), lineWidth: 1.5)
+                    .frame(width: 150 + CGFloat(i) * 90, height: 30 + CGFloat(i) * 22)
+                    .shadow(color: tint.opacity(0.45), radius: 8)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private var askBox: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "paperclip").foregroundStyle(Theme.muted)
+            TextField("Ask JARVIS anything…", text: $draft).textFieldStyle(.plain).foregroundStyle(Theme.text)
+                .accessibilityLabel("Ask JARVIS")
+                .onSubmit { send() }
+            Image(systemName: view.listening ? "mic.fill" : "mic.slash").foregroundStyle(view.listening ? tint : Theme.muted)
+                .accessibilityLabel(view.listening ? "Microphone open" : "Microphone off")
+            Button { send() } label: {
+                Image(systemName: "arrow.up").font(.body.weight(.bold)).foregroundStyle(Theme.onAccent)
+                    .frame(width: 34, height: 34).background(tint, in: Circle())
+            }
+            .buttonStyle(.plain).accessibilityLabel("Send")
+            .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || dashboard == nil)
+        }
+        .padding(.leading, 16).padding(.trailing, 6).padding(.vertical, 6)
+        .background(.ultraThinMaterial, in: Capsule())
+        .overlay(Capsule().stroke(tint.opacity(0.5)))
+        .shadow(color: tint.opacity(0.25), radius: 12)
+        .frame(maxWidth: 520)
+        .overlay(alignment: .bottom) {
+            if let d = dashboard, !d.askProblem.isEmpty { Text(d.askProblem).font(.caption).foregroundStyle(Theme.danger).offset(y: 22) }
+        }
+    }
+
+    private func chip(_ title: String, _ icon: String, _ prefix: String) -> some View {
+        Button { draft = prefix } label: {
+            Label(title, systemImage: icon).padding(.horizontal, 14).padding(.vertical, 7)
+                .background(.ultraThinMaterial, in: Capsule()).overlay(Capsule().stroke(Theme.border.opacity(0.55)))
+        }
+        .buttonStyle(.plain).foregroundStyle(Theme.text)
+    }
+
+    private func send() {
+        guard let d = dashboard else { return }
+        let t = draft
+        Task { if await d.ask(t) { draft = ""; open(.chat) } }
     }
 }
 
@@ -182,14 +273,14 @@ struct Panel<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label(title.uppercased(), systemImage: icon)
-                .font(.caption.weight(.semibold)).tracking(1.2).foregroundStyle(Theme.text)
+            Label(title, systemImage: icon)
+                .font(.headline).foregroundStyle(Theme.text)
             content()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 14).padding(.vertical, 10)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border.opacity(0.55)))
+        .padding(.horizontal, 16).padding(.vertical, 12)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.border.opacity(0.5)))
         .shadow(color: tint.opacity(0.12), radius: 10)
     }
 }

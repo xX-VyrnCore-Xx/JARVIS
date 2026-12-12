@@ -107,7 +107,7 @@ struct EnginePage: View {
                     ForEach(k.folders, id: \.self) { Text($0).font(.callout.monospaced()).foregroundStyle(Theme.muted) }
                     Button("Read the folders again") { Task { await model.sync() } }
                     HStack {
-                        TextField("Search your files", text: $model.query).textFieldStyle(.roundedBorder).onSubmit { Task { await model.search() } }
+                        TextField("Search your files", text: $model.query).textFieldStyle(.plain).jarvisField().onSubmit { Task { await model.search() } }
                         Button("Search") { Task { await model.search() } }
                     }
                     ForEach(model.passages) { p in

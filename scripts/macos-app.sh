@@ -35,6 +35,8 @@ cat > "$OUT/JARVIS.app/Contents/Info.plist" <<PLIST
   <key>CFBundleVersion</key><string>${VERSION}</string>
   <key>LSMinimumSystemVersion</key><string>15.0</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSLocationWhenInUseUsageDescription</key><string>JARVIS uses your approximate location, only if you switch on live facts, to tell the model the weather where you are.</string>
+  <key>NSLocationUsageDescription</key><string>JARVIS uses your approximate location, only if you switch on live facts, to tell the model the weather where you are.</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
 </dict></plist>
 PLIST

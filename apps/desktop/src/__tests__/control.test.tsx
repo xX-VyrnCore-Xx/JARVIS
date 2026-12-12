@@ -222,7 +222,7 @@ describe("wake word switch", () => {
 
 describe("updates", () => {
   it("says when there is nothing new, and offers the download page only when there is", async () => {
-    at("overview");
+    at("updates");
     const core = new FakeCore();
     setup(core);
     await userEvent.click(await screen.findByRole("button", { name: "Check for updates" }));
@@ -257,7 +257,7 @@ describe("wake word status", () => {
 
 describe("signed updates (ADR-046)", () => {
   it("installs only after the owner confirms, and 'Not now' installs nothing", async () => {
-    at("overview");
+    at("updates");
     const core = new FakeCore();
     core.updateNow = { ...core.updateNow, latest: "0.3.0", available: true };
     core.signedNow = { configured: true, available: true, current: "0.2.5", latest: "0.3.0", notes: "Better voice." };
@@ -275,7 +275,7 @@ describe("signed updates (ADR-046)", () => {
   });
 
   it("without an update key in the build it falls back to the download page and says why", async () => {
-    at("overview");
+    at("updates");
     const core = new FakeCore();
     core.updateNow = { ...core.updateNow, latest: "0.3.0", available: true };
     core.signedNow = { configured: false, available: false, current: "0.2.5" };

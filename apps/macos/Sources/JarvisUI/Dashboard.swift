@@ -11,6 +11,7 @@ public final class DashboardModel: ObservableObject {
     @Published public var goals: Goals
     @Published public var draft = ""
     @Published public var goalsProblem = ""
+    @Published public var askProblem = ""
     private let hostAPI: any HostAPI
     private let engines: any EnginesAPI
     private let workspace: any WorkspaceAPI
@@ -30,9 +31,33 @@ public final class DashboardModel: ObservableObject {
 
     /// Re-read now and then while the screen is open.
     public func keepFresh() async {
+        var first = true
         while !Task.isCancelled {
-            await refresh()
+            // Nothing is read while the app is in the background (the same as the Windows window when hidden).
+            if first || NSApplication.shared.isActive { await refresh() }
+            first = false
             try? await Task.sleep(nanoseconds: 10_000_000_000)
+        }
+    }
+
+    /// Sends a line from the prompt box to the first project's conversation (made if there is none).
+    /// True when the core took it; otherwise `askProblem` says why in words.
+    public func ask(_ text: String) async -> Bool {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return false }
+        askProblem = ""
+        let ws = workspace
+        do {
+            try await Task.detached { () -> Void in
+                let list = try ws.projects()
+                let id: String
+                if let first = list.first { id = first.id } else { id = try ws.createProject(name: "General") }
+                _ = try ws.say(project: id, conversation: nil, text: t)
+            }.value
+            return true
+        } catch {
+            askProblem = "JARVIS could not take that message. Check that the core is running."
+            return false
         }
     }
 
@@ -50,7 +75,7 @@ struct SystemPanel: View {
     let activeTasks: Int
     let tint: Color
     var body: some View {
-        Panel(title: "System status", icon: "desktopcomputer", tint: tint) {
+        Panel(title: "System Status", icon: "desktopcomputer", tint: tint) {
             if let h = model.host {
                 HStack(alignment: .top, spacing: 12) {
                     VStack {
@@ -106,7 +131,7 @@ struct GoalsPanel: View {
     @ObservedObject var model: DashboardModel
     let tint: Color
     var body: some View {
-        Panel(title: "Today's goals · \(model.goals.doneCount) / \(model.goals.items.count)", icon: "checkmark.circle", tint: tint) {
+        Panel(title: "Today's Goals · \(model.goals.doneCount) / \(model.goals.items.count)", icon: "checkmark.circle", tint: tint) {
             ForEach(model.goals.items) { g in
                 HStack {
                     Toggle(g.text, isOn: Binding(get: { g.done }, set: { _ in model.toggleGoal(g.id) })).strikethrough(g.done)
@@ -115,7 +140,7 @@ struct GoalsPanel: View {
                 }
             }
             if model.goals.items.isEmpty { Text("No goals yet. They stay on this Mac.").foregroundStyle(Theme.muted) }
-            TextField("Add a goal", text: $model.draft).textFieldStyle(.roundedBorder).onSubmit { model.addGoal() }
+            TextField("+ Add goal", text: $model.draft).textFieldStyle(.plain).jarvisField().onSubmit { model.addGoal() }
             if !model.goalsProblem.isEmpty { Text(model.goalsProblem).font(.caption).foregroundStyle(Theme.danger) }
         }
     }

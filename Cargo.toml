@@ -26,6 +26,7 @@ members = [
   "crates/jarvis-winpipe",
   "crates/jarvis-winsandbox",
   "crates/jarvis-winui",
+  "crates/jarvis-winwake",
   "crates/jarvis-workflow",
   "crates/jarvis-config",
   "crates/jarvis-platform",
@@ -34,7 +35,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.8.10"
+version = "0.9.0"
 edition = "2021"
 publish = false
 license = "LicenseRef-Proprietary"

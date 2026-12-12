@@ -15,35 +15,34 @@ import { Logo } from "../ui/Brand";
 import { Icon } from "../ui/Icon";
 import { Appearance } from "./Appearance";
 import { Storage } from "./Storage";
+import { Realtime } from "./Realtime";
 import { Files } from "./Files";
 import { Commands } from "./Commands";
 import { Agent } from "./Agent";
-import { Dot } from "./Dot";
 import { Analytics } from "./Analytics";
 import type { Prefs } from "../theme";
 import { AgentsPanel, DevicesPanel, GithubPanel, GooglePanel, KeysPanel, LearningPanel, ReconcilePanel, WorkflowsPanel } from "./EnginePanels";
 
 export const NAV: [string, string, string][] = [
-  ["overview", "Overview", "core"], ["dot", "Dot", "spark"], ["work", "Running work", "work"],
+  ["overview", "Overview", "core"], ["work", "Running work", "work"],
   ["memory", "Memory", "memory"], ["knowledge", "Knowledge", "book"], ["learning", "Learning", "spark"], ["autonomy", "Autonomy", "autonomy"],
   ["tools", "Tools", "tool"], ["files", "Files", "folder"], ["commands", "Commands", "terminal"], ["agent", "Delegate", "agent"], ["workflows", "Workflows", "flow"], ["agents", "Agents", "agent"],
-  ["cloud", "Cloud AI", "cloud"], ["analytics", "AI analytics", "cloud"], ["keys", "API keys", "key"], ["apps", "Connections", "plug"], ["devices", "Devices", "mac"], ["voice", "Voice", "mic"],
-  ["appearance", "Appearance", "palette"], ["storage", "Storage", "folder"], ["emergency", "Emergency", "stop"],
+  ["cloud", "Cloud AI", "cloud"], ["analytics", "AI analytics", "cloud"], ["keys", "API keys", "key"], ["apps", "Connections", "plug"], ["devices", "Devices", "mac"], ["voice", "Voice", "mic"], ["realtime", "Live facts", "cloud"],
+  ["appearance", "Appearance", "palette"], ["updates", "Updates", "spark"], ["storage", "Storage", "folder"], ["emergency", "Emergency", "stop"],
 ];
 
 /** The side navigation reads in groups, so twenty pages are not one long list. */
 const GROUP_OF: Record<string, string> = {
-  overview: "Today", dot: "Today", work: "Today",
+  overview: "Today", work: "Today",
   memory: "Mind", knowledge: "Mind", learning: "Mind", autonomy: "Mind",
   tools: "Actions", files: "Actions", commands: "Actions", agent: "Actions", workflows: "Actions", agents: "Actions",
-  cloud: "Connections", analytics: "Connections", keys: "Connections", apps: "Connections", devices: "Connections", voice: "Connections",
-  appearance: "System", storage: "System", emergency: "System",
+  cloud: "Connections", analytics: "Connections", keys: "Connections", apps: "Connections", devices: "Connections", voice: "Connections", realtime: "Connections",
+  appearance: "System", updates: "System", storage: "System", emergency: "System",
 };
 
 /** What each page is for, in one line (shown under the page title). */
 const PAGE_NOTE: Record<string, string> = {
   overview: "What needs you now, and how JARVIS is doing.",
-  dot: "What Dot left for you. It only reads and writes notes; nothing changes without your approval.",
   autonomy: "How much JARVIS may do by itself, from observe-only to supervised.",
   work: "Tasks that are running or waiting, and the ones you can stop.",
   memory: "What JARVIS remembers, where it came from, and how to forget it.",
@@ -56,12 +55,14 @@ const PAGE_NOTE: Record<string, string> = {
   agents: "Helpers you create; each needs your approval first.",
   learning: "Learning from how work ends, only if you allow it.",
   voice: "Natural voices and speech engines you can download, used automatically once installed.",
+  realtime: "The date and time, and optionally your place and the weather, so answers are current.",
   devices: "Paired devices, each one approved and revocable by you.",
   cloud: "The cloud answer path (NVIDIA NIM): status and an optional usage ceiling.",
   analytics: "Tokens used, and what the same use would cost on Claude models, so you can see what real spending would be.",
   keys: "Keys kept in the macOS Keychain, never shown again.",
   apps: "Read-only connections to GitHub, Gmail and Calendar.",
   appearance: "Theme, text size and motion.",
+  updates: "Check for a newer JARVIS and install it after you confirm.",
   storage: "What JARVIS keeps on this PC, and what you can safely clear to free space.",
   emergency: "Stop everything, now.",
 };
@@ -133,6 +134,9 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; host?: Ho
     return () => window.removeEventListener("hashchange", on);
   }, []);
   const go = (id: string) => { setPage(id); window.history.replaceState(null, "", `#sec-${id}`); window.scrollTo?.({ top: 0 }); };
+  // What one page just said (a saved switch, an error, an open question) belongs to that page only: leaving it
+  // clears the pop-up, the messages and any dialog, so nothing seen after a change follows the owner around.
+  useEffect(() => { setNote(""); setError(""); setAiNote(""); setConfirmStop(false); setConfirmUpdate(false); }, [page]);
   const title = NAV.find(([n]) => n === page)?.[1] ?? "Overview";
 
   const run = async (label: string, f: () => Promise<unknown>) => {
@@ -191,8 +195,12 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; host?: Ho
 
       {page === "overview" && (
         <div id="sec-overview" className="panel"><Overview onAsk={props.onBack} view={props.view} policy={policy} ai={ai} memories={items.length} host={props.host ?? null} google={gg} creds={creds} />
-        <div aria-label="Updates">
-          <h3>Updates</h3>
+      </div>
+      )}
+
+      {page === "updates" && (
+        <section id="sec-updates" className="panel" aria-label="Updates">
+          <h2>Updates</h2>
           <p className="note">Asks GitHub, read only, whether a newer JARVIS exists. When the build carries the update key, you can install the new version here: it is downloaded, checked against the signature and installed only after you confirm. Otherwise you download it from the release page.</p>
           <div className="row">
             <Button onClick={() => void run("Checked for updates", async () => {
@@ -205,7 +213,7 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; host?: Ho
           {signed?.configured && signed.available && signed.notes && <p className="note">{signed.notes}</p>}
           {upd?.available && signed && !signed.configured && <p className="note">This build has no update key yet, so it cannot install by itself.</p>}
           {upd && <p role="status">{upd.available ? `Version ${upd.latest} is available (you have ${upd.current}).` : `You have the latest version (${upd.current}).`}</p>}
-        </div></div>
+        </section>
       )}
 
       {confirmUpdate && signed?.latest && (
@@ -218,6 +226,7 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; host?: Ho
         </DecisionDialog>
       )}
 
+      {page === "realtime" && <Realtime bridge={bridge} onDone={(label) => { setNote(label); setStamp((n) => n + 1); }} />}
       {page === "storage" && <Storage bridge={bridge} onDone={(label) => { setNote(label); setStamp((n) => n + 1); }} />}
 
       {page === "appearance" && props.prefs && props.onPrefs && <Appearance prefs={props.prefs} onChange={props.onPrefs} />}
@@ -333,7 +342,6 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; host?: Ho
       {page === "files" && <Files bridge={props.bridge} />}
       {page === "commands" && <Commands bridge={props.bridge} />}
       {page === "agent" && <Agent bridge={props.bridge} />}
-      {page === "dot" && <Dot bridge={props.bridge} />}
       {page === "analytics" && <Analytics bridge={props.bridge} />}
 
       {page === "workflows" && (

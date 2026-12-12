@@ -31,7 +31,7 @@ impl Core {
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(net);
     }
 
-    fn web_net(&self) -> Result<Arc<WebNet>, JarvisError> {
+    pub(crate) fn web_net(&self) -> Result<Arc<WebNet>, JarvisError> {
         self.web
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)

@@ -2,12 +2,11 @@ import SwiftUI
 import JarvisKit
 
 public enum ControlPage: String, CaseIterable, Identifiable {
-    case overview, dot, chat, autonomy, work, memory, knowledge, tools, files, commands, delegate, workflows, agents, learning, devices, voice, cloud, analytics, keys, apps, appearance, storage, emergency
+    case overview, chat, autonomy, work, memory, knowledge, tools, files, commands, delegate, workflows, agents, learning, devices, voice, cloud, analytics, keys, apps, appearance, storage, updates, realtime, emergency
     public var id: String { rawValue }
     var title: String {
         switch self {
         case .overview: return "Overview"
-        case .dot: return "Dot"
         case .chat: return "Conversations"
         case .autonomy: return "Autonomy"
         case .work: return "Running work"
@@ -28,13 +27,14 @@ public enum ControlPage: String, CaseIterable, Identifiable {
         case .keys: return "API keys"
         case .appearance: return "Appearance"
         case .storage: return "Storage"
+        case .updates: return "Updates"
+        case .realtime: return "Live facts"
         case .emergency: return "Emergency"
         }
     }
     var icon: String {
         switch self {
         case .overview: return "square.grid.2x2"
-        case .dot: return "sparkle"
         case .chat: return "bubble.left.and.bubble.right"
         case .autonomy: return "dial.medium"
         case .work: return "bolt"
@@ -55,6 +55,8 @@ public enum ControlPage: String, CaseIterable, Identifiable {
         case .keys: return "key"
         case .appearance: return "paintpalette"
         case .storage: return "internaldrive"
+        case .updates: return "arrow.down.circle"
+        case .realtime: return "location"
         case .emergency: return "exclamationmark.octagon"
         }
     }
@@ -62,7 +64,6 @@ public enum ControlPage: String, CaseIterable, Identifiable {
     var note: String {
         switch self {
         case .overview: return "What needs you now, and how JARVIS is doing."
-        case .dot: return "What Dot left for you. It only reads and writes notes; nothing changes without your approval."
         case .chat: return "Projects and conversations: talk to JARVIS and read what was said."
         case .autonomy: return "How much JARVIS may do by itself, from observe-only to supervised."
         case .work: return "Tasks that are running or waiting, and the ones you can stop."
@@ -83,6 +84,8 @@ public enum ControlPage: String, CaseIterable, Identifiable {
         case .keys: return "Keys kept in the macOS Keychain, never shown again."
         case .appearance: return "How JARVIS looks: the colours."
         case .storage: return "What JARVIS keeps on this Mac, and what you can safely clear to free space."
+        case .updates: return "The version you run, and where new ones are published."
+        case .realtime: return "The date and time, and optionally your place and the weather, so answers are current."
         case .emergency: return "Stop everything, now."
         }
     }
@@ -103,7 +106,7 @@ public final class ControlModel: ObservableObject {
     @Published public var aiNote = ""
     @Published public var creds = CredentialsView()
     /// Kept here so a theme change, which rebuilds the screen, does not send the owner back to the first page.
-    @Published public var page = ControlPage.overview
+    @Published public var page = ControlPage.overview { didSet { if page != oldValue { message = ""; aiNote = ""; failed = false } } }
     private let api: any ControlAPI
 
     public init(api: any ControlAPI) { self.api = api }
@@ -202,7 +205,7 @@ public struct ControlCenterScreen: View {
             HStack(alignment: .top, spacing: 16) {
                 sidebar
                 VStack(alignment: .leading, spacing: 12) {
-                    Text(page.title).font(.title2.weight(.semibold)).foregroundStyle(Theme.text)
+                    Text(page.title).font(.largeTitle.weight(.semibold)).foregroundStyle(Theme.text)
                     Text(page.note).foregroundStyle(Theme.muted)
                     content
                     if !model.message.isEmpty && model.failed {
@@ -218,8 +221,10 @@ public struct ControlCenterScreen: View {
             if let a = view.approvals.first {
                 Color.black.opacity(0.55).ignoresSafeArea()
                 DecisionDialog(approval: a, tint: tint, onDecide: onDecide)
+                    .transition(.scale(scale: 0.96).combined(with: .opacity))
             }
         }
+        .animation(.easeOut(duration: 0.18), value: view.approvals.first?.id)
         .buttonStyle(.jarvis)
         .overlay(alignment: .bottomTrailing) {
             if !model.message.isEmpty && !model.failed {
@@ -246,11 +251,11 @@ public struct ControlCenterScreen: View {
 
     /// The pages in groups, so twenty-two entries do not read as one list (the same groups as the Windows app).
     private static let groups: [(String, [ControlPage])] = [
-        ("Today", [.overview, .chat, .dot, .work]),
+        ("Today", [.overview, .chat, .work]),
         ("Mind", [.memory, .knowledge, .learning, .autonomy]),
         ("Actions", [.tools, .files, .commands, .delegate, .workflows, .agents]),
-        ("Connections", [.cloud, .analytics, .keys, .apps, .devices, .voice]),
-        ("System", [.appearance, .storage, .emergency]),
+        ("Connections", [.cloud, .analytics, .keys, .apps, .devices, .voice, .realtime]),
+        ("System", [.appearance, .updates, .storage, .emergency]),
     ]
 
     /// What waits on the owner, shown beside the page where it is handled.
@@ -269,14 +274,15 @@ public struct ControlCenterScreen: View {
             Divider().padding(.vertical, 4)
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
-                    ForEach(Array(Self.groups.enumerated()), id: \.offset) { _, group in
-                        VStack(alignment: .leading, spacing: 2) {
+                    ForEach(Array(Self.groups.enumerated()), id: \.offset) { i, group in
+                        if i > 0 { Divider().padding(.horizontal, 10) }
+                        VStack(alignment: .leading, spacing: 3) {
                             Text(group.0.uppercased()).font(.caption2.weight(.semibold)).foregroundStyle(Theme.muted)
                                 .padding(.horizontal, 10).accessibilityAddTraits(.isHeader)
                             ForEach(group.1) { p in
                                 Button { page = p } label: {
                                     HStack {
-                                        Label(p.title, systemImage: p.icon).frame(maxWidth: .infinity, alignment: .leading)
+                                        Label(p.title, systemImage: p.icon).font(.body).frame(maxWidth: .infinity, alignment: .leading)
                                         if waiting(p) > 0 {
                                             Text("\(waiting(p))").font(.caption.weight(.semibold)).foregroundStyle(Theme.onAccent)
                                                 .padding(.horizontal, 6).padding(.vertical, 1)
@@ -284,8 +290,11 @@ public struct ControlCenterScreen: View {
                                                 .accessibilityLabel("\(waiting(p)) waiting")
                                         }
                                     }
-                                    .padding(.vertical, 6).padding(.horizontal, 10)
-                                    .background(page == p ? tint.opacity(0.18) : Color.clear, in: RoundedRectangle(cornerRadius: 8))
+                                    .padding(.vertical, 9).padding(.horizontal, 12)
+                                    .background(page == p ? tint.opacity(0.2) : Color.clear, in: RoundedRectangle(cornerRadius: 10))
+                                    .overlay(alignment: .leading) {
+                                        if page == p { Capsule().fill(tint).frame(width: 3, height: 20).offset(x: 2) }
+                                    }
                                 }
                                 .buttonStyle(.plain)
                                 .foregroundStyle(page == p ? Theme.text : Theme.muted)
@@ -302,7 +311,7 @@ public struct ControlCenterScreen: View {
             }
             .padding(.horizontal, 10).accessibilityElement(children: .combine)
         }
-        .frame(width: 200)
+        .frame(width: 260)
     }
 
     @ViewBuilder private var content: some View {
@@ -312,7 +321,7 @@ public struct ControlCenterScreen: View {
         case .autonomy: autonomy
         case .work: work
         case .memory: memory
-        case .voice, .apps, .dot, .analytics, .storage: ServicesPage(page: page, model: services, control: model, tint: tint)
+        case .voice, .apps, .updates, .realtime, .analytics, .storage: ServicesPage(page: page, model: services, control: model, tint: tint)
         case .files, .commands, .delegate: ActionPage(page: page, model: actions, tint: tint)
         case .knowledge, .tools, .workflows, .agents, .learning, .devices: EnginePage(page: page, model: engines, tint: tint)
         case .cloud: cloud
@@ -397,7 +406,7 @@ public struct ControlCenterScreen: View {
     private var memory: some View {
         Panel(title: "What JARVIS remembers", icon: "brain", tint: tint) {
             HStack {
-                TextField("Search memory", text: $model.query).textFieldStyle(.roundedBorder).onSubmit { Task { await model.search() } }
+                TextField("Search memory", text: $model.query).textFieldStyle(.plain).jarvisField().onSubmit { Task { await model.search() } }
                 Button("Search") { Task { await model.search() } }
             }
             if model.items.isEmpty { Text("Nothing is stored\(model.query.isEmpty ? "" : " for that search").").foregroundStyle(Theme.muted) }
@@ -480,7 +489,7 @@ struct KeyRow: View {
                 if let u = slot.usedBy { Text("used by \(u)").font(.caption).foregroundStyle(Theme.muted) }
             }
             HStack {
-                SecureField("Key", text: $value).textFieldStyle(.roundedBorder).frame(maxWidth: 360)
+                SecureField("Key", text: $value).textFieldStyle(.plain).jarvisField().frame(maxWidth: 360)
                     .accessibilityLabel("\(slot.label) key")
                 Button("Save") { onSave(value); value = "" }.disabled(!enabled || value.isEmpty)
                 if slot.saved { Button("Remove", role: .destructive) { onClear() } }

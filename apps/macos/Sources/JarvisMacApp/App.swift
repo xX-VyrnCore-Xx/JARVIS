@@ -14,7 +14,8 @@ struct JarvisApp: App {
                     ControlCenterScreen(view: model.view, model: model.control, workspace: model.workspace, appearance: model.appearance, engines: model.engines, actions: model.actions, services: model.services, dashboard: model.dashboard, onCancel: model.cancel, onDecide: model.decide, onBack: { model.showControl = false })
                 } else {
                     CoreScreen(view: model.view, link: model.link, onDecide: model.decide, onCancel: model.cancel,
-                               onControl: { model.showControl = true }, dashboard: model.dashboard)
+                               onControl: { model.showControl = true }, dashboard: model.dashboard,
+                               onOpen: { p in model.control.page = p; model.showControl = true })
                 }
             }
                 .frame(minWidth: 1100, minHeight: 700)
