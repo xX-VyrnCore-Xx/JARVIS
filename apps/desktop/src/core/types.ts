@@ -180,6 +180,8 @@ export interface ControlBridge {
   dotDismiss(id: string): Promise<void>;
   dotName(): Promise<string>;
   dotRename(name: string): Promise<string>;
+  dotAutonomy(): Promise<boolean>;
+  dotSetAutonomy(on: boolean): Promise<boolean>;
   /** Asks for the approval of the action a note proposes. Nothing happens until it is approved. */
   dotAct(id: string): Promise<void>;
   setMailCloud(on: boolean): Promise<Requested | { mail_cloud: false }>;
@@ -229,4 +231,4 @@ export interface ControlBridge {
 }
 
 /** A note Dot left in the inbox (ADR-044). Text only: it carries no action. */
-export type DotNote = { id: string; at: number; kind: "note" | "reminder" | "suggestion"; title: string; body: string; sources: string[]; proposal: string | null };
+export type DotNote = { id: string; at: number; kind: "note" | "reminder" | "suggestion" | "done"; title: string; body: string; sources: string[]; proposal: string | null };

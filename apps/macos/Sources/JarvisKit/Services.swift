@@ -127,7 +127,7 @@ public struct DotNote: Decodable, Equatable, Sendable, Identifiable {
         id = c.value(.id, ""); at = c.value(.at, 0); kind = c.value(.kind, "note"); title = c.value(.title, ""); body = c.value(.body, ""); sources = c.value(.sources, []); proposal = try? c.decodeIfPresent(String.self, forKey: .proposal)
     }
     /// The fixed word shown for the kind of note.
-    public var kindWords: String { switch kind { case "reminder": return "Reminder"; case "suggestion": return "Suggestion"; default: return "Note" } }
+    public var kindWords: String { switch kind { case "reminder": return "Reminder"; case "suggestion": return "Suggestion"; case "done": return "Done"; default: return "Note" } }
 }
 
 public protocol ServicesAPI: Sendable {
@@ -136,6 +136,8 @@ public protocol ServicesAPI: Sendable {
     func dotAct(_ id: String) throws
     func dotName() throws -> String
     func dotRename(_ name: String) throws -> String
+    func dotAutonomy() throws -> Bool
+    func dotSetAutonomy(_ on: Bool) throws -> Bool
     func models() throws -> ModelsView
     func requestModel(_ id: String) throws
     func removeModel(_ id: String) throws -> ModelsView
@@ -176,6 +178,8 @@ public struct CoreServices: ServicesAPI {
         return try decode(R.self, "get.dot").inbox
     }
     public func dotName() throws -> String { struct R: Decodable { var name: String }; return try decode(R.self, "get.dot_name").name }
+    public func dotAutonomy() throws -> Bool { struct R: Decodable { var on: Bool }; return try decode(R.self, "get.dot_autonomy").on }
+    public func dotSetAutonomy(_ on: Bool) throws -> Bool { struct R: Decodable { var on: Bool }; return try decode(R.self, "dot.autonomy", try json(["on": on]), effect: true).on }
     public func dotRename(_ name: String) throws -> String { struct R: Decodable { var name: String }; return try decode(R.self, "dot.rename", try json(["name": name]), effect: true).name }
     public func dotAct(_ id: String) throws { _ = try call("dot.act", try json(["id": id]), effect: true) }
     public func dotDismiss(_ id: String) throws { _ = try call("dot.dismiss", try json(["id": id]), effect: true) }

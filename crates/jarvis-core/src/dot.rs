@@ -19,7 +19,12 @@ const MAX_OPEN: i64 = 200;
 /// The actions a note may propose. Saving a mail draft is left out for now: a draft built from mail text
 /// is the most tempting thing for a hostile message to steer.
 pub const PROPOSABLE: [&str; 3] = ["reminder.set", "calendar.create", "memory.remember"];
-const KINDS: [&str; 3] = ["note", "reminder", "suggestion"];
+/// The only actions the assistant may take by itself, and only while the owner has switched that on (ADR-045):
+/// both are small, local and reversible by the owner. Calendar and mail are not here and stay approvals.
+pub const AUTO_SAFE: [&str; 2] = ["reminder.set", "memory.remember"];
+/// At most this many things done by itself in one day.
+const MAX_AUTO_PER_DAY: i64 = 10;
+const KINDS: [&str; 4] = ["note", "reminder", "suggestion", "done"];
 
 fn invalid(m: &str) -> JarvisError {
     JarvisError::new(ErrorCode::InvalidArgument, m)
@@ -47,6 +52,70 @@ impl Core {
         self.store
             .write(|tx| tx.execute("UPDATE dot_settings SET name = ?1 WHERE id = 1", [&n]))?;
         Ok(n)
+    }
+
+    /// Whether the owner let the assistant take safe actions by itself (default off).
+    pub fn dot_autonomy(&self) -> Result<bool, JarvisError> {
+        let v: i64 = self.store.read(|c| {
+            c.query_row("SELECT autonomy FROM dot_settings WHERE id = 1", [], |r| {
+                r.get(0)
+            })
+        })?;
+        Ok(v != 0)
+    }
+
+    /// The owner switches safe self-actions on or off. Their own choice, so it needs no approval.
+    pub fn dot_set_autonomy(&self, on: bool) -> Result<bool, JarvisError> {
+        self.store.write(|tx| {
+            tx.execute(
+                "UPDATE dot_settings SET autonomy = ?1 WHERE id = 1",
+                [i64::from(on)],
+            )
+        })?;
+        Ok(on)
+    }
+
+    /// Puts what a pass found into the inbox. A proposed action that is on the safe list runs right now when
+    /// the owner allowed that and fewer than ten things were done today; the note then says what was done
+    /// (kind `done`) and carries no button. Anything else, or a failure, stays an ordinary proposal.
+    #[doc(hidden)]
+    pub fn dot_land(&self, body: &str, names: &[&str], action: Option<(String, Value)>) {
+        let title = "What Dot noticed";
+        if let Some((tool, args)) = &action {
+            if AUTO_SAFE.contains(&tool.as_str()) && self.dot_autonomy().unwrap_or(false) {
+                let now = jarvis_contracts::now_unix_ms();
+                let (a, b) =
+                    jarvis_gateway::budget::window_range("day", u64::try_from(now).unwrap_or(0));
+                let done: i64 = self
+                    .store
+                    .read(|c| {
+                        c.query_row(
+                            "SELECT COUNT(*) FROM dot_inbox WHERE kind = 'done' AND created_at >= ?1 AND created_at < ?2",
+                            (a, b),
+                            |r| r.get(0),
+                        )
+                    })
+                    .unwrap_or(MAX_AUTO_PER_DAY);
+                if done < MAX_AUTO_PER_DAY {
+                    if let Ok(summary) = self.run_auto(tool, args) {
+                        // It is done: whatever happens to the note, it is never proposed again.
+                        let text: String = format!("{body}\nDone for you: {summary}")
+                            .chars()
+                            .take(MAX_BODY)
+                            .collect();
+                        let _ = self.dot_note("done", "Done for you", &text, names);
+                        return;
+                    }
+                }
+            }
+        }
+        let with = action.as_ref().map(|(t, a)| (t.as_str(), a));
+        if self
+            .dot_note_with("suggestion", title, body, names, with)
+            .is_err()
+        {
+            let _ = self.dot_note("suggestion", title, body, names);
+        }
     }
 
     /// Adds a note to the inbox. Refused when the text is empty, too long or has control characters, or when
@@ -391,13 +460,7 @@ impl Core {
                 return;
             }
             // A proposal that fails the checks of an approval request is dropped; the note stays.
-            let with = action.as_ref().map(|(t, a)| (t.as_str(), a));
-            if core
-                .dot_note_with("suggestion", "What Dot noticed", &body, &names, with)
-                .is_err()
-            {
-                let _ = core.dot_note("suggestion", "What Dot noticed", &body, &names);
-            }
+            core.dot_land(&body, &names, action);
         });
         match self.agent_start_role_then(model, dot_role(src), &src.goal(), Some(then)) {
             Ok(_) => {

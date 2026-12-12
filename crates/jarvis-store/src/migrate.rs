@@ -12,7 +12,7 @@ pub struct Migration {
     pub down: &'static str,
 }
 
-pub const LATEST: u32 = 54;
+pub const LATEST: u32 = 55;
 
 pub static MIGRATIONS: &[Migration] = &[
     Migration {
@@ -1020,6 +1020,12 @@ pub static MIGRATIONS: &[Migration] = &[
         version: 54,
         up: "CREATE TABLE dot_settings(id INTEGER PRIMARY KEY CHECK (id = 1), name TEXT NOT NULL); INSERT INTO dot_settings(id, name) VALUES (1, 'Dot');",
         down: "DROP TABLE dot_settings;",
+    },
+    Migration {
+        // The owner's switch for safe actions the assistant may take by itself (ADR-045). Off by default.
+        version: 55,
+        up: "ALTER TABLE dot_settings ADD COLUMN autonomy INTEGER NOT NULL DEFAULT 0;",
+        down: "ALTER TABLE dot_settings DROP COLUMN autonomy;",
     },
 ];
 

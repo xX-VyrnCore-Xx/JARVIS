@@ -16,6 +16,7 @@ public final class ServicesModel: ObservableObject {
     @Published public var repos: [GithubRepo]?
     @Published public var notes: [DotNote]?
     @Published public var dotName = "Dot"
+    @Published public var dotAuto = false
     @Published public var message = ""
     @Published public var failed = false
     private let api: any ServicesAPI
@@ -53,7 +54,9 @@ public final class ServicesModel: ObservableObject {
     public func refreshDot() async {
         if let n = await run(nil, { try self.api.dot() }) { notes = n }
         if let s = await run(nil, { try self.api.dotName() }) { dotName = s }
+        if let a = await run(nil, { try self.api.dotAutonomy() }) { dotAuto = a }
     }
+    public func setDotAuto(_ on: Bool) async { if let a = await run(on ? "Safe things will be done by itself" : "Only proposals now", { try self.api.dotSetAutonomy(on) }) { dotAuto = a } }
     public func renameDot(_ name: String) async { if let s = await run("Name saved", { try self.api.dotRename(name) }) { dotName = s } }
     public func actNote(_ id: String) async { if await run("Approve it in the approvals list; nothing happens before that", { try self.api.dotAct(id) }) != nil { await refreshDot() } }
     public func dismissNote(_ id: String) async { if await run(nil, { try self.api.dotDismiss(id) }) != nil { await refreshDot() } }
@@ -148,6 +151,8 @@ struct ServicesPage: View {
     private var dotInbox: some View {
         Panel(title: "Dot inbox", icon: "sparkle", tint: tint) {
             Text("\(model.dotName) looks only at what you allow, and only reads. It leaves notes here. Nothing is changed, sent or saved until you approve it.").font(.callout).foregroundStyle(Theme.muted)
+            Toggle("Let \(model.dotName) do safe things by itself", isOn: Binding(get: { model.dotAuto }, set: { v in Task { await model.setDotAuto(v) } }))
+            Text(model.dotAuto ? "\(model.dotName) may set reminders and remember facts on its own, up to 10 a day, and tells you each time. Calendar, mail and anything that leaves this Mac still wait for your approval." : "Off: \(model.dotName) only proposes. Switching it on allows reminders and remembered facts without asking each time; calendar and mail still need approval.").font(.callout).foregroundStyle(Theme.muted)
             HStack {
                 TextField("Name", text: $nameDraft).textFieldStyle(.roundedBorder).accessibilityLabel("Name").onAppear { if nameDraft.isEmpty { nameDraft = model.dotName } }
                 Button("Save name") { Task { await model.renameDot(nameDraft) } }

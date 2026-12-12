@@ -51,6 +51,20 @@ describe("Dot inbox (ADR-044)", () => {
     expect((await axe.run(container)).violations).toEqual([]);
   });
 
+  it("lets the owner allow safe things to be done by itself, off by default, and shows what was done", async () => {
+    const core = new FakeCore();
+    core.dotNow = [{ id: "dot-9", at: 1_800_000_000_000, kind: "done", title: "Done for you", body: "Call Anna.\nDone for you: Set a reminder", sources: ["mail"], proposal: null }];
+    const { container } = open(core);
+    const d = within(await screen.findByRole("region", { name: "Dot inbox" }));
+    const box = (await d.findByLabelText(/do safe things by itself/)) as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    expect(d.getByText("Done")).toBeTruthy();
+    await userEvent.click(box);
+    expect(core.autonomyNow).toBe(true);
+    expect(await d.findByText(/up to 10 a day/)).toBeTruthy();
+    expect((await axe.run(container)).violations).toEqual([]);
+  });
+
   it("offers a proposed action as a button that only asks for approval", async () => {
     const core = new FakeCore();
     core.dotNow = [{ id: "dot-3", at: 1_800_000_000_000, kind: "suggestion", title: "Dentist", body: "Mentioned twice.", sources: ["mail"], proposal: "Set a reminder for 9:00: \"Call the dentist\"" }];

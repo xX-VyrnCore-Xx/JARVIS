@@ -1324,6 +1324,12 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
             let n = v.get("name").and_then(serde_json::Value::as_str).ok_or_else(|| JarvisError::new(ErrorCode::InvalidArgument, "no name given"))?;
             Ok(serde_json::json!({"name": core.dot_rename(n)?}).to_string().into_bytes())
         }
+        "get.dot_autonomy" => Ok(serde_json::json!({"on": core.dot_autonomy()?}).to_string().into_bytes()),
+        "dot.autonomy" => {
+            let v = json_of(&text()?)?;
+            let on = v.get("on").and_then(serde_json::Value::as_bool).ok_or_else(|| JarvisError::new(ErrorCode::InvalidArgument, "on is true or false"))?;
+            Ok(serde_json::json!({"on": core.dot_set_autonomy(on)?}).to_string().into_bytes())
+        }
         "dot.act" => {
             let v = json_of(&text()?)?;
             let id = v.get("id").and_then(serde_json::Value::as_str).ok_or_else(|| JarvisError::new(ErrorCode::InvalidArgument, "no note named"))?;

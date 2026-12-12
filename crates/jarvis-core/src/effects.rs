@@ -181,9 +181,25 @@ pub(crate) fn effect_plan(tool: &str, args: &Value) -> Result<(String, String), 
 }
 
 impl Core {
+    /// Runs one safe action now, without an approval, for the assistant acting on its own (ADR-045). The caller
+    /// has already checked that the tool is on the short safe list and that the owner switched this on. The
+    /// arguments get the same checks as an approval request; the tool audit records it with the code `AUTO`, and a memory
+    /// written this way carries the source `dot:auto` so it can be told apart. Returns the plain summary.
+    pub(crate) fn run_auto(&self, tool: &str, args: &Value) -> Result<String, JarvisError> {
+        let (target, summary) = effect_plan(tool, args)?;
+        let out = self.run_eff_inner(tool, &target, "dot:auto");
+        self.audit_tool(
+            tool,
+            "",
+            if out.is_ok() { "allowed" } else { "failed" },
+            if out.is_ok() { "AUTO" } else { "AUTO_FAILED" },
+        );
+        out.map(|_| summary)
+    }
+
     fn run_eff_checked(&self, p: &Pending) -> Result<(), JarvisError> {
         let tool = p.tool.trim_start_matches(PREFIX).to_string();
-        let out = self.run_eff_inner(&tool, &p.target);
+        let out = self.run_eff_inner(&tool, &p.target, "user:approved");
         self.audit_tool(
             &tool,
             "",
@@ -201,7 +217,7 @@ impl Core {
         out.map(|_| ())
     }
 
-    fn run_eff_inner(&self, tool: &str, target: &str) -> Result<String, JarvisError> {
+    fn run_eff_inner(&self, tool: &str, target: &str, source: &str) -> Result<String, JarvisError> {
         let t: Value = serde_json::from_str(target).map_err(|_| invalid("not readable"))?;
         match tool {
             "memory.remember" => {
@@ -212,7 +228,7 @@ impl Core {
                         scope: "owner".into(),
                         actor: "owner".into(),
                         body: text,
-                        source: "user:approved".into(),
+                        source: source.into(),
                         confidence: 90,
                         sensitivity: Sensitivity::Normal,
                     },
