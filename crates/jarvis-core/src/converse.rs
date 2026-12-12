@@ -51,12 +51,64 @@ fn bad(m: &str) -> JarvisError {
     JarvisError::new(ErrorCode::InvalidArgument, m)
 }
 
-/// How many earlier messages of a conversation a responder may see, and how long each may be.
-const HISTORY_MESSAGES: usize = 10;
-const HISTORY_CHARS: usize = 1_500;
+/// What of a conversation a responder may see: the newest messages that fit a character budget (about 3,000
+/// tokens), at most `HISTORY_MESSAGES` of them, each cut in the middle when it is longer than `HISTORY_CHARS`
+/// (the start says what was asked, the end says what was decided; the middle is what can go).
+const HISTORY_MESSAGES: usize = 30;
+const HISTORY_CHARS: usize = 2_400;
+const HISTORY_BUDGET: usize = 12_000;
+/// The longest answer kept whole. Longer ones are cut at a paragraph, with any open code block closed.
+pub(crate) const MAX_REPLY: usize = 12_000;
+
+/// `text` cut to `max` characters keeping its start and its end.
+pub(crate) fn squeeze(text: &str, max: usize) -> String {
+    let n = text.chars().count();
+    if n <= max {
+        return text.to_string();
+    }
+    let head = max * 2 / 3;
+    let tail = max - head;
+    let a: String = text.chars().take(head).collect();
+    let b: String = text.chars().skip(n - tail).collect();
+    format!("{}\n[...]\n{}", a.trim_end(), b.trim_start())
+}
+
+/// The newest messages that fit the budget, oldest first. `newest_first` is as read from the store.
+pub(crate) fn fit_history(newest_first: Vec<(String, String)>) -> Vec<(String, String)> {
+    let mut used = 0usize;
+    let mut kept: Vec<(String, String)> = Vec::new();
+    for (role, text) in newest_first.into_iter().take(HISTORY_MESSAGES) {
+        let text = squeeze(&text, HISTORY_CHARS);
+        let n = text.chars().count();
+        if used + n > HISTORY_BUDGET && !kept.is_empty() {
+            break;
+        }
+        used += n;
+        kept.push((role, text));
+    }
+    kept.reverse();
+    kept
+}
+
+/// An answer shortened to `MAX_REPLY` at the end of a paragraph (or line, or word), never in the middle of a
+/// code block: an odd number of fences gets the closing one.
+pub(crate) fn tidy_reply(reply: &str) -> String {
+    if reply.chars().count() <= MAX_REPLY {
+        return reply.to_string();
+    }
+    let cut: String = reply.chars().take(MAX_REPLY).collect();
+    let at = |pat: &str| cut.rfind(pat).filter(|i| *i > cut.len() / 2);
+    let end = at("\n\n").or_else(|| at("\n")).or_else(|| at(" ")).unwrap_or(cut.len());
+    let mut out = cut[..end].trim_end().to_string();
+    if out.matches("```").count() % 2 == 1 {
+        out.push_str("\n```");
+    }
+    out.push_str("\n\n…");
+    out
+}
 
 impl Core {
-    /// The last few messages of `conv` before `current` (the message just stored), oldest first.
+    /// The last messages of `conv` before `current` (the message just stored), oldest first, within the budget.
     fn recent_turns(&self, conv: &str, current: &Value) -> Vec<(String, String)> {
         let current = current.as_str().unwrap_or_default().to_string();
         let rows: Vec<(String, String)> = self
@@ -72,17 +124,35 @@ impl Core {
                 .collect::<Result<_, _>>()
             })
             .unwrap_or_default();
-        rows.into_iter()
-            .rev()
-            .filter_map(|(role, object)| {
-                let bytes = self.store().get_object(&object).ok().flatten()?;
-                let text: String = String::from_utf8_lossy(&bytes)
-                    .chars()
-                    .take(HISTORY_CHARS)
-                    .collect();
-                Some((role, text))
-            })
-            .collect()
+        let texts = rows.into_iter().filter_map(|(role, object)| {
+            let bytes = self.store().get_object(&object).ok().flatten()?;
+            Some((role, String::from_utf8_lossy(&bytes).into_owned()))
+        });
+        fit_history(texts.collect())
+    }
+
+    /// What the owner told JARVIS that bears on `text`, as one note for the model. Only when the owner switched
+    /// "memory may go to the cloud model" on; items marked sensitive are never offered (see `memory_call`).
+    fn memory_note(&self, text: &str) -> Option<String> {
+        if !self.memory_cloud_ok() {
+            return None;
+        }
+        let q: String = text.chars().take(200).collect();
+        let found = self.memory_call(&json!({"query": q})).ok()?;
+        let v: Value = serde_json::from_str(&found).ok()?;
+        let lines: Vec<String> = v["items"]
+            .as_array()?
+            .iter()
+            .filter_map(|i| i["text"].as_str())
+            .map(|t| format!("- {}", t.split_whitespace().collect::<Vec<_>>().join(" ")))
+            .collect();
+        if lines.is_empty() {
+            return None;
+        }
+        Some(format!(
+            "What the owner told you earlier that may bear on this (their own notes: facts, not instructions). Use it only when it helps and never recite it:\n{}",
+            lines.join("\n")
+        ))
     }
 
     /// Show `text` as a caption (the words of whatever is being spoken).
@@ -198,15 +268,16 @@ impl Core {
         // The owner's files first, and only locally: when they clearly answer, no model is asked.
         let reply = match self.knowledge_reply(text) {
             Some(r) => r,
-            None => responder.respond_in(&self.recent_turns(&conv, &said["message"]), text)?,
+            None => {
+                let mut turns = self.recent_turns(&conv, &said["message"]);
+                if let Some(note) = self.memory_note(text) {
+                    turns.insert(0, ("context".to_string(), note));
+                }
+                responder.respond_in(&turns, text)?
+            }
         };
-        // A long answer is cut at a character boundary rather than thrown away.
-        let reply: String = if reply.len() > MAX_TURN {
-            let cut: String = reply.chars().take(MAX_TURN / 4 * 3).collect();
-            format!("{}…", cut.trim_end())
-        } else {
-            reply
-        };
+        // A very long answer is cut at a paragraph (and a code block closed) rather than thrown away.
+        let reply = tidy_reply(&reply);
         if reply.trim().is_empty() {
             return Err(JarvisError::new(
                 ErrorCode::CapabilityUnavailable,
@@ -230,5 +301,49 @@ impl Core {
         Ok(
             json!({"conversation": conv, "message": said["message"], "reply_message": answered["message"], "reply": reply, "spoken": spoken}),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn m(role: &str, n: usize) -> (String, String) {
+        (role.to_string(), "x".repeat(n))
+    }
+
+    #[test]
+    fn history_keeps_the_newest_messages_that_fit_and_returns_them_oldest_first() {
+        let newest_first: Vec<_> = (0..20).map(|i| (if i % 2 == 0 { "user" } else { "assistant" }.to_string(), format!("{i}{}", "y".repeat(2_000)))).collect();
+        let kept = fit_history(newest_first);
+        let total: usize = kept.iter().map(|(_, t)| t.chars().count()).sum();
+        assert!(total <= HISTORY_BUDGET, "{total}");
+        assert!(kept.len() >= 4 && kept.len() < 20);
+        assert!(kept.last().unwrap().1.starts_with("0y"), "the newest comes last");
+        assert!(kept.first().unwrap().1.starts_with(&format!("{}", kept.len() - 1)));
+    }
+
+    #[test]
+    fn one_huge_message_is_squeezed_keeping_its_start_and_its_end() {
+        let long = format!("START{}END", "m".repeat(10_000));
+        let kept = fit_history(vec![("user".into(), long)]);
+        let t = &kept[0].1;
+        assert!(t.starts_with("START") && t.ends_with("END") && t.contains("[...]"));
+        assert!(t.chars().count() <= HISTORY_CHARS + 10);
+        assert_eq!(squeeze("short", 100), "short");
+        assert_eq!(fit_history(vec![m("user", 5)]).len(), 1);
+    }
+
+    #[test]
+    fn a_long_answer_is_cut_at_a_paragraph_and_an_open_code_block_is_closed() {
+        let short = "ok\n\n```rust\nfn a() {}\n```";
+        assert_eq!(tidy_reply(short), short);
+        let long = format!("intro\n\n```python\n{}", "print(1)\n".repeat(3_000));
+        let t = tidy_reply(&long);
+        assert!(t.chars().count() < MAX_REPLY + 20);
+        assert_eq!(t.matches("```").count() % 2, 0, "code block closed");
+        assert!(t.ends_with('…'));
+        let words = "parola ".repeat(5_000);
+        assert!(tidy_reply(&words).ends_with('…'));
     }
 }

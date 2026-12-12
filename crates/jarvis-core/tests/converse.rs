@@ -503,7 +503,7 @@ fn the_window_can_talk_and_read_captions_over_ipc_with_the_usual_guarantees() {
 struct Long(Mutex<Vec<(String, String)>>);
 impl Responder for Long {
     fn respond(&self, _: &str) -> Result<String, JarvisError> {
-        Ok("x".repeat(9_000))
+        Ok("x".repeat(20_000))
     }
     fn respond_in(&self, h: &[(String, String)], t: &str) -> Result<String, JarvisError> {
         *self.0.lock().unwrap() = h.to_vec();
@@ -521,7 +521,7 @@ fn a_long_answer_is_shortened_not_refused_and_the_responder_sees_the_earlier_tur
     let first = core.converse(&p, None, "one", false).unwrap();
     let reply = first["reply"].as_str().unwrap();
     assert!(
-        reply.chars().count() <= 3_001 && reply.ends_with('…'),
+        reply.chars().count() <= 12_005 && reply.ends_with('…'),
         "shortened, not refused"
     );
     assert!(
@@ -535,7 +535,7 @@ fn a_long_answer_is_shortened_not_refused_and_the_responder_sees_the_earlier_tur
     assert_eq!((h[0].0.as_str(), h[0].1.as_str()), ("user", "one"));
     assert_eq!(h[1].0, "assistant");
     assert!(
-        h[1].1.chars().count() <= 1_500,
+        h[1].1.chars().count() <= 2_410,
         "each earlier turn is capped"
     );
     core.shutdown();
