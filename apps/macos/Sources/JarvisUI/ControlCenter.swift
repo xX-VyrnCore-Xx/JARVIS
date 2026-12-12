@@ -2,11 +2,12 @@ import SwiftUI
 import JarvisKit
 
 public enum ControlPage: String, CaseIterable, Identifiable {
-    case overview, chat, autonomy, work, memory, knowledge, tools, files, commands, delegate, workflows, agents, learning, devices, voice, cloud, keys, apps, appearance, emergency
+    case overview, dot, chat, autonomy, work, memory, knowledge, tools, files, commands, delegate, workflows, agents, learning, devices, voice, cloud, keys, apps, appearance, emergency
     public var id: String { rawValue }
     var title: String {
         switch self {
         case .overview: return "Overview"
+        case .dot: return "Dot"
         case .chat: return "Conversations"
         case .autonomy: return "Autonomy"
         case .work: return "Running work"
@@ -31,6 +32,7 @@ public enum ControlPage: String, CaseIterable, Identifiable {
     var icon: String {
         switch self {
         case .overview: return "square.grid.2x2"
+        case .dot: return "sparkle"
         case .chat: return "bubble.left.and.bubble.right"
         case .autonomy: return "dial.medium"
         case .work: return "bolt"
@@ -56,6 +58,7 @@ public enum ControlPage: String, CaseIterable, Identifiable {
     var note: String {
         switch self {
         case .overview: return "What needs you now, and how JARVIS is doing."
+        case .dot: return "What Dot left for you. It only reads and writes notes; nothing changes without your approval."
         case .chat: return "Projects and conversations: talk to JARVIS and read what was said."
         case .autonomy: return "How much JARVIS may do by itself, from observe-only to supervised."
         case .work: return "Tasks that are running or waiting, and the ones you can stop."
@@ -247,7 +250,7 @@ public struct ControlCenterScreen: View {
         case .autonomy: autonomy
         case .work: work
         case .memory: memory
-        case .voice, .apps: ServicesPage(page: page, model: services, control: model, tint: tint)
+        case .voice, .apps, .dot: ServicesPage(page: page, model: services, control: model, tint: tint)
         case .files, .commands, .delegate: ActionPage(page: page, model: actions, tint: tint)
         case .knowledge, .tools, .workflows, .agents, .learning, .devices: EnginePage(page: page, model: engines, tint: tint)
         case .cloud: cloud

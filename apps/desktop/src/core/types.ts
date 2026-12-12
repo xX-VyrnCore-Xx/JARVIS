@@ -176,6 +176,8 @@ export interface ControlBridge {
   setScreenCloud(on: boolean): Promise<Requested | { screen_cloud: false }>;
   setMemoryCloud(on: boolean): Promise<Requested | { memory_cloud: false }>;
   reminderDone(id: string): Promise<void>;
+  dot(): Promise<DotNote[]>;
+  dotDismiss(id: string): Promise<void>;
   setMailCloud(on: boolean): Promise<Requested | { mail_cloud: false }>;
   setCalendarCloud(on: boolean): Promise<Requested | { calendar_cloud: false }>;
   setWebHost(host: string, on: boolean): Promise<Requested | { web: false }>;
@@ -221,3 +223,6 @@ export interface ControlBridge {
   /** Delete everything collected. It reduces data, so it needs no approval. */
   deleteLearning(): Promise<LearningView>;
 }
+
+/** A note Dot left in the inbox (ADR-044). Text only: it carries no action. */
+export type DotNote = { id: string; at: number; kind: "note" | "reminder" | "suggestion"; title: string; body: string; sources: string[] };

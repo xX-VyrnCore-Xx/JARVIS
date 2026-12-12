@@ -14,6 +14,7 @@ public final class ServicesModel: ObservableObject {
     @Published public var events: [CalendarItem]?
     @Published public var login: String?
     @Published public var repos: [GithubRepo]?
+    @Published public var notes: [DotNote]?
     @Published public var message = ""
     @Published public var failed = false
     private let api: any ServicesAPI
@@ -47,6 +48,9 @@ public final class ServicesModel: ObservableObject {
     public func setWake(_ on: Bool) async {
         if let w = await run(on ? "Approve the wake word to switch it on" : "Wake word off", { try self.api.setWake(on) }) { wake = w.wake }
     }
+
+    public func refreshDot() async { if let n = await run(nil, { try self.api.dot() }) { notes = n } }
+    public func dismissNote(_ id: String) async { if await run(nil, { try self.api.dotDismiss(id) }) != nil { await refreshDot() } }
 
     public func refreshConnections() async {
         if let g = await run(nil, { try self.api.google() }) { google = g }
@@ -86,12 +90,12 @@ struct ServicesPage: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                if page == .voice { voice } else { connections }
+                if page == .voice { voice } else if page == .dot { dotInbox } else { connections }
                 if !model.message.isEmpty { Text(model.message).foregroundStyle(model.failed ? Theme.danger : Theme.muted).accessibilityAddTraits(.updatesFrequently) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .task(id: page) { if page == .voice { await model.refreshVoice() } else { await model.refreshConnections(); await control.refresh() } }
+        .task(id: page) { if page == .voice { await model.refreshVoice() } else if page == .dot { await model.refreshDot() } else { await model.refreshConnections(); await control.refresh() } }
     }
 
     private var voice: some View {
@@ -131,6 +135,23 @@ struct ServicesPage: View {
                     Toggle("Listen for \"Jarvis\"", isOn: Binding(get: { w }, set: { v in Task { await model.setWake(v) } }))
                 }
             }
+        }
+    }
+
+    private var dotInbox: some View {
+        Panel(title: "Dot inbox", icon: "sparkle", tint: tint) {
+            Text("Dot looks only at what you allow, and only reads. It leaves notes here. Nothing is changed, sent or saved until you approve it.").font(.callout).foregroundStyle(Theme.muted)
+            if let n = model.notes {
+                if n.isEmpty { Text("Nothing is waiting for you.").foregroundStyle(Theme.text) }
+                ForEach(n) { x in
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack { Text(x.title).foregroundStyle(Theme.text); Text(x.kindWords).font(.caption).foregroundStyle(Theme.muted) }
+                        if !x.body.isEmpty { Text(x.body).font(.callout).foregroundStyle(Theme.text) }
+                        if !x.sources.isEmpty { Text("from \(x.sources.joined(separator: ", "))").font(.caption).foregroundStyle(Theme.muted) }
+                        Button("Dismiss") { Task { await model.dismissNote(x.id) } }.accessibilityLabel("Dismiss: \(x.title)")
+                    }
+                }
+            } else { Text("Reading the inbox…").foregroundStyle(Theme.muted) }
         }
     }
 

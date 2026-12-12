@@ -1230,3 +1230,10 @@ Two pure tools for the agent (`crates/jarvis-core/src/agent_pure.rs`): the syste
 - Each Google service now shows its own coloured state (signed in, waiting, failed, not signed in), one line saying what it allows, and a step line ("Step 2 of 2 … 1 of 4 signed in"). Same words on Windows and Mac.
 - Evidence: `cd apps/desktop && npx vitest run src/__tests__/keys.test.tsx` (13 pass, includes an axe check) and `npx tsc --noEmit` clean. The Swift model and test were edited but not compiled here (no Swift locally); only the `macos` CI job compiles them.
 - Not proven: how it looks on a real screen.
+
+## Dot inbox, slice 1 (ADR-044)
+
+- Migration 50 `dot_inbox`; `Core::dot_note` (core only, not an RPC), `dot_inbox`, `dot_dismiss`; RPCs `get.dot`, `dot.dismiss`. A note is text only: title 1–120 characters without control characters, body at most 600 (newlines only), up to 5 short sources, kind one of note/reminder/suggestion, at most 200 waiting. No action is stored or run, no source is read, no model is called.
+- Windows: Control Center page "Dot" (inbox, dismiss). Mac: the same page in the Control Center. Notes render as plain text.
+- Evidence: `cargo test -q -p jarvis-core --test dot` (3 pass: order and dismiss, refused text, 200 limit); `cargo test -q -p jarvis-store`; `cd apps/desktop && npx vitest run` (25 files pass, includes axe) and `npx tsc --noEmit`. The Swift code is compiled only by the `macos` CI job.
+- Not proven: nothing creates notes yet (slices 2 and 3 do); look on a real screen.

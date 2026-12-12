@@ -1,4 +1,4 @@
-import { CursorRefused, type AiStatus, type ArtifactContent, type CoreBridge, type EventRow, type Frame, type Host, type MemoryItem, type PolicyView, type Message, type ProjectSummary, type ProjectView, type SkillInfo, type Snapshot } from "../core/types";
+import { CursorRefused, type AiStatus, type ArtifactContent, type CoreBridge, type DotNote, type EventRow, type Frame, type Host, type MemoryItem, type PolicyView, type Message, type ProjectSummary, type ProjectView, type SkillInfo, type Snapshot } from "../core/types";
 
 export const task = (id: string, state: string, origin = "owner") => ({ id, state, priority: "interactive", origin, deadline: 0 });
 export const snapshot = (over: Partial<Snapshot> = {}): Snapshot => ({
@@ -171,6 +171,10 @@ export class FakeCore implements CoreBridge {
     if (!on) { this.toolsNow = { ...this.toolsNow, screen_cloud: false }; return { screen_cloud: false as const }; }
     return { approval: "ap-6", summary: "Allow screen text to be sent to the cloud model." };
   }
+  dotNow: DotNote[] = [];
+  dismissCalls: string[] = [];
+  async dot() { return structuredClone(this.dotNow); }
+  async dotDismiss(id: string) { this.dismissCalls.push(id); this.dotNow = this.dotNow.filter((n) => n.id !== id); }
   doneCalls: string[] = [];
   async reminderDone(id: string) {
     this.doneCalls.push(id);
