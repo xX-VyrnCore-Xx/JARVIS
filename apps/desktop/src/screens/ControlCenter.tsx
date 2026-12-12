@@ -2,7 +2,7 @@ import { SpeechPanel } from "./SpeechPanel";
 import { useCallback, useEffect, useState } from "react";
 import { ApprovalDialog } from "./CoreScreen";
 import { reasonOf } from "../core/reason";
-import { LEVELS, type AgentsView, type UpdateView, type DevicesView, type GoogleView, type CredentialsView, type LearningView, type WorkflowsView, type KnowledgePassage, type KnowledgeStatus, type ToolAuditRow, type ToolsStatus, type AiStatus, type ModelsView, type CoreBridge, type Host, type MemoryItem, type PolicyView } from "../core/types";
+import { LEVELS, type AgentsView, type UpdateView, type SignedUpdateView, type DevicesView, type GoogleView, type CredentialsView, type LearningView, type WorkflowsView, type KnowledgePassage, type KnowledgeStatus, type ToolAuditRow, type ToolsStatus, type AiStatus, type ModelsView, type CoreBridge, type Host, type MemoryItem, type PolicyView } from "../core/types";
 import type { View } from "../core/state";
 import { Button } from "../ui/Button";
 import { Toast } from "../ui/Toast";
@@ -79,12 +79,15 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; host?: Ho
   const [confirmStop, setConfirmStop] = useState(false);
   const [note, setNote] = useState("");
   const [stamp, setStamp] = useState(0);
+  const [signed, setSigned] = useState<SignedUpdateView | null>(null);
+  const [confirmUpdate, setConfirmUpdate] = useState(false);
   const closeToast = useCallback(() => setNote(""), []);
   const [ai, setAi] = useState<AiStatus | null>(null);
   const [vm, setVm] = useState<ModelsView | null>(null);
   const [aiNote, setAiNote] = useState("");
   const [upd, setUpd] = useState<UpdateView | null>(null);
   const [wake, setWakeOn] = useState<boolean | null>(null);
+  const [wakeInfo, setWakeInfo] = useState<{ helper: boolean | undefined; listening: boolean | undefined }>({ helper: undefined, listening: undefined });
   const [kn, setKn] = useState<KnowledgeStatus | null>(null);
   const [kq, setKq] = useState("");
   const [hits, setHits] = useState<KnowledgePassage[] | null>(null);
@@ -102,7 +105,7 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; host?: Ho
   const level = policy.ceilings.find((c) => c.layer === "global" && c.subject === "*")?.level ?? "L0";
 
   const load = useCallback(async (q: string) => {
-    try { setPolicy(await bridge.policy()); setItems(await bridge.memory(q)); setAi(await bridge.ai()); setWakeOn((await bridge.voice()).wake);
+    try { setPolicy(await bridge.policy()); setItems(await bridge.memory(q)); setAi(await bridge.ai()); { const vv = await bridge.voice(); setWakeOn(vv.wake); setWakeInfo({ helper: vv.helper, listening: vv.listening }); }
       setKn(await bridge.knowledge()); const t = await bridge.tools(); setTl(t); setAudit(t.enabled ? await bridge.toolAudit() : []);
       setCreds(await bridge.credentials()); setWf(await bridge.workflows()); setAg(await bridge.agents()); setLn(await bridge.learning()); setDv(await bridge.devices()); setGg(await bridge.google()); setError(""); }
     catch { setError("The Control Center could not read from the core."); }
@@ -187,13 +190,29 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; host?: Ho
         <div id="sec-overview" className="panel"><Overview onAsk={props.onBack} view={props.view} policy={policy} ai={ai} memories={items.length} host={props.host ?? null} google={gg} creds={creds} />
         <div aria-label="Updates">
           <h3>Updates</h3>
-          <p className="note">Asks GitHub, read only, whether a newer JARVIS exists. Nothing is downloaded or installed by the app: you download the signed disk image from the release page.</p>
+          <p className="note">Asks GitHub, read only, whether a newer JARVIS exists. When the build carries the update key, you can install the new version here: it is downloaded, checked against the signature and installed only after you confirm. Otherwise you download it from the release page.</p>
           <div className="row">
-            <Button onClick={() => void run("Checked for updates", async () => setUpd(await bridge.updateCheck()))}>Check for updates</Button>
-            {upd?.available && <Button tone="primary" onClick={() => void run("Opened the release page", () => bridge.updateOpen())}>Open the download page</Button>}
+            <Button onClick={() => void run("Checked for updates", async () => {
+              const u = await bridge.updateCheck(); setUpd(u);
+              setSigned(u.available && bridge.signedUpdate ? await bridge.signedUpdate().catch(() => null) : null);
+            })}>Check for updates</Button>
+            {upd?.available && signed?.configured && signed.available && <Button tone="primary" onClick={() => setConfirmUpdate(true)}>Install version {signed.latest}</Button>}
+            {upd?.available && !(signed?.configured && signed.available) && <Button tone="primary" onClick={() => void run("Opened the release page", () => bridge.updateOpen())}>Open the download page</Button>}
           </div>
+          {signed?.configured && signed.available && signed.notes && <p className="note">{signed.notes}</p>}
+          {upd?.available && signed && !signed.configured && <p className="note">This build has no update key yet, so it cannot install by itself.</p>}
           {upd && <p role="status">{upd.available ? `Version ${upd.latest} is available (you have ${upd.current}).` : `You have the latest version (${upd.current}).`}</p>}
         </div></div>
+      )}
+
+      {confirmUpdate && signed?.latest && (
+        <DecisionDialog title={`Install JARVIS ${signed.latest}?`} onDismiss={() => setConfirmUpdate(false)}>
+          <p>JARVIS downloads version {signed.latest}, checks its signature against the key built into this app and installs it. The app closes and starts again by itself. If the signature does not match, nothing is installed.</p>
+          <div className="row">
+            <Button data-initial-focus onClick={() => setConfirmUpdate(false)}>Not now</Button>
+            <Button tone="primary" onClick={() => { setConfirmUpdate(false); void run("Installing the update: JARVIS will restart", async () => { await bridge.installUpdate?.(); }); }}>Install and restart</Button>
+          </div>
+        </DecisionDialog>
       )}
 
       {page === "appearance" && props.prefs && props.onPrefs && <Appearance prefs={props.prefs} onChange={props.onPrefs} />}
@@ -372,9 +391,14 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; host?: Ho
           {wake !== null && (
             <div className="voice" aria-label="Wake word">
               <h3>Wake word (experimental)</h3>
-              <p className="note">Switching it on asks for your approval in Approvals first; switching it off is immediate. When on, JARVIS listens to the microphone for the word "Jarvis" and answers in the project "Voice". Speech is recognised on this Mac only; if the Mac cannot do that, it stays off. macOS asks for microphone and speech permission the first time. Off by default; not tested on every Mac yet.</p>
+              <p className="note">Switching it on asks for your approval in Approvals first; switching it off is immediate. When on, JARVIS listens to the microphone for the word "Jarvis" and answers in the project "Voice". Speech is recognised on this computer only. The system may ask for microphone and speech permission the first time. Off by default; not tested on every computer yet.</p>
+              <p className={wakeInfo.helper === false ? "problem" : "note"}>
+                {wakeInfo.helper === false
+                  ? "Not available here: this build has no wake-word helper, so the switch cannot start listening. Push-to-talk works."
+                  : wake ? (wakeInfo.listening ? "Listening now for “Jarvis”." : "On, but the helper is not running yet. It starts by itself; if it keeps stopping, check the microphone permission.") : "Off: nothing is listening."}
+              </p>
               <label className="row">
-                <input type="checkbox" checked={wake} onChange={(e) => { const on = e.target.checked; void run(on ? "Approve the wake word in Approvals to switch it on" : "Wake word off", async () => { const r = await bridge.setWake(on); setWakeOn(r.wake); }); }} />
+                <input type="checkbox" disabled={wakeInfo.helper === false} checked={wake} onChange={(e) => { const on = e.target.checked; void run(on ? "Approve the wake word in Approvals to switch it on" : "Wake word off", async () => { const r = await bridge.setWake(on); setWakeOn(r.wake); }); }} />
                 {" "}Listen for "Jarvis"
               </label>
             </div>

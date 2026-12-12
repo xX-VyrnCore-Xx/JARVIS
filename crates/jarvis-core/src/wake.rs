@@ -15,6 +15,17 @@ use std::sync::Arc;
 use std::time::Duration;
 
 pub const PROJECT: &str = "Voice";
+
+/// What the wake word is doing in this process: 0 = no helper is bundled, 1 = a helper exists and is not
+/// running, 2 = the helper is running and listening. The Control Center shows it, so a switch that cannot
+/// do anything says so instead of looking broken.
+static STATE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+/// `(helper_bundled, listening_now)`.
+pub fn wake_state() -> (bool, bool) {
+    let s = STATE.load(Ordering::SeqCst);
+    (s >= 1, s == 2)
+}
 const POLL: Duration = Duration::from_millis(300);
 /// After JARVIS stops speaking, what the microphone still hears is its own voice fading out: ignored for this long.
 const ECHO_GUARD: Duration = Duration::from_millis(2_500);
@@ -98,6 +109,7 @@ impl Core {
     pub fn run_wake(self: &Arc<Self>, helper: PathBuf) -> WakeGuard {
         let stop = Arc::new(AtomicBool::new(false));
         let (core, flag) = (self.clone(), stop.clone());
+        STATE.store(1, Ordering::SeqCst);
         std::thread::spawn(move || {
             let mut child: Option<Child> = None;
             let mut turns: Option<std::sync::mpsc::Receiver<String>> = None;
@@ -105,6 +117,7 @@ impl Core {
             let mut filter = TurnFilter::default();
             while !flag.load(Ordering::SeqCst) {
                 let on = core.voice_settings().wake_enabled;
+                STATE.store(if child.is_some() { 2 } else { 1 }, Ordering::SeqCst);
                 if !on {
                     if let Some(mut c) = child.take() {
                         let _ = c.kill();
@@ -181,8 +194,13 @@ fn start_helper(path: &Path) -> Option<(Child, std::sync::mpsc::Receiver<String>
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_heard, TurnFilter};
+    use super::{parse_heard, wake_state, TurnFilter};
     use std::time::{Duration, Instant};
+
+    #[test]
+    fn without_a_helper_the_wake_word_reports_that_it_cannot_listen() {
+        assert_eq!(wake_state(), (false, false));
+    }
 
     #[test]
     fn fillers_and_repeats_are_not_requests_but_a_later_repeat_is() {

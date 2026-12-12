@@ -4,7 +4,7 @@
 
 [package]
 name = "jarvis-desktop"
-version = "0.8.6"
+version = "0.8.7"
 edition = "2021"
 publish = false
 license = "LicenseRef-Proprietary"
@@ -21,6 +21,7 @@ tauri-plugin-global-shortcut = "2"
 jarvis-ipc = { path = "../../../crates/jarvis-ipc" }
 jarvis-contracts = { path = "../../../crates/jarvis-contracts" }
 tauri-plugin-notification = "2"
+tauri-plugin-updater = "2"
 
 [lints.rust]
 unsafe_code = "forbid"

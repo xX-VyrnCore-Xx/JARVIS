@@ -1403,3 +1403,15 @@ NOT proven: that any of these answers for the owner's account (no key in this se
 - Mac: `Toast.swift` + overlay in `ControlCenter.swift`. NOT compiled here (CI only).
 - Tools: `jarvisd` now uses `<data>/workspace` (empty, created by the core) when no `tools.roots` is configured, so the tools engine is on but touches nothing else. Real folders still need the owner's approval. Checked: `cargo build -p jarvis-core --bin jarvisd`, `cargo clippy ... -D warnings` clean, a real `jarvisd` run printed `tools attached` and created `workspace`.
 - NOT switched on (consent gates, owner decides one by one): cloud for memory/calendar/mail/screen, autonomy ceilings, learning, Dot autonomy, wake word.
+
+## Slice: wake word says what it is doing
+- `wake.rs` keeps a process-wide state (no helper / helper idle / listening) and `get.voice` returns `helper` and `listening`; the Windows Control Center shows it in words and disables the switch when this build has no helper (before, the switch looked usable but could never listen). Checks: `cargo test -p jarvis-core --lib wake` and `--test wake` pass, clippy clean, `npx vitest run` 280 pass, `npx tsc --noEmit` clean.
+- Notifications: the Windows app already raises OS notifications for approvals and reminders (`main.rs`) and the core already groups and holds back notices (`notice_policy.rs`); nothing was changed there. NOT proven: the helper starting on a real Mac, the Mac UI showing the new fields (Swift not updated yet).
+
+## Slice: in-app signed updates (ADR-046)
+- Code: `tauri-plugin-updater` in the shell, `update.signed.check`/`update.signed.install` handled by the shell (never the core), a confirm dialog in the Control Center, a `windows-release` step that signs the installer and writes `latest.json` when the owner's secret exists.
+- Checked here: `npx tsc --noEmit` clean, `npx vitest run` 282 pass (4 new: confirm before install, "Not now" installs nothing, no-key fallback), `cargo run -p jarvis-check` all PASS after `adr-lock`, workflow YAML parses.
+- NOT proven: the shell code compiles and its unit tests pass (only the Windows CI job builds `src-tauri`), the download/signature check/installation on Windows, the signing step and `latest.json` in a real release (needs the owner's key). Until `plugins.updater.pubkey` holds the owner's public key the app reports "no update key" and uses the download page.
+- Owner steps: run `pnpm tauri signer generate -w <file>` once (keep the private file and its password safe, never commit them), store the private key as the GitHub secret `TAURI_SIGNING_PRIVATE_KEY` (and the password as `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`), and give the public key to be put in `tauri.conf.json`.
+
+- 2026-12-12: the owner generated the key pair and stored the private key and password as the GitHub secrets; the public key (minisign id `80F8492630777FA6`) is now in `tauri.conf.json`. The first release signed with it (0.8.7) is the first real test of signing and `latest.json`; the first update from it needs a later release.

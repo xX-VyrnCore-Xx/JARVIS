@@ -41,6 +41,25 @@ jobs:
       - name: the release is one installer
         run: |
           test "$(ls dist-windows/*-setup.exe | wc -l | tr -d ' ')" = "1" || { echo "expected exactly one setup.exe"; ls dist-windows; exit 1; }
+      # ADR-046: a signed update feed for the in-app updater. Only when the owner has stored the signing key as a
+      # secret; without it the release is built as before and the app falls back to the download page.
+      - name: sign the installer and write the update feed
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then echo "no TAURI_SIGNING_PRIVATE_KEY secret: no update feed for this release"; exit 0; fi
+          SETUP=$(ls dist-windows/*-setup.exe)
+          (cd apps/desktop && pnpm tauri signer sign "../../$SETUP")
+          NAME=$(basename "$SETUP")
+          SIG=$(cat "$SETUP.sig")
+          VERSION="${TAG#v}"
+          NOTES=$(awk -v h="## Release $VERSION" 'index($0,h)==1{f=1;next} f&&/^## Release /{exit} f' docs/07-engineering/RELEASES.md | head -c 1500)
+          jq -n --arg v "$VERSION" --arg n "$NOTES" --arg d "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg s "$SIG" \
+            --arg u "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${NAME}" \
+            '{version:$v, notes:$n, pub_date:$d, platforms:{"windows-x86_64":{signature:$s, url:$u}}}' > dist-windows/latest.json
+          cat dist-windows/latest.json
       - name: create the release if needed and attach the installer
         env:
           GH_TOKEN: ${{ github.token }}

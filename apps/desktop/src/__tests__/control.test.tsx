@@ -235,3 +235,54 @@ describe("updates", () => {
     await waitFor(() => expect(core.updateOpened).toBe(1));
   });
 });
+
+describe("wake word status", () => {
+  it("says so, and disables the switch, when no helper is bundled", async () => {
+    at("devices");
+    const core = new FakeCore();
+    core.wakeNow = { wake: false, sensitivity: 5, helper: false, listening: false } as typeof core.wakeNow;
+    setup(core);
+    const box = await screen.findByRole("checkbox", { name: /Listen for "Jarvis"/ });
+    expect((box as HTMLInputElement).disabled).toBe(true);
+    expect(screen.getByText(/this build has no wake-word helper/)).toBeTruthy();
+  });
+  it("says when it is listening", async () => {
+    at("devices");
+    const core = new FakeCore();
+    core.wakeNow = { wake: true, sensitivity: 5, helper: true, listening: true } as typeof core.wakeNow;
+    setup(core);
+    expect(await screen.findByText(/Listening now for/)).toBeTruthy();
+  });
+});
+
+describe("signed updates (ADR-046)", () => {
+  it("installs only after the owner confirms, and 'Not now' installs nothing", async () => {
+    at("overview");
+    const core = new FakeCore();
+    core.updateNow = { ...core.updateNow, latest: "0.3.0", available: true };
+    core.signedNow = { configured: true, available: true, current: "0.2.5", latest: "0.3.0", notes: "Better voice." };
+    setup(core);
+    await userEvent.click(await screen.findByRole("button", { name: "Check for updates" }));
+    expect(await screen.findByText("Better voice.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Open the download page" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Install version 0.3.0" }));
+    const dlg = within(await screen.findByRole("alertdialog"));
+    await userEvent.click(dlg.getByRole("button", { name: "Not now" }));
+    expect(core.installed).toBe(0);
+    await userEvent.click(screen.getByRole("button", { name: "Install version 0.3.0" }));
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Install and restart" }));
+    await waitFor(() => expect(core.installed).toBe(1));
+  });
+
+  it("without an update key in the build it falls back to the download page and says why", async () => {
+    at("overview");
+    const core = new FakeCore();
+    core.updateNow = { ...core.updateNow, latest: "0.3.0", available: true };
+    core.signedNow = { configured: false, available: false, current: "0.2.5" };
+    setup(core);
+    await userEvent.click(await screen.findByRole("button", { name: "Check for updates" }));
+    expect(await screen.findByText(/has no update key yet/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Open the download page" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Install version/ })).toBeNull();
+  });
+});

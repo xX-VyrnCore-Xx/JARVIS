@@ -685,7 +685,7 @@ fn the_owner_sets_voice_options_over_ipc_and_the_shell_cannot() {
     let (_, b) = call(&mut cl, "get.voice", "", &json!(""));
     assert_eq!(
         serde_json::from_str::<Value>(&b).unwrap(),
-        json!({"wake": false, "sensitivity": 5})
+        json!({"wake": false, "sensitivity": 5, "helper": false, "listening": false})
     );
     let (st, b) = call(
         &mut cl,

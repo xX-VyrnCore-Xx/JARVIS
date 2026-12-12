@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "JARVIS",
-  "version": "0.8.6",
+  "version": "0.8.7",
   "identifier": "app.jarvis.desktop",
   "build": {
     "frontendDist": "../dist",
@@ -15,6 +15,13 @@
     "security": {
       "csp": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src ipc: http://ipc.localhost; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'",
       "freezePrototype": true
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDgwRjg0OTI2MzA3NzdGQTYKUldTbWYzY3dKa240Z082cnRPdVhSaXZtNThJWmtaYlJkUWZGRVFTV1hBSldHRlV5d0trNkZGMmwK",
+      "endpoints": ["https://github.com/xX-VyrnCore-Xx/JARVIS/releases/latest/download/latest.json"],
+      "windows": { "installMode": "passive" }
     }
   },
   "bundle": {
