@@ -56,6 +56,7 @@
 - [M9 evidence log](08-planning/EVIDENCE_M9.md)
 - [M10 evidence log](08-planning/EVIDENCE_M10.md)
 - [Releases](07-engineering/RELEASES.md)
+- [Owner checklist: hands-on tests after each release](07-engineering/OWNER_CHECKLIST.md)
 - [Cloud AI on free credits](07-engineering/CLOUD_AI.md)
 - [Connections and keys](07-engineering/CONNECTIONS.md)
 - [Build and verify](07-engineering/BUILD.md)
