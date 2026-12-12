@@ -1,12 +1,15 @@
 //! One agent run at a time, in the background, with a live view (ADR-037). The loop itself is in
 //! `agent_loop`; this only starts it, lets the owner watch it and stop it.
 
-use crate::agent_loop::{roles, Ending, Model, Role, Step};
+use crate::agent_loop::{roles, Ending, Model, Report, Role, Step};
 use crate::Core;
 use jarvis_contracts::{ErrorCode, JarvisError};
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+
+/// What runs once a background run has ended with a report.
+pub(crate) type AfterRun = Box<dyn FnOnce(&Arc<Core>, &Report) + Send>;
 
 pub(crate) struct Session {
     stop: Arc<AtomicBool>,
@@ -49,6 +52,18 @@ impl Core {
         model: Arc<dyn Model>,
         role: Role,
         goal: &str,
+    ) -> Result<Value, JarvisError> {
+        self.agent_start_role_then(model, role, goal, None)
+    }
+
+    /// Like [`Self::agent_start_role`], and when the run has ended with a report, calls `then` with it once
+    /// (Dot turns the answer of a background pass into an inbox note this way).
+    pub(crate) fn agent_start_role_then(
+        self: &Arc<Self>,
+        model: Arc<dyn Model>,
+        role: Role,
+        goal: &str,
+        then: Option<AfterRun>,
     ) -> Result<Value, JarvisError> {
         self.admit()?;
         self.tools()?;
@@ -94,6 +109,9 @@ impl Core {
                 &|p| core.cloud_ok(p),
                 &on_step,
             );
+            if let (Ok(r), Some(f)) = (&report, then) {
+                f(&core, r);
+            }
             let mut v = lock(&view);
             v["running"] = json!(false);
             match report {

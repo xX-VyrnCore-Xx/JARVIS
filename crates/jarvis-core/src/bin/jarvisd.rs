@@ -185,6 +185,18 @@ fn main() {
             std::thread::sleep(std::time::Duration::from_secs(5));
             let _ = runner.tick(jarvis_contracts::now_unix_ms());
         });
+        // Dot (ADR-044): one read-only pass over the calendar every three hours, the first ten minutes after
+        // start. `dot_pass` itself checks the owner's switches and the daily limits; a pass that is not allowed
+        // simply does not start.
+        let dot_core = core.clone();
+        let dot_runner = jarvis_core::proactive::Proactive::new(core.clone(), l);
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(600));
+            loop {
+                let _ = dot_core.dot_pass_cloud(&dot_runner, jarvis_contracts::now_unix_ms());
+                std::thread::sleep(std::time::Duration::from_secs(3 * 3600));
+            }
+        });
     }
     println!("READY state={}", core.state().as_str());
     let rt = tokio::runtime::Builder::new_current_thread()
