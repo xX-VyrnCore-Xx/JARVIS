@@ -828,6 +828,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "jarvis-winwake"
+version = "0.8.10"
+
+[[package]]
 name = "jarvis-workflow"
 version = "0.8.10"
 dependencies = [
