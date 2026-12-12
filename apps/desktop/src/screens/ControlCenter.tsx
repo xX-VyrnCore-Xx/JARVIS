@@ -18,13 +18,12 @@ import { Storage } from "./Storage";
 import { Files } from "./Files";
 import { Commands } from "./Commands";
 import { Agent } from "./Agent";
-import { Dot } from "./Dot";
 import { Analytics } from "./Analytics";
 import type { Prefs } from "../theme";
 import { AgentsPanel, DevicesPanel, GithubPanel, GooglePanel, KeysPanel, LearningPanel, ReconcilePanel, WorkflowsPanel } from "./EnginePanels";
 
 export const NAV: [string, string, string][] = [
-  ["overview", "Overview", "core"], ["dot", "Dot", "spark"], ["work", "Running work", "work"],
+  ["overview", "Overview", "core"], ["work", "Running work", "work"],
   ["memory", "Memory", "memory"], ["knowledge", "Knowledge", "book"], ["learning", "Learning", "spark"], ["autonomy", "Autonomy", "autonomy"],
   ["tools", "Tools", "tool"], ["files", "Files", "folder"], ["commands", "Commands", "terminal"], ["agent", "Delegate", "agent"], ["workflows", "Workflows", "flow"], ["agents", "Agents", "agent"],
   ["cloud", "Cloud AI", "cloud"], ["analytics", "AI analytics", "cloud"], ["keys", "API keys", "key"], ["apps", "Connections", "plug"], ["devices", "Devices", "mac"], ["voice", "Voice", "mic"],
@@ -33,7 +32,7 @@ export const NAV: [string, string, string][] = [
 
 /** The side navigation reads in groups, so twenty pages are not one long list. */
 const GROUP_OF: Record<string, string> = {
-  overview: "Today", dot: "Today", work: "Today",
+  overview: "Today", work: "Today",
   memory: "Mind", knowledge: "Mind", learning: "Mind", autonomy: "Mind",
   tools: "Actions", files: "Actions", commands: "Actions", agent: "Actions", workflows: "Actions", agents: "Actions",
   cloud: "Connections", analytics: "Connections", keys: "Connections", apps: "Connections", devices: "Connections", voice: "Connections",
@@ -43,7 +42,6 @@ const GROUP_OF: Record<string, string> = {
 /** What each page is for, in one line (shown under the page title). */
 const PAGE_NOTE: Record<string, string> = {
   overview: "What needs you now, and how JARVIS is doing.",
-  dot: "What Dot left for you. It only reads and writes notes; nothing changes without your approval.",
   autonomy: "How much JARVIS may do by itself, from observe-only to supervised.",
   work: "Tasks that are running or waiting, and the ones you can stop.",
   memory: "What JARVIS remembers, where it came from, and how to forget it.",
@@ -336,7 +334,6 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; host?: Ho
       {page === "files" && <Files bridge={props.bridge} />}
       {page === "commands" && <Commands bridge={props.bridge} />}
       {page === "agent" && <Agent bridge={props.bridge} />}
-      {page === "dot" && <Dot bridge={props.bridge} />}
       {page === "analytics" && <Analytics bridge={props.bridge} />}
 
       {page === "workflows" && (
