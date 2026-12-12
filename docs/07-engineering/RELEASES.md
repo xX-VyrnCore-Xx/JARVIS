@@ -8,6 +8,13 @@ Local builds without the signing key are **unsigned and not notarized** and must
 
 A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/SECURITY.md)): see [BUILD.md](BUILD.md).
 
+## Release 0.8.1: Mac icon, install window and visible core start problems
+- **Mac app icon:** the app now carries the same icon as the Windows app (it had none in 0.8.0).
+- **Install window:** the disk image opens with the app on the left, a shortcut to Applications on the right and an arrow between them, so dragging is obvious. The `macos` CI job mounts the image and checks the shortcut, the window layout, the signature, the icon and the core inside.
+- **Core start problems are visible:** the core's output goes to `~/Library/Application Support/JARVIS/core.log`; when the core cannot start or stops, the window says so in plain words with its last lines, and the app starts it again up to three times. This does **not** fix the cause of an unreachable core on the owner's Mac, which is not known yet; it makes the cause visible.
+- **CI:** the manual checkout now authenticates with the job's read-only token (the repository is private).
+- **Not proven:** how any of this looks or behaves on a real Mac, the disk image on a real Mac, the Windows installer on a real PC.
+
 ## Release 0.8.0: Dot, a background assistant that leaves notes, and a calmer look
 - **Dot (ADR-044):** a tab in both apps with an inbox of plain-text notes. Due reminders announce themselves (Windows shows a fixed-text banner "A reminder is due"; the Mac page shows them when opened). A read-only background pass can look at the calendar, mail and memory sources **you switched on** and leave one suggestion; it runs only when proactivity is configured, at most 8 times a day and one agent at a time. A note may propose one action (reminder, calendar event or memory item): it turns into the usual approval, with the exact action shown, only after you press a button; mail drafts are never proposed this way. You can name Dot. Nothing is changed, sent or saved without your approval.
 - **Looks and connections:** the Google panel shows each service's state and a "Step 2 of 2" line; the GitHub panel shows a state pill and one row per repository; the Windows chat keeps its composer in reach, with a hint and a clearer empty state. Both apps follow the same wording.
