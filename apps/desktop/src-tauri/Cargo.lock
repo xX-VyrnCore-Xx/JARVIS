@@ -1710,14 +1710,14 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 
 [[package]]
 name = "jarvis-contracts"
-version = "0.8.8"
+version = "0.8.9"
 dependencies = [
  "jarvis-winpipe",
 ]
 
 [[package]]
 name = "jarvis-desktop"
-version = "0.8.8"
+version = "0.8.9"
 dependencies = [
  "jarvis-contracts",
  "jarvis-ipc",
@@ -1732,7 +1732,7 @@ dependencies = [
 
 [[package]]
 name = "jarvis-ipc"
-version = "0.8.8"
+version = "0.8.9"
 dependencies = [
  "jarvis-contracts",
  "jarvis-winpipe",
@@ -1743,7 +1743,7 @@ dependencies = [
 
 [[package]]
 name = "jarvis-winpipe"
-version = "0.8.8"
+version = "0.8.9"
 dependencies = [
  "windows-sys 0.61.2",
 ]

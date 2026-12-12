@@ -667,3 +667,20 @@ ul[aria-label="Repositories"] { list-style: none; margin: var(--space-3) 0 0; pa
 .hero-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.6rem; list-style: none; margin: 0; padding: 0; }
 .hero-links a { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.5rem 0.9rem; border-radius: 0.8rem; border: 1px solid var(--c-border, var(--c-accent)); color: inherit; text-decoration: none; }
 .hero-links a:hover, .hero-links a:focus-visible { border-color: var(--c-accent); }
+
+/* Polish (0.8.8): list items rise in one after another, buttons answer a press, downloads show life.
+   Every rule here is switched off by the reduced-motion rules above and by prefers-reduced-motion. */
+@keyframes slot-in { from { opacity: 0; transform: translateY(0.4rem); } to { opacity: 1; transform: none; } }
+@keyframes bar-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+.slots > li { animation: slot-in 260ms ease-out both; }
+.slots > li:nth-child(2) { animation-delay: 40ms; }
+.slots > li:nth-child(3) { animation-delay: 80ms; }
+.slots > li:nth-child(4) { animation-delay: 120ms; }
+.slots > li:nth-child(n+5) { animation-delay: 160ms; }
+.btn:active:not(:disabled) { transform: scale(0.97); }
+.slot { transition: border-color 160ms, box-shadow 160ms; }
+.slot:hover { border-color: color-mix(in srgb, var(--c-accent) 55%, var(--line)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--c-accent) 18%, transparent); }
+.control progress { border-radius: 999px; overflow: hidden; }
+.control progress::-webkit-progress-value { background: linear-gradient(90deg, var(--c-accent), color-mix(in srgb, var(--c-accent) 55%, white), var(--c-accent)); background-size: 200% 100%; animation: bar-shimmer 2.4s linear infinite; transition: width 400ms; }
+@media (prefers-reduced-motion: reduce) { .slots > li, .control progress::-webkit-progress-value { animation: none; } .btn:active:not(:disabled) { transform: none; } }
+:root[data-motion="reduced"] .slots > li, :root[data-motion="reduced"] .control progress::-webkit-progress-value { animation: none; }
