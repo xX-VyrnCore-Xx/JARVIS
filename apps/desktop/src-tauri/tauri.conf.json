@@ -19,7 +19,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDgwRjg0OTI2MzA3NzdGQTYKUldTbWYzY3dKa240Z082cnRPdVhSaXZtNThJWmtaYlJkUWZGRVFTV1hBSldHRlV5d0trNkZGMmwK",
       "endpoints": ["https://github.com/xX-VyrnCore-Xx/JARVIS/releases/latest/download/latest.json"],
       "windows": { "installMode": "passive" }
     }
