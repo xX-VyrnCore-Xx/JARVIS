@@ -85,6 +85,7 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; host?: Ho
   const [aiNote, setAiNote] = useState("");
   const [upd, setUpd] = useState<UpdateView | null>(null);
   const [wake, setWakeOn] = useState<boolean | null>(null);
+  const [wakeInfo, setWakeInfo] = useState<{ helper: boolean | undefined; listening: boolean | undefined }>({ helper: undefined, listening: undefined });
   const [kn, setKn] = useState<KnowledgeStatus | null>(null);
   const [kq, setKq] = useState("");
   const [hits, setHits] = useState<KnowledgePassage[] | null>(null);
@@ -102,7 +103,7 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; host?: Ho
   const level = policy.ceilings.find((c) => c.layer === "global" && c.subject === "*")?.level ?? "L0";
 
   const load = useCallback(async (q: string) => {
-    try { setPolicy(await bridge.policy()); setItems(await bridge.memory(q)); setAi(await bridge.ai()); setWakeOn((await bridge.voice()).wake);
+    try { setPolicy(await bridge.policy()); setItems(await bridge.memory(q)); setAi(await bridge.ai()); { const vv = await bridge.voice(); setWakeOn(vv.wake); setWakeInfo({ helper: vv.helper, listening: vv.listening }); }
       setKn(await bridge.knowledge()); const t = await bridge.tools(); setTl(t); setAudit(t.enabled ? await bridge.toolAudit() : []);
       setCreds(await bridge.credentials()); setWf(await bridge.workflows()); setAg(await bridge.agents()); setLn(await bridge.learning()); setDv(await bridge.devices()); setGg(await bridge.google()); setError(""); }
     catch { setError("The Control Center could not read from the core."); }
@@ -372,9 +373,14 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; host?: Ho
           {wake !== null && (
             <div className="voice" aria-label="Wake word">
               <h3>Wake word (experimental)</h3>
-              <p className="note">Switching it on asks for your approval in Approvals first; switching it off is immediate. When on, JARVIS listens to the microphone for the word "Jarvis" and answers in the project "Voice". Speech is recognised on this Mac only; if the Mac cannot do that, it stays off. macOS asks for microphone and speech permission the first time. Off by default; not tested on every Mac yet.</p>
+              <p className="note">Switching it on asks for your approval in Approvals first; switching it off is immediate. When on, JARVIS listens to the microphone for the word "Jarvis" and answers in the project "Voice". Speech is recognised on this computer only. The system may ask for microphone and speech permission the first time. Off by default; not tested on every computer yet.</p>
+              <p className={wakeInfo.helper === false ? "problem" : "note"}>
+                {wakeInfo.helper === false
+                  ? "Not available here: this build has no wake-word helper, so the switch cannot start listening. Push-to-talk works."
+                  : wake ? (wakeInfo.listening ? "Listening now for “Jarvis”." : "On, but the helper is not running yet. It starts by itself; if it keeps stopping, check the microphone permission.") : "Off: nothing is listening."}
+              </p>
               <label className="row">
-                <input type="checkbox" checked={wake} onChange={(e) => { const on = e.target.checked; void run(on ? "Approve the wake word in Approvals to switch it on" : "Wake word off", async () => { const r = await bridge.setWake(on); setWakeOn(r.wake); }); }} />
+                <input type="checkbox" disabled={wakeInfo.helper === false} checked={wake} onChange={(e) => { const on = e.target.checked; void run(on ? "Approve the wake word in Approvals to switch it on" : "Wake word off", async () => { const r = await bridge.setWake(on); setWakeOn(r.wake); }); }} />
                 {" "}Listen for "Jarvis"
               </label>
             </div>

@@ -70,7 +70,7 @@ export interface PolicyView { ceilings: { layer: string; subject: string; level:
 export interface AiCredit { window: string; requests: number; max_requests: number; tokens: number; max_tokens: number }
 /** The cloud answer path (NVIDIA NIM): whether it can answer and what is missing. */
 export interface UpdateView { current: string; latest: string; available: boolean; page: string }
-export interface VoiceView { wake: boolean; sensitivity?: number; approval?: string }
+export interface VoiceView { wake: boolean; sensitivity?: number; approval?: string; /** a wake-word helper is bundled */ helper?: boolean; /** the helper is running now */ listening?: boolean }
 export interface ModelItem { id: string; kind: "engine" | "voice" | "recognizer"; title: string; note: string; bytes: number; state: "absent" | "downloading" | "installed" | "failed"; percent: number; error: string }
 export interface ModelsView { models: ModelItem[]; voice_ready: boolean; recognition_ready: boolean }
 export interface AiTest { ok: boolean; model: string; sample: string; latency_ms: number; failed?: { model: string; reason: string }[] }

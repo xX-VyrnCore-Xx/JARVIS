@@ -1022,7 +1022,8 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
         }
         "get.voice" => {
             let v = core.voice_settings();
-            Ok(serde_json::json!({"wake": v.wake_enabled, "sensitivity": v.sensitivity}).to_string().into_bytes())
+            let (helper, listening) = wake::wake_state();
+            Ok(serde_json::json!({"wake": v.wake_enabled, "sensitivity": v.sensitivity, "helper": helper, "listening": listening}).to_string().into_bytes())
         }
         // Owner action: the wake word is off by default; sensitivity is 1 to 10.
         "set.voice" => {

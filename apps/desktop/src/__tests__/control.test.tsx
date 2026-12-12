@@ -235,3 +235,22 @@ describe("updates", () => {
     await waitFor(() => expect(core.updateOpened).toBe(1));
   });
 });
+
+describe("wake word status", () => {
+  it("says so, and disables the switch, when no helper is bundled", async () => {
+    at("devices");
+    const core = new FakeCore();
+    core.wakeNow = { wake: false, sensitivity: 5, helper: false, listening: false } as typeof core.wakeNow;
+    setup(core);
+    const box = await screen.findByRole("checkbox", { name: /Listen for "Jarvis"/ });
+    expect((box as HTMLInputElement).disabled).toBe(true);
+    expect(screen.getByText(/this build has no wake-word helper/)).toBeTruthy();
+  });
+  it("says when it is listening", async () => {
+    at("devices");
+    const core = new FakeCore();
+    core.wakeNow = { wake: true, sensitivity: 5, helper: true, listening: true } as typeof core.wakeNow;
+    setup(core);
+    expect(await screen.findByText(/Listening now for/)).toBeTruthy();
+  });
+});

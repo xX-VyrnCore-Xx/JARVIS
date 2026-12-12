@@ -1403,3 +1403,7 @@ NOT proven: that any of these answers for the owner's account (no key in this se
 - Mac: `Toast.swift` + overlay in `ControlCenter.swift`. NOT compiled here (CI only).
 - Tools: `jarvisd` now uses `<data>/workspace` (empty, created by the core) when no `tools.roots` is configured, so the tools engine is on but touches nothing else. Real folders still need the owner's approval. Checked: `cargo build -p jarvis-core --bin jarvisd`, `cargo clippy ... -D warnings` clean, a real `jarvisd` run printed `tools attached` and created `workspace`.
 - NOT switched on (consent gates, owner decides one by one): cloud for memory/calendar/mail/screen, autonomy ceilings, learning, Dot autonomy, wake word.
+
+## Slice: wake word says what it is doing
+- `wake.rs` keeps a process-wide state (no helper / helper idle / listening) and `get.voice` returns `helper` and `listening`; the Windows Control Center shows it in words and disables the switch when this build has no helper (before, the switch looked usable but could never listen). Checks: `cargo test -p jarvis-core --lib wake` and `--test wake` pass, clippy clean, `npx vitest run` 280 pass, `npx tsc --noEmit` clean.
+- Notifications: the Windows app already raises OS notifications for approvals and reminders (`main.rs`) and the core already groups and holds back notices (`notice_policy.rs`); nothing was changed there. NOT proven: the helper starting on a real Mac, the Mac UI showing the new fields (Swift not updated yet).
