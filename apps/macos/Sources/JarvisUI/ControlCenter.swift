@@ -94,6 +94,8 @@ public final class ControlModel: ObservableObject {
     @Published public var query = ""
     @Published public var message = ""
     @Published public var failed = false
+    /// Counts confirmations, so the same sentence twice still shows the pop-up again.
+    @Published public var stamp = 0
     @Published public var ai: AiStatus?
     @Published public var aiNote = ""
     @Published public var creds = CredentialsView()
@@ -124,7 +126,7 @@ public final class ControlModel: ObservableObject {
     public func saveKey(_ id: String, _ value: String) async {
         let v = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !v.isEmpty else { message = "Type or paste the key first."; failed = true; return }
-        if await run("Key saved in the Keychain", { try self.api.saveCredential(id: id, value: v) }) != nil { await refresh() }
+        if await run("Saved. The key is in the Keychain and is never shown again.", { try self.api.saveCredential(id: id, value: v) }) != nil { await refresh() }
     }
 
     public func clearKey(_ id: String) async {
@@ -160,7 +162,7 @@ public final class ControlModel: ObservableObject {
     private func run<T: Sendable>(_ done: String?, _ work: @escaping @Sendable () throws -> T) async -> T? {
         do {
             let value = try await Task.detached(priority: .userInitiated) { try work() }.value
-            if let done { message = done; failed = false }
+            if let done { message = done; failed = false; stamp += 1 }
             return value
         } catch {
             message = "That did not work. Check that the core is running and try again."
@@ -200,8 +202,8 @@ public struct ControlCenterScreen: View {
                     Text(page.title).font(.title2.weight(.semibold)).foregroundStyle(Theme.text)
                     Text(page.note).foregroundStyle(Theme.muted)
                     content
-                    if !model.message.isEmpty {
-                        Text(model.message).foregroundStyle(model.failed ? Theme.danger : Theme.muted)
+                    if !model.message.isEmpty && model.failed {
+                        Text(model.message).foregroundStyle(Theme.danger)
                             .accessibilityAddTraits(.updatesFrequently)
                     }
                     Spacer(minLength: 0)
@@ -216,6 +218,20 @@ public struct ControlCenterScreen: View {
             }
         }
         .buttonStyle(.jarvis)
+        .overlay(alignment: .bottomTrailing) {
+            if !model.message.isEmpty && !model.failed {
+                ToastView(text: model.message) { model.message = "" }
+                    .padding(20)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .id(model.stamp)
+            }
+        }
+        .animation(.easeOut(duration: 0.18), value: model.stamp)
+        .task(id: model.stamp) {
+            guard model.stamp > 0, !model.failed else { return }
+            try? await Task.sleep(nanoseconds: 4_500_000_000)
+            if !Task.isCancelled { model.message = "" }
+        }
         .task { await model.refresh(); await dashboard.refresh() }
         .confirmationDialog("Stop everything?", isPresented: $confirmStop) {
             Button("Stop everything", role: .destructive) { Task { await model.stopEverything() } }
