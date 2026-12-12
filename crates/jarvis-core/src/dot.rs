@@ -39,11 +39,11 @@ impl Core {
             || title.chars().count() > MAX_TITLE
             || title.chars().any(char::is_control)
         {
-            return Err(invalid("the title is 1 to 120 characters without control characters"));
+            return Err(invalid(
+                "the title is 1 to 120 characters without control characters",
+            ));
         }
-        if body.chars().count() > MAX_BODY
-            || body.chars().any(|c| c.is_control() && c != '\n')
-        {
+        if body.chars().count() > MAX_BODY || body.chars().any(|c| c.is_control() && c != '\n') {
             return Err(invalid("the text is at most 600 characters, newlines only"));
         }
         if sources.len() > MAX_SOURCES
@@ -54,7 +54,11 @@ impl Core {
             return Err(invalid("up to 5 short sources"));
         }
         let open: i64 = self.store.read(|c| {
-            c.query_row("SELECT COUNT(*) FROM dot_inbox WHERE dismissed = 0", [], |r| r.get(0))
+            c.query_row(
+                "SELECT COUNT(*) FROM dot_inbox WHERE dismissed = 0",
+                [],
+                |r| r.get(0),
+            )
         })?;
         if open >= MAX_OPEN {
             return Err(invalid("the inbox is full: dismiss some notes first"));
@@ -89,9 +93,8 @@ impl Core {
     /// The owner dismisses a note. Their own action, so it needs no approval.
     pub fn dot_dismiss(&self, id: &str) -> Result<Value, JarvisError> {
         self.admit()?;
-        self.store.write(|tx| {
-            tx.execute("UPDATE dot_inbox SET dismissed = 1 WHERE id = ?1", [id])
-        })?;
+        self.store
+            .write(|tx| tx.execute("UPDATE dot_inbox SET dismissed = 1 WHERE id = ?1", [id]))?;
         Ok(json!({"dismissed": id}))
     }
 }

@@ -23,7 +23,9 @@ fn start(data: &Path) -> Arc<Core> {
 fn notes_are_listed_newest_first_and_dismissed_by_the_owner() {
     let core = start(&tmp("list"));
     assert_eq!(core.dot_inbox().unwrap().as_array().unwrap().len(), 0);
-    let a = core.dot_note("note", "First", "one\ntwo", &["calendar"]).unwrap();
+    let a = core
+        .dot_note("note", "First", "one\ntwo", &["calendar"])
+        .unwrap();
     std::thread::sleep(std::time::Duration::from_millis(5));
     let b = core.dot_note("reminder", "Second", "", &[]).unwrap();
     let list = core.dot_inbox().unwrap();
@@ -48,7 +50,9 @@ fn text_that_could_carry_markup_or_overflow_is_refused() {
     assert!(core.dot_note("note", &"x".repeat(121), "", &[]).is_err());
     assert!(core.dot_note("note", "ok", &"x".repeat(601), &[]).is_err());
     assert!(core.dot_note("note", "ok", "bell\u{7}", &[]).is_err());
-    assert!(core.dot_note("note", "ok", "", &["a", "b", "c", "d", "e", "f"]).is_err());
+    assert!(core
+        .dot_note("note", "ok", "", &["a", "b", "c", "d", "e", "f"])
+        .is_err());
     assert!(core.dot_note("note", "ok", "", &["bad\nsource"]).is_err());
     assert_eq!(core.dot_inbox().unwrap().as_array().unwrap().len(), 0);
 }
