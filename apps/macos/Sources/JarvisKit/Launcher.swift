@@ -55,7 +55,7 @@ public enum CoreLauncher {
     /// and keeps the old text as `providers.toml.bak`. A file where the owner chose other models is left alone.
     static func retiredProviders(at file: URL) -> Bool {
         guard let text = try? String(contentsOf: file, encoding: .utf8) else { return false }
-        return ["google/gemma-3-12b-it", "mistralai/mistral-large-4-1t-a52b", "nvidia/nemotron-3.5-lightning-30b-a3b"].allSatisfy(text.contains)
+        return ["google/gemma-3-12b-it", "mistralai/mistral-large-4-1t-a52b", "nvidia/nemotron-3.5-lightning-30b-a3b"].allSatisfy { text.contains("model = \"\($0)\"") }
     }
 
     /// The last lines of the core's own log, as plain text for the owner: control characters are dropped and at most

@@ -513,9 +513,9 @@ mod tests {
         std::fs::write(d.join("config/providers.toml"), PREVIOUS_DEFAULT).unwrap();
         write_default_settings(&d);
         let now = std::fs::read_to_string(d.join("config/providers.toml")).unwrap();
-        assert!(now.contains("nemotron-3.5-bolt-e4b") && !now.contains("google/gemma-3-12b-it"));
+        assert!(now.contains("model = \"nvidia/nemotron-3.5-bolt-e4b\"") && !now.contains("model = \"google/gemma-3-12b-it\""));
         assert_eq!(std::fs::read_to_string(d.join("config/providers.toml.bak")).unwrap(), PREVIOUS_DEFAULT);
-        let mine = PREVIOUS_DEFAULT.replace("google/gemma-3-12b-it", "my/own-model");
+        let mine = PREVIOUS_DEFAULT.replace("model = \"google/gemma-3-12b-it\"", "model = \"my/own-model\"");
         std::fs::write(d.join("config/providers.toml"), &mine).unwrap();
         write_default_settings(&d);
         assert_eq!(std::fs::read_to_string(d.join("config/providers.toml")).unwrap(), mine);

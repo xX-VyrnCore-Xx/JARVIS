@@ -59,7 +59,7 @@ final class DefaultSettingsTests: XCTestCase {
         try "app providers".write(to: res.appendingPathComponent("config/providers.toml"), atomically: true, encoding: .utf8)
         let cfg = support.appendingPathComponent("config")
         try FileManager.default.createDirectory(at: cfg, withIntermediateDirectories: true)
-        let old = "google/gemma-3-12b-it mistralai/mistral-large-4-1t-a52b nvidia/nemotron-3.5-lightning-30b-a3b"
+        let old = "model = \"google/gemma-3-12b-it\"\nmodel = \"mistralai/mistral-large-4-1t-a52b\"\nmodel = \"nvidia/nemotron-3.5-lightning-30b-a3b\""
         try old.write(to: cfg.appendingPathComponent("providers.toml"), atomically: true, encoding: .utf8)
         try "app default".write(to: cfg.appendingPathComponent("default.toml"), atomically: true, encoding: .utf8)
 
