@@ -1304,3 +1304,9 @@ Two pure tools for the agent (`crates/jarvis-core/src/agent_pure.rs`): the syste
 
 - After the repository was private, every job's own checkout step (`git fetch` over https without credentials, needed because `actions/checkout` cannot clone the SHA-256 object format) failed with "could not read Username for 'https://github.com'" before compiling anything; seen on `macos`, `portable` and `windows` of PR 81, each rerun once or more with the same result. The six workflows now give that step the built-in read-only `GITHUB_TOKEN` (`contents: read`) as an http extra header. No permission was widened, nothing was skipped or disabled, no test changed.
 - Not proven here: only the CI runs of the PR that carries this change can show that the checkout now works (the workflows cannot be run from this container). The cause (repository visibility) is inferred from `private=true` and the error text, not observed being changed.
+
+## Mac app icon
+
+- Found by the owner testing 0.8.0: the Mac app had no icon. `scripts/macos-app.sh` never copied one and `Info.plist` had no `CFBundleIconFile`. It now copies the artwork the Windows app already uses (`apps/desktop/src-tauri/icons/icon.icns`) to `Contents/Resources/JARVIS.icns` and names it in `Info.plist`. The `macos` CI job checks that the file exists and that `Info.plist` names it.
+- The core was already inside the bundle (`jarvisd` and `jarvis-worker` in `Contents/MacOS`, started by the app, and a CI step starts it from inside the bundle and runs the live tests against it).
+- Not proven: how the icon looks in the Dock, Finder and the disk image on a real Mac; whether anything else the owner found wrong ("not fully working") has a different cause; no detail of that has been given yet.

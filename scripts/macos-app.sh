@@ -19,6 +19,8 @@ scripts/macos-runner.sh target/release/jarvis-runner "$OUT/JARVIS.app/Contents/H
 # The settings the app starts with (cloud answers on, no key): the same files the Windows app embeds.
 mkdir -p "$OUT/JARVIS.app/Contents/Resources/config"
 cp config/app/default.toml config/app/providers.toml "$OUT/JARVIS.app/Contents/Resources/config/"
+# The app icon: the same artwork the Windows app uses, so Dock, Finder and the disk image show it.
+cp apps/desktop/src-tauri/icons/icon.icns "$OUT/JARVIS.app/Contents/Resources/JARVIS.icns"
 cat > "$OUT/JARVIS.app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -27,6 +29,7 @@ cat > "$OUT/JARVIS.app/Contents/Info.plist" <<PLIST
   <key>CFBundleDisplayName</key><string>JARVIS</string>
   <key>CFBundleIdentifier</key><string>app.jarvis.mac</string>
   <key>CFBundleExecutable</key><string>JARVIS</string>
+  <key>CFBundleIconFile</key><string>JARVIS</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>${VERSION}</string>
   <key>CFBundleVersion</key><string>${VERSION}</string>
