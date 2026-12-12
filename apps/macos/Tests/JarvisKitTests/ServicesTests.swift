@@ -44,6 +44,19 @@ final class ServicesDecodeTests: XCTestCase {
     func testProgramsAreOfferedThroughTheSandboxedRunner() {
         XCTAssertTrue(Platform.programsRunHere)
     }
+
+    func testReminderBannerOnlyWhenTheNumberOfReminderNotesGrows() throws {
+        func note(_ id: String, _ kind: String) throws -> DotNote { try dec(DotNote.self, #"{"id":"\#(id)","kind":"\#(kind)"}"#) }
+        let a = try note("a", "reminder"), b = try note("b", "reminder"), c = try note("c", "reminder"), s = try note("s", "suggestion")
+        var w = ReminderWatch()
+        var r = w.shouldNotify(notes: [a]); XCTAssertFalse(r, "the first reading is only a baseline")
+        r = w.shouldNotify(notes: [a, s]); XCTAssertFalse(r, "other kinds never announce")
+        r = w.shouldNotify(notes: [a, b]); XCTAssertTrue(r)
+        r = w.shouldNotify(notes: [a, b]); XCTAssertFalse(r, "the same notes do not announce twice")
+        r = w.shouldNotify(notes: [b]); XCTAssertFalse(r, "dismissing one does not announce")
+        r = w.shouldNotify(notes: [b, c]); XCTAssertTrue(r)
+        XCTAssertEqual(ReminderWatch.words, "A reminder is due")
+    }
 }
 
 final class LiveServicesTests: XCTestCase {

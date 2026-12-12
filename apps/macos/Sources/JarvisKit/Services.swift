@@ -210,3 +210,19 @@ public struct CoreServices: ServicesAPI {
         return try decode(R.self, "github.repos", "{}", effect: true).repos
     }
 }
+
+
+/// Decides when a reminder banner is due: the first reading only sets the baseline (notes that were already
+/// waiting are not announced again after a restart), and later a banner is due only when the number of
+/// reminder notes grew. Fixed words are shown, never the reminder's own text.
+public struct ReminderWatch: Equatable, Sendable {
+    public static let words = "A reminder is due"
+    private var seen: Int?
+    public init() {}
+    public mutating func shouldNotify(notes: [DotNote]) -> Bool {
+        let n = notes.filter { $0.kind == "reminder" }.count
+        defer { seen = n }
+        guard let before = seen else { return false }
+        return n > before
+    }
+}

@@ -1293,3 +1293,14 @@ Two pure tools for the agent (`crates/jarvis-core/src/agent_pure.rs`): the syste
 - The panel shows its state at a glance: a pill "Not checked yet" / "Connected" / "Could not connect" next to "Read only" (Mac: a "State:" line). Repositories appear as one row each with a private/public pill and "N open issues". No behaviour changed: nothing runs until a button is pressed; names stay plain text.
 - Evidence: `npx vitest run` (270 pass; the three GitHub tests now also assert the state pill, the visibility pill and the issue count) and `npx tsc --noEmit`.
 - Not proven: the Swift change is compiled only by the `macos` CI job; neither screen was looked at on a real display.
+
+## Mac reminder banner (ADR-044)
+
+- The Mac app now asks the core for the inbox every five seconds and shows one native notification with the fixed words "A reminder is due" when the number of reminder notes grows (never the reminder's text). The first reading is only a baseline, so notes already waiting are not announced again after a restart; other kinds of note never announce. It runs only when the app is a real bundle and macOS lets it (permission is asked once); refused means no banner and nothing else changes. Same rule as the Windows banner.
+- Evidence: the decision logic is `ReminderWatch` in `JarvisKit` with an XCTest (`testReminderBannerOnlyWhenTheNumberOfReminderNotesGrows`); both it and the app code are compiled and run only by the `macos` CI job (no Swift here).
+- Not proven: that macOS actually shows the banner on a real Mac (the notification call, the permission prompt and how it looks are untried).
+
+## CI checkout authenticated (private repository)
+
+- After the repository was private, every job's own checkout step (`git fetch` over https without credentials, needed because `actions/checkout` cannot clone the SHA-256 object format) failed with "could not read Username for 'https://github.com'" before compiling anything; seen on `macos`, `portable` and `windows` of PR 81, each rerun once or more with the same result. The six workflows now give that step the built-in read-only `GITHUB_TOKEN` (`contents: read`) as an http extra header. No permission was widened, nothing was skipped or disabled, no test changed.
+- Not proven here: only the CI runs of the PR that carries this change can show that the checkout now works (the workflows cannot be run from this container). The cause (repository visibility) is inferred from `private=true` and the error text, not observed being changed.
