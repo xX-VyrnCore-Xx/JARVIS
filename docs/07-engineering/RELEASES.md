@@ -8,6 +8,13 @@ Local builds without the signing key are **unsigned and not notarized** and must
 
 A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/SECURITY.md)): see [BUILD.md](BUILD.md).
 
+## Release 0.8.6: one confirmation pop-up, key guides, Google file upload, tools on, a better install window and dashboard
+- **Pop-up:** every save or confirm shows one dismissible pop-up (Windows and Mac Control Center) instead of text at the end of each page; errors stay on the page.
+- **Key guides:** "How to get this key" beside every "Save key" (Windows). **Google:** load the `client_secret….json` file and JARVIS reads the id and secret itself, never shown (Windows).
+- **Tools:** on by default in the app's own empty `workspace` folder inside its data folder; other folders still need your approval. Privacy and consent switches are unchanged (still Off).
+- **Install window:** smooth arrow, background that keeps the Finder labels readable. **Windows dashboard:** three columns with the core orb in the middle.
+- **Not proven:** the Mac code and the DMG look (CI only), how any screen looks, the Google file upload against a real Google client.
+
 ## Release 0.8.5: the window says why the core does not answer, spare models, a grouped Control Center menu
 - **Why the core does not answer:** after 6 seconds without a link both apps say why in plain words with the last lines of the core's log (Windows now keeps `core.log` too, it used to throw the core's output away). The Mac window has a "Restart the core" button.
 - **NVIDIA models:** a listed model can still answer "not found" on one account, so each tier now has a second choice on the same key: fast `nemotron-3.5-bolt-e4b` then `laguna-xs-2.1`; general `nemotron-3.5-super-vl-120b-a12b` then `nemotron-3-nano-omni-30b-a3b-reasoning`; strong `nemotron-3-ultra-550b-a55b`. The 0.8.3 providers file is replaced (backup `providers.toml.bak`); one you edited is kept.

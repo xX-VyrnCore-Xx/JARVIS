@@ -137,9 +137,26 @@ function Connectors({ ai, google, creds }: { ai: AiStatus | null; google: Google
   );
 }
 
+
+/** The middle of the dashboard: the core as a calm orb, one word for how it is, and the way to ask. */
+function Hero({ state, tone, onAsk }: { state: string; tone: Tone; onAsk?: () => void }) {
+  const links: [string, string, string][] = [["Running work", "#sec-work", "work"], ["Files", "#sec-files", "folder"], ["Memory", "#sec-memory", "memory"], ["Agents", "#sec-agents", "agent"]];
+  return (
+    <section className="hero" aria-label="JARVIS">
+      <div className={`orb orb-${tone}`} aria-hidden="true"><span className="orb-ring" /><span className="orb-ring orb-ring-2" /></div>
+      <p className="hero-state">{state === "Ready" ? "Ready" : `Core: ${state.toLowerCase()}`}</p>
+      <p className="note">How can I help you today?</p>
+      {onAsk && <button type="button" className="hero-ask" onClick={onAsk}>Ask JARVIS anything…</button>}
+      <ul className="hero-links" aria-label="Go to">
+        {links.map(([label, href, icon]) => <li key={href}><a href={href}><Icon name={icon} size={16} />{label}</a></li>)}
+      </ul>
+    </section>
+  );
+}
+
 /** The dashboard at the top of the Control Center: one glance at what JARVIS is doing and what is
  *  missing. Everything is derived from what the core reported; it changes nothing. */
-export function Overview(props: { view: View; policy: PolicyView; ai: AiStatus | null; memories: number; host: Host | null; google?: GoogleView | null; creds?: CredentialsView | null }) {
+export function Overview(props: { onAsk?: () => void; view: View; policy: PolicyView; ai: AiStatus | null; memories: number; host: Host | null; google?: GoogleView | null; creds?: CredentialsView | null }) {
   const { view, policy, ai, host } = props;
   const running = view.tasks.filter((t) => t.state === "RUNNING").length;
   const queued = view.tasks.filter((t) => t.state === "QUEUED").length;
@@ -166,11 +183,16 @@ export function Overview(props: { view: View; policy: PolicyView; ai: AiStatus |
       ) : (
         <p className="attention-clear note">Nothing needs your attention.</p>
       )}
-      <div className="overview-consoles">
-        <Workload running={running} queued={queued} stopping={stopping} />
-        <HostTelemetry host={host} />
-        <Models ai={ai} />
-        <Connectors ai={ai} google={props.google ?? null} creds={props.creds ?? null} />
+      <div className="overview-grid">
+        <div className="overview-col">
+          <Workload running={running} queued={queued} stopping={stopping} />
+          <HostTelemetry host={host} />
+        </div>
+        <Hero state={state} tone={policy.safe_mode ? "bad" : view.coreState === "READY" ? "ok" : "warn"} onAsk={props.onAsk} />
+        <div className="overview-col">
+          <Connectors ai={ai} google={props.google ?? null} creds={props.creds ?? null} />
+          <Models ai={ai} />
+        </div>
       </div>
       <ul className="cards">
         <Card icon="core" title="Core" value={state} tone={policy.safe_mode ? "bad" : view.coreState === "READY" ? "ok" : "warn"}

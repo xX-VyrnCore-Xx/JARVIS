@@ -225,7 +225,7 @@ describe("Google connection (TEST-UX-905)", () => {
     core.googleNow.client = false;
     setup(core);
     const g = within(await screen.findByRole("region", { name: "Google connection" }));
-    expect(g.getByText("Save both Google client keys first.")).toBeTruthy();
+    expect(g.getByText("Save both Google client keys first, or load the file Google gave you.")).toBeTruthy();
     for (const b of g.getAllByRole("button", { name: "Sign in" })) expect((b as HTMLButtonElement).disabled).toBe(true);
   });
 });
@@ -250,5 +250,28 @@ describe("Deciding an ambiguous task (TEST-WORKFLOW-002)", () => {
     setup(new FakeCore());
     await screen.findByRole("region", { name: "Workflows" });
     expect(screen.queryByRole("region", { name: "Waiting for your decision" })).toBeNull();
+  });
+});
+
+describe("TEST-UX-906 one pop-up confirms a save, and each key has a guide", () => {
+  it("shows a dismissible pop-up after saving a key and a guide beside Save key", async () => {
+    at("keys");
+    const { container } = setup(new FakeCore());
+    const k = within(await screen.findByRole("region", { name: "API keys" }));
+    expect(k.getAllByText("How to get this key").length).toBeGreaterThan(0);
+    await userEvent.type(await k.findByLabelText("Enter key for NVIDIA NIM"), "synthetic-key-123456");
+    await userEvent.click(k.getByRole("button", { name: "Save key" }));
+    expect(await screen.findByText(/Saved\. The key is stored safely/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByText(/Saved\. The key is stored safely/)).toBeNull();
+    expect((await axe.run(container)).violations).toEqual([]);
+  });
+
+  it("reads the client id and secret from Google's file and rejects anything else", async () => {
+    const { parseGoogleClient } = await import("../screens/EnginePanels");
+    expect(parseGoogleClient(JSON.stringify({ installed: { client_id: "id-1", client_secret: "sec-1" } }))).toEqual({ id: "id-1", secret: "sec-1" });
+    expect(parseGoogleClient(JSON.stringify({ web: { client_id: "a", client_secret: "b" } }))).toEqual({ id: "a", secret: "b" });
+    expect(parseGoogleClient("{}")).toBeNull();
+    expect(parseGoogleClient("not json")).toBeNull();
   });
 });

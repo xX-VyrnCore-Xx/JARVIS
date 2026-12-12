@@ -99,10 +99,18 @@ fn main() {
     // Tools: only the folders listed in `tools.roots` and those the owner added through an approval
     // (ADR-035); audited, nothing without them. With none of either the engine stays off.
     {
-        let roots: Vec<PathBuf> = loaded
+        let mut roots: Vec<PathBuf> = loaded
             .as_ref()
             .map(|c| c.tools.roots.iter().map(PathBuf::from).collect())
             .unwrap_or_default();
+        // With no folder chosen the tools work in one empty folder of their own inside the app's data
+        // directory, so they are on and do nothing outside it. The owner adds real folders with an approval.
+        if roots.is_empty() {
+            let own = PathBuf::from(&data).join("workspace");
+            if std::fs::create_dir_all(&own).is_ok() {
+                roots.push(own);
+            }
+        }
         match core.attach_tools(&roots) {
             Ok(()) => {
                 println!("tools attached");

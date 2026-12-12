@@ -5,7 +5,7 @@ import { reasonOf } from "../core/reason";
 import { LEVELS, type AgentsView, type UpdateView, type DevicesView, type GoogleView, type CredentialsView, type LearningView, type WorkflowsView, type KnowledgePassage, type KnowledgeStatus, type ToolAuditRow, type ToolsStatus, type AiStatus, type ModelsView, type CoreBridge, type Host, type MemoryItem, type PolicyView } from "../core/types";
 import type { View } from "../core/state";
 import { Button } from "../ui/Button";
-import { Live } from "../ui/Live";
+import { Toast } from "../ui/Toast";
 import { DecisionDialog } from "../ui/Dialog";
 import { STATE_WORDS } from "./format";
 import { Overview } from "./Overview";
@@ -78,6 +78,8 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; host?: Ho
   const [error, setError] = useState("");
   const [confirmStop, setConfirmStop] = useState(false);
   const [note, setNote] = useState("");
+  const [stamp, setStamp] = useState(0);
+  const closeToast = useCallback(() => setNote(""), []);
   const [ai, setAi] = useState<AiStatus | null>(null);
   const [vm, setVm] = useState<ModelsView | null>(null);
   const [aiNote, setAiNote] = useState("");
@@ -128,7 +130,7 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; host?: Ho
   const title = NAV.find(([n]) => n === page)?.[1] ?? "Overview";
 
   const run = async (label: string, f: () => Promise<unknown>) => {
-    try { await f(); setNote(label); } catch { setError("The core refused that."); }
+    try { await f(); setNote(label); setStamp((n) => n + 1); } catch { setError("The core refused that."); }
     await load(query);
   };
   const running = props.view.tasks.filter((t) => ["RUNNING", "QUEUED"].includes(t.state));
@@ -172,7 +174,7 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; host?: Ho
         </div>
         <Button onClick={props.onBack}>Back to JARVIS</Button>
       </header>
-      <Live text={note} />
+      <Toast text={note} stamp={stamp} onClose={closeToast} />
       {error && <p role="alert" className="problem">{error}</p>}
       {policy.safe_mode && (
         <section role="alert" aria-label="Safe mode" className="problem">
@@ -182,7 +184,7 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; host?: Ho
       )}
 
       {page === "overview" && (
-        <div id="sec-overview" className="panel"><Overview view={props.view} policy={policy} ai={ai} memories={items.length} host={props.host ?? null} google={gg} creds={creds} />
+        <div id="sec-overview" className="panel"><Overview onAsk={props.onBack} view={props.view} policy={policy} ai={ai} memories={items.length} host={props.host ?? null} google={gg} creds={creds} />
         <div aria-label="Updates">
           <h3>Updates</h3>
           <p className="note">Asks GitHub, read only, whether a newer JARVIS exists. Nothing is downloaded or installed by the app: you download the signed disk image from the release page.</p>
@@ -440,15 +442,15 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; host?: Ho
       {page === "keys" && (
         <section id="sec-keys" className="panel" aria-label="API keys">
           <h2>API keys</h2>
-          <KeysPanel creds={creds} group="ai" onSave={(id, v) => run("Key saved", () => bridge.saveCredential(id, v))} onClear={(id) => run("Key removed", () => bridge.clearCredential(id))} />
+          <KeysPanel creds={creds} group="ai" onSave={(id, v) => run("Saved. The key is stored safely and is never shown again.", () => bridge.saveCredential(id, v))} onClear={(id) => run("Removed. The key is gone from this computer.", () => bridge.clearCredential(id))} />
         </section>
       )}
 
       {page === "apps" && (
         <section id="sec-apps" className="panel" aria-label="Connections">
           <h2>Connections to apps</h2>
-          <KeysPanel creds={creds} group="apps" onSave={(id, v) => run("Key saved", () => bridge.saveCredential(id, v))} onClear={(id) => run("Key removed", () => bridge.clearCredential(id))} />
-          <GooglePanel view={gg} onBegin={(s) => void run("Finish signing in in your browser", () => bridge.googleBegin(s))} onDisconnect={(s) => void run("Disconnected", () => bridge.googleDisconnect(s))} onPoll={() => void load(query)} onGmail={() => bridge.googleGmail()} onCalendar={() => bridge.googleCalendar()} />
+          <KeysPanel creds={creds} group="apps" onSave={(id, v) => run("Saved. The key is stored safely and is never shown again.", () => bridge.saveCredential(id, v))} onClear={(id) => run("Removed. The key is gone from this computer.", () => bridge.clearCredential(id))} />
+          <GooglePanel view={gg} onBegin={(s) => void run("Finish signing in in your browser", () => bridge.googleBegin(s))} onDisconnect={(s) => void run("Disconnected", () => bridge.googleDisconnect(s))} onSaveClient={(id, secret) => run("Saved. Google client read from the file; sign in below.", async () => { await bridge.saveCredential("connector:google-client-id", id); await bridge.saveCredential("connector:google-client-secret", secret); })} onPoll={() => void load(query)} onGmail={() => bridge.googleGmail()} onCalendar={() => bridge.googleCalendar()} />
           <GithubPanel saved={!!creds?.slots.find((s) => s.id === "connector:github")?.saved} onCheck={() => bridge.githubCheck()} onRepos={() => bridge.githubRepos()} />
         </section>
       )}

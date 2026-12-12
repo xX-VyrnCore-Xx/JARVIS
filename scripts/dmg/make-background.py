@@ -7,16 +7,41 @@ import sys
 import zlib
 
 W, H = 600, 400
-TOP, BOTTOM, ARROW = (10, 14, 20), (23, 32, 51), (56, 189, 248)
+TOP, BOTTOM = (9, 14, 26), (206, 220, 238)  # dark at the top, light where the black Finder labels are drawn
+ARROW = (255, 255, 255)
+GLOW = (56, 189, 248)
+SS = 4  # samples per side for every pixel, so the edges are smooth
+
+
+def smooth(t: float) -> float:
+    return t * t * (3 - 2 * t)
+
+
+def arrow_cover(x: float, y: float) -> float:
+    """1 inside the arrow (a rounded shaft and a wide head), else 0. The icons sit on y = 190."""
+    cy = 190.0
+    if 232 <= x <= 346 and abs(y - cy) <= 4.5:
+        return 1.0
+    if 346 < x <= 392 and abs(y - cy) <= (392 - x) * 0.62:
+        return 1.0
+    # round cap on the left end of the shaft
+    return 1.0 if (x - 232) ** 2 + (y - cy) ** 2 <= 4.5 ** 2 else 0.0
 
 
 def pixel(x: int, y: int):
-    t = y / (H - 1)
-    base = tuple(round(TOP[i] + (BOTTOM[i] - TOP[i]) * t) for i in range(3))
-    cy = 190  # the icons sit on this line
-    shaft = 235 <= x <= 345 and abs(y - cy) <= 5
-    head = 345 < x <= 385 and abs(y - cy) <= (385 - x) * 0.9
-    return ARROW if shaft or head else base
+    t = smooth(y / (H - 1))
+    base = [TOP[i] + (BOTTOM[i] - TOP[i]) * t for i in range(3)]
+    # a soft glow behind the arrow
+    d = (((x - 312) / 120) ** 2 + ((y - 190) / 55) ** 2) ** 0.5
+    if d < 1:
+        g = (1 - d) ** 2 * 0.25
+        base = [base[i] * (1 - g) + GLOW[i] * g for i in range(3)]
+    n = 0
+    for sy in range(SS):
+        for sx in range(SS):
+            n += arrow_cover(x + (sx + 0.5) / SS, y + (sy + 0.5) / SS)
+    a = n / (SS * SS)
+    return tuple(round(base[i] * (1 - a) + ARROW[i] * a) for i in range(3))
 
 
 def png(path: str) -> None:
