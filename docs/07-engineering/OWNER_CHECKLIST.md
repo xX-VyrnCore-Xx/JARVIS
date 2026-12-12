@@ -5,7 +5,7 @@ Things the automated tests cannot prove (how screens look, the real installer, t
 | # | Area | Steps | Expected |
 |---|---|---|---|
 | 1 | Start and link | Install the exe, open it | "Ready" within a few seconds; if not, the window shows why with the last lines of the core log (copy them) |
-| 2 | Signed update | Control Center, Updates, "Check for updates" | On the newest build: "up to date". Installing is proven only when a newer signed release exists (confirm dialog, then restart) |
+| 2 | Signed update | Control Center, Updates, "Check for updates" | On the newest build: "up to date". Installing was proven by the owner on 2026-12-12 (0.8.7 to 0.8.10); repeat it on each release |
 | 3 | Storage | System, Storage: press "Clear" on an item; "Remove" on an installed voice model | Both ask first; clearing shows "Freed X MB"; sizes shrink |
 | 4 | Keys and Google | API keys: open "How to get this key"; save a key; load the Google `client_secret` file | Pop-up confirms; the key is never shown again; Google id and secret are read without being displayed |
 | 5 | Model downloads | Voice: download a model; cut the network half way | "X of Y MB" advances; after a failure "Try again" appears and nothing half-downloaded is kept |
