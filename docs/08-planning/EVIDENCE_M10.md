@@ -1426,3 +1426,7 @@ NOT proven: that any of these answers for the owner's account (no key in this se
 - Build: `[profile.release]` with thin LTO and stripped symbols, `[profile.dev]` with line tables only (faster builds, smaller target) in both Cargo workspaces. Checked: `cargo test -p jarvis-gateway` passes with the new profiles; `npx vitest run` 292 pass; `jarvis-check` PASS.
 - Security: no change to the shell door or the CSP (already pinned by `security.test.ts`); the workflows use no third-party actions, so no build-cache action was added.
 - NOT proven: install size and start-up gain (not measured), that the shell compiles with the new release profile (Windows CI only), how any screen looks.
+
+## Owner check: in-app signed update (ADR-046), 2026-12-12
+- The owner installed 0.8.7 by hand, pressed "Check for updates", confirmed "Install and restart" and reached 0.8.10: "Funziona" (the owner's own report, not an automated test). This is the first real proof of the update channel: signing step, `latest.json`, signature check against the built-in key, passive install and restart.
+- Still not proven: the update with a bad signature (covered only by the plugin's own behaviour), the Mac app, SmartScreen behaviour on other PCs.
