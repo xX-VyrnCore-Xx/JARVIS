@@ -26,3 +26,22 @@ final class StatusTests: XCTestCase {
         XCTAssertEqual(activeCount(t), 3)
     }
 }
+
+final class ConnectionProblemTests: XCTestCase {
+    func testEachWayTheLinkCanFailHasPlainWords() {
+        XCTAssertTrue(connectionProblem(ClientError.noToken).contains("still starting"))
+        XCTAssertTrue(connectionProblem(ClientError.notReachable).contains("socket"))
+        XCTAssertTrue(connectionProblem(ClientError.pathTooLong).contains("too long"))
+        XCTAssertTrue(connectionProblem(ClientError.connectionLost).contains("closed"))
+        XCTAssertTrue(connectionProblem(ClientError.refused(status: "UNAUTHENTICATED", message: "bad token")).contains("UNAUTHENTICATED: bad token"))
+        let decode = DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "x"))
+        XCTAssertTrue(connectionProblem(decode).contains("different versions"))
+    }
+
+    func testAMessageFromTheCoreIsBoundedAndHasNoControlCharacters() {
+        let long = "a\u{1b}[31m" + String(repeating: "b", count: 500)
+        let words = connectionProblem(ClientError.refused(status: "X", message: long))
+        XCTAssertFalse(words.unicodeScalars.contains { $0.value < 32 })
+        XCTAssertLessThan(words.count, 260)
+    }
+}

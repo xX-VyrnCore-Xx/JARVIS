@@ -108,6 +108,8 @@ const OLD_MODEL_LINE: &str = "model = \"meta/llama-3.3-70b-instruct\"";
 /// The three-model file of 0.8.x. Two of its models turned out unusable with a real key (the fast one answers
 /// 404, the strong one is too slow), so a file that is still byte-for-byte this one is replaced as well.
 const PREVIOUS_DEFAULT: &str = include_str!("../../../../config/app/legacy/providers-v2-gemma-mistral.toml");
+/// The 0.8.3 file: three Nemotron models and no spare, replaced by the file with a second choice per tier.
+const PREVIOUS_DEFAULT_V3: &str = include_str!("../../../../config/app/legacy/providers-v3-nemotron.toml");
 
 fn same_text(a: &str, b: &str) -> bool {
     a.replace("\r\n", "\n").trim() == b.replace("\r\n", "\n").trim()
@@ -116,7 +118,7 @@ fn same_text(a: &str, b: &str) -> bool {
 fn migrate_providers(file: &Path) {
     let Ok(text) = std::fs::read_to_string(file) else { return };
     let retired = text.contains(OLD_MODEL_LINE) && !text.contains("nvidia-nim-fast");
-    if retired || same_text(&text, PREVIOUS_DEFAULT) {
+    if retired || same_text(&text, PREVIOUS_DEFAULT) || same_text(&text, PREVIOUS_DEFAULT_V3) {
         let _ = std::fs::write(file.with_extension("toml.bak"), &text);
         let _ = std::fs::write(file, DEFAULT_PROVIDERS);
     }
@@ -148,13 +150,36 @@ fn ensure_core(dir: &Path) -> Option<Child> {
     let (daemon, args) = bundled_core(&exe, &support_dir())?;
     std::fs::create_dir_all(support_dir().join("data")).ok()?;
     let mut command = Command::new(daemon);
-    command.args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    // The core's words go to core.log, so a core that does not start leaves something to read.
+    let log = std::fs::File::create(core_log_path()).ok();
+    let out = log.as_ref().and_then(|f| f.try_clone().ok()).map_or_else(Stdio::null, Stdio::from);
+    let err = log.map_or_else(Stdio::null, Stdio::from);
+    command.args(args).stdin(Stdio::null()).stdout(out).stderr(err);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         command.creation_flags(CREATE_NO_WINDOW);
     }
     command.spawn().ok()
+}
+
+/// `core.log` in the app's folder: what the core said since it was last started.
+fn core_log_path() -> PathBuf {
+    support_dir().join("core.log")
+}
+
+/// The last `limit` characters of a log as plain text: control characters other than line breaks are dropped.
+fn tail_text(text: &str, limit: usize) -> String {
+    let clean: String = text.chars().filter(|c| *c == '\n' || !c.is_control()).collect();
+    let t = clean.trim();
+    let n = t.chars().count();
+    if n <= limit { t.to_string() } else { format!("…{}", t.chars().skip(n - limit).collect::<String>()) }
+}
+
+/// The end of the core's own log, for the window to show when the core does not answer.
+#[tauri::command]
+fn core_log_tail() -> String {
+    tail_text(&std::fs::read_to_string(core_log_path()).unwrap_or_default(), 600)
 }
 
 /// The text of the menu-bar line that shows what waits for the owner.
@@ -382,7 +407,7 @@ fn main() {
                 })
                 .build(),
         )
-        .invoke_handler(tauri::generate_handler![core_call, core_stream_open, core_stream_next, core_stream_close])
+        .invoke_handler(tauri::generate_handler![core_call, core_stream_open, core_stream_next, core_stream_close, core_log_tail])
         // Closing the window hides it: the assistant keeps working from the menu bar. Quit is in the menu.
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
@@ -519,6 +544,29 @@ mod tests {
         std::fs::write(d.join("config/providers.toml"), &mine).unwrap();
         write_default_settings(&d);
         assert_eq!(std::fs::read_to_string(d.join("config/providers.toml")).unwrap(), mine);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn the_log_tail_is_plain_text_and_bounded() {
+        assert_eq!(tail_text("  ok\n", 600), "ok");
+        assert_eq!(tail_text("a\u{1b}[31mb\u{0}c", 600), "a[31mbc");
+        let long = format!("{}END", "x".repeat(2_000));
+        let t = tail_text(&long, 600);
+        assert!(t.starts_with('…') && t.ends_with("END") && t.chars().count() == 601);
+        assert_eq!(tail_text("", 600), "");
+    }
+
+    #[test]
+    fn the_083_default_gets_the_spare_models_with_a_backup() {
+        let d = std::env::temp_dir().join(format!("jarvis-migrate3-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("config")).unwrap();
+        std::fs::write(d.join("config/providers.toml"), PREVIOUS_DEFAULT_V3).unwrap();
+        write_default_settings(&d);
+        let now = std::fs::read_to_string(d.join("config/providers.toml")).unwrap();
+        assert!(now.contains("model = \"poolside/laguna-xs-2.1\""));
+        assert_eq!(std::fs::read_to_string(d.join("config/providers.toml.bak")).unwrap(), PREVIOUS_DEFAULT_V3);
         let _ = std::fs::remove_dir_all(&d);
     }
 

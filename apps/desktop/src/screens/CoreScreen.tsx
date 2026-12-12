@@ -3,7 +3,7 @@ import { moodOf, type Mood } from "../core/state";
 import { Avatar } from "../avatar/Avatar";
 import { stateOf, type Facts } from "../avatar/machine";
 import type { HostState } from "../avatar/quality";
-import type { Link } from "../core/useCore";
+import { useCoreProblem, type Link } from "../core/useCore";
 import type { ApprovalRow, TaskRow } from "../core/types";
 import { Button } from "../ui/Button";
 import { DecisionDialog } from "../ui/Dialog";
@@ -33,10 +33,12 @@ export function CoreScreen(props: {
   const [tray, setTray] = useState(false);
   const active = view.tasks.filter((t) => t.state === "RUNNING" || t.state === "QUEUED" || t.state === "CANCEL_REQUESTED");
   const approval = view.approvals[0];
+  const problem = useCoreProblem(props.bridge, link);
   const status = link === "live" ? MOOD_TEXT[mood] : link === "connecting" ? "Connecting to the core" : "Reconnecting to the core";
   return (
     <main className="core" data-mood={mood} aria-label="JARVIS">
       <Live text={status} />
+      {problem && <p role="alert" className="problem core-problem">{problem}</p>}
       <header className="core-top">
         <TopStatus now={props.now} listening={view.listening} speaking={view.speaking} wake={dash.wake} notices={noticesOf(view).length} live={link === "live"} cloud={cloudState(dash.ai)} />
         <span className="brand"><Logo size={30} /><span className="brand-word">JARVIS</span></span>

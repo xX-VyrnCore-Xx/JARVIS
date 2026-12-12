@@ -50,12 +50,16 @@ public enum CoreLauncher {
         return wrote
     }
 
-    /// True when the providers file still names all three models of the 0.8.x default. A real key showed that two
-    /// of them do not work (the fast one answers 404, the strong one is too slow), so the app replaces that file
-    /// and keeps the old text as `providers.toml.bak`. A file where the owner chose other models is left alone.
+    /// True when the providers file is one of the app's own older defaults: the 0.8.x trio of which two models do not
+    /// work (the fast one answers 404, the strong one is too slow), or the three Nemotron models of 0.8.3 that have no
+    /// spare per tier. The app replaces it and keeps the old text as `providers.toml.bak`; a file where the owner chose
+    /// other models is left alone.
     static func retiredProviders(at file: URL) -> Bool {
         guard let text = try? String(contentsOf: file, encoding: .utf8) else { return false }
-        return ["google/gemma-3-12b-it", "mistralai/mistral-large-4-1t-a52b", "nvidia/nemotron-3.5-lightning-30b-a3b"].allSatisfy { text.contains("model = \"\($0)\"") }
+        func has(_ id: String) -> Bool { text.contains("model = \"\(id)\"") }
+        let firstTrio = has("google/gemma-3-12b-it") && has("mistralai/mistral-large-4-1t-a52b") && has("nvidia/nemotron-3.5-lightning-30b-a3b")
+        let secondTrio = has("nvidia/nemotron-3.5-bolt-e4b") && has("nvidia/nemotron-3.5-super-vl-120b-a12b") && has("nvidia/nemotron-3-ultra-550b-a55b") && !has("poolside/laguna-xs-2.1")
+        return firstTrio || secondTrio
     }
 
     /// The last lines of the core's own log, as plain text for the owner: control characters are dropped and at most

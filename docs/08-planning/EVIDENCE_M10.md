@@ -1372,3 +1372,28 @@ to the new limits), `--test cloud_ai` (8 pass), `cargo clippy -p jarvis-core --a
 (all PASS), `npx vitest run` (274 pass), `npx tsc --noEmit` (clean).
 NOT proven: any of this with a real model (no key available in this session); the Swift code (no Swift toolchain here: it is compiled and
 tested only by the `macos` CI job); how the Mac and Windows screens look, since no screenshots were taken; token savings from the cache.
+
+## The window says why the core does not answer; Control Center side navigation (owner report 2026-12-12)
+The owner reported that the core does not connect to the app correctly (no message was given). Found by reading the code: when the core did
+not answer, both apps only said "Reconnecting to the core" forever. The Mac feed turned every error (no token, no socket, refused handshake,
+a snapshot the app could not decode) into the same silent retry, and the Windows shell threw the core's output away (stdout and stderr to null).
+Changes: Mac `connectionProblem` (plain words per failure), `CoreFeed` reports it, the window shows it with the core's last log lines after 6 s
+and a "Restart the core" button; Windows shell writes the core's output to `core.log`, a `core_log_tail` command and `useCoreProblem` show its end
+when the link has been down 6 s. Control Center side navigation (both apps): pages in five groups (Today, Mind, Actions, Connections, System)
+with a count next to Overview (approvals) and Running work; the Mac list scrolls and shows the safe-mode state.
+Checked here: the real `jarvisd` started with exactly the arguments the Mac app passes (`--exit-with-parent`, `--config`, `--providers` from
+`config/app`) stays alive and writes `token` and `core.sock`; `npx vitest run` (276 pass, 2 new), `npx tsc --noEmit` clean.
+NOT proven: the cause of the owner's connection failure (still unknown: it needs the message the new window shows or `core.log`); the Swift and
+the Tauri code (compiled and tested only by the `macos` and `windows` CI jobs); how the screens look.
+
+## Which NVIDIA models are really usable (owner request 2026-12-12)
+The public catalogue (`GET https://integrate.api.nvidia.com/v1/models`, no key needed) lists 33 models today, the same as at the live test, so nothing
+was removed from the list. But a listed model is not always callable: it can answer 404 "Function not found for account", and that depends on
+the account (user reports on the NVIDIA developer forum, July to September 2026: `nvidia/nemotron-3-ultra-550b-a55b` works for some accounts and
+answers 404 for another; `nvidia/nemotron-3-super-120b-a12b`, `poolside/laguna-xs-2.1`, `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning` are
+reported working; no NVIDIA statement of a retirement was found). So no list can say which models are active for the owner's key.
+Change: each tier now has a spare on the same key (fast: `nemotron-3.5-bolt-e4b`, then `poolside/laguna-xs-2.1`; general:
+`nemotron-3.5-super-vl-120b-a12b`, then `nemotron-3-nano-omni-30b-a3b-reasoning`; strong: `nemotron-3-ultra-550b-a55b`), and the orchestrator
+already moves on when a model is not found or too slow. The 0.8.3 file is replaced like the older ones (backup `providers.toml.bak`).
+Commands run: `cargo test -p jarvis-core --test cloud_ai` (8 pass, the settings test now checks the models and tiers), clippy clean, `jarvis-check` PASS.
+NOT proven: that any of these answers for the owner's account (no key in this session); the spare models were not called by me.

@@ -58,3 +58,34 @@ tools = true
 context_tokens = 32768
 eval_score = 0.85
 latency_ms = 4000
+
+# Spare models on the same key. Whether a hosted model answers depends on the account (a listed model can answer
+# 404 "Function not found for account"), so each tier has a second choice that other accounts report as working.
+# JARVIS tries a tier's own models first and moves on to the next one when one is not found or too slow.
+[[provider]]
+id = "nvidia-nim-lite-fast"
+kind = "cloud"
+api = "openai"
+base_url = "https://integrate.api.nvidia.com/v1"
+model = "poolside/laguna-xs-2.1"
+key_from = "nvidia-nim"
+enabled = true
+modalities = ["text"]
+tools = false
+context_tokens = 32768
+eval_score = 0.35
+latency_ms = 900
+
+[[provider]]
+id = "nvidia-nim-omni"
+kind = "cloud"
+api = "openai"
+base_url = "https://integrate.api.nvidia.com/v1"
+model = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"
+key_from = "nvidia-nim"
+enabled = true
+modalities = ["text"]
+tools = true
+context_tokens = 32768
+eval_score = 0.6
+latency_ms = 5000

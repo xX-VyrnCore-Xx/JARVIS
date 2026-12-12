@@ -72,6 +72,22 @@ final class DefaultSettingsTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: cfg.appendingPathComponent("providers.toml")), "my/own-model")
     }
 
+    func testTheFileOf083WithNoSpareModelsIsReplacedToo() throws {
+        let res = try temp(), support = try temp()
+        try FileManager.default.createDirectory(at: res.appendingPathComponent("config"), withIntermediateDirectories: true)
+        try "app default".write(to: res.appendingPathComponent("config/default.toml"), atomically: true, encoding: .utf8)
+        try "app providers".write(to: res.appendingPathComponent("config/providers.toml"), atomically: true, encoding: .utf8)
+        let cfg = support.appendingPathComponent("config")
+        try FileManager.default.createDirectory(at: cfg, withIntermediateDirectories: true)
+        try "app default".write(to: cfg.appendingPathComponent("default.toml"), atomically: true, encoding: .utf8)
+        try "model = \"nvidia/nemotron-3.5-bolt-e4b\"\nmodel = \"nvidia/nemotron-3.5-super-vl-120b-a12b\"\nmodel = \"nvidia/nemotron-3-ultra-550b-a55b\"".write(to: cfg.appendingPathComponent("providers.toml"), atomically: true, encoding: .utf8)
+        XCTAssertEqual(CoreLauncher.installDefaultSettings(from: res, into: support), ["providers.toml"])
+        XCTAssertEqual(try String(contentsOf: cfg.appendingPathComponent("providers.toml")), "app providers")
+        // Once it has a spare, it is the current file and stays.
+        try "model = \"nvidia/nemotron-3.5-bolt-e4b\"\nmodel = \"nvidia/nemotron-3.5-super-vl-120b-a12b\"\nmodel = \"nvidia/nemotron-3-ultra-550b-a55b\"\nmodel = \"poolside/laguna-xs-2.1\"".write(to: cfg.appendingPathComponent("providers.toml"), atomically: true, encoding: .utf8)
+        XCTAssertEqual(CoreLauncher.installDefaultSettings(from: res, into: support), [])
+    }
+
     func testNothingIsWrittenWhenTheAppCarriesNoDefaults() throws {
         let res = try temp(), support = try temp()
         XCTAssertEqual(CoreLauncher.installDefaultSettings(from: res, into: support), [])

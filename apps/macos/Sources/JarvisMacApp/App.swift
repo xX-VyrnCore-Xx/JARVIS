@@ -20,11 +20,14 @@ struct JarvisApp: App {
                 .frame(minWidth: 1100, minHeight: 700)
                 .overlay(alignment: .bottom) {
                     // Shown only while there is no link to the core, and only when starting it went wrong.
-                    if model.link != .live && !model.coreProblem.isEmpty {
-                        Text(model.coreProblem)
-                            .font(.callout).textSelection(.enabled)
-                            .padding(10).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 8)).padding()
-                            .accessibilityLabel("Problem starting the core: \(model.coreProblem)")
+                    if model.link != .live && !model.problemText.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(model.problemText).font(.callout).textSelection(.enabled)
+                            Button("Restart the core") { model.restartCore() }
+                        }
+                        .padding(10).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 8)).padding()
+                        .accessibilityElement(children: .contain)
+                        .accessibilityLabel("Problem with the core: \(model.problemText)")
                     }
                 }
                 .task { model.start() }
@@ -41,6 +44,9 @@ final class AppModel: ObservableObject {
     @Published var showControl = false
     /// Why the core is not there, in plain words; empty while all is well.
     @Published var coreProblem = ""
+    /// Why the link to a running core failed the last time (plain words); empty while it is live.
+    @Published var linkProblem = ""
+    private var linkDownSince: Date?
     private var coreRestarts = 0
     lazy var control = ControlModel(api: CoreControl(dir: ipc))
     lazy var appearance = AppearanceModel(store: AppearanceStore(supportDir: support))
@@ -62,7 +68,12 @@ final class AppModel: ObservableObject {
         let ipc = self.ipc
         Task.detached {
             await MainActor.run { self.startCoreIfNeeded() }
-            let feed = CoreFeed(dir: ipc) { v, l in
+            let feed = CoreFeed(dir: ipc, onProblem: { text in
+                Task { @MainActor in
+                    if text.isEmpty { self.linkDownSince = nil } else if self.linkDownSince == nil { self.linkDownSince = Date() }
+                    self.linkProblem = text
+                }
+            }) { v, l in
                 Task { @MainActor in
                     if l == .live || self.link != .live { self.view = v }
                     self.link = l
@@ -140,6 +151,27 @@ final class AppModel: ObservableObject {
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 2_000_000_000)
             launchCore(parts)
+        }
+    }
+
+    /// What to tell the owner while the link is down: a start problem first, else why the link fails.
+    var problemText: String {
+        if !coreProblem.isEmpty { return coreProblem }
+        // A core that is still starting is not a problem yet: say something only after a few seconds.
+        guard !linkProblem.isEmpty, let since = linkDownSince, Date().timeIntervalSince(since) >= 6 else { return "" }
+        let tail = CoreLauncher.logTail((try? String(contentsOf: support.appendingPathComponent("core.log"), encoding: .utf8)) ?? "")
+        return "The app cannot talk to the core: \(linkProblem)." + (tail.isEmpty ? "" : " The core's last words: \(tail)")
+    }
+
+    /// Stops the core this app started and starts it again (the owner's button when the link will not come up).
+    func restartCore() {
+        coreProblem = ""; linkProblem = ""; linkDownSince = nil
+        coreRestarts = 3 // the stop below must not trigger a second start
+        core?.terminate()
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            coreRestarts = 0
+            startCoreIfNeeded()
         }
     }
 
