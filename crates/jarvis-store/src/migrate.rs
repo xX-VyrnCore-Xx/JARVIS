@@ -12,7 +12,7 @@ pub struct Migration {
     pub down: &'static str,
 }
 
-pub const LATEST: u32 = 52;
+pub const LATEST: u32 = 53;
 
 pub static MIGRATIONS: &[Migration] = &[
     Migration {
@@ -1007,6 +1007,13 @@ pub static MIGRATIONS: &[Migration] = &[
         version: 52,
         up: "CREATE TABLE dot_passes(id TEXT PRIMARY KEY, started_at INTEGER NOT NULL);",
         down: "DROP TABLE dot_passes;",
+    },
+    Migration {
+        // A note may carry one proposed action (ADR-044, slice 4b): the checked tool and arguments, and the exact
+        // words the owner will be shown. Nothing runs until the owner presses the button and approves.
+        version: 53,
+        up: "ALTER TABLE dot_inbox ADD COLUMN action TEXT; ALTER TABLE dot_inbox ADD COLUMN proposal TEXT;",
+        down: "ALTER TABLE dot_inbox DROP COLUMN proposal; ALTER TABLE dot_inbox DROP COLUMN action;",
     },
 ];
 

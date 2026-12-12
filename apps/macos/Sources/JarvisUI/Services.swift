@@ -50,6 +50,7 @@ public final class ServicesModel: ObservableObject {
     }
 
     public func refreshDot() async { if let n = await run(nil, { try self.api.dot() }) { notes = n } }
+    public func actNote(_ id: String) async { if await run("Approve it in the approvals list; nothing happens before that", { try self.api.dotAct(id) }) != nil { await refreshDot() } }
     public func dismissNote(_ id: String) async { if await run(nil, { try self.api.dotDismiss(id) }) != nil { await refreshDot() } }
 
     public func refreshConnections() async {
@@ -148,6 +149,7 @@ struct ServicesPage: View {
                         HStack { Text(x.title).foregroundStyle(Theme.text); Text(x.kindWords).font(.caption).foregroundStyle(Theme.muted) }
                         if !x.body.isEmpty { Text(x.body).font(.callout).foregroundStyle(Theme.text) }
                         if !x.sources.isEmpty { Text("from \(x.sources.joined(separator: ", "))").font(.caption).foregroundStyle(Theme.muted) }
+                        if let p = x.proposal { Text("Proposed: \(p)").font(.callout).foregroundStyle(Theme.text); Button("Review and approve") { Task { await model.actNote(x.id) } }.accessibilityLabel("Review and approve: \(x.title)") }
                         Button("Dismiss") { Task { await model.dismissNote(x.id) } }.accessibilityLabel("Dismiss: \(x.title)")
                     }
                 }

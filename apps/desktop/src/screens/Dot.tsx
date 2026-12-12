@@ -11,6 +11,8 @@ export function Dot({ bridge }: { bridge: ControlBridge }) {
   const [problem, setProblem] = useState("");
   const load = useCallback(async () => { try { setNotes(await bridge.dot()); setProblem(""); } catch { setProblem("The core did not answer."); } }, [bridge]);
   useEffect(() => { void load(); const t = setInterval(() => void load(), 30_000); return () => clearInterval(t); }, [load]);
+  const [asked, setAsked] = useState<string[]>([]);
+  const act = async (id: string) => { try { await bridge.dotAct(id); setAsked((a) => [...a, id]); await load(); } catch { setProblem("The core refused that."); } };
   const dismiss = async (id: string) => { try { await bridge.dotDismiss(id); await load(); } catch { setProblem("The core refused that."); } };
   return (
     <section id="sec-dot" className="panel" aria-label="Dot inbox">
@@ -25,7 +27,12 @@ export function Dot({ bridge }: { bridge: ControlBridge }) {
               <div className="slot-head"><strong>{n.title}</strong><span className="pill pill-idle">{KIND_WORDS[n.kind]}</span></div>
               {n.body && <p style={{ whiteSpace: "pre-wrap", margin: 0 }}>{n.body}</p>}
               <p className="note">{new Date(n.at).toLocaleString()}{n.sources.length > 0 ? ` · from ${n.sources.join(", ")}` : ""}</p>
-              <div className="row"><Button onClick={() => void dismiss(n.id)} aria-label={`Dismiss: ${n.title}`}>Dismiss</Button></div>
+              {n.proposal && <p className="note"><strong>Proposed:</strong> {n.proposal}</p>}
+              {asked.includes(n.id) && <p className="note">Asked. Approve it in the approvals list; nothing happens before that.</p>}
+              <div className="row">
+                {n.proposal && <Button onClick={() => void act(n.id)} aria-label={`Review and approve: ${n.title}`}>Review and approve</Button>}
+                <Button onClick={() => void dismiss(n.id)} aria-label={`Dismiss: ${n.title}`}>Dismiss</Button>
+              </div>
             </li>
           ))}
         </ul>

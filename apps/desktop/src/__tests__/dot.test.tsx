@@ -22,8 +22,8 @@ describe("Dot inbox (ADR-044)", () => {
   it("shows notes as plain text and dismisses one on request", async () => {
     const core = new FakeCore();
     core.dotNow = [
-      { id: "dot-1", at: 1_800_000_000_000, kind: "suggestion", title: "Meeting <b>at 9</b>", body: "line one\nline two", sources: ["calendar"] },
-      { id: "dot-2", at: 1_800_000_100_000, kind: "reminder", title: "Call Ann", body: "", sources: [] },
+      { id: "dot-1", at: 1_800_000_000_000, kind: "suggestion", title: "Meeting <b>at 9</b>", body: "line one\nline two", sources: ["calendar"], proposal: null },
+      { id: "dot-2", at: 1_800_000_100_000, kind: "reminder", title: "Call Ann", body: "", sources: [], proposal: null },
     ];
     const { container } = open(core);
     const d = within(await screen.findByRole("region", { name: "Dot inbox" }));
@@ -36,5 +36,18 @@ describe("Dot inbox (ADR-044)", () => {
     expect(core.dismissCalls).toEqual(["dot-2"]);
     expect(await d.findByText("Meeting <b>at 9</b>")).toBeTruthy();
     expect(d.queryByText("Call Ann")).toBeNull();
+  });
+
+  it("offers a proposed action as a button that only asks for approval", async () => {
+    const core = new FakeCore();
+    core.dotNow = [{ id: "dot-3", at: 1_800_000_000_000, kind: "suggestion", title: "Dentist", body: "Mentioned twice.", sources: ["mail"], proposal: "Set a reminder for 9:00: \"Call the dentist\"" }];
+    const { container } = open(core);
+    const d = within(await screen.findByRole("region", { name: "Dot inbox" }));
+    expect(await d.findByText(/Call the dentist/)).toBeTruthy();
+    expect((await axe.run(container)).violations).toEqual([]);
+    await userEvent.click(d.getByRole("button", { name: "Review and approve: Dentist" }));
+    expect(core.actCalls).toEqual(["dot-3"]);
+    expect(await d.findByText(/Approve it in the approvals list/)).toBeTruthy();
+    expect(d.queryByRole("button", { name: "Review and approve: Dentist" })).toBeNull();
   });
 });
