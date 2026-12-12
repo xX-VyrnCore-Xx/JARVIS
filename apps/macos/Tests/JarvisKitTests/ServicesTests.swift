@@ -37,6 +37,7 @@ final class ServicesDecodeTests: XCTestCase {
         let n = try dec(DotNote.self, #"{"id":"dot-1","at":5,"kind":"suggestion","title":"T <b>x</b>","body":"a\nb","sources":["calendar"]}"#)
         XCTAssertEqual(n.kindWords, "Suggestion"); XCTAssertEqual(n.title, "T <b>x</b>"); XCTAssertEqual(n.sources, ["calendar"])
         XCTAssertEqual(try dec(DotNote.self, #"{"id":"x","kind":"zzz"}"#).kindWords, "Note")
+        XCTAssertEqual(try dec(DotNote.self, #"{"id":"x","kind":"done"}"#).kindWords, "Done")
         XCTAssertNil(try dec(DotNote.self, #"{"id":"x"}"#).proposal)
         XCTAssertEqual(try dec(DotNote.self, #"{"id":"x","proposal":"Set a reminder"}"#).proposal, "Set a reminder")
     }

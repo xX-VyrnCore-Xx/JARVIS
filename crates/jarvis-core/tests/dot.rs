@@ -487,3 +487,123 @@ fn the_owner_can_name_dot_within_limits() {
     assert!(core.dot_rename("a\nb").is_err());
     assert_eq!(core.dot_name().unwrap(), "Jarvis Jr");
 }
+
+/// An RFC 3339 time one hour from now, built by hand (the effects helper is private).
+fn in_an_hour() -> String {
+    in_hours(1)
+}
+
+fn in_hours(h: i64) -> String {
+    let when = (jarvis_contracts::now_unix_ms() + h * 3_600_000) / 1_000;
+    let (days, secs) = (when / 86_400, when % 86_400);
+    let z = days + 719_468;
+    let era = z / 146_097;
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!(
+        "{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z",
+        secs / 3_600,
+        secs % 3_600 / 60,
+        secs % 60
+    )
+}
+
+fn reminder_action(text: &str) -> Option<(String, serde_json::Value)> {
+    Some((
+        "reminder.set".into(),
+        json!({"text": text, "due": in_an_hour()}),
+    ))
+}
+
+#[test]
+fn acting_alone_is_off_by_default_and_the_owner_switches_it() {
+    let core = start(&tmp("auto-switch"));
+    assert!(!core.dot_autonomy().unwrap());
+    core.dot_set_autonomy(true).unwrap();
+    assert!(core.dot_autonomy().unwrap());
+    core.dot_set_autonomy(false).unwrap();
+    assert!(!core.dot_autonomy().unwrap());
+}
+
+#[test]
+fn with_the_switch_off_a_safe_action_is_only_proposed() {
+    let core = start(&tmp("auto-off"));
+    core.dot_land("Call back Anna.", &["mail"], reminder_action("Call Anna"));
+    let list = core.dot_inbox().unwrap();
+    assert_eq!(list[0]["kind"], "suggestion");
+    assert!(list[0]["proposal"].as_str().unwrap().contains("Call Anna"));
+    let rem = core.reminders_view().unwrap().to_string();
+    assert!(!rem.contains("Call Anna"), "nothing was set: {rem}");
+}
+
+#[test]
+fn with_the_switch_on_a_safe_action_is_done_and_recorded() {
+    let core = start(&tmp("auto-on"));
+    core.dot_set_autonomy(true).unwrap();
+    core.dot_land("Call back Anna.", &["mail"], reminder_action("Call Anna"));
+    let list = core.dot_inbox().unwrap();
+    assert_eq!(list[0]["kind"], "done");
+    assert!(list[0]["body"].as_str().unwrap().contains("Done for you"));
+    assert!(list[0]["proposal"].is_null(), "no button once it is done");
+    let rem = core.reminders_view().unwrap().to_string();
+    assert!(rem.contains("Call Anna"), "{rem}");
+    let audited = core
+        .store()
+        .read(|c| {
+            c.query_row(
+                "SELECT COUNT(*) FROM tool_audit WHERE tool = 'reminder.set' AND code = 'AUTO'",
+                [],
+                |r| r.get::<_, i64>(0),
+            )
+        })
+        .unwrap();
+    assert_eq!(audited, 1);
+}
+
+#[test]
+fn calendar_and_other_actions_stay_proposals_even_with_the_switch_on() {
+    let core = start(&tmp("auto-cal"));
+    core.dot_set_autonomy(true).unwrap();
+    let args = json!({"title": "Lunch", "start": in_an_hour(), "end": in_hours(2)});
+    core.dot_land("Lunch?", &["mail"], Some(("calendar.create".into(), args)));
+    let list = core.dot_inbox().unwrap();
+    assert_eq!(list[0]["kind"], "suggestion");
+    assert!(!list[0]["proposal"].is_null());
+}
+
+#[test]
+fn a_bad_argument_never_runs_and_falls_back_to_a_plain_note() {
+    let core = start(&tmp("auto-bad"));
+    core.dot_set_autonomy(true).unwrap();
+    let bad = Some(("reminder.set".into(), json!({"text": "x", "due": "never"})));
+    core.dot_land("Something.", &["mail"], bad);
+    let list = core.dot_inbox().unwrap();
+    assert_eq!(list[0]["kind"], "suggestion");
+    assert!(list[0]["proposal"].is_null());
+}
+
+#[test]
+fn at_most_ten_things_are_done_alone_in_a_day() {
+    let core = start(&tmp("auto-cap"));
+    core.dot_set_autonomy(true).unwrap();
+    for i in 0..11 {
+        core.dot_land("More.", &["mail"], reminder_action(&format!("Task {i}")));
+    }
+    let list = core.dot_inbox().unwrap();
+    let done = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|n| n["kind"] == "done")
+        .count();
+    assert_eq!(done, 10);
+    assert_eq!(
+        list[0]["kind"], "suggestion",
+        "the eleventh waits for the owner"
+    );
+}

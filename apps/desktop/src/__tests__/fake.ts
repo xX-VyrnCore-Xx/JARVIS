@@ -177,6 +177,9 @@ export class FakeCore implements CoreBridge {
   actCalls: string[] = [];
   dotNameNow = "Dot";
   async dotName() { return this.dotNameNow; }
+  autonomyNow = false;
+  async dotAutonomy() { return this.autonomyNow; }
+  async dotSetAutonomy(on: boolean) { this.autonomyNow = on; return on; }
   async dotRename(name: string) { this.dotNameNow = name.trim(); return this.dotNameNow; }
   async dotAct(id: string) { this.actCalls.push(id); this.dotNow = this.dotNow.map((n) => (n.id === id ? { ...n, proposal: null } : n)); }
   async dotDismiss(id: string) { this.dismissCalls.push(id); this.dotNow = this.dotNow.filter((n) => n.id !== id); }

@@ -80,6 +80,8 @@ export function demoBridge(): CoreBridge {
     dotDismiss: async () => {},
     dotName: async () => "Dot",
     dotRename: async (n: string) => n,
+    dotAutonomy: async () => false,
+    dotSetAutonomy: async (on: boolean) => on,
     dotAct: async () => {},
     setMailCloud: async (on) => on ? { approval: "demo", summary: "Demo: nothing is shared in the preview" } : { mail_cloud: false as const },
     setCalendarCloud: async (on) => on ? { approval: "demo", summary: "Demo: nothing is shared in the preview" } : { calendar_cloud: false as const },

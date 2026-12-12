@@ -66,6 +66,8 @@ export function tauriBridge(): CoreBridge {
     async dot() { return (JSON.parse(await call("get.dot", "{}")) as { inbox: DotNote[] }).inbox; },
     async dotAct(id) { await call("dot.act", JSON.stringify({ id }), crypto.randomUUID()); },
     async dotName() { return (JSON.parse(await call("get.dot_name", "{}")) as { name: string }).name; },
+    async dotAutonomy() { return (JSON.parse(await call("get.dot_autonomy", "{}")) as { on: boolean }).on; },
+    async dotSetAutonomy(on) { return (JSON.parse(await call("dot.autonomy", JSON.stringify({ on }), crypto.randomUUID())) as { on: boolean }).on; },
     async dotRename(name) { return (JSON.parse(await call("dot.rename", JSON.stringify({ name }), crypto.randomUUID())) as { name: string }).name; },
     async dotDismiss(id) { await call("dot.dismiss", JSON.stringify({ id }), crypto.randomUUID()); },
     async reminderDone(id) { await call("reminder.done", JSON.stringify({ id }), crypto.randomUUID()); },
