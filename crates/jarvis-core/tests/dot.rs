@@ -199,7 +199,7 @@ fn a_pass_does_not_start_while_the_policy_or_the_calendar_switch_is_off() {
     let p = Proactive::new(off.clone(), limits());
     assert_eq!(
         off.dot_pass(&p, says("x"), NOW).unwrap(),
-        Pass::Skipped("calendar_off")
+        Pass::Skipped("no_source")
     );
     switch_calendar_on(&off);
     assert_eq!(
@@ -210,7 +210,7 @@ fn a_pass_does_not_start_while_the_policy_or_the_calendar_switch_is_off() {
     let p = Proactive::new(on.clone(), limits());
     assert_eq!(
         on.dot_pass(&p, says("x"), NOW).unwrap(),
-        Pass::Skipped("calendar_off")
+        Pass::Skipped("no_source")
     );
     assert_eq!(on.dot_inbox().unwrap().as_array().unwrap().len(), 0);
 }
@@ -241,6 +241,7 @@ fn a_pass_leaves_one_plain_text_note_and_nothing_when_there_is_nothing() {
     let n = core.dot_inbox().unwrap();
     assert_eq!(n[0]["kind"], "suggestion");
     assert_eq!(n[0]["sources"][0], "calendar");
+    assert_eq!(n[0]["title"], "What Dot noticed");
     let body = n[0]["body"].as_str().unwrap();
     assert!(body.contains("<b>and</b>"), "kept as plain text: {body}");
     assert!(!body.contains('\u{7}'));
@@ -353,4 +354,49 @@ fn a_pass_with_the_cloud_model_reaches_the_model_and_without_one_it_is_skipped()
         std::thread::sleep(std::time::Duration::from_millis(25));
     }
     assert!(calls > 0, "the pass asked the cloud model");
+}
+
+fn switch_on(core: &Arc<Core>, f: impl Fn(&Core) + Send + Sync + 'static) {
+    let c = core.clone();
+    let owner = std::thread::spawn(move || {
+        for _ in 0..400 {
+            if let Some(p) = c.pending_approvals().unwrap().first() {
+                c.decide_approval(&p.id, true).unwrap();
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(25));
+        }
+    });
+    f(core);
+    owner.join().unwrap();
+}
+
+/// A model that records the instruction and the tools of the role it was given.
+struct Peek(Mutex<Vec<String>>);
+impl Model for Peek {
+    fn next(&self, instruction: &str, _t: &[Turn]) -> Result<String, JarvisError> {
+        self.0.lock().unwrap().push(instruction.to_string());
+        Ok(json!({"final": "NOTHING"}).to_string())
+    }
+}
+
+#[test]
+fn a_pass_looks_only_at_the_sources_the_owner_switched_on() {
+    let core = pass_core("pass-sources", true);
+    switch_on(&core, |c| {
+        c.mail_cloud(true).unwrap();
+    });
+    let p = Proactive::new(core.clone(), limits());
+    let peek = Arc::new(Peek(Mutex::new(vec![])));
+    assert_eq!(core.dot_pass(&p, peek.clone(), NOW).unwrap(), Pass::Started);
+    for _ in 0..200 {
+        if !peek.0.lock().unwrap().is_empty() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    let seen = peek.0.lock().unwrap().join("\n");
+    assert!(seen.contains("mail.search"), "{seen}");
+    assert!(!seen.contains("calendar.list"), "{seen}");
+    assert!(!seen.contains("memory.search"), "{seen}");
 }

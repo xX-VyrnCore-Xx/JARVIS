@@ -1262,3 +1262,9 @@ Two pure tools for the agent (`crates/jarvis-core/src/agent_pure.rs`): the syste
 - The cloud model used by a Dot pass (`Core::proactive_model`) now sends its calls to the gateway as agent `proactive` (an owner-started agent run still uses `conversation`), which is the label the proactive daily and monthly budget gates (`Proactive::admit`) read. Before this change those gates could not see a pass's spend.
 - Evidence: `cargo test -q -p jarvis-core --test dot` (10 pass; the new test shows a pass reaches the cloud model through the fixture transport and is skipped without one), `--test cloud_ai`, `--test agent_run`, clippy clean.
 - Not observed: the label arriving in the `usage` table. The fixture setup has no price or budget, so the gateway records no spend there; the link is by construction (one argument) and is not proven by a recorded row. With NVIDIA's free credits the recorded spend is zero anyway, so the budget gate only matters for a paid provider.
+
+## Dot inbox, slice 4a: mail and memory as sources of a pass (ADR-044)
+
+- A pass now looks at every source the owner switched on ("may be sent to the cloud model"): calendar, mail (`mail.search`, `mail.read`), memory (`memory.search`). The role and the goal are built from those switches, so a source that is off is not even offered to the model; with none on, the pass is skipped (`no_source`). The note's sources list the ones used. Still read-only: no tool of the pass changes anything, and a note carries no action yet (slice 4b).
+- Evidence: `cargo test -q -p jarvis-core --test dot` (11 pass, including one where only the mail switch is on and the model is shown mail tools only), clippy.
+- Not proven: real mail or memory content through a real model.
