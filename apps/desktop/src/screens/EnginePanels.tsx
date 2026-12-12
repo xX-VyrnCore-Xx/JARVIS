@@ -2,6 +2,36 @@ import { useEffect, useRef, useState } from "react";
 import type { CalendarItem, DevicesView, GoogleView, MailItem, GithubRepo, AgentsView, CredentialSlot, CredentialsView, LearningView, WorkflowsView } from "../core/types";
 import { Button } from "../ui/Button";
 
+
+/** Where to get each key, in plain steps. Shown beside "Save key". */
+const KEY_GUIDE: Record<string, string[]> = {
+  "provider:nvidia-nim": ["Open build.nvidia.com and sign in.", "Open any model page and choose “Get API Key”.", "Copy the key that starts with nvapi-, paste it here and press Save key."],
+  "connector:github": ["On GitHub open Settings, Developer settings, Personal access tokens.", "Create a fine-grained token with read access only to the repositories you want.", "Copy it, paste it here and press Save key."],
+  "connector:google-client-id": ["In Google Cloud Console create a project, then APIs and services, Credentials.", "Create an OAuth client of type Desktop app.", "Paste its client id here, or load the whole client_secret file in the Google box below."],
+  "connector:google-client-secret": ["Use the same OAuth client of type Desktop app.", "Paste its client secret here, or load the whole client_secret file in the Google box below."],
+};
+const GENERIC_GUIDE = ["Open the service's website and sign in.", "Find its API or developer settings and create a key with the least access you need.", "Copy it, paste it here and press Save key. It is stored safely and never shown again."];
+
+function KeyGuide({ id }: { id: string }) {
+  const steps = KEY_GUIDE[id] ?? GENERIC_GUIDE;
+  return (
+    <details className="key-guide">
+      <summary>How to get this key</summary>
+      <ol>{steps.map((t) => <li key={t}>{t}</li>)}</ol>
+    </details>
+  );
+}
+
+/** Reads the file Google gives for a desktop OAuth client ("client_secret_….json"). Returns null if it is not one. */
+export function parseGoogleClient(text: string): { id: string; secret: string } | null {
+  try {
+    const j = JSON.parse(text) as Record<string, { client_id?: unknown; client_secret?: unknown } | undefined>;
+    const c = j.installed ?? j.web;
+    if (c && typeof c.client_id === "string" && typeof c.client_secret === "string" && c.client_id && c.client_secret) return { id: c.client_id.trim(), secret: c.client_secret.trim() };
+  } catch { /* not JSON */ }
+  return null;
+}
+
 /** One row per slot: the state in words, a password field to replace the key, and a way to remove it.
  *  The window never holds a saved key: the field is emptied the moment it is sent. */
 function SlotRow(props: { slot: CredentialSlot; keychain: boolean; onSave: (id: string, v: string) => Promise<void>; onClear: (id: string) => Promise<void> }) {
@@ -27,6 +57,7 @@ function SlotRow(props: { slot: CredentialSlot; keychain: boolean; onSave: (id: 
         <Button type="submit" disabled={!props.keychain || !value.trim()}>Save key</Button>
         {slot.saved && <Button tone="danger" onClick={() => void props.onClear(slot.id)} aria-label={`Remove the key for ${slot.label}`}>Remove</Button>}
       </form>
+      <KeyGuide id={slot.id} />
     </li>
   );
 }
@@ -210,6 +241,7 @@ export function GooglePanel(props: {
   onBegin: (s: "gmail" | "calendar" | "calendar_write" | "mail_compose") => void;
   onDisconnect: (s: "gmail" | "calendar" | "calendar_write" | "mail_compose") => void;
   onPoll: () => void;
+  onSaveClient?: (id: string, secret: string) => Promise<void>;
   onGmail: () => Promise<{ unread: number; messages: MailItem[] }>;
   onCalendar: () => Promise<{ events: CalendarItem[] }>;
 }) {
@@ -236,7 +268,24 @@ export function GooglePanel(props: {
         subject and the title and time of events. The two optional sign-ins let a helper add one calendar event or save one mail draft, only after you
         approve the exact action. JARVIS never sends mail and never deletes anything.
       </p>
-      {!v.client && <p className="note">Save both Google client keys first.</p>}
+      {!v.client && <p className="note">Save both Google client keys first, or load the file Google gave you.</p>}
+      {props.onSaveClient && (
+        <div className="row">
+          <label>Load client_secret file
+            <input type="file" accept=".json,application/json" onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = "";
+              if (!f) return;
+              void f.text().then((t) => {
+                const c = parseGoogleClient(t);
+                if (!c) { setProblem("That file is not a Google desktop client file (client_secret….json)."); return; }
+                setProblem("");
+                void props.onSaveClient?.(c.id, c.secret);
+              }, () => setProblem("The file could not be read."));
+            }} />
+          </label>
+        </div>
+      )}
       <p className="note" aria-live="polite">Step {v.client ? "2 of 2: sign in to the services you want" : "1 of 2: save the client keys"}. {signed} of {v.services.length} signed in.</p>
       <ul className="profiles" aria-label="Google services">
         {v.services.map((s) => {

@@ -634,3 +634,16 @@ ul[aria-label="Repositories"] { list-style: none; margin: var(--space-3) 0 0; pa
 .cc-badge { margin-left: auto; min-width: 1.4rem; padding: .05rem .4rem; border-radius: 999px; text-align: center; font-size: .75rem; font-weight: 600; background: var(--c-accent); color: var(--c-onAccent); }
 @media (max-width: 48em) { .cc-group-title { display: none; } .cc-group { display: contents; } .cc-side nav { display: block; } }
 .core-problem { position: absolute; inset-inline: var(--space-4); bottom: var(--space-4); z-index: 5; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* One confirmation pop-up for every save or confirm. */
+.toast-zone { position: fixed; right: 1.5rem; bottom: 1.5rem; z-index: 50; display: flex; flex-direction: column; align-items: flex-end; pointer-events: none; }
+.toast { pointer-events: auto; display: flex; align-items: center; gap: 0.75rem; max-width: 26rem; padding: 0.75rem 0.9rem; border-radius: 0.75rem; border: 1px solid var(--c-accent); background: var(--c-panel, var(--c-bg)); color: var(--c-text, inherit); box-shadow: 0 0.5rem 1.75rem var(--c-shadow, rgba(0, 0, 0, 0.35)); animation: toast-in 180ms ease-out; }
+.toast-mark { display: inline-flex; align-items: center; justify-content: center; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: var(--c-accent); color: var(--c-onAccent); font-weight: 700; flex: none; }
+.toast-text { flex: 1; }
+.toast-close { background: none; border: 0; color: inherit; font-size: 1.25rem; line-height: 1; cursor: pointer; padding: 0.1rem 0.4rem; border-radius: 0.4rem; }
+.toast-close:focus-visible { outline: 2px solid var(--c-accent); }
+@keyframes toast-in { from { opacity: 0; transform: translateY(0.5rem); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
+.key-guide { margin: 0.4rem 0 0; }
+.key-guide summary { cursor: pointer; color: var(--c-accent); }
+.key-guide ol { margin: 0.4rem 0 0 1.1rem; padding: 0; }
