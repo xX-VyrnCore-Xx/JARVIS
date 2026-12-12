@@ -41,6 +41,16 @@ final class ServicesDecodeTests: XCTestCase {
         XCTAssertEqual(try dec(DotNote.self, #"{"id":"x","proposal":"Set a reminder"}"#).proposal, "Set a reminder")
     }
 
+    func testTheCoresLastWordsAreShownAsPlainShortText() {
+        XCTAssertEqual(CoreLauncher.logTail(""), "")
+        XCTAssertEqual(CoreLauncher.logTail("jarvisd: cannot bind ipc\u{7}\n"), "jarvisd: cannot bind ipc")
+        let long = String(repeating: "x", count: 2000)
+        XCTAssertEqual(CoreLauncher.logTail(long, limit: 10), "…xxxxxxxxxx")
+        let said = CoreLauncher.endedWords(status: 9, tail: "boom", retriesLeft: 2)
+        XCTAssertTrue(said.contains("code 9") && said.contains("boom") && said.contains("Starting it again"))
+        XCTAssertTrue(CoreLauncher.endedWords(status: 1, tail: "", retriesLeft: 0).contains("core.log"))
+    }
+
     func testProgramsAreOfferedThroughTheSandboxedRunner() {
         XCTAssertTrue(Platform.programsRunHere)
     }

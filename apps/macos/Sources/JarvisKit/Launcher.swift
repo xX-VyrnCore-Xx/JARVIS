@@ -45,4 +45,22 @@ public enum CoreLauncher {
         }
         return wrote
     }
+
+    /// The last lines of the core's own log, as plain text for the owner: control characters are dropped and at most
+    /// `limit` characters are kept. Empty when there is no log.
+    public static func logTail(_ text: String, limit: Int = 600) -> String {
+        var scalars = String.UnicodeScalarView()
+        for u in text.unicodeScalars where u == "\n" || (u.value >= 32 && u.value != 127) { scalars.append(u) }
+        let clean = String(scalars)
+        let t = clean.trimmingCharacters(in: .whitespacesAndNewlines)
+        return t.count <= limit ? t : "…" + String(t.suffix(limit))
+    }
+
+    /// What the app tells the owner when the core it started has stopped.
+    public static func endedWords(status: Int32, tail: String, retriesLeft: Int) -> String {
+        var s = "The core stopped (code \(status))."
+        if !tail.isEmpty { s += " Its last words: \(tail)" }
+        s += retriesLeft > 0 ? " Starting it again." : " The log is in ~/Library/Application Support/JARVIS/core.log."
+        return s
+    }
 }

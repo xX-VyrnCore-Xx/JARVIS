@@ -19,6 +19,8 @@ scripts/macos-runner.sh target/release/jarvis-runner "$OUT/JARVIS.app/Contents/H
 # The settings the app starts with (cloud answers on, no key): the same files the Windows app embeds.
 mkdir -p "$OUT/JARVIS.app/Contents/Resources/config"
 cp config/app/default.toml config/app/providers.toml "$OUT/JARVIS.app/Contents/Resources/config/"
+# The app icon: the same artwork the Windows app uses, so Dock, Finder and the disk image show it.
+cp apps/desktop/src-tauri/icons/icon.icns "$OUT/JARVIS.app/Contents/Resources/JARVIS.icns"
 cat > "$OUT/JARVIS.app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -27,6 +29,7 @@ cat > "$OUT/JARVIS.app/Contents/Info.plist" <<PLIST
   <key>CFBundleDisplayName</key><string>JARVIS</string>
   <key>CFBundleIdentifier</key><string>app.jarvis.mac</string>
   <key>CFBundleExecutable</key><string>JARVIS</string>
+  <key>CFBundleIconFile</key><string>JARVIS</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>${VERSION}</string>
   <key>CFBundleVersion</key><string>${VERSION}</string>
@@ -39,14 +42,25 @@ PLIST
 for f in jarvisd jarvis-worker JARVIS; do codesign --force --sign - "$OUT/JARVIS.app/Contents/MacOS/$f"; done
 codesign --force --sign - "$OUT/JARVIS.app"
 codesign --verify --strict "$OUT/JARVIS.app"
-# One disk image: the app and a shortcut to Applications to drag it onto. `ditto` keeps the signature intact.
+# One disk image with an install window: the app, a shortcut to Applications and an arrow between them.
+# `dmgbuild` (pure Python, no Finder session needed) writes the window layout; if it cannot run, a plain image
+# is made instead and says so, and the `macos` CI job fails on a missing layout. `ditto` keeps the signature intact.
 DMG="$OUT/JARVIS-${VERSION}-macos-arm64.dmg"
-STAGE="$(mktemp -d /tmp/jarvis-dmg.XXXXXX)"
-ditto "$OUT/JARVIS.app" "$STAGE/JARVIS.app"
-ln -s /Applications "$STAGE/Applications"
 rm -f "$DMG"
-hdiutil create -volname "JARVIS ${VERSION}" -srcfolder "$STAGE" -ov -format UDZO "$DMG"
-rm -rf "$STAGE"
+TMP="$(mktemp -d /tmp/jarvis-dmg.XXXXXX)"
+if python3 -m venv "$TMP/venv" && "$TMP/venv/bin/pip" install --quiet "dmgbuild==1.6.1" \
+   && python3 scripts/dmg/make-background.py "$TMP/background.png" \
+   && "$TMP/venv/bin/dmgbuild" -s scripts/dmg/settings.py -D app="$OUT/JARVIS.app" -D background="$TMP/background.png" \
+        -D icon=apps/desktop/src-tauri/icons/icon.icns "Install JARVIS ${VERSION}" "$DMG"; then
+  echo "disk image with the install window"
+else
+  echo "WARNING: the install window could not be built; making a plain disk image" >&2
+  STAGE="$TMP/stage"; mkdir -p "$STAGE"
+  ditto "$OUT/JARVIS.app" "$STAGE/JARVIS.app"
+  ln -s /Applications "$STAGE/Applications"
+  hdiutil create -volname "JARVIS ${VERSION}" -srcfolder "$STAGE" -ov -format UDZO "$DMG"
+fi
+rm -rf "$TMP"
 hdiutil verify "$DMG"
 ( cd "$OUT" && shasum -a 256 "$(basename "$DMG")" > "$(basename "$DMG").sha256" )
 ls -l "$OUT"

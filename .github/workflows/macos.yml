@@ -64,6 +64,19 @@ jobs:
           test -x dist-macos/JARVIS.app/Contents/MacOS/jarvis-worker
           test -s dist-macos/JARVIS.app/Contents/Resources/config/default.toml
           test -s dist-macos/JARVIS.app/Contents/Resources/config/providers.toml
+          test -s dist-macos/JARVIS.app/Contents/Resources/JARVIS.icns
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIconFile" dist-macos/JARVIS.app/Contents/Info.plist | grep -qx JARVIS
+      - name: The disk image has the install window and a sound app inside
+        run: |
+          M=$(mktemp -d /tmp/jv.XXXXXX)
+          hdiutil attach -nobrowse -readonly -mountpoint "$M" dist-macos/JARVIS-0.0.0-ci-macos-arm64.dmg
+          set +e
+          test -L "$M/Applications" && test -f "$M/.DS_Store" && codesign --verify --strict "$M/JARVIS.app" \
+            && test -s "$M/JARVIS.app/Contents/Resources/JARVIS.icns" && test -x "$M/JARVIS.app/Contents/MacOS/jarvisd"
+          rc=$?
+          ls -la "$M"
+          hdiutil detach "$M" -quiet
+          exit $rc
       - name: The bundled core starts from inside the app and answers
         run: |
           D=$(mktemp -d /tmp/jb.XXXXXX); mkdir -p "$D/data" "$D/ipc"

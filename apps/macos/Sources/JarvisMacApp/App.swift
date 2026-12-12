@@ -18,6 +18,15 @@ struct JarvisApp: App {
                 }
             }
                 .frame(minWidth: 1100, minHeight: 700)
+                .overlay(alignment: .bottom) {
+                    // Shown only while there is no link to the core, and only when starting it went wrong.
+                    if model.link != .live && !model.coreProblem.isEmpty {
+                        Text(model.coreProblem)
+                            .font(.callout).textSelection(.enabled)
+                            .padding(10).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 8)).padding()
+                            .accessibilityLabel("Problem starting the core: \(model.coreProblem)")
+                    }
+                }
                 .task { model.start() }
         }
     }
@@ -30,6 +39,9 @@ final class AppModel: ObservableObject {
     @Published var view = CoreView()
     @Published var link = CoreLink.connecting
     @Published var showControl = false
+    /// Why the core is not there, in plain words; empty while all is well.
+    @Published var coreProblem = ""
+    private var coreRestarts = 0
     lazy var control = ControlModel(api: CoreControl(dir: ipc))
     lazy var appearance = AppearanceModel(store: AppearanceStore(supportDir: support))
     lazy var engines = EnginesModel(api: CoreEngines(dir: ipc))
@@ -90,15 +102,45 @@ final class AppModel: ObservableObject {
             c.close()
             if alive { return }
         }
-        guard let exe = Bundle.main.executableURL, let parts = CoreLauncher.bundled(executable: exe) else { return }
+        guard let exe = Bundle.main.executableURL, let parts = CoreLauncher.bundled(executable: exe) else {
+            if Bundle.main.bundleIdentifier != nil { coreProblem = "The core is missing from the app: jarvisd and jarvis-worker were not found next to the program." }
+            return
+        }
         if let res = Bundle.main.resourceURL { CoreLauncher.installDefaultSettings(from: res, into: support) }
         try? FileManager.default.createDirectory(at: support.appendingPathComponent("data"), withIntermediateDirectories: true)
+        launchCore(parts)
+    }
+
+    /// Starts the core with its words going to `core.log` (one log per start), and starts it again, at most three
+    /// times, if it stops by itself. What it said is shown to the owner when it keeps stopping.
+    private func launchCore(_ parts: (daemon: URL, worker: URL)) {
+        let logURL = support.appendingPathComponent("core.log")
+        FileManager.default.createFile(atPath: logURL.path, contents: nil)
+        let log = try? FileHandle(forWritingTo: logURL)
         let p = Process()
         p.executableURL = parts.daemon
         p.arguments = CoreLauncher.arguments(support: support, worker: parts.worker)
-        p.standardInput = nil; p.standardOutput = nil; p.standardError = nil
-        try? p.run()
-        core = p
+        p.standardInput = FileHandle.nullDevice
+        p.standardOutput = log; p.standardError = log
+        p.terminationHandler = { [weak self] proc in
+            let status = proc.terminationStatus
+            Task { @MainActor in self?.coreEnded(status: status, parts: parts, logURL: logURL) }
+        }
+        do { try p.run(); core = p } catch {
+            coreProblem = "The core could not be started: \(error.localizedDescription). If macOS blocked it, open System Settings, Privacy & Security and allow JARVIS."
+        }
+    }
+
+    private func coreEnded(status: Int32, parts: (daemon: URL, worker: URL), logURL: URL) {
+        let tail = CoreLauncher.logTail((try? String(contentsOf: logURL, encoding: .utf8)) ?? "")
+        let left = max(0, 3 - coreRestarts)
+        coreProblem = CoreLauncher.endedWords(status: status, tail: tail, retriesLeft: left)
+        guard left > 0 else { return }
+        coreRestarts += 1
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            launchCore(parts)
+        }
     }
 
     func decide(_ id: String, _ grant: Bool) {
