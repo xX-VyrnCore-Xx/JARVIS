@@ -1415,3 +1415,8 @@ NOT proven: that any of these answers for the owner's account (no key in this se
 - Owner steps: run `pnpm tauri signer generate -w <file>` once (keep the private file and its password safe, never commit them), store the private key as the GitHub secret `TAURI_SIGNING_PRIVATE_KEY` (and the password as `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`), and give the public key to be put in `tauri.conf.json`.
 
 - 2026-12-12: the owner generated the key pair and stored the private key and password as the GitHub secrets; the public key (minisign id `80F8492630777FA6`) is now in `tauri.conf.json`. The first release signed with it (0.8.7) is the first real test of signing and `latest.json`; the first update from it needs a later release.
+
+## Slice: storage clean-up and hardened HTTPS (ADR-047)
+- Core: `storage.rs`, `get.storage`, `storage.clear`; gateway `https::harden()` for every agent. Tests: `cargo test -p jarvis-core --lib storage` (2), `--test storage` (1), `cargo test -p jarvis-gateway` all pass, clippy `-D warnings` clean.
+- Windows UI: page "Storage", tests TEST-UX-907; `npx tsc --noEmit` clean, `npx vitest run` 286 pass.
+- NOT proven: the shell build (Windows CI only), a real data folder, TLS 1.3-only (not possible via the library), the Mac page (not written).

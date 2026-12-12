@@ -8,6 +8,26 @@ use std::time::Duration;
 
 pub const MAX_RESPONSE: u64 = 1 << 20;
 
+/// What every outgoing connection of the core has in common (ADR-019, ADR-047): https only, no redirect
+/// followed, no proxy, the system's fixed set of public roots (never "accept anything"), a small cap on the
+/// headers a server may send, and a time limit on every phase, so a server that stalls is dropped after
+/// seconds instead of holding a thread for as long as the overall limit.
+pub fn harden(
+    b: ureq::config::ConfigBuilder<ureq::typestate::AgentScope>,
+) -> ureq::config::ConfigBuilder<ureq::typestate::AgentScope> {
+    use ureq::tls::{RootCerts, TlsConfig};
+    b.https_only(true)
+        .max_redirects(0)
+        .proxy(None)
+        .http_status_as_error(false)
+        .max_response_header_size(16 * 1024)
+        .timeout_resolve(Some(Duration::from_secs(10)))
+        .timeout_connect(Some(Duration::from_secs(15)))
+        .timeout_recv_response(Some(Duration::from_secs(30)))
+        .timeout_per_read(Some(Duration::from_secs(30)))
+        .tls_config(TlsConfig::builder().root_certs(RootCerts::WebPki).build())
+}
+
 pub struct HttpsTransport {
     /// Exact authorities (`host` or `host:port`, lowercase) that may be contacted.
     allowed: Vec<String>,
@@ -39,11 +59,7 @@ impl Transport for HttpsTransport {
         if !self.url_ok(&req.url) || !matches!(req.method, "GET" | "POST") {
             return Err(TransportError::Connect);
         }
-        let agent: ureq::Agent = ureq::Agent::config_builder()
-            .https_only(true)
-            .max_redirects(0)
-            .proxy(None)
-            .http_status_as_error(false)
+        let agent: ureq::Agent = harden(ureq::Agent::config_builder())
             .timeout_global(Some(Duration::from_millis(req.timeout_ms.max(1))))
             .build()
             .into();
@@ -110,11 +126,7 @@ pub fn download(
         let a = rest[..end].to_ascii_lowercase();
         (!a.contains('@') && !a.contains(':') && !a.is_empty()).then_some(a)
     };
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .https_only(true)
-        .max_redirects(0)
-        .proxy(None)
-        .http_status_as_error(false)
+    let agent: ureq::Agent = harden(ureq::Agent::config_builder())
         .timeout_global(Some(Duration::from_secs(3600)))
         .build()
         .into();
@@ -159,4 +171,68 @@ pub fn download(
         return Ok(total);
     }
     Err(DownloadError::Refused)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_https_on_an_exact_allowed_authority_passes_the_url_check() {
+        let t = HttpsTransport::new(&["api.example.com", "Other.Example.com:8443"]);
+        for ok in [
+            "https://api.example.com/v1/x",
+            "https://API.example.com/",
+            "https://other.example.com:8443/a?b=c#d",
+        ] {
+            assert!(t.url_ok(ok), "{ok}");
+        }
+        for bad in [
+            "http://api.example.com/",
+            "https://api.example.com.evil.test/",
+            "https://evil.test/api.example.com",
+            "https://api.example.com@evil.test/",
+            "https://evil.test@api.example.com/",
+            "https://api.example.com:444/",
+            "https://api.example.com./",
+            "https://api.example.com\\evil.test/",
+            "https://api.example.com/\n",
+            "https://api.example.com /x",
+            "ftp://api.example.com/",
+            "//api.example.com/",
+            "",
+        ] {
+            assert!(!t.url_ok(bad), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn a_download_is_refused_before_any_connection_unless_https_on_an_allowed_host() {
+        let dest = std::env::temp_dir().join("jarvis-https-refused.bin");
+        let allow = |h: &str| h == "files.example.com";
+        for url in [
+            "http://files.example.com/a",
+            "https://evil.test/a",
+            "https://files.example.com@evil.test/a",
+            "https://files.example.com:8443/a",
+            "files.example.com/a",
+        ] {
+            assert_eq!(
+                download(url, &dest, 10, &allow, &|_| {}),
+                Err(DownloadError::Refused),
+                "{url}"
+            );
+        }
+        assert!(!dest.exists());
+    }
+
+    #[test]
+    fn the_hardened_agent_keeps_every_limit() {
+        let cfg = harden(ureq::Agent::config_builder()).build();
+        assert!(cfg.https_only());
+        assert_eq!(cfg.max_redirects(), 0);
+        assert!(cfg.proxy().is_none());
+        assert!(cfg.timeout_per_read().is_some() && cfg.timeouts().connect.is_some());
+        assert_eq!(cfg.max_response_header_size(), 16 * 1024);
+    }
 }

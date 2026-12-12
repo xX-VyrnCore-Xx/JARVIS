@@ -315,6 +315,46 @@ impl Models {
         Some((exe, voice))
     }
 
+    /// Bytes held by pieces of downloads that did not finish (`.part` files and the scratch folder).
+    pub fn leftovers_bytes(&self) -> u64 {
+        let mut total = crate::storage::dir_size(&self.scratch());
+        for e in CATALOG {
+            if let Ok(rd) = std::fs::read_dir(self.at(e.id)) {
+                for f in rd.flatten() {
+                    if f.file_name().to_string_lossy().ends_with(".part") {
+                        total += f
+                            .metadata()
+                            .map_or(0, |m| if m.is_file() { m.len() } else { 0 });
+                    }
+                }
+            }
+        }
+        total
+    }
+
+    /// Delete those pieces. `None` while a download is running (it would pull the file from under it).
+    pub fn clear_leftovers(&self) -> Option<u64> {
+        if self
+            .st()
+            .values()
+            .any(|s| matches!(s, State::Downloading { .. }))
+        {
+            return None;
+        }
+        let before = self.leftovers_bytes();
+        crate::storage::clear_dir(&self.scratch());
+        for e in CATALOG {
+            if let Ok(rd) = std::fs::read_dir(self.at(e.id)) {
+                for f in rd.flatten() {
+                    if f.file_name().to_string_lossy().ends_with(".part") {
+                        let _ = std::fs::remove_file(f.path());
+                    }
+                }
+            }
+        }
+        Some(before.saturating_sub(self.leftovers_bytes()))
+    }
+
     fn scratch(&self) -> PathBuf {
         self.dir.join(".tmp")
     }

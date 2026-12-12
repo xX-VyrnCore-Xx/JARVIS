@@ -42,6 +42,7 @@ pub mod proc;
 pub mod recovery;
 pub mod screen;
 pub mod speech;
+pub mod storage;
 pub mod tools;
 pub mod ui;
 pub mod uia;
@@ -1178,6 +1179,11 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
         "models.request" => {
             let v = json_of(&text()?)?;
             Ok(core.models_request(str_of(&v, "id")?)?.to_string().into_bytes())
+        }
+        "get.storage" => Ok(core.storage_view().to_string().into_bytes()),
+        "storage.clear" => {
+            let v = json_of(&text()?)?;
+            Ok(core.storage_clear(str_of(&v, "id")?)?.to_string().into_bytes())
         }
         "models.remove" => {
             let v = json_of(&text()?)?;

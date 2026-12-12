@@ -72,6 +72,8 @@ export interface AiCredit { window: string; requests: number; max_requests: numb
 export interface UpdateView { current: string; latest: string; available: boolean; page: string }
 export interface VoiceView { wake: boolean; sensitivity?: number; approval?: string; /** a wake-word helper is bundled */ helper?: boolean; /** the helper is running now */ listening?: boolean }
 export interface SignedUpdateView { configured: boolean; available: boolean; current: string; latest?: string; notes?: string }
+export interface StorageItem { id: string; title: string; note: string; bytes: number }
+export interface StorageView { items: StorageItem[]; data_bytes: number }
 export interface ModelItem { id: string; kind: "engine" | "voice" | "recognizer"; title: string; note: string; bytes: number; /** bytes received so far */ done?: number; state: "absent" | "downloading" | "installed" | "failed"; percent: number; error: string }
 export interface ModelsView { models: ModelItem[]; voice_ready: boolean; recognition_ready: boolean }
 export interface AiTest { ok: boolean; model: string; sample: string; latency_ms: number; failed?: { model: string; reason: string }[] }
@@ -157,6 +159,9 @@ export interface ControlBridge {
   /** Is there a newer release? Read only. `updateOpen` shows the release page in the browser. */
   updateCheck(): Promise<UpdateView>;
   updateOpen(): Promise<void>;
+  /** What JARVIS keeps on disk that can safely be cleared (ADR-047). */
+  storage(): Promise<StorageView>;
+  storageClear(id: string): Promise<{ id: string; freed: number }>;
   /** A newer build signed with the owner's key (ADR-046). Absent in builds without the Tauri shell. */
   signedUpdate?(): Promise<SignedUpdateView>;
   /** Downloads the update the last check found, verifies its signature and installs it; the app restarts. */

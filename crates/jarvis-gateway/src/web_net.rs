@@ -59,11 +59,7 @@ pub struct HttpsGet;
 
 impl Transport for HttpsGet {
     fn get(&self, url: &Url, ip: IpAddr, max_body: usize) -> Result<Response, String> {
-        let config = Config::builder()
-            .https_only(true)
-            .max_redirects(0)
-            .proxy(None)
-            .http_status_as_error(false)
+        let config = crate::https::harden(Config::builder())
             .timeout_global(Some(TIMEOUT))
             .user_agent(format!("JARVIS/{}", env!("CARGO_PKG_VERSION")))
             .build();
