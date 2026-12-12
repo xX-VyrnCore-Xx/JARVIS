@@ -220,7 +220,7 @@ struct ServicesPage: View {
                     Text("\(c.name): \(AiAnalytics.usd(c.costMicros))" + (c.budgetPct.map { " (\($0) % of your budget)" } ?? "")).foregroundStyle(Theme.text)
                 }
                 HStack {
-                    TextField("Monthly budget in USD", text: $budgetDraft).textFieldStyle(.roundedBorder).accessibilityLabel("Monthly budget in USD")
+                    TextField("Monthly budget in USD", text: $budgetDraft).textFieldStyle(.plain).jarvisField().accessibilityLabel("Monthly budget in USD")
                         .onAppear { if budgetDraft.isEmpty, a.budgetMicros > 0 { budgetDraft = String(Double(a.budgetMicros) / 1_000_000) } }
                     Button("Save budget") { Task { await model.saveBudget(Double(budgetDraft.replacingOccurrences(of: ",", with: ".")) ?? 0) } }
                 }

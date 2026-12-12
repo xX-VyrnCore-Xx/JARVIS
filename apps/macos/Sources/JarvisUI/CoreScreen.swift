@@ -44,8 +44,10 @@ public struct CoreScreen: View {
             if let a = view.approvals.first {
                 Color.black.opacity(0.55).ignoresSafeArea()
                 DecisionDialog(approval: a, tint: tint, onDecide: onDecide)
+                    .transition(.scale(scale: 0.96).combined(with: .opacity))
             }
         }
+        .animation(.easeOut(duration: 0.18), value: view.approvals.first?.id)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("JARVIS")
         .buttonStyle(.jarvis)

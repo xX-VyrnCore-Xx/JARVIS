@@ -202,7 +202,7 @@ public struct ControlCenterScreen: View {
             HStack(alignment: .top, spacing: 16) {
                 sidebar
                 VStack(alignment: .leading, spacing: 12) {
-                    Text(page.title).font(.title2.weight(.semibold)).foregroundStyle(Theme.text)
+                    Text(page.title).font(.largeTitle.weight(.semibold)).foregroundStyle(Theme.text)
                     Text(page.note).foregroundStyle(Theme.muted)
                     content
                     if !model.message.isEmpty && model.failed {
@@ -218,8 +218,10 @@ public struct ControlCenterScreen: View {
             if let a = view.approvals.first {
                 Color.black.opacity(0.55).ignoresSafeArea()
                 DecisionDialog(approval: a, tint: tint, onDecide: onDecide)
+                    .transition(.scale(scale: 0.96).combined(with: .opacity))
             }
         }
+        .animation(.easeOut(duration: 0.18), value: view.approvals.first?.id)
         .buttonStyle(.jarvis)
         .overlay(alignment: .bottomTrailing) {
             if !model.message.isEmpty && !model.failed {
@@ -269,14 +271,15 @@ public struct ControlCenterScreen: View {
             Divider().padding(.vertical, 4)
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
-                    ForEach(Array(Self.groups.enumerated()), id: \.offset) { _, group in
-                        VStack(alignment: .leading, spacing: 2) {
+                    ForEach(Array(Self.groups.enumerated()), id: \.offset) { i, group in
+                        if i > 0 { Divider().padding(.horizontal, 10) }
+                        VStack(alignment: .leading, spacing: 3) {
                             Text(group.0.uppercased()).font(.caption2.weight(.semibold)).foregroundStyle(Theme.muted)
                                 .padding(.horizontal, 10).accessibilityAddTraits(.isHeader)
                             ForEach(group.1) { p in
                                 Button { page = p } label: {
                                     HStack {
-                                        Label(p.title, systemImage: p.icon).frame(maxWidth: .infinity, alignment: .leading)
+                                        Label(p.title, systemImage: p.icon).font(.body).frame(maxWidth: .infinity, alignment: .leading)
                                         if waiting(p) > 0 {
                                             Text("\(waiting(p))").font(.caption.weight(.semibold)).foregroundStyle(Theme.onAccent)
                                                 .padding(.horizontal, 6).padding(.vertical, 1)
@@ -284,8 +287,11 @@ public struct ControlCenterScreen: View {
                                                 .accessibilityLabel("\(waiting(p)) waiting")
                                         }
                                     }
-                                    .padding(.vertical, 6).padding(.horizontal, 10)
-                                    .background(page == p ? tint.opacity(0.18) : Color.clear, in: RoundedRectangle(cornerRadius: 8))
+                                    .padding(.vertical, 9).padding(.horizontal, 12)
+                                    .background(page == p ? tint.opacity(0.2) : Color.clear, in: RoundedRectangle(cornerRadius: 10))
+                                    .overlay(alignment: .leading) {
+                                        if page == p { Capsule().fill(tint).frame(width: 3, height: 20).offset(x: 2) }
+                                    }
                                 }
                                 .buttonStyle(.plain)
                                 .foregroundStyle(page == p ? Theme.text : Theme.muted)
@@ -302,7 +308,7 @@ public struct ControlCenterScreen: View {
             }
             .padding(.horizontal, 10).accessibilityElement(children: .combine)
         }
-        .frame(width: 200)
+        .frame(width: 260)
     }
 
     @ViewBuilder private var content: some View {
@@ -397,7 +403,7 @@ public struct ControlCenterScreen: View {
     private var memory: some View {
         Panel(title: "What JARVIS remembers", icon: "brain", tint: tint) {
             HStack {
-                TextField("Search memory", text: $model.query).textFieldStyle(.roundedBorder).onSubmit { Task { await model.search() } }
+                TextField("Search memory", text: $model.query).textFieldStyle(.plain).jarvisField().onSubmit { Task { await model.search() } }
                 Button("Search") { Task { await model.search() } }
             }
             if model.items.isEmpty { Text("Nothing is stored\(model.query.isEmpty ? "" : " for that search").").foregroundStyle(Theme.muted) }
@@ -480,7 +486,7 @@ struct KeyRow: View {
                 if let u = slot.usedBy { Text("used by \(u)").font(.caption).foregroundStyle(Theme.muted) }
             }
             HStack {
-                SecureField("Key", text: $value).textFieldStyle(.roundedBorder).frame(maxWidth: 360)
+                SecureField("Key", text: $value).textFieldStyle(.plain).jarvisField().frame(maxWidth: 360)
                     .accessibilityLabel("\(slot.label) key")
                 Button("Save") { onSave(value); value = "" }.disabled(!enabled || value.isEmpty)
                 if slot.saved { Button("Remove", role: .destructive) { onClear() } }

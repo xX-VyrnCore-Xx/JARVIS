@@ -31,8 +31,11 @@ public final class DashboardModel: ObservableObject {
 
     /// Re-read now and then while the screen is open.
     public func keepFresh() async {
+        var first = true
         while !Task.isCancelled {
-            await refresh()
+            // Nothing is read while the app is in the background (the same as the Windows window when hidden).
+            if first || NSApplication.shared.isActive { await refresh() }
+            first = false
             try? await Task.sleep(nanoseconds: 10_000_000_000)
         }
     }
@@ -137,7 +140,7 @@ struct GoalsPanel: View {
                 }
             }
             if model.goals.items.isEmpty { Text("No goals yet. They stay on this Mac.").foregroundStyle(Theme.muted) }
-            TextField("+ Add goal", text: $model.draft).textFieldStyle(.roundedBorder).onSubmit { model.addGoal() }
+            TextField("+ Add goal", text: $model.draft).textFieldStyle(.plain).jarvisField().onSubmit { model.addGoal() }
             if !model.goalsProblem.isEmpty { Text(model.goalsProblem).font(.caption).foregroundStyle(Theme.danger) }
         }
     }

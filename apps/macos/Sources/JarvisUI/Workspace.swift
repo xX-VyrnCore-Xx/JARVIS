@@ -75,7 +75,7 @@ struct WorkspaceView: View {
         HStack(alignment: .top, spacing: 14) {
             Panel(title: "Projects", icon: "folder", tint: tint) {
                 HStack {
-                    TextField("New project", text: $model.newName).textFieldStyle(.roundedBorder).onSubmit { Task { await model.create() } }
+                    TextField("New project", text: $model.newName).textFieldStyle(.plain).jarvisField().onSubmit { Task { await model.create() } }
                     Button("Create") { Task { await model.create() } }
                 }
                 if model.projects.isEmpty { Text("No projects yet.").foregroundStyle(Theme.muted) }
@@ -115,7 +115,7 @@ struct WorkspaceView: View {
                     }
                     .frame(minHeight: 240)
                     HStack {
-                        TextField("Say something", text: $model.draft).textFieldStyle(.roundedBorder).onSubmit { Task { await model.send() } }
+                        TextField("Say something", text: $model.draft).textFieldStyle(.plain).jarvisField().onSubmit { Task { await model.send() } }
                         Button("Send") { Task { await model.send() } }.disabled(model.thinking || model.draft.isEmpty)
                     }
                     if !model.message.isEmpty { Text(model.message).foregroundStyle(model.failed ? Theme.danger : Theme.muted) }

@@ -13,6 +13,7 @@ A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/
 - **Fixes:** what one page says (saved switch, error, dialog) no longer follows you to the next page; cloud (NIM) requests may take up to 55 s instead of 30 s.
 - **Removed:** the Dot page from the Control Center on Windows and Mac (its core methods remain).
 - **Dashboard (Windows and Mac):** top bar with Overview / Activity / Conversations / Agents / Memory / Settings, status pill, bell, clock; the core on glowing rings; "How can I help you today?" with a prompt box (sends to the first project) and four starting points; softer cards; Updates page (Windows: signed in-app update; Mac: version and the releases page); knowledge on by default in its own folder.
+- **Mac design pass:** side menu 260 pt with larger entries, a selection bar and dividers between groups; filled text boxes; pop-ups scale in; second lattice on the core; polling pauses while the app is in the background.
 - **Mac not compiled here:** the Swift changes were written without a Swift toolchain; only the `macos` CI job compiles and tests them.
 - **Not proven:** how any screen looks; that the time limit was the owner's NIM failure; the wake word still cannot work on Windows (no microphone code yet).
 
