@@ -78,6 +78,8 @@ export function demoBridge(): CoreBridge {
     reminderDone: async () => {},
     dot: async () => [{ id: "dot-demo1", at: Date.now(), kind: "note" as const, title: "Nothing needs you right now", body: "This is where Dot will leave what it noticed.", sources: [], proposal: null }],
     dotDismiss: async () => {},
+    dotName: async () => "Dot",
+    dotRename: async (n: string) => n,
     dotAct: async () => {},
     setMailCloud: async (on) => on ? { approval: "demo", summary: "Demo: nothing is shared in the preview" } : { mail_cloud: false as const },
     setCalendarCloud: async (on) => on ? { approval: "demo", summary: "Demo: nothing is shared in the preview" } : { calendar_cloud: false as const },

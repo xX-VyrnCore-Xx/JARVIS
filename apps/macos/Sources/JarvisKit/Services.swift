@@ -134,6 +134,8 @@ public protocol ServicesAPI: Sendable {
     func dot() throws -> [DotNote]
     func dotDismiss(_ id: String) throws
     func dotAct(_ id: String) throws
+    func dotName() throws -> String
+    func dotRename(_ name: String) throws -> String
     func models() throws -> ModelsView
     func requestModel(_ id: String) throws
     func removeModel(_ id: String) throws -> ModelsView
@@ -173,6 +175,8 @@ public struct CoreServices: ServicesAPI {
         struct R: Decodable { var inbox: [DotNote] }
         return try decode(R.self, "get.dot").inbox
     }
+    public func dotName() throws -> String { struct R: Decodable { var name: String }; return try decode(R.self, "get.dot_name").name }
+    public func dotRename(_ name: String) throws -> String { struct R: Decodable { var name: String }; return try decode(R.self, "dot.rename", try json(["name": name]), effect: true).name }
     public func dotAct(_ id: String) throws { _ = try call("dot.act", try json(["id": id]), effect: true) }
     public func dotDismiss(_ id: String) throws { _ = try call("dot.dismiss", try json(["id": id]), effect: true) }
     public func models() throws -> ModelsView { try decode(ModelsView.self, "get.models") }

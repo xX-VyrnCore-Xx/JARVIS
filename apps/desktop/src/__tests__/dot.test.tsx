@@ -38,6 +38,19 @@ describe("Dot inbox (ADR-044)", () => {
     expect(d.queryByText("Call Ann")).toBeNull();
   });
 
+  it("lets the owner rename Dot", async () => {
+    const core = new FakeCore();
+    const { container } = open(core);
+    const d = within(await screen.findByRole("region", { name: "Dot inbox" }));
+    const box = await d.findByLabelText("Name");
+    await userEvent.clear(box);
+    await userEvent.type(box, "Friday");
+    await userEvent.click(d.getByRole("button", { name: "Save name" }));
+    expect(core.dotNameNow).toBe("Friday");
+    expect(await d.findByText(/Friday looks only at what you allow/)).toBeTruthy();
+    expect((await axe.run(container)).violations).toEqual([]);
+  });
+
   it("offers a proposed action as a button that only asks for approval", async () => {
     const core = new FakeCore();
     core.dotNow = [{ id: "dot-3", at: 1_800_000_000_000, kind: "suggestion", title: "Dentist", body: "Mentioned twice.", sources: ["mail"], proposal: "Set a reminder for 9:00: \"Call the dentist\"" }];

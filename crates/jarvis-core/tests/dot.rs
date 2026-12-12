@@ -475,3 +475,15 @@ fn only_safe_actions_with_valid_arguments_can_be_proposed() {
     let plain = core.dot_note("note", "plain", "", &[]).unwrap();
     assert!(core.dot_act(&plain).is_err());
 }
+
+#[test]
+fn the_owner_can_name_dot_within_limits() {
+    let core = start(&tmp("name"));
+    assert_eq!(core.dot_name().unwrap(), "Dot");
+    assert_eq!(core.dot_rename("  Jarvis Jr  ").unwrap(), "Jarvis Jr");
+    assert_eq!(core.dot_name().unwrap(), "Jarvis Jr");
+    assert!(core.dot_rename("   ").is_err());
+    assert!(core.dot_rename(&"x".repeat(25)).is_err());
+    assert!(core.dot_rename("a\nb").is_err());
+    assert_eq!(core.dot_name().unwrap(), "Jarvis Jr");
+}
