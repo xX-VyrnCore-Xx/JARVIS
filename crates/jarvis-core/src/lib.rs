@@ -20,6 +20,7 @@ pub mod converse;
 pub mod core_actions;
 pub mod credentials;
 pub mod devices;
+mod dot;
 mod effects;
 pub mod enforce;
 pub mod files;
@@ -1315,6 +1316,12 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
             let v = json_of(&text()?)?;
             let on = v.get("on").and_then(serde_json::Value::as_bool).ok_or_else(|| JarvisError::new(ErrorCode::InvalidArgument, "on is true or false"))?;
             Ok(core.mail_cloud(on)?.to_string().into_bytes())
+        }
+        "get.dot" => Ok(serde_json::json!({"inbox": core.dot_inbox()?}).to_string().into_bytes()),
+        "dot.dismiss" => {
+            let v = json_of(&text()?)?;
+            let id = v.get("id").and_then(serde_json::Value::as_str).ok_or_else(|| JarvisError::new(ErrorCode::InvalidArgument, "no note named"))?;
+            Ok(core.dot_dismiss(id)?.to_string().into_bytes())
         }
         "reminder.done" => {
             let v = json_of(&text()?)?;

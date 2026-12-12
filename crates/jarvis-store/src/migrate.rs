@@ -12,7 +12,7 @@ pub struct Migration {
     pub down: &'static str,
 }
 
-pub const LATEST: u32 = 49;
+pub const LATEST: u32 = 50;
 
 pub static MIGRATIONS: &[Migration] = &[
     Migration {
@@ -989,6 +989,12 @@ pub static MIGRATIONS: &[Migration] = &[
         version: 49,
         up: "CREATE TABLE mail_settings(id INTEGER PRIMARY KEY CHECK(id = 1), on_ INTEGER NOT NULL DEFAULT 0 CHECK(on_ IN (0, 1))); INSERT INTO mail_settings(id) VALUES (1);",
         down: "DROP TABLE mail_settings;",
+    },
+    Migration {
+        // Dot's inbox (ADR-044): notes the assistant leaves for the owner. Text only; no action is stored.
+        version: 50,
+        up: "CREATE TABLE dot_inbox(id TEXT PRIMARY KEY, created_at INTEGER NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, sources TEXT NOT NULL, dismissed INTEGER NOT NULL DEFAULT 0 CHECK(dismissed IN (0, 1)));",
+        down: "DROP TABLE dot_inbox;",
     },
 ];
 

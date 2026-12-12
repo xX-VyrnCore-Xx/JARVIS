@@ -16,11 +16,12 @@ import { Appearance } from "./Appearance";
 import { Files } from "./Files";
 import { Commands } from "./Commands";
 import { Agent } from "./Agent";
+import { Dot } from "./Dot";
 import type { Prefs } from "../theme";
 import { AgentsPanel, DevicesPanel, GithubPanel, GooglePanel, KeysPanel, LearningPanel, ReconcilePanel, WorkflowsPanel } from "./EnginePanels";
 
 export const NAV: [string, string, string][] = [
-  ["overview", "Overview", "core"], ["autonomy", "Autonomy", "autonomy"], ["work", "Running work", "work"],
+  ["overview", "Overview", "core"], ["dot", "Dot", "spark"], ["autonomy", "Autonomy", "autonomy"], ["work", "Running work", "work"],
   ["memory", "Memory", "memory"], ["knowledge", "Knowledge", "book"], ["tools", "Tools", "tool"], ["files", "Files", "folder"], ["commands", "Commands", "terminal"], ["agent", "Delegate", "agent"],
   ["workflows", "Workflows", "flow"], ["agents", "Agents", "agent"], ["learning", "Learning", "spark"], ["devices", "Devices", "mac"], ["voice", "Voice", "mic"],
   ["cloud", "Cloud AI", "cloud"], ["keys", "API keys", "key"], ["apps", "Connections", "plug"], ["appearance", "Appearance", "palette"], ["emergency", "Emergency", "stop"],
@@ -29,6 +30,7 @@ export const NAV: [string, string, string][] = [
 /** What each page is for, in one line (shown under the page title). */
 const PAGE_NOTE: Record<string, string> = {
   overview: "What needs you now, and how JARVIS is doing.",
+  dot: "What Dot left for you. It only reads and writes notes; nothing changes without your approval.",
   autonomy: "How much JARVIS may do by itself, from observe-only to supervised.",
   work: "Tasks that are running or waiting, and the ones you can stop.",
   memory: "What JARVIS remembers, where it came from, and how to forget it.",
@@ -280,6 +282,7 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; host?: Ho
       {page === "files" && <Files bridge={props.bridge} />}
       {page === "commands" && <Commands bridge={props.bridge} />}
       {page === "agent" && <Agent bridge={props.bridge} />}
+      {page === "dot" && <Dot bridge={props.bridge} />}
 
       {page === "workflows" && (
         <section id="sec-workflows" className="panel" aria-label="Workflows">

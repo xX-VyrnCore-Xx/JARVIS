@@ -1,0 +1,35 @@
+import { useCallback, useEffect, useState } from "react";
+import type { ControlBridge, DotNote } from "../core/types";
+import { Button } from "../ui/Button";
+
+const KIND_WORDS: Record<DotNote["kind"], string> = { note: "Note", reminder: "Reminder", suggestion: "Suggestion" };
+
+/** Dot's inbox (ADR-044). Notes are plain text the core wrote: they are never turned into elements and carry no
+ *  action. You read them and dismiss them. */
+export function Dot({ bridge }: { bridge: ControlBridge }) {
+  const [notes, setNotes] = useState<DotNote[] | null>(null);
+  const [problem, setProblem] = useState("");
+  const load = useCallback(async () => { try { setNotes(await bridge.dot()); setProblem(""); } catch { setProblem("The core did not answer."); } }, [bridge]);
+  useEffect(() => { void load(); }, [load]);
+  const dismiss = async (id: string) => { try { await bridge.dotDismiss(id); await load(); } catch { setProblem("The core refused that."); } };
+  return (
+    <section id="sec-dot" className="panel" aria-label="Dot inbox">
+      <p className="note">Dot looks only at what you allow, and only reads. It leaves notes here. Nothing is changed, sent or saved until you approve it.</p>
+      {problem && <p role="alert" className="problem">{problem}</p>}
+      {notes === null && !problem && <p className="note">Reading the inbox…</p>}
+      {notes?.length === 0 && <p>Nothing is waiting for you.</p>}
+      {notes && notes.length > 0 && (
+        <ul className="profiles" aria-label="Notes from Dot">
+          {notes.map((n) => (
+            <li key={n.id}>
+              <div className="slot-head"><strong>{n.title}</strong><span className="pill pill-idle">{KIND_WORDS[n.kind]}</span></div>
+              {n.body && <p style={{ whiteSpace: "pre-wrap", margin: 0 }}>{n.body}</p>}
+              <p className="note">{new Date(n.at).toLocaleString()}{n.sources.length > 0 ? ` · from ${n.sources.join(", ")}` : ""}</p>
+              <div className="row"><Button onClick={() => void dismiss(n.id)} aria-label={`Dismiss: ${n.title}`}>Dismiss</Button></div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}

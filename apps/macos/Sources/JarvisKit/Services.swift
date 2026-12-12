@@ -119,7 +119,20 @@ public struct GithubLogin: Decodable, Equatable, Sendable {
     public init(from d: Decoder) throws { let c = try d.container(keyedBy: K.self); connected = c.value(.connected, false); login = c.value(.login, "") }
 }
 
+public struct DotNote: Decodable, Equatable, Sendable, Identifiable {
+    public var id: String; public var at: Int; public var kind: String; public var title: String; public var body: String; public var sources: [String]
+    enum K: String, CodingKey { case id, at, kind, title, body, sources }
+    public init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: K.self)
+        id = c.value(.id, ""); at = c.value(.at, 0); kind = c.value(.kind, "note"); title = c.value(.title, ""); body = c.value(.body, ""); sources = c.value(.sources, [])
+    }
+    /// The fixed word shown for the kind of note.
+    public var kindWords: String { switch kind { case "reminder": return "Reminder"; case "suggestion": return "Suggestion"; default: return "Note" } }
+}
+
 public protocol ServicesAPI: Sendable {
+    func dot() throws -> [DotNote]
+    func dotDismiss(_ id: String) throws
     func models() throws -> ModelsView
     func requestModel(_ id: String) throws
     func removeModel(_ id: String) throws -> ModelsView
@@ -155,6 +168,11 @@ public struct CoreServices: ServicesAPI {
         try JSONDecoder().decode(T.self, from: try call(method, payload, effect: effect))
     }
 
+    public func dot() throws -> [DotNote] {
+        struct R: Decodable { var inbox: [DotNote] }
+        return try decode(R.self, "get.dot").inbox
+    }
+    public func dotDismiss(_ id: String) throws { _ = try call("dot.dismiss", try json(["id": id]), effect: true) }
     public func models() throws -> ModelsView { try decode(ModelsView.self, "get.models") }
     public func requestModel(_ id: String) throws { _ = try call("models.request", try json(["id": id]), effect: true) }
     public func removeModel(_ id: String) throws -> ModelsView { try decode(ModelsView.self, "models.remove", try json(["id": id]), effect: true) }

@@ -33,6 +33,12 @@ final class ServicesDecodeTests: XCTestCase {
         XCTAssertFalse(try dec(GoogleView.self, "{}").attached)
     }
 
+    func testDotNotesDecodeAsPlainText() throws {
+        let n = try dec(DotNote.self, #"{"id":"dot-1","at":5,"kind":"suggestion","title":"T <b>x</b>","body":"a\nb","sources":["calendar"]}"#)
+        XCTAssertEqual(n.kindWords, "Suggestion"); XCTAssertEqual(n.title, "T <b>x</b>"); XCTAssertEqual(n.sources, ["calendar"])
+        XCTAssertEqual(try dec(DotNote.self, #"{"id":"x","kind":"zzz"}"#).kindWords, "Note")
+    }
+
     func testProgramsAreOfferedThroughTheSandboxedRunner() {
         XCTAssertTrue(Platform.programsRunHere)
     }
