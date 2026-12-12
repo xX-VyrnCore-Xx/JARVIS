@@ -183,7 +183,7 @@ impl Core {
         p: &Proactive,
         now_ms: i64,
     ) -> Result<Pass, JarvisError> {
-        match self.agent_model() {
+        match self.proactive_model() {
             Ok(model) => self.dot_pass(p, model, now_ms),
             Err(_) => Ok(Pass::Skipped("no_cloud_model")),
         }

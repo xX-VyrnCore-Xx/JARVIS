@@ -1256,3 +1256,9 @@ Two pure tools for the agent (`crates/jarvis-core/src/agent_pure.rs`): the syste
 - Migration 52 `dot_passes` (one row per started pass).
 - Evidence: `cargo test -q -p jarvis-core --test dot` (9 pass: switches off, zero budget, one plain-text note and no note for NOTHING, eight a day), `--test agent_run --test agent_skills --test proactive`, `cargo clippy -q --workspace --all-targets -- -D warnings`. The model is scripted; no real model was called and no real calendar was read in these tests.
 - Not proven, and a known gap: the model's cost is not yet recorded under the `proactive` agent, so the daily and monthly budget gates see zero spend; the real limits today are the budget being non-zero at all, eight passes a day and one agent at a time. Real model behaviour on a real calendar is untried. Nothing runs until the owner turns proactivity on and the calendar switch on.
+
+## Dot slice 3 follow-up: the pass's spend is labelled `proactive`
+
+- The cloud model used by a Dot pass (`Core::proactive_model`) now sends its calls to the gateway as agent `proactive` (an owner-started agent run still uses `conversation`), which is the label the proactive daily and monthly budget gates (`Proactive::admit`) read. Before this change those gates could not see a pass's spend.
+- Evidence: `cargo test -q -p jarvis-core --test dot` (10 pass; the new test shows a pass reaches the cloud model through the fixture transport and is skipped without one), `--test cloud_ai`, `--test agent_run`, clippy clean.
+- Not observed: the label arriving in the `usage` table. The fixture setup has no price or budget, so the gateway records no spend there; the link is by construction (one argument) and is not proven by a recorded row. With NVIDIA's free credits the recorded spend is zero anyway, so the budget gate only matters for a paid provider.
