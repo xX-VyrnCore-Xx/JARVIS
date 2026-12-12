@@ -2,7 +2,7 @@ import { SpeechPanel } from "./SpeechPanel";
 import { useCallback, useEffect, useState } from "react";
 import { ApprovalDialog } from "./CoreScreen";
 import { reasonOf } from "../core/reason";
-import { LEVELS, type AgentsView, type UpdateView, type DevicesView, type GoogleView, type CredentialsView, type LearningView, type WorkflowsView, type KnowledgePassage, type KnowledgeStatus, type ToolAuditRow, type ToolsStatus, type AiStatus, type ModelsView, type CoreBridge, type Host, type MemoryItem, type PolicyView } from "../core/types";
+import { LEVELS, type AgentsView, type UpdateView, type SignedUpdateView, type DevicesView, type GoogleView, type CredentialsView, type LearningView, type WorkflowsView, type KnowledgePassage, type KnowledgeStatus, type ToolAuditRow, type ToolsStatus, type AiStatus, type ModelsView, type CoreBridge, type Host, type MemoryItem, type PolicyView } from "../core/types";
 import type { View } from "../core/state";
 import { Button } from "../ui/Button";
 import { Toast } from "../ui/Toast";
@@ -79,6 +79,8 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; host?: Ho
   const [confirmStop, setConfirmStop] = useState(false);
   const [note, setNote] = useState("");
   const [stamp, setStamp] = useState(0);
+  const [signed, setSigned] = useState<SignedUpdateView | null>(null);
+  const [confirmUpdate, setConfirmUpdate] = useState(false);
   const closeToast = useCallback(() => setNote(""), []);
   const [ai, setAi] = useState<AiStatus | null>(null);
   const [vm, setVm] = useState<ModelsView | null>(null);
@@ -188,13 +190,29 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; host?: Ho
         <div id="sec-overview" className="panel"><Overview onAsk={props.onBack} view={props.view} policy={policy} ai={ai} memories={items.length} host={props.host ?? null} google={gg} creds={creds} />
         <div aria-label="Updates">
           <h3>Updates</h3>
-          <p className="note">Asks GitHub, read only, whether a newer JARVIS exists. Nothing is downloaded or installed by the app: you download the signed disk image from the release page.</p>
+          <p className="note">Asks GitHub, read only, whether a newer JARVIS exists. When the build carries the update key, you can install the new version here: it is downloaded, checked against the signature and installed only after you confirm. Otherwise you download it from the release page.</p>
           <div className="row">
-            <Button onClick={() => void run("Checked for updates", async () => setUpd(await bridge.updateCheck()))}>Check for updates</Button>
-            {upd?.available && <Button tone="primary" onClick={() => void run("Opened the release page", () => bridge.updateOpen())}>Open the download page</Button>}
+            <Button onClick={() => void run("Checked for updates", async () => {
+              const u = await bridge.updateCheck(); setUpd(u);
+              setSigned(u.available && bridge.signedUpdate ? await bridge.signedUpdate().catch(() => null) : null);
+            })}>Check for updates</Button>
+            {upd?.available && signed?.configured && signed.available && <Button tone="primary" onClick={() => setConfirmUpdate(true)}>Install version {signed.latest}</Button>}
+            {upd?.available && !(signed?.configured && signed.available) && <Button tone="primary" onClick={() => void run("Opened the release page", () => bridge.updateOpen())}>Open the download page</Button>}
           </div>
+          {signed?.configured && signed.available && signed.notes && <p className="note">{signed.notes}</p>}
+          {upd?.available && signed && !signed.configured && <p className="note">This build has no update key yet, so it cannot install by itself.</p>}
           {upd && <p role="status">{upd.available ? `Version ${upd.latest} is available (you have ${upd.current}).` : `You have the latest version (${upd.current}).`}</p>}
         </div></div>
+      )}
+
+      {confirmUpdate && signed?.latest && (
+        <DecisionDialog title={`Install JARVIS ${signed.latest}?`} onDismiss={() => setConfirmUpdate(false)}>
+          <p>JARVIS downloads version {signed.latest}, checks its signature against the key built into this app and installs it. The app closes and starts again by itself. If the signature does not match, nothing is installed.</p>
+          <div className="row">
+            <Button data-initial-focus onClick={() => setConfirmUpdate(false)}>Not now</Button>
+            <Button tone="primary" onClick={() => { setConfirmUpdate(false); void run("Installing the update: JARVIS will restart", async () => { await bridge.installUpdate?.(); }); }}>Install and restart</Button>
+          </div>
+        </DecisionDialog>
       )}
 
       {page === "appearance" && props.prefs && props.onPrefs && <Appearance prefs={props.prefs} onChange={props.onPrefs} />}

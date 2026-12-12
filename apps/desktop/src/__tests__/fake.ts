@@ -101,6 +101,10 @@ export class FakeCore implements CoreBridge {
   async resume() { this.resumed2++; this.policyNow.safe_mode = false; }
   updateNow = { current: "0.2.5", latest: "0.2.5", available: false, page: "https://github.com/x/y/releases/latest" };
   updateOpened = 0;
+  signedNow: { configured: boolean; available: boolean; current: string; latest?: string; notes?: string } | null = null;
+  installed = 0;
+  async signedUpdate() { if (!this.signedNow) throw new Error("no shell"); return this.signedNow; }
+  async installUpdate() { this.installed += 1; }
   async updateCheck() { return this.updateNow; }
   async updateOpen() { this.updateOpened += 1; }
   wakeNow = { wake: false, sensitivity: 5 };

@@ -19,11 +19,60 @@ const ACTOR: &str = "owner";
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 /// What the UI may ask the core to do. Everything else (including turning proactivity on) is refused here.
-const ALLOWED: &[&str] = &["ping", "get.snapshot", "get.host", "get.approvals", "get.health", "approval.decide", "task.cancel", "task.pause", "task.resume", "get.projects", "get.project", "get.artifact", "workspace.project.create", "workspace.message.add", "get.permissions", "capture.stop", "voice.press", "voice.release", "get.captions", "conversation.say", "text.polish", "get.voices", "speech.preview", "get.speech", "voice.choose", "get.memory", "memory.forget", "get.policy", "set.policy", "emergency.trip", "emergency.resume", "get.ai", "set.ai.quota", "ai.test", "get.models", "models.request", "models.remove", "get.voice", "voice.wake.request", "update.check", "update.open", "link.open", "get.knowledge", "get.knowledge.search", "knowledge.sync", "get.tools", "get.tools.audit", "tool.run", "file.request", "folder.request", "folder.remove", "proc.request", "get.proc.result", "folder.cloud", "web.host", "ui.cloud", "ui.deny", "memory.cloud", "calendar.cloud", "mail.cloud", "reminder.done", "get.dot", "get.dot_name", "dot.rename", "get.dot_autonomy", "dot.autonomy", "get.analytics", "analytics.budget", "dot.dismiss", "dot.act", "agentrun.start", "skill.run", "get.skills", "agentrun.stop", "get.agentrun", "get.workflows", "get.agents", "get.learning", "get.credentials", "credential.set", "credential.clear", "github.check", "github.repos", "learning.consent", "learning.delete", "get.devices", "device.request", "agent.request", "device.revoke", "agent.retire", "reconciliation.resolve", "get.google", "google.begin", "google.disconnect", "google.gmail", "google.calendar"];
+const ALLOWED: &[&str] = &["ping", "get.snapshot", "get.host", "get.approvals", "get.health", "approval.decide", "task.cancel", "task.pause", "task.resume", "get.projects", "get.project", "get.artifact", "workspace.project.create", "workspace.message.add", "get.permissions", "capture.stop", "voice.press", "voice.release", "get.captions", "conversation.say", "text.polish", "get.voices", "speech.preview", "get.speech", "voice.choose", "get.memory", "memory.forget", "get.policy", "set.policy", "emergency.trip", "emergency.resume", "get.ai", "set.ai.quota", "ai.test", "get.models", "models.request", "models.remove", "get.voice", "voice.wake.request", "update.check", "update.open", "update.signed.check", "update.signed.install", "link.open", "get.knowledge", "get.knowledge.search", "knowledge.sync", "get.tools", "get.tools.audit", "tool.run", "file.request", "folder.request", "folder.remove", "proc.request", "get.proc.result", "folder.cloud", "web.host", "ui.cloud", "ui.deny", "memory.cloud", "calendar.cloud", "mail.cloud", "reminder.done", "get.dot", "get.dot_name", "dot.rename", "get.dot_autonomy", "dot.autonomy", "get.analytics", "analytics.budget", "dot.dismiss", "dot.act", "agentrun.start", "skill.run", "get.skills", "agentrun.stop", "get.agentrun", "get.workflows", "get.agents", "get.learning", "get.credentials", "credential.set", "credential.clear", "github.check", "github.repos", "learning.consent", "learning.delete", "get.devices", "device.request", "agent.request", "device.revoke", "agent.retire", "reconciliation.resolve", "get.google", "google.begin", "google.disconnect", "google.gmail", "google.calendar"];
 
 struct Shell {
     dir: PathBuf,
     streams: Mutex<HashMap<String, Client>>,
+    /// The signed update found by the last check (ADR-046). The window can only ask to install this one: it never
+    /// names an address or a file.
+    pending_update: pending::PendingUpdate,
+}
+
+mod pending {
+    /// The update the last check found, kept until it is installed or the app quits.
+    #[derive(Default)]
+    pub struct PendingUpdate(pub std::sync::Mutex<Option<tauri_plugin_updater::Update>>);
+}
+
+/// What the window is told about a signed update. `configured` is false until the owner's public key is in the build.
+fn update_view(configured: bool, current: &str, found: Option<(&str, Option<&str>)>) -> serde_json::Value {
+    match found {
+        _ if !configured => serde_json::json!({"configured": false, "available": false, "current": current}),
+        None => serde_json::json!({"configured": true, "available": false, "current": current}),
+        Some((latest, notes)) => {
+            let notes: String = notes.unwrap_or("").chars().filter(|c| !c.is_control() || *c == '\n').take(1_500).collect();
+            serde_json::json!({"configured": true, "available": true, "current": current, "latest": latest, "notes": notes})
+        }
+    }
+}
+
+/// The public key of the update signature, from `plugins.updater.pubkey` in the build. Empty until the owner sets it.
+fn updater_pubkey(app: &tauri::AppHandle) -> String {
+    app.config().plugins.0.get("updater").and_then(|u| u.get("pubkey")).and_then(|k| k.as_str()).unwrap_or("").trim().to_string()
+}
+
+/// Checks the release for a newer build signed with the owner's key (ADR-046). Read only.
+async fn signed_update_check(app: &tauri::AppHandle, shell: &Shell) -> Result<String, String> {
+    use tauri_plugin_updater::UpdaterExt as _;
+    let current = app.package_info().version.to_string();
+    if updater_pubkey(app).is_empty() {
+        return Ok(update_view(false, &current, None).to_string());
+    }
+    let updater = app.updater().map_err(|_| "UPDATER_UNAVAILABLE".to_string())?;
+    let found = updater.check().await.map_err(|_| "UPDATE_CHECK_FAILED".to_string())?;
+    let view = update_view(true, &current, found.as_ref().map(|u| (u.version.as_str(), u.body.as_deref())));
+    *shell.pending_update.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = found;
+    Ok(view.to_string())
+}
+
+/// Downloads the update found by the last check, verifies its signature against the built-in key and runs the
+/// installer, which restarts the app. Without a prior check, or if the signature does not match, nothing happens.
+async fn signed_update_install(shell: &Shell) -> Result<String, String> {
+    let update = shell.pending_update.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
+    let Some(update) = update else { return Err("NO_UPDATE_CHECKED".into()) };
+    update.download_and_install(|_, _| {}, || {}).await.map_err(|_| "UPDATE_INSTALL_FAILED".to_string())?;
+    Ok("{\"installed\":true}".to_string())
 }
 
 /// Where the app keeps the core's data and socket: the macOS support folder, or `%APPDATA%\JARVIS` on
@@ -317,9 +366,15 @@ fn code(e: &jarvis_contracts::JarvisError) -> String {
 }
 
 #[tauri::command]
-async fn core_call(shell: State<'_, Shell>, method: String, key: String, payload: String) -> Result<String, String> {
+async fn core_call(app: tauri::AppHandle, shell: State<'_, Shell>, method: String, key: String, payload: String) -> Result<String, String> {
     if !ALLOWED.contains(&method.as_str()) || payload.len() > 70_000 || key.len() > 128 {
         return Err("INVALID_ARGUMENT".into());
+    }
+    // The signed update (ADR-046) is the shell's own business: it never reaches the core.
+    match method.as_str() {
+        "update.signed.check" => return signed_update_check(&app, &shell).await,
+        "update.signed.install" => return signed_update_install(&shell).await,
+        _ => {}
     }
     let dir = shell.dir.clone();
     tauri::async_runtime::spawn_blocking(move || {
@@ -393,9 +448,10 @@ fn main() {
     let poll_dir = dir.clone();
     let key_dir = dir.clone();
     let app = tauri::Builder::default()
-        .manage(Shell { dir, streams: Mutex::new(HashMap::new()) })
+        .manage(Shell { dir, streams: Mutex::new(HashMap::new()), pending_update: pending::PendingUpdate::default() })
         .manage(CoreChild(Mutex::new(child)))
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(move |_app, shortcut, event| {
@@ -545,6 +601,26 @@ mod tests {
         write_default_settings(&d);
         assert_eq!(std::fs::read_to_string(d.join("config/providers.toml")).unwrap(), mine);
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn the_signed_update_view_says_what_is_missing_and_never_passes_an_address() {
+        use super::update_view;
+        let off = update_view(false, "0.8.6", Some(("0.9.0", Some("x"))));
+        assert_eq!(off, serde_json::json!({"configured": false, "available": false, "current": "0.8.6"}));
+        let none = update_view(true, "0.8.6", None);
+        assert_eq!(none["available"], false);
+        let v = update_view(true, "0.8.6", Some(("0.9.0", Some("Better\u{7} voice\nand more"))));
+        assert_eq!(v["latest"], "0.9.0");
+        assert_eq!(v["notes"], "Better voice\nand more");
+        assert!(v.get("url").is_none() && v.get("signature").is_none());
+        let long = "a".repeat(5_000);
+        assert_eq!(update_view(true, "0.8.6", Some(("0.9.0", Some(&long))))["notes"].as_str().unwrap().len(), 1_500);
+    }
+
+    #[test]
+    fn the_two_signed_update_methods_are_the_only_new_doors() {
+        assert!(ALLOWED.contains(&"update.signed.check") && ALLOWED.contains(&"update.signed.install"));
     }
 
     #[test]

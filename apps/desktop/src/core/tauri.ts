@@ -1,4 +1,4 @@
-import { CursorRefused, type DevicesView, type VoiceView, type UpdateView, type GoogleView, type MailItem, type CalendarItem, type GithubRepo, type AgentsView, type CredentialsView, type LearningView, type WorkflowsView, type KnowledgePassage, type KnowledgeStatus, type SyncReport, type ToolAuditRow, type ToolsStatus, type FsList, type FsRead, type FsSearch, type Requested, type AgentView, type SkillInfo, type DotNote, type AiAnalytics, type CommandResult, type AiStatus, type ArtifactContent, type CaptionList, type CoreBridge, type Frame, type Host, type ProjectSummary, type ProjectView, type MemoryItem, type PolicyView, type Snapshot, type AiTest, type ModelsView } from "./types";
+import { CursorRefused, type DevicesView, type VoiceView, type UpdateView, type SignedUpdateView, type GoogleView, type MailItem, type CalendarItem, type GithubRepo, type AgentsView, type CredentialsView, type LearningView, type WorkflowsView, type KnowledgePassage, type KnowledgeStatus, type SyncReport, type ToolAuditRow, type ToolsStatus, type FsList, type FsRead, type FsSearch, type Requested, type AgentView, type SkillInfo, type DotNote, type AiAnalytics, type CommandResult, type AiStatus, type ArtifactContent, type CaptionList, type CoreBridge, type Frame, type Host, type ProjectSummary, type ProjectView, type MemoryItem, type PolicyView, type Snapshot, type AiTest, type ModelsView } from "./types";
 
 /** The only way the UI reaches the core: Tauri commands of the desktop shell, which talk to the local
  *  socket. The webview itself has no network access (see the content security policy). */
@@ -44,6 +44,8 @@ export function tauriBridge(): CoreBridge {
     async ai() { return JSON.parse(await call("get.ai")) as AiStatus; },
     async updateCheck() { return JSON.parse(await call("update.check", "{}", crypto.randomUUID())) as UpdateView; },
     async openLink(url) { await call("link.open", JSON.stringify({ url }), crypto.randomUUID()); },
+    async signedUpdate() { return JSON.parse(await call("update.signed.check", "{}", crypto.randomUUID())) as SignedUpdateView; },
+    async installUpdate() { await call("update.signed.install", "{}", crypto.randomUUID()); },
     async updateOpen() { await call("update.open", "{}", crypto.randomUUID()); },
     async speech() { return JSON.parse(await call("get.speech")) as { voice: string | null; rate: number }; },
     async voices() { return (JSON.parse(await call("get.voices")) as { voices: { name: string; lang: string }[] }).voices; },
