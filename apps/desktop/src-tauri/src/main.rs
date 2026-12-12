@@ -177,6 +177,21 @@ fn pending_approvals(dir: &Path) -> Option<usize> {
     v.as_array().map(Vec::len)
 }
 
+/// How many reminders are waiting in Dot's inbox (ADR-044). Asking also makes the core announce any reminder that
+/// came due. Only the count is used: the banner never shows what the reminder says.
+fn waiting_reminders(dir: &Path) -> Option<usize> {
+    let mut c = Client::connect(dir, ACTOR).ok()?;
+    let mut r = jarvis_ipc::request(&jarvis_contracts::new_uuid(), ACTOR, "get.dot", "", 5_000);
+    r.payload = Vec::new();
+    let resp = c.call(&r).ok()?;
+    let v: serde_json::Value = serde_json::from_slice(&resp.payload).ok()?;
+    Some(count_reminders(&v))
+}
+
+fn count_reminders(v: &serde_json::Value) -> usize {
+    v["inbox"].as_array().map_or(0, |a| a.iter().filter(|n| n["kind"] == "reminder").count())
+}
+
 fn show_window(app: &tauri::AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
@@ -390,7 +405,15 @@ fn main() {
             let handle = app.handle().clone();
             std::thread::spawn(move || {
                 let mut shown = usize::MAX;
+                let mut reminders = 0usize;
                 loop {
+                    // A reminder that came due: one fixed-text banner when the number waiting grows.
+                    if let Some(r) = waiting_reminders(&poll_dir) {
+                        if r > reminders {
+                            let _ = handle.notification().builder().title("JARVIS").body("A reminder is due").show();
+                        }
+                        reminders = r;
+                    }
                     let n = pending_approvals(&poll_dir).unwrap_or(0);
                     if n != shown {
                         let _ = label.set_text(approvals_label(n));
@@ -425,6 +448,13 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_reminder_notes_are_counted_for_the_banner() {
+        let v = serde_json::json!({"inbox": [{"kind": "reminder"}, {"kind": "note"}, {"kind": "reminder"}]});
+        assert_eq!(count_reminders(&v), 2);
+        assert_eq!(count_reminders(&serde_json::json!({})), 0);
+    }
 
     #[test]
     fn the_tray_hover_text_says_how_many_approvals_wait() {

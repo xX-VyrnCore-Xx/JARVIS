@@ -1242,3 +1242,10 @@ Two pure tools for the agent (`crates/jarvis-core/src/agent_pure.rs`): the syste
 
 - The `installer` job failed twice (one rerun used) with "The per-user application directory remained after uninstallation"; the list of what was left was exactly `jarvisd.exe` and `jarvis-worker.exe`, so the core processes outlived the app and kept their files locked. The uninstall hook now also stops `jarvisd.exe`, `jarvis-worker.exe` and `jarvis-thermal.exe` of the same user ("not found" is accepted). The smoke test itself is unchanged and not relaxed.
 - Not proven locally (Windows only): the `installer` CI job is the evidence. The root cause (why the tree kill missed them) is inferred from the leftover list, not reproduced.
+
+## Dot inbox, slice 2: due reminders announce themselves (ADR-044)
+
+- Migration 51 adds `reminders.announced`. Reading the inbox (`get.dot`) turns each open reminder that has come due into one inbox note (kind reminder, source "reminders"), once; a full inbox leaves it for later; a done reminder is never announced.
+- Windows shell: its existing 5-second poll also asks `get.dot` and shows one fixed-text banner, "A reminder is due", when the number of reminder notes grows (never the reminder's text). The Dot page re-reads every 30 s while it is open.
+- Evidence: `cargo test -q -p jarvis-core --test dot` (5 pass), `cargo test -q -p jarvis-store`, `cargo clippy -q -p jarvis-core --all-targets -- -D warnings`. The new `main.rs` code (banner and `count_reminders` unit test) cannot be built in this container (no GTK); only the `windows` CI job compiles it.
+- Not proven: that a banner appears on a real Windows desktop. Mac: no banner yet (needs native notification code in the app); the Mac page shows the note when opened.
