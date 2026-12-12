@@ -49,7 +49,9 @@ public enum CoreLauncher {
     /// The last lines of the core's own log, as plain text for the owner: control characters are dropped and at most
     /// `limit` characters are kept. Empty when there is no log.
     public static func logTail(_ text: String, limit: Int = 600) -> String {
-        let clean = String(text.unicodeScalars.filter { $0 == "\n" || !$0.properties.isIdentifierIgnorable && $0.value >= 32 && $0.value != 127 }.map(Character.init))
+        var scalars = String.UnicodeScalarView()
+        for u in text.unicodeScalars where u == "\n" || (u.value >= 32 && u.value != 127) { scalars.append(u) }
+        let clean = String(scalars)
         let t = clean.trimmingCharacters(in: .whitespacesAndNewlines)
         return t.count <= limit ? t : "…" + String(t.suffix(limit))
     }
