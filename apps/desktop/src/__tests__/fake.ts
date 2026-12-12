@@ -101,6 +101,18 @@ export class FakeCore implements CoreBridge {
   async resume() { this.resumed2++; this.policyNow.safe_mode = false; }
   updateNow = { current: "0.2.5", latest: "0.2.5", available: false, page: "https://github.com/x/y/releases/latest" };
   updateOpened = 0;
+  storageNow = { items: [
+    { id: "downloads", title: "Unfinished downloads", note: "Pieces that did not finish.", bytes: 2_500_000 },
+    { id: "old_versions", title: "Old versions of files", note: "Copies kept for 30 days.", bytes: 0 },
+    { id: "run_results", title: "Results of commands", note: "Output of approved commands.", bytes: 4_000 },
+  ], data_bytes: 9_000_000 };
+  storageCleared: string[] = [];
+  async storage() { return structuredClone(this.storageNow); }
+  async storageClear(id: string) {
+    this.storageCleared.push(id);
+    const it = this.storageNow.items.find((i) => i.id === id)!; const freed = it.bytes; it.bytes = 0;
+    return { id, freed };
+  }
   signedNow: { configured: boolean; available: boolean; current: string; latest?: string; notes?: string } | null = null;
   installed = 0;
   async signedUpdate() { if (!this.signedNow) throw new Error("no shell"); return this.signedNow; }

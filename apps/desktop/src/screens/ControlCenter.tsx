@@ -13,6 +13,7 @@ import { hintFor } from "../core/hint";
 import { Logo } from "../ui/Brand";
 import { Icon } from "../ui/Icon";
 import { Appearance } from "./Appearance";
+import { Storage } from "./Storage";
 import { Files } from "./Files";
 import { Commands } from "./Commands";
 import { Agent } from "./Agent";
@@ -26,7 +27,7 @@ export const NAV: [string, string, string][] = [
   ["memory", "Memory", "memory"], ["knowledge", "Knowledge", "book"], ["learning", "Learning", "spark"], ["autonomy", "Autonomy", "autonomy"],
   ["tools", "Tools", "tool"], ["files", "Files", "folder"], ["commands", "Commands", "terminal"], ["agent", "Delegate", "agent"], ["workflows", "Workflows", "flow"], ["agents", "Agents", "agent"],
   ["cloud", "Cloud AI", "cloud"], ["analytics", "AI analytics", "cloud"], ["keys", "API keys", "key"], ["apps", "Connections", "plug"], ["devices", "Devices", "mac"], ["voice", "Voice", "mic"],
-  ["appearance", "Appearance", "palette"], ["emergency", "Emergency", "stop"],
+  ["appearance", "Appearance", "palette"], ["storage", "Storage", "folder"], ["emergency", "Emergency", "stop"],
 ];
 
 /** The side navigation reads in groups, so twenty pages are not one long list. */
@@ -35,7 +36,7 @@ const GROUP_OF: Record<string, string> = {
   memory: "Mind", knowledge: "Mind", learning: "Mind", autonomy: "Mind",
   tools: "Actions", files: "Actions", commands: "Actions", agent: "Actions", workflows: "Actions", agents: "Actions",
   cloud: "Connections", analytics: "Connections", keys: "Connections", apps: "Connections", devices: "Connections", voice: "Connections",
-  appearance: "System", emergency: "System",
+  appearance: "System", storage: "System", emergency: "System",
 };
 
 /** What each page is for, in one line (shown under the page title). */
@@ -60,6 +61,7 @@ const PAGE_NOTE: Record<string, string> = {
   keys: "Keys kept in the macOS Keychain, never shown again.",
   apps: "Read-only connections to GitHub, Gmail and Calendar.",
   appearance: "Theme, text size and motion.",
+  storage: "What JARVIS keeps on this PC, and what you can safely clear to free space.",
   emergency: "Stop everything, now.",
 };
 
@@ -215,6 +217,8 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; host?: Ho
         </DecisionDialog>
       )}
 
+      {page === "storage" && <Storage bridge={bridge} onDone={(label) => { setNote(label); setStamp((n) => n + 1); }} />}
+
       {page === "appearance" && props.prefs && props.onPrefs && <Appearance prefs={props.prefs} onChange={props.onPrefs} />}
 
       {page === "autonomy" && (
@@ -369,10 +373,15 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; host?: Ho
                   <li key={m.id} className="slot">
                     <div className="slot-head"><strong>{m.title}</strong><span className={`pill pill-${m.state === "installed" ? "ok" : m.state === "failed" ? "bad" : "idle"}`}>{({ installed: "Installed", downloading: "Downloading", failed: "Failed", absent: "Not installed" } as const)[m.state]}</span></div>
                     <p className="note">{m.note} {(m.bytes / 1_000_000).toFixed(0)} MB.</p>
-                    {m.state === "downloading" && <progress max={100} value={m.percent} aria-label={`${m.title} download`} />}
-                    {m.state === "failed" && <p className="problem">{m.error}</p>}
+                    {m.state === "downloading" && (
+                      <p className="dl">
+                        <progress max={100} value={m.percent} aria-label={`${m.title} download`} />{" "}
+                        <span className="note">{m.done != null ? `${Math.round(m.done / 1_000_000)} of ${Math.round(m.bytes / 1_000_000)} MB, ` : ""}{m.percent}%. You can leave this page: the download goes on.</span>
+                      </p>
+                    )}
+                    {m.state === "failed" && <p role="alert" className="problem">{m.error} Nothing half-downloaded was kept. Press Try again to start over.</p>}
                     <div className="row">
-                      {(m.state === "absent" || m.state === "failed") && <Button onClick={() => void run("Approve the download to start it", () => bridge.requestModel(m.id))}>Download</Button>}
+                      {(m.state === "absent" || m.state === "failed") && <Button onClick={() => void run("Approve the download in Approvals to start it", () => bridge.requestModel(m.id))}>{m.state === "failed" ? "Try again" : "Download"}</Button>}
                       {m.state === "installed" && <Button tone="danger" onClick={() => void run("Removed", async () => setVm(await bridge.removeModel(m.id)))}>Remove</Button>}
                     </div>
                   </li>

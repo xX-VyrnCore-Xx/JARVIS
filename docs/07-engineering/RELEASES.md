@@ -8,6 +8,12 @@ Local builds without the signing key are **unsigned and not notarized** and must
 
 A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/SECURITY.md)): see [BUILD.md](BUILD.md).
 
+## Release 0.8.8: clear safe leftovers from the Control Center, a hardened HTTPS client, download progress in megabytes
+- **Storage page (ADR-047):** sizes of unfinished downloads, old file versions and command results with a confirmed "Clear", plus removal of installed voice models.
+- **HTTPS:** one hardened client setup for every outbound connection (https only, no redirects or proxy by default, header cap, timeouts, built-in roots).
+- **Downloads:** show "X of Y MB" and offer "Try again" after a failure.
+- **Not proven:** the shell build and any screen (CI only); no Mac storage page yet.
+
 ## Release 0.8.7: in-app signed updates (ready for the owner's key), a wake word that says what it is doing
 - **Updates in the app (ADR-046):** "Check for updates" can install the new version after a confirmation, checking the installer's signature against a key built into the app. The owner's public key (minisign `80F8492630777FA6`) is built in, so this is the first build that can update itself (install it by hand once); the release workflow signs the installer and publishes `latest.json` only when the secret `TAURI_SIGNING_PRIVATE_KEY` exists.
 - **Wake word:** the Control Center says whether a wake-word helper exists in this build and whether it is listening now; the switch is disabled when it cannot work (Windows has no helper).

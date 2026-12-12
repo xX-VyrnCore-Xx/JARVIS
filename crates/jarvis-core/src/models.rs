@@ -193,21 +193,22 @@ impl Models {
             .iter()
             .map(|e| {
                 let total: u64 = e.files.iter().map(|f| f.bytes).sum();
-                let (state, percent, error) = if self.installed(e) {
-                    ("installed", 100, String::new())
+                let (state, percent, error, got) = if self.installed(e) {
+                    ("installed", 100, String::new(), total)
                 } else {
                     match st.get(e.id) {
                         Some(State::Downloading { done, total }) => (
                             "downloading",
                             if *total == 0 { 0 } else { done * 100 / total },
                             String::new(),
+                            (*done).min(*total),
                         ),
-                        Some(State::Failed(m)) => ("failed", 0, m.clone()),
-                        None => ("absent", 0, String::new()),
+                        Some(State::Failed(m)) => ("failed", 0, m.clone(), 0),
+                        None => ("absent", 0, String::new(), 0),
                     }
                 };
                 json!({"id": e.id, "kind": e.kind, "title": e.title, "note": e.note,
-                       "bytes": total, "state": state, "percent": percent, "error": error})
+                       "bytes": total, "done": got, "state": state, "percent": percent, "error": error})
             })
             .collect();
         let ready = CATALOG
@@ -312,6 +313,46 @@ impl Models {
             .map(|e| self.at(e.id).join("voice.onnx"))
             .next()?;
         Some((exe, voice))
+    }
+
+    /// Bytes held by pieces of downloads that did not finish (`.part` files and the scratch folder).
+    pub fn leftovers_bytes(&self) -> u64 {
+        let mut total = crate::storage::dir_size(&self.scratch());
+        for e in CATALOG {
+            if let Ok(rd) = std::fs::read_dir(self.at(e.id)) {
+                for f in rd.flatten() {
+                    if f.file_name().to_string_lossy().ends_with(".part") {
+                        total += f
+                            .metadata()
+                            .map_or(0, |m| if m.is_file() { m.len() } else { 0 });
+                    }
+                }
+            }
+        }
+        total
+    }
+
+    /// Delete those pieces. `None` while a download is running (it would pull the file from under it).
+    pub fn clear_leftovers(&self) -> Option<u64> {
+        if self
+            .st()
+            .values()
+            .any(|s| matches!(s, State::Downloading { .. }))
+        {
+            return None;
+        }
+        let before = self.leftovers_bytes();
+        crate::storage::clear_dir(&self.scratch());
+        for e in CATALOG {
+            if let Ok(rd) = std::fs::read_dir(self.at(e.id)) {
+                for f in rd.flatten() {
+                    if f.file_name().to_string_lossy().ends_with(".part") {
+                        let _ = std::fs::remove_file(f.path());
+                    }
+                }
+            }
+        }
+        Some(before.saturating_sub(self.leftovers_bytes()))
     }
 
     fn scratch(&self) -> PathBuf {

@@ -286,3 +286,16 @@ describe("signed updates (ADR-046)", () => {
     expect(screen.queryByRole("button", { name: /Install version/ })).toBeNull();
   });
 });
+
+describe("model downloads", () => {
+  it("shows how much is downloaded and offers Try again after a failure", async () => {
+    at("voice");
+    const core = new FakeCore();
+    core.modelsNow.models = core.modelsNow.models.map((m) =>
+      m.id === "voice-en-alan" ? { ...m, done: 25_291_294 } : m.id === "piper-engine" ? { ...m, state: "failed" as const, error: "could not download: check the internet connection" } : m);
+    setup(core);
+    expect(await screen.findByText(/25 of 63 MB, 40%/)).toBeTruthy();
+    expect(screen.getByText(/Press Try again to start over/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+  });
+});

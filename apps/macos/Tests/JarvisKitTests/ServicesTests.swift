@@ -14,6 +14,14 @@ final class ServicesDecodeTests: XCTestCase {
         XCTAssertEqual(try dec(WakeView.self, #"{"wake":false,"approval":"a1"}"#).approval, "a1")
     }
 
+    func testStorageShapesAndWords() throws {
+        let v = try dec(StorageView.self, #"{"items":[{"id":"downloads","title":"Unfinished downloads","note":"n","bytes":2500000}],"data_bytes":9000000}"#)
+        XCTAssertEqual(v.items[0].id, "downloads"); XCTAssertEqual(v.dataBytes, 9_000_000)
+        XCTAssertEqual(try dec(StorageView.self, "{}").items, [])
+        XCTAssertEqual(try dec(StorageCleared.self, #"{"id":"downloads","freed":2500000}"#).freed, 2_500_000)
+        XCTAssertEqual([12, 2_500, 2_500_000, 63_228_098, 3_100_000_000].map(StorageView.words), ["12 B", "3 KB", "2.5 MB", "63 MB", "3.1 GB"])
+    }
+
     func testConnectionShapes() throws {
         let g = try dec(GoogleView.self, #"{"attached":true,"client":true,"services":[{"service":"gmail","connected":false,"state":"waiting"},{"service":"calendar","connected":true,"state":null}]}"#)
         XCTAssertTrue(g.waiting)

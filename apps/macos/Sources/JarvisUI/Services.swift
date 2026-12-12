@@ -18,6 +18,7 @@ public final class ServicesModel: ObservableObject {
     @Published public var dotName = "Dot"
     @Published public var dotAuto = false
     @Published public var analytics: AiAnalytics?
+    @Published public var storage: StorageView?
     @Published public var message = ""
     @Published public var failed = false
     private let api: any ServicesAPI
@@ -56,6 +57,19 @@ public final class ServicesModel: ObservableObject {
         if let n = await run(nil, { try self.api.dot() }) { notes = n }
         if let s = await run(nil, { try self.api.dotName() }) { dotName = s }
         if let a = await run(nil, { try self.api.dotAutonomy() }) { dotAuto = a }
+    }
+    public func refreshStorage() async {
+        if let v = await run(nil, { try self.api.storage() }) { storage = v }
+        if let m = await run(nil, { try self.api.models() }) { models = m }
+    }
+    public func clearStorage(_ id: String) async {
+        if let r = await run(nil, { try self.api.storageClear(id) }) {
+            message = "Freed \(StorageView.words(r.freed))."; failed = false
+            await refreshStorage()
+        }
+    }
+    public func removeInstalled(_ id: String) async {
+        if await run("Removed", { try self.api.removeModel(id) }) != nil { await refreshStorage() }
     }
     public func refreshAnalytics() async { if let a = await run(nil, { try self.api.analytics() }) { analytics = a } }
     public func saveBudget(_ usd: Double) async { if await run("Budget saved", { try self.api.setAnalyticsBudget(usd) }) != nil { await refreshAnalytics() } }
@@ -99,16 +113,51 @@ struct ServicesPage: View {
     @State private var nameDraft = ""
     @ObservedObject var control: ControlModel
     let tint: Color
+    @State private var clearing: StorageItem?
+    @State private var removing: VoiceModel?
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                if page == .voice { voice } else if page == .dot { dotInbox } else if page == .analytics { analyticsView } else { connections }
+                if page == .storage { storagePage } else if page == .voice { voice } else if page == .dot { dotInbox } else if page == .analytics { analyticsView } else { connections }
                 if !model.message.isEmpty { Text(model.message).foregroundStyle(model.failed ? Theme.danger : Theme.muted).accessibilityAddTraits(.updatesFrequently) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .task(id: page) { if page == .voice { await model.refreshVoice() } else if page == .dot { await model.refreshDot() } else if page == .analytics { await model.refreshAnalytics() } else { await model.refreshConnections(); await control.refresh() } }
+        .task(id: page) { if page == .storage { await model.refreshStorage() } else if page == .voice { await model.refreshVoice() } else if page == .dot { await model.refreshDot() } else if page == .analytics { await model.refreshAnalytics() } else { await model.refreshConnections(); await control.refresh() } }
+    }
+
+    private var storagePage: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Panel(title: "Storage", icon: "internaldrive", tint: tint) {
+                if let v = model.storage {
+                    Text("\(StorageView.words(v.dataBytes)) is JARVIS's own data folder. Your own files, memory and keys are never listed here.").foregroundStyle(Theme.muted)
+                    ForEach(v.items) { i in
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack { Text(i.title).foregroundStyle(Theme.text); Text(StorageView.words(i.bytes)).font(.caption).foregroundStyle(Theme.muted) }
+                            Text(i.note).font(.caption).foregroundStyle(Theme.muted)
+                            Button("Clear") { clearing = i }.disabled(i.bytes == 0).accessibilityLabel("Clear \(i.title)")
+                        }
+                    }
+                } else { Text("Reading what is stored…").foregroundStyle(Theme.muted) }
+            }
+            Panel(title: "Voice models you installed", icon: "waveform", tint: tint) {
+                let installed = (model.models?.models ?? []).filter { $0.state == "installed" }
+                if installed.isEmpty { Text("No model is installed.").foregroundStyle(Theme.muted) }
+                ForEach(installed) { x in
+                    HStack { Text("\(x.title) (\(x.megabytes) MB)").foregroundStyle(Theme.text); Spacer()
+                        Button("Remove", role: .destructive) { removing = x }.accessibilityLabel("Remove \(x.title)") }
+                }
+            }
+        }
+        .confirmationDialog("Clear this?", isPresented: Binding(get: { clearing != nil }, set: { if !$0 { clearing = nil } }), presenting: clearing) { i in
+            Button("Clear \(i.title)", role: .destructive) { Task { await model.clearStorage(i.id) } }
+            Button("Keep it", role: .cancel) {}
+        } message: { i in Text("\(i.note) This cannot be undone.") }
+        .confirmationDialog("Remove this model?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { x in
+            Button("Remove \(x.title)", role: .destructive) { Task { await model.removeInstalled(x.id) } }
+            Button("Keep it", role: .cancel) {}
+        } message: { _ in Text("The model is deleted from this Mac; you can download it again later.") }
     }
 
     private var voice: some View {
