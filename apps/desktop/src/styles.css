@@ -609,3 +609,8 @@ html { scroll-behavior: smooth; }
 .chat .msg:hover .msg-meta, .chat .msg:focus-within .msg-meta { opacity: 1; }
 .chat .msg-meta .btn { min-height: 2.25rem; padding-block: .15rem; font-size: .85rem; }
 @media (max-width: 48em) { .chat .msg { max-width: 94%; } }
+
+/* GitHub panel: the state is a pill, and the repository list scans like the other panels */
+ul[aria-label="Repositories"] { list-style: none; margin: var(--space-3) 0 0; padding: 0; display: grid; gap: var(--space-2); }
+.repo { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding: var(--space-2) var(--space-3); background: var(--c-raised); border: 1px solid var(--line); border-radius: var(--radius); }
+.repo .mono { margin-right: auto; }

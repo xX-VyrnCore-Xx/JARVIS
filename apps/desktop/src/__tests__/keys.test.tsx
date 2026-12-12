@@ -95,11 +95,15 @@ describe("TEST-UX-904 the owner enters API keys and app connections in the Contr
     expect(core.githubCalls).toEqual([]); // nothing runs until the owner asks
     expect(g.getByText("Read only")).toBeTruthy();
     expect(g.getAllByRole("button").map((b) => b.textContent)).toEqual(["Check connection", "Show my repositories"]);
+    expect(g.getByText("Not checked yet")).toBeTruthy();
     await userEvent.click(g.getByRole("button", { name: "Check connection" }));
     expect(await g.findByText("octo")).toBeTruthy();
+    expect(g.getByText("Connected")).toBeTruthy();
     await userEvent.click(g.getByRole("button", { name: "Show my repositories" }));
     expect(await g.findByText(/<img src=x onerror=alert\(1\)>/)).toBeTruthy();
     expect(container.querySelector("img")).toBeNull();
+    expect(g.getByText("private")).toBeTruthy();
+    expect(g.getByText("2 open issues")).toBeTruthy();
     expect(core.githubCalls).toEqual(["check", "repos"]);
     expect((await axe.run(container)).violations).toEqual([]);
   });
@@ -113,6 +117,7 @@ describe("TEST-UX-904 the owner enters API keys and app connections in the Contr
     const g = within(await screen.findByRole("region", { name: "GitHub connection" }));
     await userEvent.click(g.getByRole("button", { name: "Check connection" }));
     expect((await g.findByRole("alert")).textContent).toMatch(/could not be reached, or it did not accept the key/);
+    expect(g.getByText("Could not connect")).toBeTruthy();
   });
 
   it("learning permissions start refused, change only on a click, and what was collected can be deleted", async () => {

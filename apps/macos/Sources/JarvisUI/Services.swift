@@ -182,10 +182,18 @@ struct ServicesPage: View {
                 Panel(title: "GitHub (read only)", icon: "chevron.left.forwardslash.chevron.right", tint: tint) {
                     Text("JARVIS can look at whose key this is and at your recent repositories. It cannot change anything on GitHub, and only asks when you press a button.").font(.callout).foregroundStyle(Theme.muted)
                     HStack { Button("Check connection") { Task { await model.checkGithub() } }; Button("Show my repositories") { Task { await model.showRepos() } } }
+                    Text(model.login != nil ? "State: connected" : "State: not checked yet").font(.callout).foregroundStyle(model.login != nil ? Theme.text : Theme.muted)
                     if let l = model.login { Text("Connected as \(l).").foregroundStyle(Theme.text) }
                     if let r = model.repos {
                         if r.isEmpty { Text("No repositories were found.").foregroundStyle(Theme.muted) }
-                        ForEach(r) { x in Text("\(x.name) · \(x.isPrivate ? "private" : "public") · \(x.openIssues) open issues").foregroundStyle(Theme.text) }
+                        ForEach(r) { x in
+                            HStack {
+                                Text(x.name).foregroundStyle(Theme.text)
+                                Text(x.isPrivate ? "private" : "public").font(.caption).foregroundStyle(x.isPrivate ? Theme.focus : Theme.muted)
+                                Spacer()
+                                Text("\(x.openIssues) open \(x.openIssues == 1 ? "issue" : "issues")").font(.caption).foregroundStyle(Theme.muted)
+                            }
+                        }
                     }
                 }
             }
