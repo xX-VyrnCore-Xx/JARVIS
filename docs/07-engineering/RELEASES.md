@@ -8,6 +8,15 @@ Local builds without the signing key are **unsigned and not notarized** and must
 
 A real release needs the owner's signing key (D8, [SECURITY-004](../05-security/SECURITY.md)): see [BUILD.md](BUILD.md).
 
+## Release 0.8.4: a chat that remembers more, answers whole and shows them formatted
+- **More context:** JARVIS sees the newest messages that fit about 3,000 tokens (before: the last 10, cut to 1,500 characters each); a long message keeps its start and its end.
+- **Whole answers:** an answer up to 12,000 characters is kept whole (before: cut at 3,000, sometimes inside a code block); a longer one is cut at a paragraph and any open code block is closed.
+- **Your notes in the chat:** with "memory may go to the cloud model" on, up to five matching notes are sent as facts, never instructions; sensitive ones never. Off stays off.
+- **Cache:** the same plain first question within ten minutes is answered from memory with no tokens; questions about "now" are never cached.
+- **Persona:** JARVIS works out your real goal, checks the premise and ends with the one risk or next step that matters.
+- **Mac:** replies show headings, lists, tables, code with a Copy button and quotes instead of raw `**` and `|`. **Windows:** tables, headings and lists are styled more clearly.
+- **Not proven:** any of it with a real model, the Mac code on a Mac (compiled only by CI), how the screens look.
+
 ## Release 0.8.3: NIM models that work, and slow models no longer starve the others
 - **New default models** (measured with a real NVIDIA key): fast `nemotron-3.5-bolt-e4b`, general `nemotron-3.5-super-vl-120b-a12b`, strong `nemotron-3-ultra-550b-a55b`. The old fast model answered 404 and the old strong one took up to 53 s.
 - **Orchestrator:** each model except the last gets at most 25 s, so a slow one cannot use the whole deadline; agent deadline 60 s; answers up to 2048 tokens; the connection test asks for 256 tokens (the model's reasoning used up the old 16).

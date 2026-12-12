@@ -98,7 +98,10 @@ pub(crate) fn tidy_reply(reply: &str) -> String {
     }
     let cut: String = reply.chars().take(MAX_REPLY).collect();
     let at = |pat: &str| cut.rfind(pat).filter(|i| *i > cut.len() / 2);
-    let end = at("\n\n").or_else(|| at("\n")).or_else(|| at(" ")).unwrap_or(cut.len());
+    let end = at("\n\n")
+        .or_else(|| at("\n"))
+        .or_else(|| at(" "))
+        .unwrap_or(cut.len());
     let mut out = cut[..end].trim_end().to_string();
     if out.matches("```").count() % 2 == 1 {
         out.push_str("\n```");
@@ -314,13 +317,27 @@ mod tests {
 
     #[test]
     fn history_keeps_the_newest_messages_that_fit_and_returns_them_oldest_first() {
-        let newest_first: Vec<_> = (0..20).map(|i| (if i % 2 == 0 { "user" } else { "assistant" }.to_string(), format!("{i}{}", "y".repeat(2_000)))).collect();
+        let newest_first: Vec<_> = (0..20)
+            .map(|i| {
+                (
+                    if i % 2 == 0 { "user" } else { "assistant" }.to_string(),
+                    format!("{i}{}", "y".repeat(2_000)),
+                )
+            })
+            .collect();
         let kept = fit_history(newest_first);
         let total: usize = kept.iter().map(|(_, t)| t.chars().count()).sum();
         assert!(total <= HISTORY_BUDGET, "{total}");
         assert!(kept.len() >= 4 && kept.len() < 20);
-        assert!(kept.last().unwrap().1.starts_with("0y"), "the newest comes last");
-        assert!(kept.first().unwrap().1.starts_with(&format!("{}", kept.len() - 1)));
+        assert!(
+            kept.last().unwrap().1.starts_with("0y"),
+            "the newest comes last"
+        );
+        assert!(kept
+            .first()
+            .unwrap()
+            .1
+            .starts_with(&format!("{}", kept.len() - 1)));
     }
 
     #[test]

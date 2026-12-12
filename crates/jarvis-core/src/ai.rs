@@ -270,12 +270,36 @@ const CACHE_TTL_MS: i64 = 10 * 60_000;
 const CACHE_MAX: usize = 64;
 /// Words that make an answer depend on the moment, so it must be asked again.
 const FRESH_WORDS: &[&str] = &[
-    "oggi", "adesso", "ora ", "ora?", "domani", "ieri", "stasera", "stamattina", "ultime", "ultimo", "meteo",
-    "today", "now", "tomorrow", "yesterday", "tonight", "latest", "weather", "current", "news", "random", "casuale",
+    "oggi",
+    "adesso",
+    "ora ",
+    "ora?",
+    "domani",
+    "ieri",
+    "stasera",
+    "stamattina",
+    "ultime",
+    "ultimo",
+    "meteo",
+    "today",
+    "now",
+    "tomorrow",
+    "yesterday",
+    "tonight",
+    "latest",
+    "weather",
+    "current",
+    "news",
+    "random",
+    "casuale",
 ];
 
 fn cache_key(text: &str) -> Option<String> {
-    let t = text.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
+    let t = text
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase();
     if t.is_empty() || t.chars().count() > 600 {
         return None;
     }
@@ -288,13 +312,18 @@ fn cache_key(text: &str) -> Option<String> {
 
 impl ReplyCache {
     pub(crate) fn new() -> Self {
-        Self { entries: std::collections::VecDeque::new() }
+        Self {
+            entries: std::collections::VecDeque::new(),
+        }
     }
 
     pub(crate) fn get(&mut self, text: &str, now: i64) -> Option<String> {
         let key = cache_key(text)?;
         self.entries.retain(|(_, at, _)| now - at < CACHE_TTL_MS);
-        self.entries.iter().find(|(k, _, _)| *k == key).map(|(_, _, a)| a.clone())
+        self.entries
+            .iter()
+            .find(|(k, _, _)| *k == key)
+            .map(|(_, _, a)| a.clone())
     }
 
     pub(crate) fn put(&mut self, text: &str, answer: &str, now: i64) {
@@ -389,7 +418,12 @@ impl Responder for CloudResponder {
         let now = jarvis_contracts::now_unix_ms();
         let cacheable = history.is_empty();
         if cacheable {
-            let hit = self.0.cache.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(text, now);
+            let hit = self
+                .0
+                .cache
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .get(text, now);
             if let Some(answer) = hit {
                 return Ok(answer);
             }
@@ -425,7 +459,11 @@ impl Responder for CloudResponder {
         self.record(&result, now, started);
         let answer = result?.text;
         if cacheable {
-            self.0.cache.lock().unwrap_or_else(std::sync::PoisonError::into_inner).put(text, &answer, now);
+            self.0
+                .cache
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .put(text, &answer, now);
         }
         Ok(answer)
     }
@@ -758,14 +796,23 @@ mod cache_tests {
         let mut c = ReplyCache::new();
         assert_eq!(c.get("Cos'è Rust?", 0), None);
         c.put("Cos'è  Rust?", "Un linguaggio.", 0);
-        assert_eq!(c.get("cos'è rust?", 1_000).as_deref(), Some("Un linguaggio."), "case and spaces do not matter");
+        assert_eq!(
+            c.get("cos'è rust?", 1_000).as_deref(),
+            Some("Un linguaggio."),
+            "case and spaces do not matter"
+        );
         assert_eq!(c.get("cos'è rust?", CACHE_TTL_MS + 1), None, "it expires");
     }
 
     #[test]
     fn what_depends_on_the_moment_or_is_empty_is_never_cached() {
         let mut c = ReplyCache::new();
-        for q in ["che tempo fa oggi?", "what is the weather now", "ultime notizie", "dammi un numero casuale"] {
+        for q in [
+            "che tempo fa oggi?",
+            "what is the weather now",
+            "ultime notizie",
+            "dammi un numero casuale",
+        ] {
             assert!(cache_key(q).is_none(), "{q}");
             c.put(q, "x", 0);
             assert_eq!(c.get(q, 1), None);
@@ -782,7 +829,9 @@ mod cache_tests {
         }
         assert_eq!(c.entries.len(), CACHE_MAX);
         assert_eq!(c.get("domanda numero 0", 1), None);
-        assert!(c.get(&format!("domanda numero {}", CACHE_MAX + 19), 1).is_some());
+        assert!(c
+            .get(&format!("domanda numero {}", CACHE_MAX + 19), 1)
+            .is_some());
     }
 }
 
