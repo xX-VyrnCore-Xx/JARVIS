@@ -42,14 +42,25 @@ PLIST
 for f in jarvisd jarvis-worker JARVIS; do codesign --force --sign - "$OUT/JARVIS.app/Contents/MacOS/$f"; done
 codesign --force --sign - "$OUT/JARVIS.app"
 codesign --verify --strict "$OUT/JARVIS.app"
-# One disk image: the app and a shortcut to Applications to drag it onto. `ditto` keeps the signature intact.
+# One disk image with an install window: the app, a shortcut to Applications and an arrow between them.
+# `dmgbuild` (pure Python, no Finder session needed) writes the window layout; if it cannot run, a plain image
+# is made instead and says so, and the `macos` CI job fails on a missing layout. `ditto` keeps the signature intact.
 DMG="$OUT/JARVIS-${VERSION}-macos-arm64.dmg"
-STAGE="$(mktemp -d /tmp/jarvis-dmg.XXXXXX)"
-ditto "$OUT/JARVIS.app" "$STAGE/JARVIS.app"
-ln -s /Applications "$STAGE/Applications"
 rm -f "$DMG"
-hdiutil create -volname "JARVIS ${VERSION}" -srcfolder "$STAGE" -ov -format UDZO "$DMG"
-rm -rf "$STAGE"
+TMP="$(mktemp -d /tmp/jarvis-dmg.XXXXXX)"
+if python3 -m venv "$TMP/venv" && "$TMP/venv/bin/pip" install --quiet "dmgbuild==1.6.1" \
+   && python3 scripts/dmg/make-background.py "$TMP/background.png" \
+   && "$TMP/venv/bin/dmgbuild" -s scripts/dmg/settings.py -D app="$OUT/JARVIS.app" -D background="$TMP/background.png" \
+        -D icon=apps/desktop/src-tauri/icons/icon.icns "Install JARVIS ${VERSION}" "$DMG"; then
+  echo "disk image with the install window"
+else
+  echo "WARNING: the install window could not be built; making a plain disk image" >&2
+  STAGE="$TMP/stage"; mkdir -p "$STAGE"
+  ditto "$OUT/JARVIS.app" "$STAGE/JARVIS.app"
+  ln -s /Applications "$STAGE/Applications"
+  hdiutil create -volname "JARVIS ${VERSION}" -srcfolder "$STAGE" -ov -format UDZO "$DMG"
+fi
+rm -rf "$TMP"
 hdiutil verify "$DMG"
 ( cd "$OUT" && shasum -a 256 "$(basename "$DMG")" > "$(basename "$DMG").sha256" )
 ls -l "$OUT"
