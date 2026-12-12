@@ -164,10 +164,11 @@ export function GithubPanel(props: { saved: boolean; onCheck: () => Promise<{ lo
   const [repos, setRepos] = useState<GithubRepo[] | null>(null);
   const [problem, setProblem] = useState("");
   if (!props.saved) return null;
+  const state = problem ? { word: "Could not connect", cls: "pill pill-bad" } : login ? { word: "Connected", cls: "pill pill-ok" } : { word: "Not checked yet", cls: "pill pill-idle" };
   const fail = () => setProblem("GitHub could not be reached, or it did not accept the key. Wait a few seconds before trying again.");
   return (
     <section className="slot" aria-label="GitHub connection">
-      <div className="slot-head"><strong>GitHub</strong><span className="pill pill-ok">Read only</span></div>
+      <div className="slot-head"><strong>GitHub</strong><span className="pill pill-ok">Read only</span><span className={state.cls}>{state.word}</span></div>
       <p className="note">JARVIS can look at whose key this is and at your recent repositories. It cannot change anything on GitHub, and only asks when you press a button.</p>
       <div className="row">
         <Button onClick={() => { setProblem(""); void props.onCheck().then((r) => setLogin(r.login), fail); }}>Check connection</Button>
@@ -178,7 +179,7 @@ export function GithubPanel(props: { saved: boolean; onCheck: () => Promise<{ lo
       {repos && repos.length === 0 && <p>No repositories were found.</p>}
       {repos && repos.length > 0 && (
         <ul aria-label="Repositories">
-          {repos.map((r) => <li key={r.name}><span className="plain mono">{r.name}</span> <span className="note">{r.private ? "private" : "public"} · {r.open_issues} open issues</span></li>)}
+          {repos.map((r) => <li key={r.name} className="repo"><span className="plain mono">{r.name}</span> <span className={r.private ? "pill pill-warn" : "pill pill-idle"}>{r.private ? "private" : "public"}</span> <span className="note">{r.open_issues} open {r.open_issues === 1 ? "issue" : "issues"}</span></li>)}
         </ul>
       )}
     </section>

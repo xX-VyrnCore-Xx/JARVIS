@@ -1287,3 +1287,9 @@ Two pure tools for the agent (`crates/jarvis-core/src/agent_pure.rs`): the syste
 - The composer stays in reach (sticky, accent border while typing), has a one-line hint ("Enter sends. Shift+Enter starts a new line.") tied to the text box with `aria-describedby`; an empty conversation shows a short invitation instead of a bare line; bubbles get a light shadow, and the copy/time row dims until hovered or focused (it stays in the page and keyboard-reachable).
 - Evidence: `npx vitest run` (270 pass, incl. a new test with axe) and `npx tsc --noEmit`.
 - Not proven: how it looks on a real screen (no browser look was taken; CSS was not rendered here). The macOS app has no equivalent chat window, so nothing changed there.
+
+## GitHub panel polish (Windows and Mac)
+
+- The panel shows its state at a glance: a pill "Not checked yet" / "Connected" / "Could not connect" next to "Read only" (Mac: a "State:" line). Repositories appear as one row each with a private/public pill and "N open issues". No behaviour changed: nothing runs until a button is pressed; names stay plain text.
+- Evidence: `npx vitest run` (270 pass; the three GitHub tests now also assert the state pill, the visibility pill and the issue count) and `npx tsc --noEmit`.
+- Not proven: the Swift change is compiled only by the `macos` CI job; neither screen was looked at on a real display.
