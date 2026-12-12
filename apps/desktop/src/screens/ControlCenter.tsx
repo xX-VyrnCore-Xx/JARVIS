@@ -184,7 +184,7 @@ export function ControlCenter(props: { bridge: CoreBridge; view: View; host?: Ho
       )}
 
       {page === "overview" && (
-        <div id="sec-overview" className="panel"><Overview view={props.view} policy={policy} ai={ai} memories={items.length} host={props.host ?? null} google={gg} creds={creds} />
+        <div id="sec-overview" className="panel"><Overview onAsk={props.onBack} view={props.view} policy={policy} ai={ai} memories={items.length} host={props.host ?? null} google={gg} creds={creds} />
         <div aria-label="Updates">
           <h3>Updates</h3>
           <p className="note">Asks GitHub, read only, whether a newer JARVIS exists. Nothing is downloaded or installed by the app: you download the signed disk image from the release page.</p>
