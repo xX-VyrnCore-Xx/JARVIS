@@ -46,7 +46,11 @@ fn the_real_nim_path_answers_with_the_apps_own_settings() {
     ] {
         let t = std::time::Instant::now();
         let r = core.converse(&project, None, q, false);
-        println!("Q: {q}\n  {} s -> {:?}", t.elapsed().as_secs(), r.map(|v| v["reply"].to_string().chars().take(160).collect::<String>()));
+        println!(
+            "Q: {q}\n  {} s -> {:?}",
+            t.elapsed().as_secs(),
+            r.map(|v| v["reply"].to_string().chars().take(160).collect::<String>())
+        );
     }
     println!("analytics today: {}", core.ai_analytics().unwrap()["today"]);
     core.shutdown();
