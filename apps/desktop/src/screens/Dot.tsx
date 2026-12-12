@@ -11,12 +11,20 @@ export function Dot({ bridge }: { bridge: ControlBridge }) {
   const [problem, setProblem] = useState("");
   const load = useCallback(async () => { try { setNotes(await bridge.dot()); setProblem(""); } catch { setProblem("The core did not answer."); } }, [bridge]);
   useEffect(() => { void load(); const t = setInterval(() => void load(), 30_000); return () => clearInterval(t); }, [load]);
+  const [name, setName] = useState("Dot");
+  const [draft, setDraft] = useState("Dot");
+  useEffect(() => { bridge.dotName().then((n) => { setName(n); setDraft(n); }).catch(() => {}); }, [bridge]);
+  const rename = async () => { try { const n = await bridge.dotRename(draft); setName(n); setDraft(n); setProblem(""); } catch { setProblem("That name is not allowed (1 to 24 characters)."); } };
   const [asked, setAsked] = useState<string[]>([]);
   const act = async (id: string) => { try { await bridge.dotAct(id); setAsked((a) => [...a, id]); await load(); } catch { setProblem("The core refused that."); } };
   const dismiss = async (id: string) => { try { await bridge.dotDismiss(id); await load(); } catch { setProblem("The core refused that."); } };
   return (
     <section id="sec-dot" className="panel" aria-label="Dot inbox">
-      <p className="note">Dot looks only at what you allow, and only reads. It leaves notes here. Nothing is changed, sent or saved until you approve it.</p>
+      <p className="note">{name} looks only at what you allow, and only reads. It leaves notes here. Nothing is changed, sent or saved until you approve it.</p>
+      <div className="row">
+        <label>Name <input value={draft} maxLength={24} onChange={(e) => setDraft(e.target.value)} /></label>
+        <Button onClick={() => void rename()}>Save name</Button>
+      </div>
       {problem && <p role="alert" className="problem">{problem}</p>}
       {notes === null && !problem && <p className="note">Reading the inbox…</p>}
       {notes?.length === 0 && <p>Nothing is waiting for you.</p>}

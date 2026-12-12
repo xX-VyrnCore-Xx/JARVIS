@@ -1318,6 +1318,12 @@ fn dispatch(core: &Arc<Core>, r: &jarvis_ipc::Request) -> Result<Vec<u8>, Jarvis
             Ok(core.mail_cloud(on)?.to_string().into_bytes())
         }
         "get.dot" => Ok(serde_json::json!({"inbox": core.dot_inbox()?}).to_string().into_bytes()),
+        "get.dot_name" => Ok(serde_json::json!({"name": core.dot_name()?}).to_string().into_bytes()),
+        "dot.rename" => {
+            let v = json_of(&text()?)?;
+            let n = v.get("name").and_then(serde_json::Value::as_str).ok_or_else(|| JarvisError::new(ErrorCode::InvalidArgument, "no name given"))?;
+            Ok(serde_json::json!({"name": core.dot_rename(n)?}).to_string().into_bytes())
+        }
         "dot.act" => {
             let v = json_of(&text()?)?;
             let id = v.get("id").and_then(serde_json::Value::as_str).ok_or_else(|| JarvisError::new(ErrorCode::InvalidArgument, "no note named"))?;

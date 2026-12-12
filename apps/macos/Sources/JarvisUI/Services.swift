@@ -15,6 +15,7 @@ public final class ServicesModel: ObservableObject {
     @Published public var login: String?
     @Published public var repos: [GithubRepo]?
     @Published public var notes: [DotNote]?
+    @Published public var dotName = "Dot"
     @Published public var message = ""
     @Published public var failed = false
     private let api: any ServicesAPI
@@ -49,7 +50,11 @@ public final class ServicesModel: ObservableObject {
         if let w = await run(on ? "Approve the wake word to switch it on" : "Wake word off", { try self.api.setWake(on) }) { wake = w.wake }
     }
 
-    public func refreshDot() async { if let n = await run(nil, { try self.api.dot() }) { notes = n } }
+    public func refreshDot() async {
+        if let n = await run(nil, { try self.api.dot() }) { notes = n }
+        if let s = await run(nil, { try self.api.dotName() }) { dotName = s }
+    }
+    public func renameDot(_ name: String) async { if let s = await run("Name saved", { try self.api.dotRename(name) }) { dotName = s } }
     public func actNote(_ id: String) async { if await run("Approve it in the approvals list; nothing happens before that", { try self.api.dotAct(id) }) != nil { await refreshDot() } }
     public func dismissNote(_ id: String) async { if await run(nil, { try self.api.dotDismiss(id) }) != nil { await refreshDot() } }
 
@@ -85,6 +90,7 @@ public final class ServicesModel: ObservableObject {
 struct ServicesPage: View {
     let page: ControlPage
     @ObservedObject var model: ServicesModel
+    @State private var nameDraft = ""
     @ObservedObject var control: ControlModel
     let tint: Color
 
@@ -141,7 +147,11 @@ struct ServicesPage: View {
 
     private var dotInbox: some View {
         Panel(title: "Dot inbox", icon: "sparkle", tint: tint) {
-            Text("Dot looks only at what you allow, and only reads. It leaves notes here. Nothing is changed, sent or saved until you approve it.").font(.callout).foregroundStyle(Theme.muted)
+            Text("\(model.dotName) looks only at what you allow, and only reads. It leaves notes here. Nothing is changed, sent or saved until you approve it.").font(.callout).foregroundStyle(Theme.muted)
+            HStack {
+                TextField("Name", text: $nameDraft).textFieldStyle(.roundedBorder).accessibilityLabel("Name").onAppear { if nameDraft.isEmpty { nameDraft = model.dotName } }
+                Button("Save name") { Task { await model.renameDot(nameDraft) } }
+            }
             if let n = model.notes {
                 if n.isEmpty { Text("Nothing is waiting for you.").foregroundStyle(Theme.text) }
                 ForEach(n) { x in

@@ -178,6 +178,8 @@ export interface ControlBridge {
   reminderDone(id: string): Promise<void>;
   dot(): Promise<DotNote[]>;
   dotDismiss(id: string): Promise<void>;
+  dotName(): Promise<string>;
+  dotRename(name: string): Promise<string>;
   /** Asks for the approval of the action a note proposes. Nothing happens until it is approved. */
   dotAct(id: string): Promise<void>;
   setMailCloud(on: boolean): Promise<Requested | { mail_cloud: false }>;

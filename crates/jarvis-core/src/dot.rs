@@ -26,6 +26,29 @@ fn invalid(m: &str) -> JarvisError {
 }
 
 impl Core {
+    /// The name the owner gave Dot (default "Dot"). Shown in the inbox only; it changes nothing Dot may do.
+    pub fn dot_name(&self) -> Result<String, JarvisError> {
+        self.store.read(|c| {
+            c.query_row("SELECT name FROM dot_settings WHERE id = 1", [], |r| {
+                r.get(0)
+            })
+        })
+    }
+
+    /// The owner renames Dot: 1 to 24 characters, no control characters, not only blanks.
+    pub fn dot_rename(&self, name: &str) -> Result<String, JarvisError> {
+        let name = name.trim();
+        if name.is_empty() || name.chars().count() > 24 || name.chars().any(char::is_control) {
+            return Err(invalid(
+                "the name is 1 to 24 characters without control characters",
+            ));
+        }
+        let n = name.to_string();
+        self.store
+            .write(|tx| tx.execute("UPDATE dot_settings SET name = ?1 WHERE id = 1", [&n]))?;
+        Ok(n)
+    }
+
     /// Adds a note to the inbox. Refused when the text is empty, too long or has control characters, or when
     /// 200 notes are already waiting.
     pub fn dot_note(
